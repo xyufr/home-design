@@ -410,7 +410,6 @@ function Wall3D({
   const wallColor = wall.color ?? sceneWallColor;
   const frontWalls = usePrefs((s) => s.frontWalls);
   const seeThrough = usePrefs((s) => s.frontWallOpacity);
-  const allWallsOpacity = usePrefs((s) => s.allWallsOpacity);
   const { cx, cz } = useBounds();
   // a palette ghost already cuts its hole so the drop preview reads true
   const segs = wallSegments(wall, ghost ? [...openings, ghost] : openings, height);
@@ -454,8 +453,8 @@ function Wall3D({
     ref.current.scale.y = ease(ref.current.scale.y, front && frontWalls === 'lowered' ? CUTAWAY_SCALE : 1, 0.005);
     // transparent mode: fade (a selected wall stays a little more visible)
     const fade = front && frontWalls === 'transparent' ? (selected ? Math.max(0.4, seeThrough) : seeThrough) : 1;
-    // the wall's own opacity and the all-walls slider cap the automatic fade
-    const targetOpacity = Math.min(fade, wall.opacity ?? 1, allWallsOpacity);
+    // the wall's own opacity (set in its properties) caps the automatic fade
+    const targetOpacity = Math.min(fade, wall.opacity ?? 1);
     material.opacity = ease(material.opacity, targetOpacity, 0.01);
     const see = material.opacity < 0.99;
     material.transparent = see;

@@ -68,26 +68,6 @@ export function PropertiesPanel() {
   );
 }
 
-/** How see-through every wall is in 3D, e.g. to see the floor plan through them. */
-function AllWallsTransparency() {
-  const opacity = usePrefs((s) => s.allWallsOpacity);
-  const shown = Math.round((1 - opacity) * 100);
-  return (
-    <label className="field" title="3D 中所有墙体的透明度">
-      <span>墙体透明度 {shown}%</span>
-      <input
-        type="range"
-        min={0}
-        max={95}
-        step={5}
-        value={shown}
-        aria-label="墙体透明度"
-        onChange={(e) => usePrefs.getState().setAllWallsOpacity(1 - Number(e.target.value) / 100)}
-      />
-    </label>
-  );
-}
-
 function FurnitureProps({ f }: { f: FurnitureItem }) {
   const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection } = useScene.getState();
   const collisions = useScene((s) => s.collisions[f.id]);
@@ -321,7 +301,6 @@ function SceneProps() {
         <div className="section">
           <h3>户型图</h3>
           <div className="kv"><span>比例</span><b>{(1 / bg.metersPerPixel).toFixed(1)} px/m</b></div>
-          <AllWallsTransparency />
           <label className="check"><input type="checkbox" checked={bg.visible} onChange={(e) => updateBackground({ visible: e.target.checked })} /> 显示</label>
           <div className="row">
             <button onClick={() => useScene.getState().setTool('calibrate')}>校准比例</button>
