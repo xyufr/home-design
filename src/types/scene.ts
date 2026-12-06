@@ -27,6 +27,8 @@ export interface Wall {
   height?: number;
   /** 3D opacity, 0–1; undefined = solid */
   opacity?: number;
+  /** paint colour (#rrggbb); falls back to scene.settings.wallColor when undefined */
+  color?: string;
 }
 
 export type OpeningType = 'door' | 'window';

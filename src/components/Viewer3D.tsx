@@ -406,7 +406,8 @@ function Wall3D({
 }) {
   const select = useScene((s) => s.select);
   const viewMode = useScene((s) => s.viewMode);
-  const wallColor = useScene((s) => s.scene.settings.wallColor ?? DEFAULT_WALL_COLOR);
+  const sceneWallColor = useScene((s) => s.scene.settings.wallColor ?? DEFAULT_WALL_COLOR);
+  const wallColor = wall.color ?? sceneWallColor;
   const frontWalls = usePrefs((s) => s.frontWalls);
   const seeThrough = usePrefs((s) => s.frontWallOpacity);
   const { cx, cz } = useBounds();
@@ -420,7 +421,10 @@ function Wall3D({
   const material = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.95 }), []);
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => {
-    material.color.set(selected ? '#9cc2e6' : wallColor);
+    // keep the paint visible while selected; a blue glow marks the selection
+    material.color.set(wallColor);
+    material.emissive.set(selected ? '#1d6fc4' : '#000000');
+    material.emissiveIntensity = selected ? 0.35 : 0;
   }, [material, selected, wallColor]);
 
   // "dollhouse" view: in orbit views, walls whose outer face points at the

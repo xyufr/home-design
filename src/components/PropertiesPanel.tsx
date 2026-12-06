@@ -12,6 +12,8 @@ import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
 import { PlacedItems } from './PlacedItems';
+import { PaintPicker } from './PaintPicker';
+import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 
 /** Number input that edits in display units and commits on blur / Enter. */
 function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCommit }: { label: string; value: number; unit?: string; factor?: number; min?: number; step?: number; onCommit: (v: number) => void }) {
@@ -208,6 +210,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
 function WallProps({ w }: { w: Wall }) {
   const { updateWall, deleteSelection, checkpoint, moveWallEndpoint } = useScene.getState();
   const defaultH = useScene((s) => s.scene.settings.wallHeight);
+  const sceneWallColor = useScene((s) => s.scene.settings.wallColor ?? DEFAULT_WALL_COLOR);
   // count, not a filtered array: a fresh array per render makes the store selector loop
   const openingCount = useScene((s) => s.scene.openings.reduce((n, o) => n + (o.wallId === w.id ? 1 : 0), 0));
   const L = wallLength(w);
@@ -240,6 +243,17 @@ function WallProps({ w }: { w: Wall }) {
             aria-label="墙体透明度"
           />
         </label>
+        <div className="field">
+          <span>颜色{w.color ? '' : '（跟随全部墙体）'}</span>
+          <PaintPicker
+            key={w.id}
+            value={w.color ?? sceneWallColor}
+            onPick={(hex) => updateWall(w.id, { color: hex })}
+            onCustomStart={checkpoint}
+            onCustom={(hex) => updateWall(w.id, { color: hex }, { history: false })}
+            reset={w.color ? { label: '跟随全部墙体', onReset: () => updateWall(w.id, { color: undefined }) } : undefined}
+          />
+        </div>
         <div className="muted small">起点 ({w.a.x.toFixed(2)}, {w.a.y.toFixed(2)}) → 终点 ({w.b.x.toFixed(2)}, {w.b.y.toFixed(2)}) m</div>
         <div className="muted small">门窗 {openingCount} 个 · 拖动端点修改墙体，相连墙角一起移动</div>
       </div>
