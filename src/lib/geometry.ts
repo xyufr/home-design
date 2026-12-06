@@ -133,6 +133,128 @@ export function snapToWall(f: Pick<FurnitureItem, 'position' | 'dims'>, walls: W
   return best;
 }
 
+/**
+ * Snap whichever side of a furniture footprint is closest to a wall flush
+ * against that wall's face, keeping the item's orientation (a near-parallel
+ * item is squared up to the wall). After the first wall, a second wall roughly
+ * perpendicular to it is tried too, so items settle into corners.
+ * Returns null when no wall face is within `threshold` metres.
+ */
+export function snapEdgesToWalls(
+  f: Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>,
+  walls: Wall[],
+  threshold = 0.2,
+  maxAngle = (8 * Math.PI) / 180,
+): { position: Vec2; rotation: number; wallIds: string[] } | null {
+  let position = f.position;
+  let rotation = f.rotation;
+  const used: { id: string; n: Vec2 }[] = [];
+  for (let pass = 0; pass < 2; pass++) {
+    let best: { shift: Vec2; rotation: number; id: string; n: Vec2; gap: number } | null = null;
+    for (const w of walls) {
+      const L = wallLength(w);
+      if (L < 1e-6) continue;
+      const d = wallDir(w);
+      const wn = perp(d);
+      if (used.some((u) => Math.abs(dot(u.n, wn)) > 0.5)) continue; // only a perpendicular second wall
+      // angle between the item's axes and the wall, folded into [-45°, 45°]
+      const wa = Math.atan2(d.y, d.x);
+      const q = Math.PI / 2;
+      let diff = (((rotation - wa) % q) + q) % q;
+      if (diff > q / 2) diff -= q;
+      if (Math.abs(diff) > maxAngle) continue;
+      const rot = rotation - diff; // squared up to the wall
+      const c = Math.cos(rot);
+      const s = Math.sin(rot);
+      const ux = v(c, s);
+      const uy = v(-s, c);
+      const hw = f.dims.width / 2;
+      const hd = f.dims.depth / 2;
+      const extN = Math.abs(hw * dot(ux, wn)) + Math.abs(hd * dot(uy, wn)); // half-extent across the wall
+      const extD = Math.abs(hw * dot(ux, d)) + Math.abs(hd * dot(uy, d)); // half-extent along it
+      const rel = sub(position, w.a);
+      const along = dot(rel, d);
+      // the item must sit alongside the wall, not past its ends
+      if (along + extD <= -w.thickness / 2 + 1e-3 || along - extD >= L + w.thickness / 2 - 1e-3) continue;
+      const across = dot(rel, wn);
+      const side = across >= 0 ? 1 : -1;
+      const target = side * (w.thickness / 2 + extN);
+      const gap = Math.abs(across - target);
+      if (gap < threshold && (!best || gap < best.gap)) {
+        best = { shift: mul(wn, target - across), rotation: rot, id: w.id, n: wn, gap };
+      }
+    }
+    if (!best) break;
+    position = add(position, best.shift);
+    rotation = best.rotation;
+    used.push({ id: best.id, n: best.n });
+  }
+  return used.length ? { position, rotation, wallIds: used.map((u) => u.id) } : null;
+}
+
+const minOn = (p: Vec2[], axis: Vec2) => Math.min(...p.map((q) => dot(q, axis)));
+const maxOn = (p: Vec2[], axis: Vec2) => Math.max(...p.map((q) => dot(q, axis)));
+
+/**
+ * Smallest move that separates convex polygon `a` from `b` (Separating Axis
+ * Theorem), or null when they don't overlap. The vector moves `a`.
+ */
+export function separation(a: Vec2[], b: Vec2[], epsilon = 1e-3, from?: Vec2): Vec2 | null {
+  let best: { axis: Vec2; depth: number } | null = null;
+  const centre = (p: Vec2[]) => mul(p.reduce((s, q) => add(s, q), v(0, 0)), 1 / p.length);
+  const ca = centre(a);
+  const cb = centre(b);
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const axis = norm(perp(sub(poly[(i + 1) % poly.length], poly[i])));
+      let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+      for (const p of a) {
+        const d = dot(p, axis);
+        minA = Math.min(minA, d);
+        maxA = Math.max(maxA, d);
+      }
+      for (const p of b) {
+        const d = dot(p, axis);
+        minB = Math.min(minB, d);
+        maxB = Math.max(maxB, d);
+      }
+      const depth = Math.min(maxA - minB, maxB - minA);
+      if (depth <= epsilon) return null; // a gap on this axis: no overlap
+      if (!best || depth < best.depth) best = { axis, depth };
+    }
+  }
+  if (!best) return null;
+  // push a away from b's centre along the shallowest axis, or back towards
+  // `from` (where a came from) so a drag can't be shoved through to the far side
+  const sign = dot(sub(from ?? ca, cb), best.axis) >= 0 ? 1 : -1;
+  const depth = from ? (sign > 0 ? maxOn(b, best.axis) - minOn(a, best.axis) : maxOn(a, best.axis) - minOn(b, best.axis)) : best.depth;
+  return mul(best.axis, sign * (depth + 1e-4));
+}
+
+/**
+ * Move a furniture footprint out of any wall it cuts into, by the smallest
+ * amounts. Returns the corrected position, or null if it can't be freed
+ * (e.g. wedged in a gap narrower than the item).
+ */
+export function pushOutOfWalls(f: Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>, walls: Wall[], from?: Vec2): Vec2 | null {
+  let position = f.position;
+  for (let iter = 0; iter < 6; iter++) {
+    const poly = furnitureCorners({ ...f, position });
+    let moved = false;
+    for (const w of walls) {
+      if (wallLength(w) < 1e-6) continue;
+      const mtv = separation(poly, wallPolygon(w), 1e-3, from);
+      if (!mtv) continue;
+      position = add(position, mtv);
+      moved = true;
+      break; // re-evaluate against all walls from the new spot
+    }
+    if (!moved) return position;
+  }
+  const poly = furnitureCorners({ ...f, position });
+  return walls.some((w) => wallLength(w) >= 1e-6 && polygonsOverlap(poly, wallPolygon(w))) ? null : position;
+}
+
 export function snapValue(value: number, step: number) {
   return Math.round(value / step) * step;
 }

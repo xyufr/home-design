@@ -1,4 +1,6 @@
 import { applianceDef, cabinetDoors, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
+import { isBedFrame, showsMattress } from '../lib/bedMattress';
+import { isFurnitureLocked } from '../lib/rooms';
 import { useEffect, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan } from '../lib/autoDetect';
@@ -64,9 +66,40 @@ export function PropertiesPanel() {
   );
 }
 
+/**
+ * How see-through the walls nearest the camera are in 3D (the ones faded so
+ * the room behind shows). Moving it switches those walls to see-through.
+ */
+function FrontWallTransparency() {
+  const frontWalls = usePrefs((s) => s.frontWalls);
+  const opacity = usePrefs((s) => s.frontWallOpacity);
+  const shown = frontWalls === 'transparent' ? Math.round((1 - opacity) * 100) : 0;
+  return (
+    <label className="field" title="3D 中挡住视线的墙">
+      <span>墙体透明度 <b className="mono">{shown}%</b></span>
+      <input
+        type="range"
+        min={0}
+        max={95}
+        step={5}
+        value={shown}
+        aria-label="3D 前方墙体透明度"
+        onChange={(e) => {
+          const t = Number(e.target.value);
+          const p = usePrefs.getState();
+          if (t === 0) return p.setFrontWalls('solid');
+          p.setFrontWalls('transparent');
+          p.setFrontWallOpacity(1 - t / 100);
+        }}
+      />
+    </label>
+  );
+}
+
 function FurnitureProps({ f }: { f: FurnitureItem }) {
   const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection } = useScene.getState();
   const collisions = useScene((s) => s.collisions[f.id]);
+  const locked = useScene((s) => isFurnitureLocked(s.scene, f));
   const mesh = useRuntime((s) => s.meshSizes[f.id]);
   const modelError = useRuntime((s) => s.modelErrors[f.id]);
   const remote = usePrefs((s) => s.remoteIkeaAssets);
@@ -92,6 +125,14 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
         {f.imageUrl && remote && <img className="product-img" src={f.imageUrl} alt="" />}
       </div>
 
+      {(isBedFrame(f) || f.mattress != null) && (
+        <div className="section">
+          <label className="check">
+            <input type="checkbox" checked={showsMattress(f)} onChange={(e) => updateFurniture(f.id, { mattress: e.target.checked })} /> 床垫
+          </label>
+          {showsMattress(f) && <div className="muted small">{f.modelUrl && remote ? '3D 中在床板上显示通用床垫（不计入尺寸）' : '加载 3D 模型后显示（设置 → 按需加载 IKEA 3D 模型）'}</div>}
+        </div>
+      )}
       {doors != null && (
         <div className="section">
           <h3>柜门数量</h3>
@@ -140,6 +181,8 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
 
       <div className="section">
         <h3>位置与方向</h3>
+        {locked && <div className="muted small">🔒 所在房间已锁定，不能移动或旋转（在「已添加」中解锁）</div>}
+        <fieldset className="plain" disabled={locked}>
         <div className="grid3">
           <NumField label="X" value={f.position.x} unit="m" factor={1} onCommit={(v) => updateFurniture(f.id, { position: { ...f.position, x: v } })} />
           <NumField label="Y" value={f.position.y} unit="m" factor={1} onCommit={(v) => updateFurniture(f.id, { position: { ...f.position, y: v } })} />
@@ -150,6 +193,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
           <button onClick={() => rotateFurniture(f.id, -Math.PI / 2)} title="逆时针 90°">⟲</button>
           <button onClick={() => rotateFurniture(f.id, Math.PI / 2)} title="顺时针 90° (R)">⟳</button>
         </div>
+        </fieldset>
         {collisions && <div className="warn">⚠ 与 {collisions.length} 个对象发生碰撞</div>}
       </div>
 
@@ -179,6 +223,23 @@ function WallProps({ w }: { w: Wall }) {
           <NumField label="厚度" value={w.thickness} min={2} onCommit={(v) => updateWall(w.id, { thickness: v })} />
           <NumField label="高度" value={w.height ?? defaultH} min={50} onCommit={(v) => updateWall(w.id, { height: v })} />
         </div>
+        <label className="field">
+          <span>透明度 {Math.round((1 - (w.opacity ?? 1)) * 100)}%</span>
+          <input
+            type="range"
+            min={0}
+            max={95}
+            step={5}
+            value={Math.round((1 - (w.opacity ?? 1)) * 100)}
+            onPointerDown={checkpoint}
+            onKeyDown={checkpoint}
+            onChange={(e) => {
+              const t = Number(e.target.value) / 100;
+              updateWall(w.id, { opacity: t > 0 ? 1 - t : undefined }, { history: false });
+            }}
+            aria-label="墙体透明度"
+          />
+        </label>
         <div className="muted small">起点 ({w.a.x.toFixed(2)}, {w.a.y.toFixed(2)}) → 终点 ({w.b.x.toFixed(2)}, {w.b.y.toFixed(2)}) m</div>
         <div className="muted small">门窗 {openingCount} 个 · 拖动端点修改墙体，相连墙角一起移动</div>
       </div>
@@ -249,13 +310,14 @@ function SceneProps() {
         </div>
         <label className="check"><input type="checkbox" checked={s.snapToGrid} onChange={(e) => updateSettings({ snapToGrid: e.target.checked })} /> 吸附网格</label>
         <label className="check"><input type="checkbox" checked={s.snapToWalls} onChange={(e) => updateSettings({ snapToWalls: e.target.checked })} /> 家具吸附墙壁</label>
+        <label className="check"><input type="checkbox" checked={s.keepInsideWalls !== false} onChange={(e) => updateSettings({ keepInsideWalls: e.target.checked })} /> 家具不穿墙、不出室外</label>
         <label className="check"><input type="checkbox" checked={s.preventCollisions} onChange={(e) => updateSettings({ preventCollisions: e.target.checked })} /> 阻止碰撞（否则仅高亮）</label>
       </div>
       {bg && (
         <div className="section">
           <h3>户型图</h3>
           <div className="kv"><span>比例</span><b>{(1 / bg.metersPerPixel).toFixed(1)} px/m</b></div>
-          <label className="field"><span>不透明度</span><input type="range" min={0.05} max={1} step={0.05} value={bg.opacity} onChange={(e) => updateBackground({ opacity: Number(e.target.value) })} /></label>
+          <FrontWallTransparency />
           <label className="check"><input type="checkbox" checked={bg.visible} onChange={(e) => updateBackground({ visible: e.target.checked })} /> 显示</label>
           <div className="row">
             <button onClick={() => useScene.getState().setTool('calibrate')}>校准比例</button>

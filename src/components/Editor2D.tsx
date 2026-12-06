@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
-import { snapFurniture, useScene } from '../store/sceneStore';
+import { fitInsideWalls, snapFurniture, useScene } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
+import { useRuntime } from '../store/runtimeStore';
 import type { FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
 import {
   add,
@@ -20,6 +21,7 @@ import {
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { walkStart, WALK_RADIUS } from '../lib/walkStart';
+import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 
 const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
@@ -66,6 +68,8 @@ export function Editor2D() {
   const tool = useScene((s) => s.tool);
   const selection = useScene((s) => s.selection);
   const collisions = useScene((s) => s.collisions);
+  const rooms = useMemo(() => sceneRooms(scene), [scene.walls, scene.rooms]); // eslint-disable-line react-hooks/exhaustive-deps
+  const highlight = useRuntime((s) => s.highlightRoom);
   const showDims = usePrefs((s) => s.showDimensions);
   // the walk entry marker only matters while walking in the 3D pane
   const walkVisible = useScene((s) => s.viewMode === 'walk' && s.layout !== '2d');
@@ -232,7 +236,10 @@ export function Editor2D() {
   const furnitureDropAt = (e: React.DragEvent) => {
     const make = getDraggedFurniture(e);
     const p = make && dropPoint(e);
-    return make && p ? snapFurniture(make({ x: p.x, y: p.y }), useScene.getState().scene) : null;
+    if (!make || !p) return null;
+    const scene = useScene.getState().scene;
+    const f = snapFurniture(make({ x: p.x, y: p.y }), scene, { orient: true });
+    return fitInsideWalls(f, scene) ?? f;
   };
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -297,6 +304,41 @@ export function Editor2D() {
           <Grid view={view} size={size} step={scene.settings.gridSize} />
         </Layer>
 
+        <Layer listening={false}>
+          {rooms && highlight != null && highlight < rooms.rooms.length && <RoomHighlight map={rooms} index={highlight} />}
+        </Layer>
+        <Layer listening={tool === 'select'}>
+          {rooms?.rooms.map((r) => (
+            <Text
+              key={r.index}
+              onClick={(e) => {
+                e.cancelBubble = true;
+                const st = useRuntime.getState();
+                st.setHighlightRoom(st.highlightRoom === r.index ? null : r.index);
+              }}
+              onDblClick={(e) => {
+                e.cancelBubble = true;
+                const name = window.prompt('房间名称（留空恢复默认）', r.name);
+                if (name == null) return;
+                const v = name.trim();
+                if (v !== r.name) useScene.getState().updateRoom(r.index, { name: v || undefined });
+              }}
+              onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'text')}
+              onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
+              // auto width, centred on the room, so only the words take clicks
+              ref={(n) => {
+                n?.offsetX(n.width() / 2);
+              }}
+              x={r.centre.x}
+              y={r.centre.y - 7 * px}
+              text={`${r.locked ? '🔒 ' : ''}${r.name}`}
+              fontSize={11 * px}
+              fill={highlight === r.index ? '#0058a3' : r.locked ? '#9a6b00' : '#9aa0a8'}
+              fontStyle="bold"
+            />
+          ))}
+        </Layer>
+
         <Layer>
           {scene.walls.map((w) => (
             <WallShape key={w.id} wall={w} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
@@ -305,17 +347,21 @@ export function Editor2D() {
             const w = scene.walls.find((x) => x.id === o.wallId);
             return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select'} /> : null;
           })}
-          {scene.furniture.map((f) => (
-            <FurnitureShape
-              key={f.id}
-              item={f}
-              px={px}
-              selected={selection?.kind === 'furniture' && selection.id === f.id}
-              colliding={!!collisions[f.id]}
-              interactive={tool === 'select'}
-              showDims={showDims}
-            />
-          ))}
+          {scene.furniture.map((f) => {
+            const ri = rooms ? roomIndexAt(rooms, f.position) : -1;
+            return (
+              <FurnitureShape
+                key={f.id}
+                item={f}
+                px={px}
+                selected={selection?.kind === 'furniture' && selection.id === f.id}
+                colliding={!!collisions[f.id]}
+                interactive={tool === 'select'}
+                locked={ri >= 0 && !!rooms?.rooms[ri].locked}
+                showDims={showDims}
+              />
+            );
+          })}
           {selection?.kind === 'wall' && tool === 'select' && (() => {
             const w = scene.walls.find((x) => x.id === selection.id);
             return w ? <WallHandles wall={w} px={px} snap={(p) => snapPoint(p, null)} /> : null;
@@ -679,7 +725,40 @@ function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 't
   );
 }
 
-function FurnitureShape({ item: f, px, selected, colliding, interactive, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; showDims: boolean }) {
+/** a room's floor tinted blue, drawn as horizontal runs of its mask cells */
+function RoomHighlight({ map, index }: { map: RoomMap; index: number }) {
+  const runs = useMemo(() => {
+    const { mask, labels } = map;
+    const out: number[] = []; // x, y, w triples per run
+    for (let r = 0; r < mask.rows; r++) {
+      let start = -1;
+      for (let c = 0; c <= mask.cols; c++) {
+        const on = c < mask.cols && labels[r * mask.cols + c] === index;
+        if (on && start < 0) start = c;
+        if (!on && start >= 0) {
+          out.push(mask.x + start * mask.res, mask.y + r * mask.res, (c - start) * mask.res);
+          start = -1;
+        }
+      }
+    }
+    return out;
+  }, [map, index]);
+  const res = map.mask.res;
+  return (
+    <Shape
+      sceneFunc={(ctx, shape) => {
+        ctx.beginPath();
+        // a hair of overlap so neighbouring rows don't show seams
+        for (let i = 0; i < runs.length; i += 3) ctx.rect(runs[i], runs[i + 1], runs[i + 2], res * 1.02);
+        ctx.closePath();
+        ctx.fillShape(shape);
+      }}
+      fill="rgba(0, 88, 163, 0.16)"
+    />
+  );
+}
+
+function FurnitureShape({ item: f, px, selected, colliding, interactive, locked, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; locked: boolean; showDims: boolean }) {
   const { select, dragFurniture, checkpoint, updateFurniture } = useScene.getState();
   const { width: w, depth: d } = f.dims;
   const stroke = colliding ? '#e4572e' : selected ? '#0058a3' : '#5b6270';
@@ -689,7 +768,7 @@ function FurnitureShape({ item: f, px, selected, colliding, interactive, showDim
       x={f.position.x}
       y={f.position.y}
       rotation={deg(f.rotation)}
-      draggable={interactive}
+      draggable={interactive && !locked}
       listening={interactive}
       onMouseDown={(e) => {
         e.cancelBubble = true;
@@ -739,7 +818,7 @@ function FurnitureShape({ item: f, px, selected, colliding, interactive, showDim
         fill="#1b1e23"
         listening={false}
       />
-      {selected && interactive && (
+      {selected && interactive && !locked && (
         <RotateHandle
           distance={d / 2 + 22 * px}
           px={px}

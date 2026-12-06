@@ -25,6 +25,8 @@ export interface Wall {
   thickness: number;
   /** metres; falls back to scene.settings.wallHeight when undefined */
   height?: number;
+  /** 3D opacity, 0–1; undefined = solid */
+  opacity?: number;
 }
 
 export type OpeningType = 'door' | 'window';
@@ -87,6 +89,10 @@ export interface FurnitureItem {
   doors?: number;
   /** number of shelf boards of a shelving item (lib/appliances); undefined = its default */
   shelves?: number;
+  /** draw a mattress on the bed deck in 3D; undefined = on for bare bed frames (lib/bedMattress) */
+  mattress?: boolean;
+  /** dims were enlarged once to match the loaded 3D model (catalogue size was too small) */
+  fittedToModel?: boolean;
 }
 
 export interface BackgroundImage {
@@ -114,6 +120,8 @@ export interface SceneSettings {
   snapToWalls: boolean;
   /** if true, a drag that would collide is rejected */
   preventCollisions: boolean;
+  /** furniture may not cut into walls or leave the indoors; undefined = on */
+  keepInsideWalls?: boolean;
   /**
    * Where first-person walking starts: an opening id (door), "centre" for the
    * plan centre, or undefined for the first door.
@@ -123,6 +131,20 @@ export interface SceneSettings {
   wallColor?: string;
   /** floor material id (see lib/floorMaterials); undefined = default oak */
   floorMaterial?: string;
+}
+
+/**
+ * What the user set for a room. Rooms themselves are not stored: they are the
+ * floor areas the walls enclose (lib/rooms). A room keeps its settings through
+ * wall edits by owning the entry whose anchor lies inside it.
+ */
+export interface RoomMeta {
+  id: string;
+  /** a plan point inside the room */
+  anchor: Vec2;
+  name?: string;
+  /** furniture in a locked room cannot be moved or rotated, nor moved in */
+  locked?: boolean;
 }
 
 export interface Scene {
@@ -136,6 +158,7 @@ export interface Scene {
   walls: Wall[];
   openings: Opening[];
   furniture: FurnitureItem[];
+  rooms?: RoomMeta[];
   /** true for the built-in starter room; it is replaced when a floor plan is uploaded */
   demo?: boolean;
 }

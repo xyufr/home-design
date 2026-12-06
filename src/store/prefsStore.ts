@@ -30,7 +30,7 @@ export const usePrefs = create<PrefsState>()(
       frontWalls: 'transparent',
       setFrontWalls: (frontWalls) => set({ frontWalls }),
       frontWallOpacity: 0.18,
-      setFrontWallOpacity: (v) => set({ frontWallOpacity: Math.min(0.8, Math.max(0.05, v)) }),
+      setFrontWallOpacity: (v) => set({ frontWallOpacity: Math.min(0.95, Math.max(0.05, v)) }),
       setRemoteIkeaAssets: (remoteIkeaAssets) => set({ remoteIkeaAssets }),
       setShowDimensions: (showDimensions) => set({ showDimensions }),
     }),

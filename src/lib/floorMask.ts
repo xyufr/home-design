@@ -13,6 +13,8 @@ export interface FloorMask {
   inside: Uint8Array;
   /** true when the walls enclose nothing and the whole bounding box is used */
   fallback: boolean;
+  /** 1 = covered by a wall (openings ignored), row-major */
+  wall: Uint8Array;
 }
 
 const MAX_CELLS = 900;
@@ -91,7 +93,7 @@ export function floorMask(walls: Wall[], preferredRes = 0.05): FloorMask | null 
     inside.fill(0);
     for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) inside[r * cols + c] = 1;
   }
-  return { x, y, res, cols, rows, inside, fallback };
+  return { x, y, res, cols, rows, inside, fallback, wall };
 }
 
 export function maskAt(m: FloorMask, px: number, py: number) {

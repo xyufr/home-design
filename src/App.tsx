@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScene } from './store/sceneStore';
+import { useRuntime } from './store/runtimeStore';
 import { Toolbar, TOOL_KEYS } from './components/Toolbar';
 import { LibraryPanel } from './components/LibraryPanel';
 import { PropertiesPanel } from './components/PropertiesPanel';
@@ -37,6 +38,15 @@ export default function App() {
       .catch(() => useScene.getState().loadScene(demoScene()))
       .finally(() => window.dispatchEvent(new Event('irp:fit')));
   }, []);
+
+  // room indices follow the walls: a wall edit or another project drops the highlight
+  useEffect(
+    () =>
+      useScene.subscribe((st, prev) => {
+        if (st.scene.walls !== prev.scene.walls && useRuntime.getState().highlightRoom != null) useRuntime.getState().setHighlightRoom(null);
+      }),
+    [],
+  );
 
   // autosave to IndexedDB 1.5 s after the last change
   useEffect(() => {

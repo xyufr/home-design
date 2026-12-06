@@ -237,6 +237,64 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <circle cx="62" cy="29" r="1.6" fill="currentColor" />
       </>
     ),
+    gatelegCabinet: (
+      <>
+        <path d="M10 16h60v4H10z" {...p} />
+        <rect x="12" y="21" width="56" height="35" {...p} />
+        <path d="M12 28h20M36 28h32M12 35h28M44 35h24M12 42h16M32 42h36M12 49h34M50 49h18" {...thin} />
+        <path d="M15 56v7M20 56v7M60 56v7M65 56v7" {...p} />
+      </>
+    ),
+    shakerCabinet: (
+      <>
+        <path d="M18 6h44v3H18z" {...p} />
+        <rect x="20" y="9" width="40" height="55" {...p} />
+        <path d="M20 37h40M40 11v24M40 39v23" {...p} />
+        <rect x="24" y="14" width="12" height="17" {...thin} />
+        <rect x="44" y="14" width="12" height="17" {...thin} />
+        <rect x="24" y="43" width="12" height="15" {...thin} />
+        <rect x="44" y="43" width="12" height="15" {...thin} />
+        <path d="M37.5 27v3M42.5 27v3M37.5 42v3M42.5 42v3" {...p} />
+        <path d="M21 64v4M59 64v4" {...p} />
+      </>
+    ),
+    hallTree: (
+      <>
+        <path d="M12 72V6h56v66M34 6v42" {...p} />
+        <rect x="15" y="10" width="16" height="26" {...thin} />
+        <path d="M38 18h28M42 18v5M50 18v5M58 18v5" {...thin} />
+        <path d="M8 48h64v3H8z" {...p} />
+        <path d="M10 51v21M70 51v21M10 61h60M10 70h60" {...thin} />
+      </>
+    ),
+    bathtub: (
+      <>
+        <rect x="6" y="22" width="68" height="36" rx="3" {...p} />
+        <rect x="14" y="27" width="52" height="26" rx="10" {...thin} />
+        <circle cx="21" cy="40" r="2" {...thin} />
+        <path d="M6 64h68M10 58v6M70 58v6" {...thin} />
+      </>
+    ),
+    vanity: (
+      <>
+        <path d="M14 18h52v5H14z" {...p} />
+        <path d="M30 20h20" {...thin} />
+        <path d="M40 18v-7h5" {...thin} />
+        <rect x="16" y="23" width="48" height="16" {...p} />
+        <rect x="16" y="40" width="48" height="16" {...p} />
+        <path d="M22 27h36M22 44h36" {...p} />
+        <path d="M40 56v8h8" {...thin} />
+      </>
+    ),
+    toilet: (
+      <>
+        <rect x="24" y="6" width="32" height="24" rx="3" {...p} />
+        <path d="M37 6v-2h6v2" {...thin} />
+        <path d="M32 30v4h16v-4" {...thin} />
+        <path d="M18 38c0-3 4-4 22-4s22 1 22 4v4c0 6-8 10-22 10s-22-4-22-10z" {...p} />
+        <path d="M30 52l2 14h16l2-14" {...p} />
+      </>
+    ),
     radiator: (
       <>
         {[12, 21, 30, 39, 48, 57, 66].map((x) => <rect key={x} x={x - 3} y="18" width="6" height="40" rx="3" {...thin} />)}

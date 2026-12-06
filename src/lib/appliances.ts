@@ -8,10 +8,10 @@ import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bathtub' | 'vanity' | 'toilet';
 
 /** 'other' items (built-in fittings such as a bar counter) live in the 其他 tab */
-export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other';
+export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture';
 
 export interface ApplianceDef {
   id: string;
@@ -54,7 +54,10 @@ export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = [
   { id: 'climate', label: '空调暖通' },
 ];
 
-export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = [{ id: 'other', label: '固定装置' }];
+export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = [
+  { id: 'other', label: '固定装置' },
+  { id: 'furniture', label: '家具' },
+];
 
 const WHITE = '#f2f2f0';
 const STEEL = '#c4c7ca';
@@ -87,6 +90,12 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'base-cabinet', kind: 'baseCabinet', group: 'other', name: '底柜 (抽屉+门)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
   { id: 'wall-shelves', kind: 'wallShelves', group: 'other', name: '墙面层架', type: 'Wall-mounted shelving on rails', dims: d(80, 38, 180), elevation: 0, color: '#f4f3ef', shelves: 4 },
   { id: 'sliding-wardrobe', kind: 'slidingWardrobe', group: 'other', name: '墙柜 (推拉门)', type: 'Built-in wardrobe, floral sliding doors', dims: d(240, 65, 248), elevation: 0, color: '#f6f5f2', doors: 3 },
+  { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'furniture', name: '折叠桌柜 (双翻板)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
+  { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'furniture', name: '四门储物柜 (白色)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
+  { id: 'hall-tree', kind: 'hallTree', group: 'furniture', name: '鞋凳衣帽架 (带镜)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
+  { id: 'bathtub', kind: 'bathtub', group: 'other', name: '浴缸 (嵌入式，瓷砖面板)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
+  { id: 'vanity', kind: 'vanity', group: 'other', name: '洗漱台 (台盆+双抽屉)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
+  { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
   { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];
 

@@ -6,12 +6,13 @@ import { projectsDb } from '../lib/db';
 import { recognizers } from '../services/recognition';
 import { isDemoScene } from '../lib/demoScene';
 
-const tools: { id: Tool; label: string; key: string; icon: string }[] = [
+// `hidden` tools have no toolbar button but keep their keyboard shortcut
+const tools: { id: Tool; label: string; key: string; icon: string; hidden?: boolean }[] = [
   { id: 'select', label: '选择', key: 'V', icon: '↖' },
   { id: 'pan', label: '平移', key: 'H', icon: '✋' },
-  { id: 'wall', label: '墙', key: 'W', icon: '▭' },
-  { id: 'door', label: '门', key: 'D', icon: '⌒' },
-  { id: 'window', label: '窗', key: 'N', icon: '⊟' },
+  { id: 'wall', label: '墙', key: 'W', icon: '▭', hidden: true },
+  { id: 'door', label: '门', key: 'D', icon: '⌒', hidden: true },
+  { id: 'window', label: '窗', key: 'N', icon: '⊟', hidden: true },
   { id: 'calibrate', label: '校准', key: 'C', icon: '⇔' },
 ];
 const views: { id: ViewMode; label: string }[] = [
@@ -114,7 +115,7 @@ export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
 
       <div className="sep" />
       <div className="seg">
-        {tools.map((t) => (
+        {tools.filter((t) => !t.hidden).map((t) => (
           <button key={t.id} className={tool === t.id ? 'active' : ''} onClick={() => setTool(t.id)} title={`${t.label} (${t.key})`}>
             <span className="ico">{t.icon}</span>{t.label}
           </button>
@@ -208,13 +209,13 @@ function SettingsMenu() {
           <input
             type="range"
             min={5}
-            max={80}
-            step={1}
-            value={Math.round(frontWallOpacity * 100)}
-            onChange={(e) => setFrontWallOpacity(Number(e.target.value) / 100)}
-            aria-label="透明墙不透明度"
+            max={95}
+            step={5}
+            value={Math.round((1 - frontWallOpacity) * 100)}
+            onChange={(e) => setFrontWallOpacity(1 - Number(e.target.value) / 100)}
+            aria-label="透明墙透明度"
           />
-          <b className="mono">{Math.round(frontWallOpacity * 100)}%</b>
+          <b className="mono">{Math.round((1 - frontWallOpacity) * 100)}%</b>
         </label>
       )}
       <hr />

@@ -51,4 +51,14 @@ describe('walk start', () => {
     expect(walkStart(s.walls, openings, [], 2.5, 0.25, WALK_ENTRY_CENTRE).position).toEqual({ x: 2.5, y: 2 });
     expect(walkStart(s.walls, openings, [], 2.5, 0.25, 'deleted').position.x).toBeCloseTo(4);
   });
+
+  it('turns down the passage when the door opens onto a wall close ahead', () => {
+    // door into a 1 m deep, 6 m long corridor running east
+    const w = (id: string, ax: number, ay: number, bx: number, by: number) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.1 });
+    const walls = [w('s', 0, 1, 6, 1), w('n', 0, 0, 6, 0), w('a', 0, 0, 0, 1), w('b', 6, 0, 6, 1)];
+    const door = { id: 'd', wallId: 's', type: 'door' as const, offset: 0.5, width: 0.6, height: 2.1, sill: 0 };
+    const { facing } = walkStart(walls, [door], [], 2.5, 0.2);
+    expect(facing.x).toBeCloseTo(1);
+    expect(facing.y).toBeCloseTo(0);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCollisions, furnitureCorners, polygonsOverlap, snapToWall } from './geometry';
+import { findCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
 import { wallSegments } from '../components/wallSegments';
 import type { FurnitureItem, Wall } from '../types/scene';
 
@@ -30,6 +30,42 @@ describe('geometry', () => {
     const below = snapToWall(item(2, -0.45), [wall])!;
     expect(below.position.y).toBeCloseTo(-0.35);
     expect(Math.abs(below.rotation)).toBeCloseTo(Math.PI);
+  });
+  it('snaps the nearest side of an item flush to a wall, keeping its orientation', () => {
+    // rotated 90°: the 1 m wide side faces the wall, so its half-extent across the wall is 0.5
+    const s = snapEdgesToWalls(item(2, 0.68, Math.PI / 2), [wall])!;
+    expect(s.position.y).toBeCloseTo(0.1 + 0.5);
+    expect(s.position.x).toBeCloseTo(2);
+    expect(s.rotation).toBeCloseTo(Math.PI / 2);
+    // slightly off-square items are squared up
+    const tilted = snapEdgesToWalls(item(2, 0.4, 0.05), [wall])!;
+    expect(tilted.rotation).toBeCloseTo(0);
+    expect(tilted.position.y).toBeCloseTo(0.35);
+    // too far, or past the wall's end: no snap
+    expect(snapEdgesToWalls(item(2, 0.8), [wall])).toBeNull();
+    expect(snapEdgesToWalls(item(5, 0.4), [wall])).toBeNull();
+  });
+  it('snaps into a corner against two walls', () => {
+    const side: Wall = { id: 's', a: { x: 0, y: 0 }, b: { x: 0, y: 4 }, thickness: 0.2 };
+    const s = snapEdgesToWalls(item(0.7, 0.4), [wall, side])!;
+    expect(s.position.x).toBeCloseTo(0.6);
+    expect(s.position.y).toBeCloseTo(0.35);
+    expect(s.wallIds.sort()).toEqual(['s', 'w']);
+  });
+  it('pushes an item out of a wall it cuts into', () => {
+    // wall face at y = 0.1; item 0.5 deep centred at y = 0.2 cuts in by 0.15
+    const p = pushOutOfWalls(item(2, 0.2), [wall])!;
+    expect(p.y).toBeCloseTo(0.35, 2);
+    expect(p.x).toBeCloseTo(2);
+    // coming from inside the room, even a deep overlap goes back inside
+    const back = pushOutOfWalls(item(2, -0.05), [wall], { x: 2, y: 1 })!;
+    expect(back.y).toBeCloseTo(0.35, 2);
+    expect(pushOutOfWalls(item(2, 1), [wall])).toEqual({ x: 2, y: 1 });
+  });
+  it('gives up when an item cannot fit between two walls', () => {
+    const other: Wall = { id: 'o', a: { x: 0, y: 0.4 }, b: { x: 4, y: 0.4 }, thickness: 0.2 };
+    // 0.1 m gap between the faces, item 0.5 deep
+    expect(pushOutOfWalls(item(2, 0.2), [wall, other])).toBeNull();
   });
   it('splits walls around openings', () => {
     const segs = wallSegments(wall, [{ id: 'o', wallId: 'w', type: 'window', offset: 2, width: 1, height: 1, sill: 1 }], 2.5);

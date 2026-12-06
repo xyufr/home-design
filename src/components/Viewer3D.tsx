@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
-import { normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
+import { fitInsideWalls, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { BackgroundImage, FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
@@ -15,6 +15,8 @@ import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
 import { applianceDef, cabinetDoors, shelfCount } from '../lib/appliances';
+import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress } from '../lib/bedMattress';
+import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
@@ -47,7 +49,9 @@ export function Viewer3D() {
     const ray = make && rayAt(e);
     const p = ray?.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (!make || !p) return null;
-    return snapFurniture(make({ x: p.x, y: p.z }), useScene.getState().scene);
+    const scene = useScene.getState().scene;
+    const f = snapFurniture(make({ x: p.x, y: p.z }), scene, { orient: true });
+    return fitInsideWalls(f, scene) ?? f;
   };
 
   /** palette door / window under the cursor → an opening on the wall it points at */
@@ -206,6 +210,7 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
     <group>
       <Floor />
       <RoomFloor mask={mask} />
+      <RoomHighlight3D />
       {scene.background?.visible && <FloorPlanImage bg={scene.background} />}
       {scene.walls.map((w) => (
         <Wall3D
@@ -324,6 +329,44 @@ function RoomFloor({ mask }: { mask: FloorMask | null }) {
   );
 }
 
+/** the highlighted room's floor tinted blue, just above the floor */
+function RoomHighlight3D() {
+  const walls = useScene((s) => s.scene.walls);
+  const meta = useScene((s) => s.scene.rooms);
+  const index = useRuntime((s) => s.highlightRoom);
+  const map = useMemo(() => sceneRooms({ walls, rooms: meta }), [walls, meta]);
+  const tex = useMemo(() => (map && index != null && index < map.rooms.length ? roomAlpha(map, index) : null), [map, index]);
+  useEffect(() => () => tex?.dispose(), [tex]);
+  if (!map || !tex) return null;
+  const { mask } = map;
+  const w = mask.cols * mask.res;
+  const h = mask.rows * mask.res;
+  return (
+    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.006, mask.y + h / 2]} raycast={() => null} renderOrder={1}>
+      <planeGeometry args={[w, h]} />
+      <meshBasicMaterial color="#2f86d6" alphaMap={tex} transparent opacity={0.35} depthWrite={false} />
+    </mesh>
+  );
+}
+
+function roomAlpha(map: RoomMap, index: number) {
+  const { cols, rows } = map.mask;
+  const data = new Uint8Array(cols * rows * 4);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v = map.labels[r * cols + c] === index ? 255 : 0;
+      // texture row 0 is the plane's bottom edge = the plan's largest y
+      const i = ((rows - 1 - r) * cols + c) * 4;
+      data[i] = data[i + 1] = data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 function FloorPlanImage({ bg }: { bg: BackgroundImage }) {
   const tex = useMemo(() => {
     const t = new THREE.TextureLoader().load(bg.src);
@@ -392,7 +435,8 @@ function Wall3D({
     if (n.dot(new THREE.Vector3(mid.x - cx, 0, mid.z - cz)) < 0) n.negate();
     return n;
   }, [wall, mid, cx, cz, outdoors]);
-  const faded = useRef(false);
+  /** 0 solid · 1 lowered · 2 auto-faded (click-through) · 3 user-translucent */
+  const faded = useRef(0);
   useFrame(({ camera }) => {
     if (!ref.current) return;
     let front = false;
@@ -404,19 +448,24 @@ function Wall3D({
     // lowered mode: shrink; otherwise full height
     ref.current.scale.y = ease(ref.current.scale.y, front && frontWalls === 'lowered' ? CUTAWAY_SCALE : 1, 0.005);
     // transparent mode: fade (a selected wall stays a little more visible)
-    const targetOpacity = front && frontWalls === 'transparent' ? (selected ? Math.max(0.4, seeThrough) : seeThrough) : 1;
+    const fade = front && frontWalls === 'transparent' ? (selected ? Math.max(0.4, seeThrough) : seeThrough) : 1;
+    // the wall's own opacity (set in its properties) caps the automatic fade
+    const targetOpacity = Math.min(fade, wall.opacity ?? 1);
     material.opacity = ease(material.opacity, targetOpacity, 0.01);
     const see = material.opacity < 0.99;
     material.transparent = see;
     material.depthWrite = !see;
-    const hidden = see || ref.current.scale.y < 0.6;
+    // auto-faded front walls hide their openings and let clicks through; a wall
+    // made translucent by the user keeps its doors / windows and stays clickable
+    const autoFaded = see && fade < 0.99;
+    const hidden = autoFaded || ref.current.scale.y < 0.6;
     if (openingsRef.current) openingsRef.current.visible = !hidden;
-    // a faded wall neither blocks clicks on what is behind it nor shades the room
-    if (hidden !== faded.current && segsRef.current) {
-      faded.current = hidden;
+    const state = hidden ? (autoFaded ? 2 : 1) : see ? 3 : 0;
+    if (state !== faded.current && segsRef.current) {
+      faded.current = state;
       for (const m of segsRef.current.children as THREE.Mesh[]) {
-        m.castShadow = !hidden;
-        m.raycast = hidden && see ? noRaycast : THREE.Mesh.prototype.raycast;
+        m.castShadow = state === 0;
+        m.raycast = state === 2 ? noRaycast : THREE.Mesh.prototype.raycast;
       }
     }
   });
@@ -428,10 +477,10 @@ function Wall3D({
           <mesh
             key={i}
             position={[(s.from + s.to) / 2, (s.bottom + s.top) / 2, 0]}
-            castShadow={!faded.current}
+            castShadow={faded.current === 0}
             receiveShadow
             material={material}
-            raycast={faded.current && material.transparent ? noRaycast : undefined}
+            raycast={faded.current === 2 ? noRaycast : undefined}
             onClick={(e) => {
               e.stopPropagation();
               select({ kind: 'wall', id: wall.id });
@@ -447,6 +496,27 @@ function Wall3D({
         ))}
         {ghost && <Opening3D opening={ghost} wall={wall} selected={false} ghost />}
       </group>
+    </group>
+  );
+}
+
+/** generic white mattress resting on a bed deck (see lib/bedMattress) */
+function Mattress({ deck }: { deck: { x: number; z: number; width: number; depth: number; y: number } }) {
+  const t = MATTRESS_THICKNESS;
+  const band = 0.035;
+  return (
+    <group position={[deck.x, deck.y, deck.z]}>
+      <mesh position={[0, t / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[deck.width, t, deck.depth]} />
+        <meshStandardMaterial color="#f4f2ed" roughness={0.95} />
+      </mesh>
+      {/* piped edges top and bottom */}
+      {[band / 2, t - band / 2].map((y) => (
+        <mesh key={y} position={[0, y, 0]}>
+          <boxGeometry args={[deck.width + 0.006, 0.008, deck.depth + 0.006]} />
+          <meshStandardMaterial color="#dcd8cf" roughness={0.9} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -471,6 +541,7 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
         setModel(g);
         const m = measure(g);
         useRuntime.getState().setMeshSize(item.id, m);
+        fitDimsToModel(item.id, m);
         useRuntime.getState().setModelError(item.id, null);
       })
       .catch((err: Error) => !cancelled && useRuntime.getState().setModelError(item.id, err.message));
@@ -481,6 +552,9 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
 
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
   const { width, depth, height } = item.dims;
+  const wantMattress = showsMattress(item);
+  const lowerDeck = hasLowerDeck(item);
+  const decks = useMemo(() => (model && wantMattress ? findBedDecks(model, lowerDeck) : []), [model, wantMattress, lowerDeck]);
   const hit = (e: ThreeEvent<PointerEvent>) => e.ray.intersectPlane(plane, new THREE.Vector3());
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -488,7 +562,7 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
     e.stopPropagation();
     const st = useScene.getState();
     st.select({ kind: 'furniture', id: item.id });
-    if (viewMode === 'walk' || st.tool !== 'select') return;
+    if (viewMode === 'walk' || st.tool !== 'select' || isFurnitureLocked(st.scene, item)) return;
     const p = hit(e);
     if (!p) return;
     st.checkpoint();
@@ -524,7 +598,10 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
       {appliance ? (
         <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} />
       ) : model ? (
-        <primitive object={model} />
+        <>
+          <primitive object={model} />
+          {decks.map((d, i) => <Mattress key={i} deck={d} />)}
+        </>
       ) : (
         <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
           <boxGeometry args={[width, height, depth]} />
@@ -756,6 +833,27 @@ function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boo
       <PerspectiveCamera key={`persp-${key}`} makeDefault position={[cx + dir.x, dir.y, cz + dir.z]} fov={fov} near={0.05} far={300} />
       <OrbitControls key={`persp-c-${key}`} makeDefault target={[cx, 0.6, cz]} enabled={!dragging} maxPolarAngle={Math.PI / 2.02} minDistance={0.5} maxDistance={80} />
     </>
+  );
+}
+
+/**
+ * Catalogue sizes are sometimes wrong (a 205 cm day-bed listed as 87×50), so
+ * the plan footprint is smaller than the model and the model pokes through
+ * walls. The first time a model loads noticeably larger than its item, grow
+ * the item to the model's size; the wall check then moves it clear. Done once
+ * per item, so a size the user sets afterwards is kept.
+ */
+const MODEL_FIT_TOLERANCE = 0.05;
+function fitDimsToModel(id: string, m: { width: number; depth: number; height: number }) {
+  const f = useScene.getState().scene.furniture.find((x) => x.id === id);
+  if (!f || f.fittedToModel || f.source !== 'ikea') return;
+  const { dims } = f;
+  if (m.width <= dims.width + MODEL_FIT_TOLERANCE && m.depth <= dims.depth + MODEL_FIT_TOLERANCE) return;
+  const round = (v: number) => Math.round(v * 100) / 100;
+  useScene.getState().updateFurniture(
+    id,
+    { dims: { width: round(Math.max(dims.width, m.width)), depth: round(Math.max(dims.depth, m.depth)), height: round(Math.max(dims.height, m.height)) }, fittedToModel: true },
+    { history: false },
   );
 }
 

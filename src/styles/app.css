@@ -293,7 +293,17 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 .library-tabs button.active .tab-count { background: var(--blue); color: #fff; }
 .placed { overflow: auto; padding: 6px 0 14px; }
 .placed-empty { padding: 16px 14px; }
-.placed-group h3 { margin: 10px 14px 4px; font-size: 12px; }
+.placed-group h3 { margin: 10px 14px 4px; font-size: 12px; display: flex; align-items: center; gap: 4px; min-height: 26px; }
+.placed-group.highlighted h3 .room-label { background: #dcebf8; color: var(--blue); }
+.placed-group h3 .room-label { cursor: pointer; padding: 1px 4px; margin-left: -4px; border-radius: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.placed-group h3 .room-name { font: inherit; font-weight: 700; padding: 1px 4px; width: 9em; }
+.placed-group h3 .group-fold { width: 18px; height: 22px; padding: 0; margin-left: -6px; color: var(--muted); font-size: 11px; }
+.placed-group h3 .room-edit { width: 22px; height: 22px; padding: 0; opacity: .35; font-size: 12px; }
+.placed-group h3:hover .room-edit { opacity: .8; }
+.placed-group h3 .room-lock { margin-left: auto; width: 26px; height: 26px; padding: 0; opacity: .45; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
+.placed-group h3 .room-lock:hover, .placed-group h3 .room-lock.on { opacity: 1; }
+.placed-group.locked h3 .room-lock { background: #fff4d6; border-radius: 4px; color: #b7791f; }
+.placed-group.locked .placed-row { color: #6b6f76; }
 .placed-group ul { list-style: none; margin: 0; padding: 0; }
 .placed-row { display: flex; align-items: center; gap: 8px; padding: 6px 14px; cursor: pointer; border-left: 3px solid transparent; }
 .placed-row:hover { background: #f3f3f0; }
@@ -307,3 +317,6 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 .placed-actions { flex: none; display: flex; gap: 2px; opacity: 0; transition: opacity .1s; }
 .placed-row:hover .placed-actions, .placed-row.active .placed-actions { opacity: 1; }
 .placed-actions .icon-btn { width: 26px; height: 26px; padding: 0; }
+
+fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.plain:disabled { opacity: .55; }

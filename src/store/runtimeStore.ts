@@ -7,6 +7,12 @@ interface RuntimeState {
   /** measured mesh bounds of loaded models, keyed by furniture id */
   meshSizes: Record<string, Dimensions>;
   modelErrors: Record<string, string>;
+  /** room shown highlighted in the 2D / 3D views (index in sceneRooms), null = none */
+  highlightRoom: number | null;
+  setHighlightRoom: (i: number | null) => void;
+  /** groups folded shut in the 已添加 list (by group id), for this session */
+  collapsedGroups: Record<string, boolean>;
+  toggleGroup: (id: string) => void;
   setDragging3D: (v: boolean) => void;
   setMeshSize: (id: string, d: Dimensions) => void;
   setModelError: (id: string, err: string | null) => void;
@@ -16,6 +22,10 @@ export const useRuntime = create<RuntimeState>((set) => ({
   dragging3D: false,
   meshSizes: {},
   modelErrors: {},
+  highlightRoom: null,
+  setHighlightRoom: (highlightRoom) => set({ highlightRoom }),
+  collapsedGroups: {},
+  toggleGroup: (id) => set((s) => ({ collapsedGroups: { ...s.collapsedGroups, [id]: !s.collapsedGroups[id] } })),
   setDragging3D: (dragging3D) => set({ dragging3D }),
   setMeshSize: (id, d) => set((s) => ({ meshSizes: { ...s.meshSizes, [id]: d } })),
   setModelError: (id, err) =>

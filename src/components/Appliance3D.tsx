@@ -1,5 +1,9 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import { RoundedBox } from '@react-three/drei';
 import { floralTexture, TILE_H, TILE_W } from '../lib/floralTexture';
+import { BIRCH_TILE, birchTexture } from '../lib/birchTexture';
+import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import type { ApplianceKind } from '../lib/appliances';
 import type { Dimensions } from '../types/scene';
 
@@ -337,6 +341,164 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'gatelegCabinet': {
+      // folded drop-leaf table: narrow fixed top on a recessed carcass, a
+      // butcher-block birch leaf hanging from hinges on each long side, and
+      // at each end the fixed leg beside the folded gate leg
+      const top = 0.028;
+      const leafT = 0.02;
+      const cd = d - 2 * (leafT + 0.004);
+      const foot = 0.07;
+      const leafTop = h - top - 0.012;
+      const leafH = leafTop - foot;
+      const bodyH = h - top - 0.03;
+      const lx = w / 2 - 0.035;
+      return (
+        <group>
+          <Box s={[w - 0.06, bodyH, cd - 0.03]} p={[0, 0.03 + bodyH / 2, 0]} c="#d6c19e" rough={0.7} />
+          {[-1, 1].map((sx) => [-0.05, 0].map((dx) => (
+            <Box key={`${sx}${dx}`} s={[0.045, h - top, 0.045]} p={[sx * (lx + dx), (h - top) / 2, dx < 0 ? 0.03 : -0.03]} c="#dcc6a2" rough={0.65} />
+          )))}
+          <Birch s={[w, top, cd]} p={[0, h - top / 2, 0]} />
+          {[-1, 1].map((sz) => (
+            <group key={sz}>
+              <Birch s={[w - 0.01, leafH, leafT]} p={[0, foot + leafH / 2, sz * (cd / 2 + 0.004 + leafT / 2)]} />
+              {[-1, 1].map((sx) => (
+                <Box key={sx} s={[0.07, 0.014, 0.004]} p={[sx * (w / 2 - 0.12), leafTop + 0.006, sz * (cd / 2 + 0.002)]} c="#2c2a28" rough={0.5} metal={0.4} />
+              ))}
+            </group>
+          ))}
+        </group>
+      );
+    }
+    case 'shakerCabinet': {
+      // painted cabinet: sides down to the floor as feet, a raised bottom rail,
+      // two pairs of framed-panel doors (tall pair above, shorter pair below)
+      // split by a fixed rail, block knobs at the centre seam, small dark
+      // hinges on the outer edges, and a slightly overhanging top
+      const cap = 0.025;
+      const side = 0.035;
+      const base = 0.07;
+      const midRail = 0.03;
+      const topRail = 0.035;
+      const fd = 0.02;
+      const cd = d - 0.012; // carcass depth under the top overhang
+      const cz = -d / 2 + cd / 2;
+      const fz = cz + cd / 2 - fd / 2; // doors flush-inset in the face frame
+      const inner = w - side * 2;
+      const bodyTop = h - cap;
+      const openH = bodyTop - base - midRail - topRail;
+      const upperH = openH * 0.56;
+      const lowerH = openH - upperH;
+      const lowerY = base + lowerH / 2;
+      const upperY = base + lowerH + midRail + upperH / 2;
+      const gap = 0.004;
+      const dw = inner / 2 - gap * 1.5;
+      const doorsAt = (y: number, dh: number, knobY: number) =>
+        [-1, 1].map((s) => {
+          const x = s * (gap / 2 + dw / 2);
+          return (
+            <group key={`${y}${s}`}>
+              <ShakerDoor w={dw} h={dh - gap * 2} t={fd} p={[x, y, fz]} c={color} />
+              <Box s={[0.022, 0.04, 0.02]} p={[s * (gap / 2 + 0.03), y + knobY, fz + fd / 2 + 0.01]} c="#c9c5bc" rough={0.35} metal={0.55} />
+              {[-1, 1].map((v) => (
+                <Box key={v} s={[0.006, 0.05, 0.004]} p={[s * (inner / 2 - 0.003), y + v * (dh / 2 - 0.12), fz + fd / 2 + 0.002]} c="#4a4744" rough={0.5} metal={0.4} />
+              ))}
+            </group>
+          );
+        });
+      return (
+        <group>
+          {/* back and carcass interior */}
+          <Box s={[inner, bodyTop - base, cd - fd]} p={[0, base + (bodyTop - base) / 2, cz - fd / 2]} c="#e7e4dd" rough={0.85} />
+          {[-1, 1].map((s) => (
+            <Box key={s} s={[side, bodyTop, cd]} p={[s * (w / 2 - side / 2), bodyTop / 2, cz]} rough={0.6} />
+          ))}
+          <Box s={[inner, 0.05, fd]} p={[0, base - 0.025, fz]} rough={0.6} />
+          <Box s={[inner, midRail, fd + 0.004]} p={[0, base + lowerH + midRail / 2, fz + 0.002]} rough={0.6} />
+          <Box s={[inner, topRail, fd]} p={[0, bodyTop - topRail / 2, fz]} rough={0.6} />
+          <Box s={[w + 0.02, cap, d + 0.006]} p={[0, h - cap / 2, -0.003 + 0.006]} rough={0.6} />
+          {doorsAt(upperY, upperH, -upperH * 0.22)}
+          {doorsAt(lowerY, lowerH, lowerH * 0.28)}
+        </group>
+      );
+    }
+    case 'hallTree': {
+      // black square-tube frame: a bench with a wooden seat and two mesh shoe
+      // shelves; behind it a tall frame split by a post, a mirror in the narrow
+      // left bay and a hook rail across the wider right bay
+      const t = 0.025;
+      const seatT = 0.03;
+      const seatY = Math.min(0.48, h * 0.3);
+      const legH = seatY - seatT;
+      const bx = w / 2 - t / 2;
+      const bz = d / 2 - t / 2;
+      const backZ = -d / 2 + t / 2;
+      const midX = -w / 2 + w * 0.35;
+      const mirrorBot = h * 0.56;
+      const mirrorTop = h - t - 0.015;
+      const hookY = h * 0.88;
+      const shelves = [0.06, legH * 0.52];
+      const right0 = midX + t;
+      const right1 = w / 2 - t;
+      const hooks = 5;
+      const metal = { c: FRAME_BLACK, rough: 0.55, metal: 0.4 };
+      return (
+        <group>
+          {/* bench legs (back ones are the tall posts) */}
+          {[-1, 1].map((sx) => (
+            <Box key={sx} s={[t, legH, t]} p={[sx * bx, legH / 2, bz]} {...metal} />
+          ))}
+          {[-bx, bx].map((x) => (
+            <Box key={x} s={[t, h, t]} p={[x, h / 2, backZ]} {...metal} />
+          ))}
+          <Box s={[t, h - seatY, t]} p={[midX, seatY + (h - seatY) / 2, backZ]} {...metal} />
+          <Box s={[w, t, t]} p={[0, h - t / 2, backZ]} {...metal} />
+          {/* rails under the seat and round each shelf */}
+          {[legH - t / 2, ...shelves].map((y) => (
+            <group key={y}>
+              {[-1, 1].map((sz) => (
+                <Box key={sz} s={[w - t * 2, t * 0.8, t * 0.8]} p={[0, y, sz * bz]} {...metal} />
+              ))}
+              {[-1, 1].map((sx) => (
+                <Box key={sx} s={[t * 0.8, t * 0.8, d - t * 2]} p={[sx * bx, y, 0]} {...metal} />
+              ))}
+            </group>
+          ))}
+          {shelves.map((y) => (
+            <mesh key={y} position={[0, y + t * 0.4, 0]} receiveShadow>
+              <boxGeometry args={[w - t * 2, 0.004, d - t * 2]} />
+              <meshStandardMaterial color="#303133" roughness={0.6} metalness={0.3} transparent opacity={0.75} />
+            </mesh>
+          ))}
+          <Box s={[w, seatT, d]} p={[0, seatY - seatT / 2, 0]} rough={0.65} />
+          {/* mirror bay */}
+          <Box s={[midX + w / 2 - t, t * 0.8, t]} p={[(-w / 2 + t + midX) / 2, mirrorBot - t / 2, backZ]} {...metal} />
+          <mesh position={[(-w / 2 + t + midX) / 2, (mirrorBot + mirrorTop) / 2, backZ + t / 2 + 0.002]}>
+            <boxGeometry args={[midX + w / 2 - t - 0.01, mirrorTop - mirrorBot - 0.01, 0.004]} />
+            {/* no environment map to reflect: a pale, slightly glossy blue-grey reads as a mirror */}
+            <meshStandardMaterial color="#d3dee3" roughness={0.12} metalness={0.15} emissive="#b8c6cc" emissiveIntensity={0.25} />
+          </mesh>
+          {/* hook rail with hooks hanging forward */}
+          <Box s={[right1 - right0, t * 0.8, t * 0.8]} p={[(right0 + right1) / 2, hookY, backZ]} {...metal} />
+          {Array.from({ length: hooks }, (_, i) => {
+            const x = right0 + ((right1 - right0) * (i + 0.5)) / hooks;
+            return (
+              <group key={i} position={[x, hookY, backZ + t / 2]}>
+                <Box s={[0.006, 0.006, 0.07]} p={[0, 0.0, 0.035]} {...metal} />
+                <Box s={[0.006, 0.05, 0.006]} p={[0, 0.025, 0.07]} {...metal} />
+              </group>
+            );
+          })}
+        </group>
+      );
+    }
+    case 'toilet':
+      return <Toilet w={w} d={d} h={h} color={color} />;
+    case 'vanity':
+      return <Vanity w={w} d={d} h={h} color={color} />;
+    case 'bathtub':
+      return <Bathtub w={w} d={d} h={h} color={color} />;
     case 'robot': {
       const r = Math.min(w, d) / 2;
       return (
@@ -356,6 +518,309 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
 });
 
 /** one patterned sliding door with white aluminium edge profiles */
+function roundedRect(w: number, h: number, r: number, cx = 0, cy = 0) {
+  const s = new THREE.Shape();
+  const x0 = cx - w / 2, y0 = cy - h / 2;
+  s.moveTo(x0 + r, y0);
+  s.lineTo(x0 + w - r, y0);
+  s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+  s.lineTo(x0 + w, y0 + h - r);
+  s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+  s.lineTo(x0 + r, y0 + h);
+  s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+  s.lineTo(x0, y0 + r);
+  s.quadraticCurveTo(x0, y0, x0 + r, y0);
+  return s;
+}
+
+/**
+ * Built-in bathtub: white rim with a rounded basin cut into it, the basin
+ * seen from inside (walls and floor), a drain and overflow at the tap end,
+ * and a front panel of small white mosaic. Ends and back are plain panels
+ * that sit against the walls; there is no top, so the basin shows.
+ */
+function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const rimT = 0.03;
+  const side = Math.min(0.07, d * 0.1);
+  const end = Math.min(0.11, w * 0.07);
+  const bw = w - end * 2;
+  const bd = d - side * 2;
+  const r = Math.min(0.16, bd * 0.35);
+  const basinD = Math.max(0.15, h - rimT - 0.08);
+  const geo = useMemo(() => {
+    const rimShape = roundedRect(w, d, 0.01);
+    rimShape.holes.push(roundedRect(bw, bd, r));
+    const rim = new THREE.ExtrudeGeometry(rimShape, { depth: rimT, bevelEnabled: false, curveSegments: 10 });
+    const basin = new THREE.ExtrudeGeometry(roundedRect(bw, bd, r), { depth: basinD, bevelEnabled: false, curveSegments: 10 });
+    return { rim, basin };
+  }, [w, d, bw, bd, r, rimT, basinD]);
+  useEffect(
+    () => () => {
+      geo.rim.dispose();
+      geo.basin.dispose();
+    },
+    [geo],
+  );
+  const tiles = useMemo(() => {
+    const t = mosaicTexture().clone();
+    t.repeat.set(w / MOSAIC_TILE, (h - rimT) / MOSAIC_TILE);
+    t.needsUpdate = true;
+    return t;
+  }, [w, h]);
+  const panelT = 0.015;
+  const panelH = h - rimT;
+  const chrome = <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />;
+  const drainX = -bw / 2 + 0.13;
+  return (
+    <group>
+      {/* rim: shape lies in x/y, turned flat so the extrusion goes up */}
+      <mesh geometry={geo.rim} rotation-x={-Math.PI / 2} position={[0, h - rimT, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color={color} roughness={0.25} />
+      </mesh>
+      {/* basin, drawn from inside */}
+      <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow>
+        <meshStandardMaterial color={color} roughness={0.25} side={THREE.BackSide} />
+      </mesh>
+      {/* tiled front panel, plain back and ends */}
+      <mesh position={[0, panelH / 2, d / 2 - panelT / 2]} castShadow receiveShadow>
+        <boxGeometry args={[w, panelH, panelT]} />
+        <meshStandardMaterial map={tiles} roughness={0.35} />
+      </mesh>
+      <mesh position={[0, panelH / 2, -d / 2 + panelT / 2]}>
+        <boxGeometry args={[w, panelH, panelT]} />
+        <meshStandardMaterial color="#e9e8e4" roughness={0.6} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * (w / 2 - panelT / 2), panelH / 2, 0]}>
+          <boxGeometry args={[panelT, panelH, d - panelT * 2]} />
+          <meshStandardMaterial color="#e9e8e4" roughness={0.6} />
+        </mesh>
+      ))}
+      {/* drain in the floor, overflow on the end wall */}
+      <mesh position={[drainX, h - basinD + 0.003, 0]}>
+        <cylinderGeometry args={[0.035, 0.035, 0.006, 28]} />
+        {chrome}
+      </mesh>
+      <mesh position={[-bw / 2 + 0.004, h - rimT - 0.08, 0]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.03, 0.03, 0.008, 28]} />
+        {chrome}
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Close-coupled toilet: cistern against the wall with a push button on its
+ * lid, a short neck down to an oval bowl on a tapered pedestal, and a closed
+ * seat and lid. Bowl and seat are scaled cylinders (elliptical in plan).
+ */
+function Toilet({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const china = <meshStandardMaterial color={color} roughness={0.22} />;
+  const tankD = Math.min(0.18, d * 0.27);
+  const lidT = 0.025;
+  const seatY = Math.min(0.42, h * 0.52);
+  const tankBot = seatY + 0.01;
+  const tankH = h - lidT - tankBot;
+  const tankZ = -d / 2 + tankD / 2;
+  const bowlR = { x: w * 0.48, z: Math.min(0.25, (d - tankD) * 0.52) };
+  const bowlZ = d / 2 - bowlR.z;
+  const bowlTop = seatY - 0.03;
+  const bowlH = 0.16;
+  const footR = { x: w * 0.3, z: bowlR.z * 0.62 };
+  const ellipse = (rx: number, rz: number, y: number, hgt: number, top = 1, bottom = 1, key?: string, mat = china) => (
+    <mesh key={key} position={[0, y, 0]} scale={[rx, 1, rz]} castShadow receiveShadow>
+      <cylinderGeometry args={[top, bottom, hgt, 40]} />
+      {mat}
+    </mesh>
+  );
+  return (
+    <group>
+      {/* cistern and its lid */}
+      <RoundedBox args={[w * 0.97, tankH, tankD]} radius={0.02} smoothness={3} position={[0, tankBot + tankH / 2, tankZ]} castShadow receiveShadow>
+        {china}
+      </RoundedBox>
+      <RoundedBox args={[w, lidT, tankD + 0.01]} radius={0.01} smoothness={3} position={[0, h - lidT / 2, tankZ + 0.003]} castShadow>
+        {china}
+      </RoundedBox>
+      <mesh position={[0, h + 0.004, tankZ]}>
+        <cylinderGeometry args={[0.026, 0.026, 0.01, 28]} />
+        <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />
+      </mesh>
+      {/* neck joining cistern and bowl */}
+      <mesh position={[0, bowlTop - 0.01, -d / 2 + tankD + 0.035]} castShadow>
+        <boxGeometry args={[w * 0.5, 0.07, 0.08]} />
+        {china}
+      </mesh>
+      <group position={[0, 0, bowlZ]}>
+        {/* pedestal flaring slightly at the floor, then the bowl */}
+        {ellipse(footR.x, footR.z, (bowlTop - bowlH) / 2, bowlTop - bowlH, 0.85, 1, 'foot')}
+        {ellipse(bowlR.x, bowlR.z, bowlTop - bowlH / 2, bowlH, 1, 0.62, 'bowl')}
+        {/* seat ring and closed lid, the lid a shade warmer like plastic */}
+        {ellipse(bowlR.x * 1.01, bowlR.z * 1.01, bowlTop + 0.008, 0.016, 1, 1, 'seat')}
+        {ellipse(bowlR.x * 0.98, bowlR.z * 0.99, bowlTop + 0.027, 0.022, 0.97, 1, 'lid', <meshStandardMaterial color="#efe9df" roughness={0.35} />)}
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Bathroom vanity: wall-hung gloss cabinet with two equal drawers and long
+ * bar handles, a ceramic top with a rounded basin cut in (seen from inside),
+ * a mixer tap at the back, and the trap visible in the gap below. The carcass
+ * stops under the basin so the basin shows from above.
+ */
+function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const topT = 0.035;
+  const basinD = 0.13;
+  const bodyBot = Math.min(0.22, h * 0.25);
+  const bodyTop = h - topT;
+  const side = 0.016;
+  const fd = 0.018;
+  const bw = w - 0.12;
+  const bdp = d - 0.17;
+  const bz = 0.02; // basin a little forward of centre, tap behind it
+  const r = Math.min(0.08, bdp * 0.3);
+  const geo = useMemo(() => {
+    const topShape = roundedRect(w + 0.01, d + 0.01, 0.012);
+    // shape y becomes −z once turned flat, so the basin centre goes in at −bz
+    topShape.holes.push(roundedRect(bw, bdp, r, 0, -bz));
+    const top = new THREE.ExtrudeGeometry(topShape, { depth: topT, bevelEnabled: false, curveSegments: 10 });
+    const basin = new THREE.ExtrudeGeometry(roundedRect(bw, bdp, r, 0, -bz), { depth: basinD, bevelEnabled: false, curveSegments: 10 });
+    return { top, basin };
+  }, [w, d, bw, bdp, r]);
+  useEffect(
+    () => () => {
+      geo.top.dispose();
+      geo.basin.dispose();
+    },
+    [geo],
+  );
+  const gloss = <meshStandardMaterial color={color} roughness={0.18} />;
+  const ceramic = <meshStandardMaterial color="#fbfbf9" roughness={0.2} />;
+  const chrome = <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />;
+  const gap = 0.004;
+  const fh = (bodyTop - bodyBot - gap) / 2;
+  const fz = d / 2 - fd / 2;
+  const interiorTop = h - basinD - 0.01;
+  return (
+    <group>
+      {/* carcass: sides full height, back, bottom, and a closed box only below the basin */}
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * (w / 2 - side / 2), (bodyBot + bodyTop) / 2, -fd / 2]} castShadow receiveShadow>
+          <boxGeometry args={[side, bodyTop - bodyBot, d - fd]} />
+          {gloss}
+        </mesh>
+      ))}
+      <mesh position={[0, (bodyBot + bodyTop) / 2, -d / 2 + side / 2]}>
+        <boxGeometry args={[w - side * 2, bodyTop - bodyBot, side]} />
+        {gloss}
+      </mesh>
+      <mesh position={[0, (bodyBot + interiorTop) / 2, -fd / 2]} castShadow>
+        <boxGeometry args={[w - side * 2, interiorTop - bodyBot, d - fd - side * 2]} />
+        <meshStandardMaterial color="#ecebe8" roughness={0.6} />
+      </mesh>
+      {/* two drawer fronts with long bar handles near their top edge */}
+      {[0, 1].map((i) => {
+        const y = bodyBot + fh / 2 + i * (fh + gap);
+        return (
+          <group key={i}>
+            <mesh position={[0, y, fz]} castShadow receiveShadow>
+              <boxGeometry args={[w - 0.004, fh, fd]} />
+              {gloss}
+            </mesh>
+            <mesh position={[0, y + fh / 2 - 0.045, fz + fd / 2 + 0.012]}>
+              <boxGeometry args={[w * 0.8, 0.012, 0.012]} />
+              <meshStandardMaterial color="#eeeeec" roughness={0.3} metalness={0.2} />
+            </mesh>
+            {[-1, 1].map((s) => (
+              <mesh key={s} position={[s * (w * 0.4 - 0.01), y + fh / 2 - 0.045, fz + fd / 2 + 0.006]}>
+                <boxGeometry args={[0.01, 0.01, 0.012]} />
+                <meshStandardMaterial color="#eeeeec" roughness={0.3} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+      {/* ceramic top and basin */}
+      <mesh geometry={geo.top} rotation-x={-Math.PI / 2} position={[0, h - topT, 0]} castShadow receiveShadow>
+        {ceramic}
+      </mesh>
+      <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow>
+        <meshStandardMaterial color="#fbfbf9" roughness={0.2} side={THREE.BackSide} />
+      </mesh>
+      <mesh position={[0, h - basinD + 0.003, bz]}>
+        <cylinderGeometry args={[0.02, 0.02, 0.005, 24]} />
+        {chrome}
+      </mesh>
+      {/* mixer tap: body, spout reaching over the basin, lever */}
+      <group position={[0, h, -d / 2 + 0.05]}>
+        <mesh position={[0, 0.07, 0]}>
+          <cylinderGeometry args={[0.02, 0.022, 0.14, 24]} />
+          {chrome}
+        </mesh>
+        <mesh position={[0, 0.125, 0.05]}>
+          <boxGeometry args={[0.024, 0.018, 0.1]} />
+          {chrome}
+        </mesh>
+        <mesh position={[0, 0.155, -0.02]} rotation-x={-0.4}>
+          <boxGeometry args={[0.012, 0.012, 0.07]} />
+          {chrome}
+        </mesh>
+      </group>
+      {/* trap and wall pipes in the gap below */}
+      <mesh position={[0, (bodyBot + 0.06) / 2 + 0.03, -d / 2 + 0.12]}>
+        <cylinderGeometry args={[0.018, 0.018, bodyBot - 0.03, 16]} />
+        <meshStandardMaterial color="#e4e4e2" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.06, -d / 2 + 0.06]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[0.018, 0.018, 0.12, 16]} />
+        <meshStandardMaterial color="#e4e4e2" roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+/** framed-panel (shaker) door: stiles and rails around a recessed flat panel */
+function ShakerDoor({ w, h, t, p, c }: { w: number; h: number; t: number; p: [number, number, number]; c: string }) {
+  const f = Math.min(0.06, w * 0.16);
+  const panelT = t * 0.45;
+  const mat = <meshStandardMaterial color={c} roughness={0.55} />;
+  const piece = (s: [number, number, number], q: [number, number, number], k: string) => (
+    <mesh key={k} position={q} castShadow receiveShadow>
+      <boxGeometry args={s} />
+      {mat}
+    </mesh>
+  );
+  return (
+    <group position={p}>
+      {piece([w - f * 2, h - f * 2, panelT], [0, 0, -t / 2 + panelT / 2], 'panel')}
+      {piece([f, h, t], [-w / 2 + f / 2, 0, 0], 'l')}
+      {piece([f, h, t], [w / 2 - f / 2, 0, 0], 'r')}
+      {piece([w - f * 2, f, t], [0, h / 2 - f / 2, 0], 't')}
+      {piece([w - f * 2, f, t], [0, -h / 2 + f / 2, 0], 'b')}
+    </group>
+  );
+}
+
+/** box faced with the birch stave texture, the staves running along its longest side */
+function Birch({ s, p }: { s: [number, number, number]; p: [number, number, number] }) {
+  const map = useMemo(() => {
+    const t = birchTexture().clone();
+    // box UVs map each face 0–1; scale to the larger face dimension so staves keep their size
+    const along = Math.max(s[0], s[2]);
+    const across = s[1] > 0.1 ? s[1] : Math.min(s[0], s[2]);
+    t.repeat.set(along / BIRCH_TILE, across / BIRCH_TILE);
+    t.needsUpdate = true;
+    return t;
+  }, [s]);
+  return (
+    <mesh position={p} castShadow receiveShadow>
+      <boxGeometry args={s} />
+      <meshStandardMaterial map={map} roughness={0.6} />
+    </mesh>
+  );
+}
+
 function SlidingDoor({ w, h, x, y, z }: { w: number; h: number; x: number; y: number; z: number }) {
   const map = useMemo(() => {
     const t = floralTexture().clone();
@@ -414,6 +879,7 @@ function Hob({ w, d, y }: { w: number; d: number; y: number }) {
 }
 
 const GLASS = '#1d232b';
+const FRAME_BLACK = '#1f2022';
 const SEAM = '#b9bcbf';
 const HANDLE = '#d4d7da';
 /** light anodised aluminium (kept low-metal: the scene has no environment map to reflect) */

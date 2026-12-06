@@ -1,6 +1,6 @@
 import type { FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
 import { add, mul, perp, sceneBounds, wallDir } from './geometry';
-import { furnitureBlockers, resolveWalkPosition, walkBlockers } from './walkCollision';
+import { furnitureBlockers, resolveWalkPosition, walkBlockers, type Blocker } from './walkCollision';
 
 export interface WalkStart {
   position: Vec2;
@@ -10,8 +10,8 @@ export interface WalkStart {
   doorId?: string;
 }
 
-/** walker footprint radius (metres) */
-export const WALK_RADIUS = 0.25;
+/** walker footprint radius (metres): shoulder half-width, so narrow (~55 cm) doors still let you through */
+export const WALK_RADIUS = 0.2;
 
 /** `entry` value meaning "start at the plan centre" */
 export const WALK_ENTRY_CENTRE = 'centre';
@@ -19,6 +19,38 @@ export const WALK_ENTRY_CENTRE = 'centre';
 /** Display name of a door, numbered in the order doors were added. */
 export function doorLabel(door: Opening, index: number) {
   return `门 ${index + 1} · 宽 ${Math.round(door.width * 100)} cm`;
+}
+
+/** a view this open straight ahead is kept; otherwise turn to look down the longest clear line */
+const ENOUGH_VIEW = 1.5;
+
+/** how far a straight line from `p` along `dir` runs before hitting a wall or furniture (up to 10 m) */
+function clearance(p: Vec2, dir: Vec2, blockers: Blocker[]): number {
+  const step = 0.05;
+  for (let t = step; t <= 10; t += step) {
+    const q = add(p, mul(dir, t));
+    const r = resolveWalkPosition(q, 0.01, blockers, 1);
+    if (Math.abs(r.x - q.x) + Math.abs(r.y - q.y) > 1e-6) return t;
+  }
+  return 10;
+}
+
+/**
+ * Look into the room through the door — unless it opens onto a wall close
+ * ahead (a hall or a narrow passage); then turn, by up to 90°, to face the
+ * most open direction.
+ */
+function openestView(p: Vec2, inward: Vec2, blockers: Blocker[]): Vec2 {
+  if (clearance(p, inward, blockers) >= ENOUGH_VIEW) return inward;
+  let best = inward;
+  let bestLen = -1;
+  for (const deg of [0, -45, 45, -90, 90]) {
+    const a = (deg * Math.PI) / 180;
+    const dir = { x: inward.x * Math.cos(a) - inward.y * Math.sin(a), y: inward.x * Math.sin(a) + inward.y * Math.cos(a) };
+    const len = clearance(p, dir, blockers);
+    if (len > bestLen + 0.1) (best = dir), (bestLen = len);
+  }
+  return best;
 }
 
 /** how far inside the doorway the walker starts, beyond the wall face */
@@ -72,7 +104,8 @@ export function walkStart(
     // prefer the enclosed side; otherwise the side nearer the plan centre
     sides.sort((s1, s2) => Number(s2.inside) - Number(s1.inside) || s1.toCentre - s2.toCentre);
     const { dir, p } = sides[0];
-    return { position: resolveWalkPosition(p, radius, blockers, 6), facing: dir, doorId: o.id };
+    const position = resolveWalkPosition(p, radius, blockers, 6);
+    return { position, facing: openestView(position, dir, blockers), doorId: o.id };
   }
   return { position: resolveWalkPosition(centre, radius, blockers, 6), facing: { x: 0, y: -1 } };
 }

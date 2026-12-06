@@ -5,13 +5,15 @@ import {
   type BackgroundImage,
   type FurnitureItem,
   type Opening,
+  type RoomMeta,
   type Scene,
   type SceneSettings,
   type Selection,
   type Vec2,
   type Wall,
 } from '../types/scene';
-import { clampOpeningOffset, findCollisions, snapToWall, snapValue, wallLength } from '../lib/geometry';
+import { inLockedRoom, isIndoors, sceneRooms } from '../lib/rooms';
+import { clampOpeningOffset, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallLength } from '../lib/geometry';
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
 export type ViewMode = 'top' | 'iso' | 'perspective' | 'walk';
@@ -24,6 +26,7 @@ export const defaultSettings: SceneSettings = {
   snapToGrid: true,
   snapToWalls: true,
   preventCollisions: false,
+  keepInsideWalls: true,
 };
 
 export function createEmptyScene(name = '未命名项目'): Scene {
@@ -86,6 +89,8 @@ interface SceneState {
   /** drag with grid/wall snapping and collision rules applied */
   dragFurniture: (id: string, pos: Vec2) => void;
   rotateFurniture: (id: string, delta: number) => void;
+  /** name / lock a room (by its index in sceneRooms); creates its settings entry on first use */
+  updateRoom: (index: number, p: Partial<Pick<RoomMeta, 'name' | 'locked'>>) => void;
   duplicateSelection: () => void;
   deleteSelection: () => void;
 }
@@ -230,22 +235,59 @@ export const useScene = create<SceneState>((set, get) => {
       set({ selection: { kind: 'furniture', id } });
       return id;
     },
-    updateFurniture: (id, p, opts) =>
-      commit((s) => ({ ...s, furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...p } : f)) }), opts?.history ?? true),
+    updateFurniture: (id, p, opts) => {
+      // a locked room keeps its furniture in place, and takes no new furniture
+      const { scene } = get();
+      const f = scene.furniture.find((x) => x.id === id);
+      if (!f) return;
+      let patch = p;
+      if (p.position || p.rotation != null) {
+        const moving = (p.position && (p.position.x !== f.position.x || p.position.y !== f.position.y)) || (p.rotation != null && p.rotation !== f.rotation);
+        if (moving && (inLockedRoom(scene, f.position) || (p.position && inLockedRoom(scene, p.position)))) {
+          const { position: _p, rotation: _r, ...rest } = p;
+          void _p;
+          void _r;
+          patch = rest;
+          if (!Object.keys(patch).length) return;
+        }
+      }
+      let next: FurnitureItem = { ...f, ...patch };
+      if (patch.position || patch.rotation != null || patch.dims) {
+        // typed-in positions, angles and sizes are kept clear of the walls too
+        // (when that is impossible the edit still applies, shown as a collision)
+        next = fitInsideWalls(next, scene, f.position) ?? next;
+      }
+      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), opts?.history ?? true);
+    },
 
     dragFurniture: (id, pos) => {
       const { scene } = get();
       const f = scene.furniture.find((x) => x.id === id);
       if (!f) return;
-      const next = snapFurniture({ ...f, position: pos }, scene);
+      if (inLockedRoom(scene, f.position)) return;
+      const next = fitInsideWalls(snapFurniture({ ...f, position: pos }, scene), scene, f.position);
+      if (!next || inLockedRoom(scene, next.position)) return;
       if (scene.settings.preventCollisions && findCollisions(next, scene.furniture, scene.walls).length) return;
       commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), false);
     },
-    rotateFurniture: (id, delta) =>
-      commit((s) => ({
-        ...s,
-        furniture: s.furniture.map((f) => (f.id === id ? { ...f, rotation: normaliseAngle(f.rotation + delta) } : f)),
-      })),
+    rotateFurniture: (id, delta) => {
+      const f = get().scene.furniture.find((x) => x.id === id);
+      if (!f || inLockedRoom(get().scene, f.position)) return;
+      // turning next to a wall nudges the item clear of it, or is refused
+      const next = fitInsideWalls({ ...f, rotation: normaliseAngle(f.rotation + delta) }, get().scene, f.position);
+      if (!next) return;
+      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }));
+    },
+    updateRoom: (index, p) => {
+      const map = sceneRooms(get().scene);
+      const room = map?.rooms[index];
+      if (!room) return;
+      commit((s) => {
+        const rooms = s.rooms ?? [];
+        if (room.meta) return { ...s, rooms: rooms.map((m) => (m.id === room.meta!.id ? { ...m, ...p } : m)) };
+        return { ...s, rooms: [...rooms, { id: nanoid(8), anchor: room.centre, ...p }] };
+      });
+    },
 
     duplicateSelection: () => {
       const { selection, scene } = get();
@@ -274,12 +316,32 @@ export const useScene = create<SceneState>((set, get) => {
 });
 
 /** `f` with the scene's wall snapping (back against a nearby wall) or grid snapping applied */
-export function snapFurniture<T extends Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>>(f: T, scene: Pick<Scene, 'walls' | 'settings'>): T {
+export function snapFurniture<T extends Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>>(f: T, scene: Pick<Scene, 'walls' | 'settings'>, opts?: { orient?: boolean }): T {
   const st = scene.settings;
-  const snapped = st.snapToWalls ? snapToWall(f, scene.walls) : null;
-  if (snapped) return { ...f, position: snapped.position, rotation: snapped.rotation };
+  if (st.snapToWalls) {
+    // a new item dropped from the library turns its back to a nearby wall;
+    // an item being moved keeps its orientation and any side snaps flush
+    const back = opts?.orient ? snapToWall(f, scene.walls) : null;
+    const placed = back ? { ...f, position: back.position, rotation: back.rotation } : f;
+    const edge = snapEdgesToWalls(placed, scene.walls);
+    if (edge) return { ...placed, position: edge.position, rotation: edge.rotation };
+    if (back) return placed;
+  }
   if (st.snapToGrid) return { ...f, position: { x: snapValue(f.position.x, st.gridSize), y: snapValue(f.position.y, st.gridSize) } };
   return f;
+}
+
+/**
+ * With "keep inside walls" on: move `f` clear of any wall it cuts into
+ * (back towards `from`, where it was), and refuse to take it outdoors from
+ * indoors. Returns null when it can't be placed there.
+ */
+export function fitInsideWalls<T extends Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>>(f: T, scene: Pick<Scene, 'walls' | 'settings'>, from?: Vec2): T | null {
+  if (scene.settings.keepInsideWalls === false || !scene.walls.length) return f;
+  const pos = pushOutOfWalls(f, scene.walls, from);
+  if (!pos) return null;
+  if (from && isIndoors(scene.walls, from) && !isIndoors(scene.walls, pos)) return null;
+  return pos === f.position ? f : { ...f, position: pos };
 }
 
 export function normaliseAngle(a: number) {
