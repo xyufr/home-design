@@ -272,7 +272,7 @@ function OpeningProps({ o }: { o: Opening }) {
 
 function SceneProps() {
   const scene = useScene((s) => s.scene);
-  const { updateSettings, setBackground, rename } = useScene.getState();
+  const { updateSettings, updateBackground, setBackground, rename } = useScene.getState();
   const s = scene.settings;
   const bg = scene.background;
   const wallTotal = scene.walls.reduce((a, w) => a + wallLength(w), 0);
@@ -301,6 +301,7 @@ function SceneProps() {
         <div className="section">
           <h3>户型图</h3>
           <div className="kv"><span>比例</span><b>{(1 / bg.metersPerPixel).toFixed(1)} px/m</b></div>
+          <label className="check"><input type="checkbox" checked={bg.visible} onChange={(e) => updateBackground({ visible: e.target.checked })} /> 显示</label>
           <div className="row">
             <button onClick={() => useScene.getState().setTool('calibrate')}>校准比例</button>
             <button onClick={detectWallsFromPlan} title="根据户型图自动生成墙体和门窗">识别墙体</button>
