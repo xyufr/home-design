@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLIANCES, applianceDef, cabinetDoors, furnitureFromAppliance } from './appliances';
+import { APPLIANCES, applianceDef, cabinetDoors, furnitureFromAppliance, shelfCount } from './appliances';
 
 describe('appliances', () => {
   it('have unique ids and real sizes', () => {
@@ -23,5 +23,13 @@ describe('appliances', () => {
     expect(cabinetDoors(wall, 9)).toBe(4);
     expect(cabinetDoors(wall, 0)).toBe(1);
     expect(cabinetDoors(applianceDef('fridge'), 2)).toBeNull();
+  });
+
+  it('gives shelving a shelf count, clamped to 1–8', () => {
+    const sh = applianceDef('wall-shelves');
+    expect(furnitureFromAppliance(sh!, { x: 0, y: 0 }).shelves).toBe(4);
+    expect(shelfCount(sh, 6)).toBe(6);
+    expect(shelfCount(sh, 20)).toBe(8);
+    expect(shelfCount(applianceDef('base-cabinet'), 3)).toBeNull();
   });
 });

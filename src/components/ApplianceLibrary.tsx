@@ -219,6 +219,24 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path d="M20 58v5h40v-5" {...thin} />
       </>
     ),
+    wallShelves: (
+      <>
+        <path d="M24 6v60M56 6v60" {...thin} />
+        {[18, 34, 50, 64].map((y) => <path key={y} d={`M10 ${y}h60`} {...p} />)}
+        {[18, 34, 50, 64].map((y) => <path key={`b${y}`} d={`M24 ${y + 1}v4M56 ${y + 1}v4`} {...thin} />)}
+      </>
+    ),
+    slidingWardrobe: (
+      <>
+        <rect x="8" y="6" width="64" height="60" {...p} />
+        <path d="M29 9v54M51 9v54" {...p} />
+        <path d="M8 9h64M8 63h64" {...thin} />
+        <path d="M16 54c2-10 0-18 3-28M19 34l-5-3M18 44l5-3M38 56c-1-9 2-16 1-26M39 40l-5-3M39 48l5-2M60 52c2-8 0-14 2-22M61 38l4-3M61 46l-5-2" {...thin} />
+        <circle cx="19" cy="25" r="1.6" fill="currentColor" />
+        <circle cx="39" cy="29" r="1.6" fill="currentColor" />
+        <circle cx="62" cy="29" r="1.6" fill="currentColor" />
+      </>
+    ),
     radiator: (
       <>
         {[12, 21, 30, 39, 48, 57, 66].map((x) => <rect key={x} x={x - 3} y="18" width="6" height="40" rx="3" {...thin} />)}

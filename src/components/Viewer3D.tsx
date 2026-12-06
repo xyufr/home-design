@@ -14,7 +14,7 @@ import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
 import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
-import { applianceDef, cabinetDoors } from '../lib/appliances';
+import { applianceDef, cabinetDoors, shelfCount } from '../lib/appliances';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
@@ -522,7 +522,7 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
       onClick={(e) => e.stopPropagation()}
     >
       {appliance ? (
-        <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} />
+        <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} />
       ) : model ? (
         <primitive object={model} />
       ) : (

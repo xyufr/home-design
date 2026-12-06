@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
+import { floralTexture, TILE_H, TILE_W } from '../lib/floralTexture';
 import type { ApplianceKind } from '../lib/appliances';
 import type { Dimensions } from '../types/scene';
 
@@ -7,7 +8,7 @@ import type { Dimensions } from '../types/scene';
  * downloaded assets). Local frame as for furniture: origin at the bottom
  * centre of the footprint, front facing +z.
  */
-export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number }) {
+export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number }) {
   const { width: w, depth: d, height: h } = dims;
   const front = d / 2 + 0.003;
 
@@ -285,6 +286,57 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'wallShelves': {
+      // white boards on two metal wall rails, a bracket under each board at
+      // each rail; boards evenly spaced, the top one at the full height
+      const n = shelves;
+      const board = 0.018;
+      const railX = Math.max(0.05, Math.min(0.15, w * 0.15));
+      const rails = [-(w / 2 - railX), w / 2 - railX];
+      const railZ = -d / 2 + 0.008;
+      const bd = d - 0.02;
+      return (
+        <group>
+          {rails.map((x) => (
+            <Box key={x} s={[0.025, h - 0.05, 0.016]} p={[x, 0.05 + (h - 0.05) / 2, railZ]} c={RAIL} rough={0.5} metal={0.2} />
+          ))}
+          {Array.from({ length: n }, (_, i) => {
+            const y = (h * (i + 1)) / n - board / 2;
+            return (
+              <group key={i}>
+                <Box s={[w, board, bd]} p={[0, y, -d / 2 + 0.016 + bd / 2]} rough={0.6} />
+                {rails.map((x) => (
+                  <Box key={x} s={[0.012, 0.035, bd - 0.03]} p={[x, y - board / 2 - 0.0175, -d / 2 + 0.016 + (bd - 0.03) / 2]} c={RAIL} rough={0.5} metal={0.2} />
+                ))}
+              </group>
+            );
+          })}
+        </group>
+      );
+    }
+    case 'slidingWardrobe': {
+      // built-in wardrobe: white carcass, top and bottom tracks, patterned
+      // sliding doors alternating between a front and a back track
+      const topRail = 0.045;
+      const botRail = 0.03;
+      const dh = h - topRail - botRail;
+      const n = doors;
+      const overlap = 0.03;
+      const dw = w / n + (n > 1 ? overlap : 0);
+      const back = d - 0.09;
+      return (
+        <group>
+          <Box s={[w, h, back]} p={[0, h / 2, -d / 2 + back / 2]} rough={0.8} />
+          <Box s={[w, topRail, d - back]} p={[0, h - topRail / 2, d / 2 - (d - back) / 2]} c={TRACK} rough={0.5} />
+          <Box s={[w, botRail, d - back]} p={[0, botRail / 2, d / 2 - (d - back) / 2]} c={TRACK} rough={0.5} />
+          {Array.from({ length: n }, (_, i) => {
+            const x = -w / 2 + (w / n) * (i + 0.5);
+            const z = d / 2 - (i % 2 === 0 ? 0.022 : 0.058);
+            return <SlidingDoor key={i} w={dw} h={dh} x={x} y={botRail + dh / 2} z={z} />;
+          })}
+        </group>
+      );
+    }
     case 'robot': {
       const r = Math.min(w, d) / 2;
       return (
@@ -302,6 +354,33 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
   }
 });
+
+/** one patterned sliding door with white aluminium edge profiles */
+function SlidingDoor({ w, h, x, y, z }: { w: number; h: number; x: number; y: number; z: number }) {
+  const map = useMemo(() => {
+    const t = floralTexture().clone();
+    t.repeat.set(w / TILE_W, h / TILE_H);
+    t.needsUpdate = true;
+    return t;
+  }, [w, h]);
+  const t = 0.012;
+  const edge = 0.022;
+  return (
+    <group position={[x, y, z]}>
+      <mesh castShadow receiveShadow>
+        <boxGeometry args={[w - edge * 2, h, t]} />
+        {/* faint self-light keeps the cream background cream on a wall in shade */}
+        <meshStandardMaterial map={map} roughness={0.75} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.14} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * (w / 2 - edge / 2), 0, 0.002]} castShadow>
+          <boxGeometry args={[edge, h, t + 0.008]} />
+          <meshStandardMaterial color={TRACK} roughness={0.45} metalness={0.1} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
 
 /**
  * Which edge of door i (of n, left to right) carries the handle: +1 right,
@@ -339,5 +418,7 @@ const SEAM = '#b9bcbf';
 const HANDLE = '#d4d7da';
 /** light anodised aluminium (kept low-metal: the scene has no environment map to reflect) */
 const ALU = '#dfe2e5';
+const RAIL = '#c9ccce';
+const TRACK = '#eeeeec';
 const STEEL = '#c4c7ca';
 const BLACK = '#25272b';

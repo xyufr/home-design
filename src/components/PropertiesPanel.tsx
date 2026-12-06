@@ -1,4 +1,4 @@
-import { applianceDef, cabinetDoors, MAX_DOORS } from '../lib/appliances';
+import { applianceDef, cabinetDoors, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { useEffect, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan } from '../lib/autoDetect';
@@ -73,6 +73,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const deg = Math.round((f.rotation * 180) / Math.PI);
   const isIkea = f.source === 'ikea';
   const doors = f.source === 'appliance' ? cabinetDoors(applianceDef(f.catalogId), f.doors) : null;
+  const shelves = f.source === 'appliance' ? shelfCount(applianceDef(f.catalogId), f.shelves) : null;
   return (
     <>
       <div className="panel-head">
@@ -102,6 +103,20 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             ))}
           </div>
           <div className="muted small">柜门平分柜体宽度；需要更宽的柜子请同时修改下方「宽」。</div>
+        </div>
+      )}
+
+      {shelves != null && (
+        <div className="section">
+          <h3>层板数量</h3>
+          <div className="seg" role="group" aria-label="层板数量">
+            {Array.from({ length: MAX_SHELVES - 1 }, (_, i) => i + 2).map((n) => (
+              <button key={n} className={shelves === n ? 'active' : ''} aria-pressed={shelves === n} onClick={() => updateFurniture(f.id, { shelves: n })}>
+                {n}
+              </button>
+            ))}
+          </div>
+          <div className="muted small">层板在高度内均匀分布，最上层在顶部。</div>
         </div>
       )}
 

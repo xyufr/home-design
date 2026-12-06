@@ -85,6 +85,8 @@ export interface FurnitureItem {
   color?: string;
   /** number of doors of a built-in cabinet (lib/appliances); undefined = its default */
   doors?: number;
+  /** number of shelf boards of a shelving item (lib/appliances); undefined = its default */
+  shelves?: number;
 }
 
 export interface BackgroundImage {

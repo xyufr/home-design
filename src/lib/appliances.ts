@@ -8,7 +8,7 @@ import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe';
 
 /** 'other' items (built-in fittings such as a bar counter) live in the 其他 tab */
 export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other';
@@ -27,6 +27,16 @@ export interface ApplianceDef {
   color: string;
   /** cabinets: default number of doors (the user can change it) */
   doors?: number;
+  /** shelving: default number of shelf boards (the user can change it) */
+  shelves?: number;
+}
+
+export const MAX_SHELVES = 8;
+
+/** shelf count of a placed shelving item, or null for items without shelves to choose */
+export function shelfCount(def: ApplianceDef | null, shelves: number | undefined): number | null {
+  if (!def?.shelves) return null;
+  return Math.max(1, Math.min(MAX_SHELVES, Math.round(shelves ?? def.shelves)));
 }
 
 export const MAX_DOORS = 4;
@@ -75,6 +85,8 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'bar-counter', kind: 'barCounter', group: 'other', name: '吧台', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
   { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'other', name: '上柜 (磨砂玻璃门)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
   { id: 'base-cabinet', kind: 'baseCabinet', group: 'other', name: '底柜 (抽屉+门)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
+  { id: 'wall-shelves', kind: 'wallShelves', group: 'other', name: '墙面层架', type: 'Wall-mounted shelving on rails', dims: d(80, 38, 180), elevation: 0, color: '#f4f3ef', shelves: 4 },
+  { id: 'sliding-wardrobe', kind: 'slidingWardrobe', group: 'other', name: '墙柜 (推拉门)', type: 'Built-in wardrobe, floral sliding doors', dims: d(240, 65, 248), elevation: 0, color: '#f6f5f2', doors: 3 },
   { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];
 
@@ -97,5 +109,6 @@ export function furnitureFromAppliance(a: ApplianceDef, position: Vec2): Omit<Fu
     source: 'appliance',
     color: a.color,
     ...(a.doors ? { doors: a.doors } : {}),
+    ...(a.shelves ? { shelves: a.shelves } : {}),
   };
 }
