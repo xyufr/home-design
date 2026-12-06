@@ -82,7 +82,7 @@ export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
   return (
     <header className="toolbar">
       <div className="brand">
-        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden><rect width="32" height="32" rx="7" fill="#0058a3" /><path d="M8 22V12l8-5 8 5v10z" fill="none" stroke="#ffdb00" strokeWidth="2.5" strokeLinejoin="round" /></svg>
+        <img src="/favicon.svg" width="26" height="26" alt="" />
         <span>DIY Room Planner</span>
       </div>
 
