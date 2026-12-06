@@ -19,6 +19,9 @@ interface PrefsState {
   /** opacity of see-through walls, 0.05 (almost invisible) … 0.95 */
   frontWallOpacity: number;
   setFrontWallOpacity: (v: number) => void;
+  /** opacity of every wall in 3D, 0.05 … 1 (1 = solid); set under 户型图 */
+  allWallsOpacity: number;
+  setAllWallsOpacity: (v: number) => void;
   setRemoteIkeaAssets: (v: boolean) => void;
   setShowDimensions: (v: boolean) => void;
 }
@@ -32,6 +35,8 @@ export const usePrefs = create<PrefsState>()(
       setFrontWalls: (frontWalls) => set({ frontWalls }),
       frontWallOpacity: 0.18,
       setFrontWallOpacity: (v) => set({ frontWallOpacity: Math.min(0.95, Math.max(0.05, v)) }),
+      allWallsOpacity: 1,
+      setAllWallsOpacity: (v) => set({ allWallsOpacity: Math.min(1, Math.max(0.05, v)) }),
       setRemoteIkeaAssets: (remoteIkeaAssets) => set({ remoteIkeaAssets }),
       setShowDimensions: (showDimensions) => set({ showDimensions }),
     }),
