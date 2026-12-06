@@ -1,0 +1,291 @@
+import { create } from 'zustand';
+import { nanoid } from 'nanoid';
+import {
+  SCENE_VERSION,
+  type BackgroundImage,
+  type FurnitureItem,
+  type Opening,
+  type Scene,
+  type SceneSettings,
+  type Selection,
+  type Vec2,
+  type Wall,
+} from '../types/scene';
+import { clampOpeningOffset, findCollisions, snapToWall, snapValue, wallLength } from '../lib/geometry';
+
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
+export type ViewMode = 'top' | 'iso' | 'perspective' | 'walk';
+export type Layout = '2d' | '3d' | 'split';
+
+export const defaultSettings: SceneSettings = {
+  wallHeight: 2.5,
+  defaultWallThickness: 0.15,
+  gridSize: 0.05,
+  snapToGrid: true,
+  snapToWalls: true,
+  preventCollisions: false,
+};
+
+export function createEmptyScene(name = '未命名项目'): Scene {
+  const now = Date.now();
+  return {
+    version: SCENE_VERSION,
+    id: nanoid(10),
+    name,
+    createdAt: now,
+    updatedAt: now,
+    settings: { ...defaultSettings },
+    background: null,
+    walls: [],
+    openings: [],
+    furniture: [],
+  };
+}
+
+const HISTORY_LIMIT = 100;
+
+interface SceneState {
+  scene: Scene;
+  selection: Selection;
+  tool: Tool;
+  viewMode: ViewMode;
+  layout: Layout;
+  /** ids currently in collision (furniture + walls) */
+  collisions: Record<string, string[]>;
+  past: Scene[];
+  future: Scene[];
+  dirty: boolean;
+
+  // meta
+  setTool: (t: Tool) => void;
+  setViewMode: (m: ViewMode) => void;
+  setLayout: (l: Layout) => void;
+  select: (s: Selection) => void;
+  loadScene: (s: Scene) => void;
+  markSaved: () => void;
+
+  // history
+  checkpoint: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  // scene edits (call checkpoint() before a drag; discrete actions checkpoint themselves)
+  updateSettings: (p: Partial<SceneSettings>) => void;
+  rename: (name: string) => void;
+  setBackground: (b: BackgroundImage | null) => void;
+  updateBackground: (p: Partial<BackgroundImage>) => void;
+  addWall: (a: Vec2, b: Vec2) => string;
+  updateWall: (id: string, p: Partial<Wall>, opts?: { history?: boolean }) => void;
+  moveWallEndpoint: (id: string, end: 'a' | 'b', p: Vec2) => void;
+  addOpening: (o: Omit<Opening, 'id'>) => string;
+  /** replace all walls and openings at once (one undo step), e.g. from recognition */
+  setStructure: (walls: Wall[], openings: Opening[]) => void;
+  updateOpening: (id: string, p: Partial<Opening>, opts?: { history?: boolean }) => void;
+  addFurniture: (f: Omit<FurnitureItem, 'id'>) => string;
+  updateFurniture: (id: string, p: Partial<FurnitureItem>, opts?: { history?: boolean }) => void;
+  /** drag with grid/wall snapping and collision rules applied */
+  dragFurniture: (id: string, pos: Vec2) => void;
+  rotateFurniture: (id: string, delta: number) => void;
+  duplicateSelection: () => void;
+  deleteSelection: () => void;
+}
+
+function touch(scene: Scene): Scene {
+  return { ...scene, updatedAt: Date.now() };
+}
+
+function computeCollisions(scene: Scene): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const f of scene.furniture) {
+    const hits = findCollisions(f, scene.furniture, scene.walls);
+    if (hits.length) out[f.id] = hits;
+  }
+  return out;
+}
+
+export const useScene = create<SceneState>((set, get) => {
+  /** apply a scene mutation, optionally pushing an undo checkpoint */
+  const commit = (fn: (s: Scene) => Scene, history = true) => {
+    const prev = get().scene;
+    const next = touch(fn(prev));
+    set((st) => ({
+      scene: next,
+      dirty: true,
+      collisions: computeCollisions(next),
+      ...(history ? { past: [...st.past, prev].slice(-HISTORY_LIMIT), future: [] } : {}),
+    }));
+  };
+
+  return {
+    scene: createEmptyScene(),
+    selection: null,
+    tool: 'select',
+    viewMode: 'perspective',
+    layout: 'split',
+    collisions: {},
+    past: [],
+    future: [],
+    dirty: false,
+
+    setTool: (tool) => set({ tool }),
+    setViewMode: (viewMode) => set({ viewMode }),
+    setLayout: (layout) => set({ layout }),
+    select: (selection) => set({ selection }),
+    loadScene: (scene) =>
+      set({
+        scene: { ...scene, settings: { ...defaultSettings, ...scene.settings } },
+        selection: null,
+        past: [],
+        future: [],
+        dirty: false,
+        collisions: computeCollisions(scene),
+      }),
+    markSaved: () => set({ dirty: false }),
+
+    checkpoint: () => set((st) => ({ past: [...st.past, st.scene].slice(-HISTORY_LIMIT), future: [] })),
+    undo: () => {
+      const { past, scene, future } = get();
+      if (!past.length) return;
+      const prev = past[past.length - 1];
+      set({ scene: prev, past: past.slice(0, -1), future: [scene, ...future], dirty: true, collisions: computeCollisions(prev) });
+    },
+    redo: () => {
+      const { past, scene, future } = get();
+      if (!future.length) return;
+      const next = future[0];
+      set({ scene: next, past: [...past, scene], future: future.slice(1), dirty: true, collisions: computeCollisions(next) });
+    },
+
+    updateSettings: (p) => commit((s) => ({ ...s, settings: { ...s.settings, ...p } })),
+    rename: (name) => commit((s) => ({ ...s, name })),
+    setBackground: (background) => commit((s) => ({ ...s, background })),
+    updateBackground: (p) =>
+      commit((s) => (s.background ? { ...s, background: { ...s.background, ...p } } : s)),
+
+    addWall: (a, b) => {
+      const id = nanoid(8);
+      commit((s) => ({ ...s, walls: [...s.walls, { id, a, b, thickness: s.settings.defaultWallThickness }] }));
+      return id;
+    },
+    updateWall: (id, p, opts) =>
+      commit(
+        (s) => ({
+          ...s,
+          walls: s.walls.map((w) => (w.id === id ? { ...w, ...p } : w)),
+          openings: s.openings.map((o) => {
+            if (o.wallId !== id) return o;
+            const w = { ...s.walls.find((x) => x.id === id)!, ...p };
+            return { ...o, offset: clampOpeningOffset(o, o.offset, w) };
+          }),
+        }),
+        opts?.history ?? true,
+      ),
+    moveWallEndpoint: (id, end, p) =>
+      commit((s) => {
+        const w = s.walls.find((x) => x.id === id);
+        if (!w) return s;
+        const old = w[end];
+        // move every endpoint that shares the old position (connected corners)
+        const same = (q: Vec2) => Math.abs(q.x - old.x) < 1e-6 && Math.abs(q.y - old.y) < 1e-6;
+        const walls = s.walls.map((x) => ({ ...x, a: same(x.a) ? { ...p } : x.a, b: same(x.b) ? { ...p } : x.b }));
+        const openings = s.openings.map((o) => {
+          const ow = walls.find((x) => x.id === o.wallId);
+          return ow ? { ...o, offset: clampOpeningOffset(o, o.offset, ow) } : o;
+        });
+        return { ...s, walls, openings };
+      }, false),
+
+    setStructure: (walls, openings) => {
+      commit((s) => ({
+        ...s,
+        walls,
+        openings,
+        // a walk entry pointing at a removed door falls back to the default
+        settings: openings.some((o) => o.id === s.settings.walkEntry) ? s.settings : { ...s.settings, walkEntry: s.settings.walkEntry === 'centre' ? 'centre' : undefined },
+      }));
+      set({ selection: null });
+    },
+    addOpening: (o) => {
+      const id = nanoid(8);
+      commit((s) => ({ ...s, openings: [...s.openings, { ...o, id }] }));
+      return id;
+    },
+    updateOpening: (id, p, opts) =>
+      commit(
+        (s) => ({
+          ...s,
+          openings: s.openings.map((o) => {
+            if (o.id !== id) return o;
+            const next = { ...o, ...p };
+            const w = s.walls.find((x) => x.id === next.wallId);
+            return w ? { ...next, width: Math.min(next.width, wallLength(w)), offset: clampOpeningOffset(next, next.offset, w) } : next;
+          }),
+        }),
+        opts?.history ?? true,
+      ),
+
+    addFurniture: (f) => {
+      const id = nanoid(8);
+      commit((s) => ({ ...s, furniture: [...s.furniture, { ...f, id }] }));
+      set({ selection: { kind: 'furniture', id } });
+      return id;
+    },
+    updateFurniture: (id, p, opts) =>
+      commit((s) => ({ ...s, furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...p } : f)) }), opts?.history ?? true),
+
+    dragFurniture: (id, pos) => {
+      const { scene } = get();
+      const f = scene.furniture.find((x) => x.id === id);
+      if (!f) return;
+      const next = snapFurniture({ ...f, position: pos }, scene);
+      if (scene.settings.preventCollisions && findCollisions(next, scene.furniture, scene.walls).length) return;
+      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), false);
+    },
+    rotateFurniture: (id, delta) =>
+      commit((s) => ({
+        ...s,
+        furniture: s.furniture.map((f) => (f.id === id ? { ...f, rotation: normaliseAngle(f.rotation + delta) } : f)),
+      })),
+
+    duplicateSelection: () => {
+      const { selection, scene } = get();
+      if (selection?.kind !== 'furniture') return;
+      const f = scene.furniture.find((x) => x.id === selection.id);
+      if (!f) return;
+      const { id: _omit, ...rest } = f;
+      void _omit;
+      get().addFurniture({ ...rest, position: { x: f.position.x + 0.3, y: f.position.y + 0.3 } });
+    },
+    deleteSelection: () => {
+      const { selection } = get();
+      if (!selection) return;
+      commit((s) => {
+        if (selection.kind === 'furniture') return { ...s, furniture: s.furniture.filter((f) => f.id !== selection.id) };
+        if (selection.kind === 'opening') return { ...s, openings: s.openings.filter((o) => o.id !== selection.id) };
+        return {
+          ...s,
+          walls: s.walls.filter((w) => w.id !== selection.id),
+          openings: s.openings.filter((o) => o.wallId !== selection.id),
+        };
+      });
+      set({ selection: null });
+    },
+  };
+});
+
+/** `f` with the scene's wall snapping (back against a nearby wall) or grid snapping applied */
+export function snapFurniture<T extends Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>>(f: T, scene: Pick<Scene, 'walls' | 'settings'>): T {
+  const st = scene.settings;
+  const snapped = st.snapToWalls ? snapToWall(f, scene.walls) : null;
+  if (snapped) return { ...f, position: snapped.position, rotation: snapped.rotation };
+  if (st.snapToGrid) return { ...f, position: { x: snapValue(f.position.x, st.gridSize), y: snapValue(f.position.y, st.gridSize) } };
+  return f;
+}
+
+export function normaliseAngle(a: number) {
+  const t = Math.PI * 2;
+  return ((a % t) + t) % t;
+}
+
+export const selectedFurniture = (st: SceneState) =>
+  st.selection?.kind === 'furniture' ? st.scene.furniture.find((f) => f.id === st.selection!.id) ?? null : null;

@@ -1,0 +1,142 @@
+/**
+ * Scene JSON — the single source of truth shared by the 2D and 3D editors.
+ *
+ * Coordinate system (all lengths in metres):
+ *  - Plan space (2D): x → right, y → down (screen convention).
+ *  - World space (3D, Three.js): Y up. Plan (x, y) maps to world (x, 0, y).
+ *  - Furniture rotation `rotation` is in radians, clockwise on the plan
+ *    (matches Konva). In Three.js it becomes `rotation.y = -rotation`.
+ *  - Furniture local axes: width along local x, depth along local y (plan)
+ *    / local z (3D). The "front" of an item faces local +y / +z.
+ */
+
+export const SCENE_VERSION = 1;
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface Wall {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  /** metres */
+  thickness: number;
+  /** metres; falls back to scene.settings.wallHeight when undefined */
+  height?: number;
+}
+
+export type OpeningType = 'door' | 'window';
+
+/**
+ * Visual style. Doors: single leaf, glazed leaf, French (two glazed leaves),
+ * double panel, bi-fold, sliding glass. Windows: single sash, two casements.
+ */
+export type OpeningStyle = 'single' | 'glazed' | 'french' | 'double' | 'bifold' | 'sliding' | 'sash' | 'casement2';
+
+export interface Opening {
+  id: string;
+  wallId: string;
+  type: OpeningType;
+  /** distance in metres from wall.a to the opening centre */
+  offset: number;
+  width: number;
+  height: number;
+  /** height of the bottom edge above the floor (0 for doors) */
+  sill: number;
+  /** door swing side: 1 or -1 (which side of the wall the leaf opens to) */
+  swing?: 1 | -1;
+  /** undefined = the type's default style */
+  style?: OpeningStyle;
+}
+
+export interface Dimensions {
+  /** metres, along local x */
+  width: number;
+  /** metres, along local y/z */
+  depth: number;
+  /** metres, vertical */
+  height: number;
+}
+
+export type FurnitureSource = 'ikea' | 'custom' | 'placeholder';
+
+export interface FurnitureItem {
+  id: string;
+  /** IKEA article number (8 digits) or custom id */
+  catalogId: string;
+  name: string;
+  type: string;
+  variant?: string;
+  dims: Dimensions;
+  /** plan position of the footprint centre */
+  position: Vec2;
+  /** radians, clockwise on plan */
+  rotation: number;
+  /** metres above floor */
+  elevation: number;
+  source: FurnitureSource;
+  /** remote GLB url (IKEA dataset, pinned commit) or custom asset key "asset:<id>" */
+  modelUrl?: string;
+  productUrl?: string;
+  imageUrl?: string;
+  color?: string;
+}
+
+export interface BackgroundImage {
+  /** data URL of the plan image (kept inline so exported JSON is self-contained) */
+  src: string;
+  /** pixel size of the source image */
+  pixelWidth: number;
+  pixelHeight: number;
+  /** plan position of the image top-left corner, metres */
+  x: number;
+  y: number;
+  /** metres per image pixel (set by calibration) */
+  metersPerPixel: number;
+  opacity: number;
+  visible: boolean;
+  locked: boolean;
+}
+
+export interface SceneSettings {
+  /** default storey height, metres */
+  wallHeight: number;
+  defaultWallThickness: number;
+  gridSize: number;
+  snapToGrid: boolean;
+  snapToWalls: boolean;
+  /** if true, a drag that would collide is rejected */
+  preventCollisions: boolean;
+  /**
+   * Where first-person walking starts: an opening id (door), "centre" for the
+   * plan centre, or undefined for the first door.
+   */
+  walkEntry?: string;
+  /** wall paint, CSS hex; undefined = default warm white */
+  wallColor?: string;
+  /** floor material id (see lib/floorMaterials); undefined = default oak */
+  floorMaterial?: string;
+}
+
+export interface Scene {
+  version: number;
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  settings: SceneSettings;
+  background: BackgroundImage | null;
+  walls: Wall[];
+  openings: Opening[];
+  furniture: FurnitureItem[];
+  /** true for the built-in starter room; it is replaced when a floor plan is uploaded */
+  demo?: boolean;
+}
+
+export type Selection =
+  | { kind: 'wall'; id: string }
+  | { kind: 'opening'; id: string }
+  | { kind: 'furniture'; id: string }
+  | null;

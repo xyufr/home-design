@@ -1,0 +1,7 @@
+node_modules
+dist
+public/draco
+*.local
+.DS_Store
+.wrangler
+*.tsbuildinfo

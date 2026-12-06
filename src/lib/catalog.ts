@@ -1,0 +1,203 @@
+import { cacheDb } from './db';
+import type { Dimensions } from '../types/scene';
+
+/**
+ * IKEA furniture catalog from the Hugging Face dataset T-K-233/ikea-furniture.
+ *
+ * Layout (inspected at commit DATASET_REVISION, snapshot 2026-10-28):
+ *   data/manifest.json        columns, categories (path → name, count), chunk names
+ *   data/catalog-{0..7}.json  arrays of rows in the manifest's column order (~1.9 MB each)
+ *   raw/<id[0:2]>/<id>/model.glb   Draco-compressed GLB, WebP textures
+ *   thumbnails/<h[0:2]>/<h>.jpg     product photos
+ *
+ * Models are in metres, Y-up, origin at the bottom centre of the footprint.
+ * Catalog dimensions are product dimensions and may differ from mesh bounds.
+ *
+ * LICENCE: the dataset README states it "does not grant a new license to the
+ * source assets" — names, photos and models remain IKEA's. The app therefore
+ * only fetches metadata by default; models/photos are fetched one at a time,
+ * on demand, only after the user opts in (see settingsStore.remoteIkeaAssets).
+ */
+export const DATASET_REPO = 'T-K-233/ikea-furniture';
+/** pinned commit so URLs, hashes and geometry stay consistent */
+export const DATASET_REVISION = 'a6dea1bba516ec9ce963a56fbe21f8a5741da17d';
+export const DATASET_BASE = `https://huggingface.co/datasets/${DATASET_REPO}/resolve/${DATASET_REVISION}`;
+
+export interface CatalogCategory {
+  path: string[];
+  name: string;
+  count: number;
+}
+
+export interface Manifest {
+  version: number;
+  total: number;
+  snapshot: string;
+  chunks: string[];
+  columns: string[];
+  categories: CatalogCategory[];
+}
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  type: string;
+  categoryPath: string[];
+  variant: string;
+  imagePath: string | null;
+  bytes: number;
+  hash: string;
+  rawDimensions: Record<string, number>;
+  dims: Dimensions;
+  /** true when width/depth/height had to be guessed */
+  dimsEstimated: boolean;
+  colors: string[];
+  productUrl: string;
+  inferred: boolean;
+  /** pre-lowercased text used for search */
+  haystack: string;
+}
+
+export const modelUrl = (id: string) => `${DATASET_BASE}/raw/${id.slice(0, 2)}/${id}/model.glb`;
+export const thumbnailUrl = (path: string | null) => (path ? `${DATASET_BASE}${path}` : null);
+
+/** Rewrite any IKEA locale product URL to IKEA France (fr/fr). */
+export function ikeaFranceUrl(productUrl: string | undefined, id: string): string {
+  if (productUrl && /ikea\.com\/[a-z]{2}\/[a-z]{2}\//.test(productUrl)) {
+    return productUrl.replace(/ikea\.com\/[a-z]{2}\/[a-z]{2}\//, 'ikea.com/fr/fr/');
+  }
+  return `https://www.ikea.com/fr/fr/search/?q=${encodeURIComponent(id)}`;
+}
+
+/** IKEA article numbers are displayed as 000.000.00 */
+export const formatArticle = (id: string) =>
+  /^\d{8}$/.test(id) ? `${id.slice(0, 3)}.${id.slice(3, 6)}.${id.slice(6)}` : id;
+
+const FALLBACK = 0.5;
+
+export function normaliseDimensions(raw: Record<string, number> | null | undefined): { dims: Dimensions; estimated: boolean } {
+  const r = raw ?? {};
+  const width = r.width ?? r.diameter ?? r.length ?? r.depth;
+  const depth = r.depth ?? r.diameter ?? (r.width != null ? Math.min(r.width, FALLBACK) : undefined);
+  const height = r.height;
+  return {
+    dims: {
+      width: width ?? FALLBACK,
+      depth: depth ?? width ?? FALLBACK,
+      height: height ?? FALLBACK,
+    },
+    estimated: width == null || (r.depth == null && r.diameter == null) || height == null,
+  };
+}
+
+async function fetchJson<T>(path: string, onBytes?: (n: number) => void): Promise<T> {
+  const url = `${DATASET_BASE}/${path}`;
+  const cached = await cacheDb.get(url).catch(() => undefined);
+  if (cached && typeof cached.data === 'string') return JSON.parse(cached.data) as T;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} — ${path}`);
+  const text = await res.text();
+  onBytes?.(text.length);
+  cacheDb.put(url, text).catch(() => undefined);
+  return JSON.parse(text) as T;
+}
+
+export function parseRows(manifest: Manifest, rows: unknown[][]): CatalogItem[] {
+  const col = Object.fromEntries(manifest.columns.map((c, i) => [c, i])) as Record<string, number>;
+  const catNames = new Map(manifest.categories.map((c) => [c.path.join('/'), c.name]));
+  return rows.map((r) => {
+    const raw = (r[col.dimensions] ?? {}) as Record<string, number>;
+    const { dims, estimated } = normaliseDimensions(raw);
+    const path = (r[col.path] ?? []) as string[];
+    const cats = path.map((_, i) => catNames.get(path.slice(0, i + 1).join('/')) ?? '').join(' ');
+    const item: CatalogItem = {
+      id: String(r[col.id]),
+      name: String(r[col.name] ?? ''),
+      type: String(r[col.type] ?? ''),
+      categoryPath: path,
+      variant: String(r[col.variant] ?? ''),
+      imagePath: (r[col.image] as string) ?? null,
+      bytes: Number(r[col.bytes] ?? 0),
+      hash: String(r[col.hash] ?? ''),
+      rawDimensions: raw,
+      dims,
+      dimsEstimated: estimated,
+      colors: (r[col.colors] ?? []) as string[],
+      productUrl: String(r[col.productUrl] ?? ''),
+      inferred: Boolean(r[col.inferred]),
+      haystack: '',
+    };
+    item.haystack = `${item.name} ${item.type} ${item.variant} ${item.id} ${cats}`.toLowerCase();
+    return item;
+  });
+}
+
+export interface CatalogLoadProgress {
+  loadedChunks: number;
+  totalChunks: number;
+}
+
+/** Load manifest + all catalog chunks (metadata only, ~15 MB, cached in IndexedDB). */
+export async function loadCatalog(onProgress?: (p: CatalogLoadProgress) => void, onPartial?: (items: CatalogItem[]) => void) {
+  const manifest = await fetchJson<Manifest>('data/manifest.json');
+  const items: CatalogItem[] = [];
+  let loaded = 0;
+  onProgress?.({ loadedChunks: 0, totalChunks: manifest.chunks.length });
+  await Promise.all(
+    manifest.chunks.map(async (chunk) => {
+      const rows = await fetchJson<unknown[][]>(`data/${chunk}`);
+      items.push(...parseRows(manifest, rows));
+      loaded++;
+      onProgress?.({ loadedChunks: loaded, totalChunks: manifest.chunks.length });
+      onPartial?.([...items]);
+    }),
+  );
+  items.sort((a, b) => a.id.localeCompare(b.id));
+  return { manifest, items };
+}
+
+export interface CatalogQuery {
+  text: string;
+  /** top-level category id, e.g. "fu002"; empty = all */
+  category: string;
+  /** cm bounds; null = no limit */
+  maxWidth: number | null;
+  maxDepth: number | null;
+  maxHeight: number | null;
+  minWidth: number | null;
+  /** hide items whose width/depth/height had to be estimated */
+  onlyKnownSize: boolean;
+  /** quick filter on the product type, a regular expression (case-insensitive); empty = any */
+  typePattern?: string;
+}
+
+export const emptyQuery: CatalogQuery = {
+  text: '',
+  category: '',
+  maxWidth: null,
+  maxDepth: null,
+  maxHeight: null,
+  minWidth: null,
+  onlyKnownSize: false,
+};
+
+export function searchCatalog(items: CatalogItem[], q: CatalogQuery, limit = 200): { results: CatalogItem[]; total: number } {
+  const terms = q.text.toLowerCase().split(/\s+/).filter(Boolean);
+  const typeRe = q.typePattern ? new RegExp(q.typePattern, 'i') : null;
+  const cm = (m: number) => m * 100;
+  const results: CatalogItem[] = [];
+  let total = 0;
+  for (const it of items) {
+    if (q.category && it.categoryPath[0] !== q.category && !it.categoryPath.includes(q.category)) continue;
+    if (q.onlyKnownSize && it.dimsEstimated) continue;
+    if (typeRe && !typeRe.test(it.type)) continue;
+    if (q.maxWidth != null && cm(it.dims.width) > q.maxWidth) continue;
+    if (q.minWidth != null && cm(it.dims.width) < q.minWidth) continue;
+    if (q.maxDepth != null && cm(it.dims.depth) > q.maxDepth) continue;
+    if (q.maxHeight != null && cm(it.dims.height) > q.maxHeight) continue;
+    if (terms.length && !terms.every((t) => it.haystack.includes(t))) continue;
+    total++;
+    if (results.length < limit) results.push(it);
+  }
+  return { results, total };
+}

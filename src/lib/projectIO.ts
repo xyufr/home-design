@@ -1,0 +1,47 @@
+import { nanoid } from 'nanoid';
+import { SCENE_VERSION, type Scene } from '../types/scene';
+import { defaultSettings } from '../store/sceneStore';
+import { kv, projectsDb } from './db';
+
+const LAST_PROJECT = 'lastProjectId';
+
+export async function saveProject(scene: Scene) {
+  await projectsDb.put(scene);
+  await kv.set(LAST_PROJECT, scene.id);
+}
+
+export async function loadLastProject(): Promise<Scene | null> {
+  const id = await kv.get<string>(LAST_PROJECT);
+  return id ? (await projectsDb.get(id)) ?? null : null;
+}
+
+export function exportSceneJson(scene: Scene) {
+  const blob = new Blob([JSON.stringify(scene, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'scene'}.room.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Validate and migrate an imported Scene JSON. Throws on malformed input. */
+export function parseSceneJson(text: string): Scene {
+  const raw = JSON.parse(text) as Partial<Scene>;
+  if (typeof raw !== 'object' || raw == null) throw new Error('不是有效的 JSON 对象');
+  if (!Array.isArray(raw.walls) || !Array.isArray(raw.furniture)) throw new Error('缺少 walls / furniture 字段');
+  if ((raw.version ?? 1) > SCENE_VERSION) throw new Error(`场景版本 ${raw.version} 高于当前支持的 ${SCENE_VERSION}`);
+  const now = Date.now();
+  return {
+    version: SCENE_VERSION,
+    // imported files get a fresh id so they never overwrite an existing project
+    id: nanoid(10),
+    name: raw.name ?? '导入的项目',
+    createdAt: raw.createdAt ?? now,
+    updatedAt: now,
+    settings: { ...defaultSettings, ...(raw.settings ?? {}) },
+    background: raw.background ?? null,
+    walls: raw.walls,
+    openings: raw.openings ?? [],
+    furniture: raw.furniture,
+  };
+}

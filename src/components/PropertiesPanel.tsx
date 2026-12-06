@@ -1,0 +1,244 @@
+import { useEffect, useState } from 'react';
+import { useScene } from '../store/sceneStore';
+import { detectWallsFromPlan } from '../lib/autoDetect';
+import { usePrefs } from '../store/prefsStore';
+import { useRuntime } from '../store/runtimeStore';
+import { formatArticle, ikeaFranceUrl } from '../lib/catalog';
+import { wallLength, wallDir, add, mul } from '../lib/geometry';
+import type { FurnitureItem, Opening, Wall } from '../types/scene';
+import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
+import { OpeningThumb } from './OpeningPalette';
+
+/** Number input that edits in display units and commits on blur / Enter. */
+function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCommit }: { label: string; value: number; unit?: string; factor?: number; min?: number; step?: number; onCommit: (v: number) => void }) {
+  const [text, setText] = useState('');
+  const shown = Number((value * factor).toFixed(2)).toString();
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    const n = parseFloat(text.replace(',', '.'));
+    if (Number.isFinite(n) && (min == null || n >= min)) {
+      if (n !== value * factor) onCommit(n / factor);
+    } else setText(shown);
+  };
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <div className="input-unit">
+        <input value={text} inputMode="decimal" step={step} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <em>{unit}</em>
+      </div>
+    </label>
+  );
+}
+
+export function PropertiesPanel() {
+  const selection = useScene((s) => s.selection);
+  const scene = useScene((s) => s.scene);
+  const item =
+    selection?.kind === 'furniture' ? scene.furniture.find((f) => f.id === selection.id)
+    : selection?.kind === 'wall' ? scene.walls.find((w) => w.id === selection.id)
+    : selection?.kind === 'opening' ? scene.openings.find((o) => o.id === selection.id)
+    : undefined;
+
+  return (
+    <aside className="panel props">
+      {selection?.kind === 'furniture' && item ? <FurnitureProps f={item as FurnitureItem} />
+        : selection?.kind === 'wall' && item ? <WallProps w={item as Wall} />
+        : selection?.kind === 'opening' && item ? <OpeningProps o={item as Opening} />
+        : <SceneProps />}
+    </aside>
+  );
+}
+
+function FurnitureProps({ f }: { f: FurnitureItem }) {
+  const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection } = useScene.getState();
+  const collisions = useScene((s) => s.collisions[f.id]);
+  const mesh = useRuntime((s) => s.meshSizes[f.id]);
+  const modelError = useRuntime((s) => s.modelErrors[f.id]);
+  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const deg = Math.round((f.rotation * 180) / Math.PI);
+  const isIkea = f.source === 'ikea';
+  return (
+    <>
+      <div className="panel-head">
+        <h2>{f.name}</h2>
+        <span className="tag">{isIkea ? 'IKEA' : '自定义'}</span>
+      </div>
+      <div className="section">
+        <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>
+        {isIkea && (
+          <>
+            <div className="kv"><span>商品编号</span><b className="mono">{formatArticle(f.catalogId)}</b></div>
+            <a className="btn block primary" href={f.productUrl ?? ikeaFranceUrl(undefined, f.catalogId)} target="_blank" rel="noreferrer">在 IKEA France 查看 ↗</a>
+          </>
+        )}
+        {f.imageUrl && remote && <img className="product-img" src={f.imageUrl} alt="" />}
+      </div>
+
+      <div className="section">
+        <h3>实际尺寸</h3>
+        <div className="dims-big">{Math.round(f.dims.width * 100)} × {Math.round(f.dims.depth * 100)} × {Math.round(f.dims.height * 100)} <small>cm (宽×深×高)</small></div>
+        <div className="grid3">
+          <NumField label="宽" value={f.dims.width} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, width: v } })} />
+          <NumField label="深" value={f.dims.depth} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, depth: v } })} />
+          <NumField label="高" value={f.dims.height} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, height: v } })} />
+        </div>
+        {mesh && (
+          <div className="muted small">
+            模型包围盒 {Math.round(mesh.width * 100)} × {Math.round(mesh.depth * 100)} × {Math.round(mesh.height * 100)} cm{' '}
+            <button className="link" onClick={() => updateFurniture(f.id, { dims: { ...mesh } })}>使用</button>
+          </div>
+        )}
+        {isIkea && !remote && <div className="muted small">当前显示占位方块。可在顶部「设置」启用远程 IKEA 模型。</div>}
+        {modelError && <div className="error-box small">模型加载失败：{modelError}</div>}
+      </div>
+
+      <div className="section">
+        <h3>位置与方向</h3>
+        <div className="grid3">
+          <NumField label="X" value={f.position.x} unit="m" factor={1} onCommit={(v) => updateFurniture(f.id, { position: { ...f.position, x: v } })} />
+          <NumField label="Y" value={f.position.y} unit="m" factor={1} onCommit={(v) => updateFurniture(f.id, { position: { ...f.position, y: v } })} />
+          <NumField label="离地" value={f.elevation} min={0} onCommit={(v) => updateFurniture(f.id, { elevation: v })} />
+        </div>
+        <div className="row">
+          <NumField label="旋转" value={deg} unit="°" factor={1} onCommit={(v) => updateFurniture(f.id, { rotation: (v * Math.PI) / 180 })} />
+          <button onClick={() => rotateFurniture(f.id, -Math.PI / 2)} title="逆时针 90°">⟲</button>
+          <button onClick={() => rotateFurniture(f.id, Math.PI / 2)} title="顺时针 90° (R)">⟳</button>
+        </div>
+        {collisions && <div className="warn">⚠ 与 {collisions.length} 个对象发生碰撞</div>}
+      </div>
+
+      <div className="section row">
+        <button onClick={duplicateSelection}>复制 <kbd>Ctrl D</kbd></button>
+        <button className="danger" onClick={deleteSelection}>删除 <kbd>Del</kbd></button>
+      </div>
+    </>
+  );
+}
+
+function WallProps({ w }: { w: Wall }) {
+  const { updateWall, deleteSelection, checkpoint, moveWallEndpoint } = useScene.getState();
+  const defaultH = useScene((s) => s.scene.settings.wallHeight);
+  // count, not a filtered array: a fresh array per render makes the store selector loop
+  const openingCount = useScene((s) => s.scene.openings.reduce((n, o) => n + (o.wallId === w.id ? 1 : 0), 0));
+  const L = wallLength(w);
+  return (
+    <>
+      <div className="panel-head"><h2>墙体</h2></div>
+      <div className="section">
+        <NumField label="长度" value={L} min={5} onCommit={(v) => {
+          checkpoint();
+          moveWallEndpoint(w.id, 'b', add(w.a, mul(wallDir(w), v)));
+        }} />
+        <div className="grid2">
+          <NumField label="厚度" value={w.thickness} min={2} onCommit={(v) => updateWall(w.id, { thickness: v })} />
+          <NumField label="高度" value={w.height ?? defaultH} min={50} onCommit={(v) => updateWall(w.id, { height: v })} />
+        </div>
+        <div className="muted small">起点 ({w.a.x.toFixed(2)}, {w.a.y.toFixed(2)}) → 终点 ({w.b.x.toFixed(2)}, {w.b.y.toFixed(2)}) m</div>
+        <div className="muted small">门窗 {openingCount} 个 · 拖动端点修改墙体，相连墙角一起移动</div>
+      </div>
+      <div className="section"><button className="danger" onClick={deleteSelection}>删除墙体 <kbd>Del</kbd></button></div>
+    </>
+  );
+}
+
+function OpeningProps({ o }: { o: Opening }) {
+  const { updateOpening, deleteSelection } = useScene.getState();
+  return (
+    <>
+      <div className="panel-head"><h2>{styleDef(openingStyle(o)).label}</h2></div>
+      <div className="section">
+        <div className="style-swap">
+          {OPENING_STYLES.map((d) => (
+            <button
+              key={d.style}
+              className={openingStyle(o) === d.style ? 'active' : ''}
+              title={d.label}
+              onClick={() => updateOpening(o.id, restyle(o, d.style))}
+            >
+              <OpeningThumb style={d.style} />
+            </button>
+          ))}
+        </div>
+
+        <div className="grid2">
+          <NumField label="宽度" value={o.width} min={20} onCommit={(v) => updateOpening(o.id, { width: v })} />
+          <NumField label="高度" value={o.height} min={20} onCommit={(v) => updateOpening(o.id, { height: v })} />
+          <NumField label="离地高度" value={o.sill} min={0} onCommit={(v) => updateOpening(o.id, { sill: v })} />
+          <NumField label="距墙起点" value={o.offset} unit="m" factor={1} onCommit={(v) => updateOpening(o.id, { offset: v })} />
+        </div>
+        <div className="row">
+          <button onClick={() => updateOpening(o.id, restyle(o, DEFAULT_STYLE[o.type === 'door' ? 'window' : 'door']))}>
+            改为{o.type === 'door' ? '窗' : '门'}
+          </button>
+          {o.type === 'door' && <button onClick={() => updateOpening(o.id, { swing: (o.swing ?? 1) === 1 ? -1 : 1 })}>翻转开向</button>}
+        </div>
+        {o.type === 'door' && <WalkEntryToggle doorId={o.id} />}
+      </div>
+      <div className="section"><button className="danger" onClick={deleteSelection}>删除 <kbd>Del</kbd></button></div>
+    </>
+  );
+}
+
+function SceneProps() {
+  const scene = useScene((s) => s.scene);
+  const { updateSettings, updateBackground, setBackground, rename } = useScene.getState();
+  const s = scene.settings;
+  const bg = scene.background;
+  const wallTotal = scene.walls.reduce((a, w) => a + wallLength(w), 0);
+  return (
+    <>
+      <div className="panel-head"><h2>项目</h2></div>
+      <div className="section">
+        <label className="field"><span>名称</span><input value={scene.name} onChange={(e) => rename(e.target.value)} /></label>
+        <div className="kv"><span>墙体</span><b>{scene.walls.length} 段 · {wallTotal.toFixed(1)} m</b></div>
+        <div className="kv"><span>门窗</span><b>{scene.openings.length}</b></div>
+        <div className="kv"><span>家具</span><b>{scene.furniture.length}</b></div>
+      </div>
+      <div className="section">
+        <h3>建筑</h3>
+        <div className="grid2">
+          <NumField label="默认层高" value={s.wallHeight} min={100} onCommit={(v) => updateSettings({ wallHeight: v })} />
+          <NumField label="默认墙厚" value={s.defaultWallThickness} min={2} onCommit={(v) => updateSettings({ defaultWallThickness: v })} />
+          <NumField label="网格" value={s.gridSize} min={1} onCommit={(v) => updateSettings({ gridSize: v })} />
+        </div>
+        <label className="check"><input type="checkbox" checked={s.snapToGrid} onChange={(e) => updateSettings({ snapToGrid: e.target.checked })} /> 吸附网格</label>
+        <label className="check"><input type="checkbox" checked={s.snapToWalls} onChange={(e) => updateSettings({ snapToWalls: e.target.checked })} /> 家具吸附墙壁</label>
+        <label className="check"><input type="checkbox" checked={s.preventCollisions} onChange={(e) => updateSettings({ preventCollisions: e.target.checked })} /> 阻止碰撞（否则仅高亮）</label>
+      </div>
+      {bg && (
+        <div className="section">
+          <h3>户型图</h3>
+          <div className="kv"><span>比例</span><b>{(1 / bg.metersPerPixel).toFixed(1)} px/m</b></div>
+          <label className="field"><span>不透明度</span><input type="range" min={0.05} max={1} step={0.05} value={bg.opacity} onChange={(e) => updateBackground({ opacity: Number(e.target.value) })} /></label>
+          <label className="check"><input type="checkbox" checked={bg.visible} onChange={(e) => updateBackground({ visible: e.target.checked })} /> 显示</label>
+          <div className="row">
+            <button onClick={() => useScene.getState().setTool('calibrate')}>校准比例</button>
+            <button onClick={detectWallsFromPlan} title="根据户型图自动生成墙体和门窗">识别墙体</button>
+            <button className="danger" onClick={() => setBackground(null)}>移除</button>
+          </div>
+        </div>
+      )}
+      <div className="section muted small">
+        提示：选择「墙」工具绘制墙体；将左侧家具拖到 2D 平面图中放置。
+      </div>
+    </>
+  );
+}
+
+function WalkEntryToggle({ doorId }: { doorId: string }) {
+  const entry = useScene((s) => s.scene.settings.walkEntry);
+  const firstDoorId = useScene((s) => s.scene.openings.find((o) => o.type === 'door')?.id);
+  const explicit = entry === doorId;
+  const implicit = !entry && firstDoorId === doorId;
+  return (
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={explicit}
+        onChange={(e) => useScene.getState().updateSettings({ walkEntry: e.target.checked ? doorId : undefined })}
+      />
+      设为漫游入口{implicit && <span className="muted small">（当前默认）</span>}
+    </label>
+  );
+}

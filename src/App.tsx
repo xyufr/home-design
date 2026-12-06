@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from 'react';
+import { useScene } from './store/sceneStore';
+import { Toolbar, TOOL_KEYS } from './components/Toolbar';
+import { LibraryPanel } from './components/LibraryPanel';
+import { PropertiesPanel } from './components/PropertiesPanel';
+import { Editor2D } from './components/Editor2D';
+import { Viewer3D } from './components/Viewer3D';
+import { loadLastProject, saveProject } from './lib/projectIO';
+import { demoScene } from './lib/demoScene';
+
+const isTyping = (e: KeyboardEvent) => {
+  const t = e.target as HTMLElement;
+  return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+};
+
+export default function App() {
+  const layout = useScene((s) => s.layout);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number>(0);
+  const notify = (msg: string) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
+  };
+
+  // messages from non-React code (e.g. wall recognition)
+  useEffect(() => {
+    const h = (e: Event) => notify((e as CustomEvent<string>).detail);
+    window.addEventListener('irp:toast', h);
+    return () => window.removeEventListener('irp:toast', h);
+  }, []);
+
+  // restore last project (or a demo room)
+  useEffect(() => {
+    loadLastProject()
+      .then((s) => useScene.getState().loadScene(s ?? demoScene()))
+      .catch(() => useScene.getState().loadScene(demoScene()))
+      .finally(() => window.dispatchEvent(new Event('irp:fit')));
+  }, []);
+
+  // autosave to IndexedDB 1.5 s after the last change
+  useEffect(() => {
+    let timer = 0;
+    return useScene.subscribe((st, prev) => {
+      if (st.scene === prev.scene || !st.dirty) return;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const cur = useScene.getState();
+        saveProject(cur.scene).then(() => cur.scene === useScene.getState().scene && useScene.getState().markSaved());
+      }, 1500);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e)) return;
+      const st = useScene.getState();
+      const mod = e.metaKey || e.ctrlKey;
+      if (st.viewMode === 'walk' && document.pointerLockElement) return;
+      // in walk mode WASD / arrows move the camera, they must not switch tools
+      if (st.viewMode === 'walk' && st.layout !== '2d' && !mod && /^(Key[WASD]|Arrow\w+)$/.test(e.code)) return;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        return e.shiftKey ? st.redo() : st.undo();
+      }
+      if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), st.redo());
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        return saveProject(st.scene).then(() => (st.markSaved(), notify('已保存')));
+      }
+      if (mod && e.key.toLowerCase() === 'd') return (e.preventDefault(), st.duplicateSelection());
+      if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), st.deleteSelection());
+      if (e.key === 'Escape') return (st.select(null), st.setTool('select'));
+      if (mod || e.altKey) return;
+      if (e.key.toLowerCase() === 'r' && st.selection?.kind === 'furniture') {
+        return st.rotateFurniture(st.selection.id, ((e.shiftKey ? 15 : 90) * Math.PI) / 180);
+      }
+      const t = TOOL_KEYS[e.key.toLowerCase()];
+      if (t) st.setTool(t);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <div className="app">
+      <Toolbar onSaved={notify} />
+      <main className={`workspace layout-${layout}`}>
+        <LibraryPanel />
+        <section className="editors">
+          {layout !== '3d' && <div className="pane pane-2d"><span className="pane-label">2D 平面</span><Editor2D /></div>}
+          {layout !== '2d' && <div className="pane pane-3d"><span className="pane-label">3D</span><Viewer3D /></div>}
+        </section>
+        <PropertiesPanel />
+      </main>
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

@@ -1,0 +1,298 @@
+import * as THREE from 'three';
+
+/**
+ * Floor finishes, drawn procedurally on a canvas (no image assets, nothing to
+ * license). Each texture covers `size` × `size` metres and tiles seamlessly.
+ */
+
+type Kind = 'planks' | 'herringbone' | 'tiles' | 'checker' | 'speckle' | 'marble';
+
+export interface FloorMaterialDef {
+  id: string;
+  label: string;
+  kind: Kind;
+  /** main colour, and a second one (grout, alternate tile, vein…) */
+  color: string;
+  color2?: string;
+  /** metres covered by one texture tile */
+  size: number;
+  roughness: number;
+}
+
+export const FLOOR_MATERIALS: FloorMaterialDef[] = [
+  { id: 'oak', label: '自然橡木', kind: 'planks', color: '#a8805d', size: 2.4, roughness: 0.7 },
+  { id: 'oak-honey', label: '蜂蜜橡木', kind: 'planks', color: '#c98d3e', size: 2.4, roughness: 0.65 },
+  { id: 'oak-grey', label: '灰橡木', kind: 'planks', color: '#8f8b85', size: 2.4, roughness: 0.75 },
+  { id: 'walnut', label: '胡桃木', kind: 'planks', color: '#5c3b27', size: 2.4, roughness: 0.6 },
+  { id: 'cherry', label: '樱桃木', kind: 'planks', color: '#7b301f', size: 2.4, roughness: 0.55 },
+  { id: 'wenge', label: '深色木', kind: 'planks', color: '#2e2320', size: 2.4, roughness: 0.55 },
+  { id: 'herringbone', label: '人字拼橡木', kind: 'herringbone', color: '#c99a5e', size: 0.72, roughness: 0.65 },
+  { id: 'teak', label: '柚木', kind: 'planks', color: '#a05d1c', size: 2.4, roughness: 0.6 },
+  { id: 'stone-beige', label: '米色石材', kind: 'speckle', color: '#d5c9bb', size: 1.5, roughness: 0.8 },
+  { id: 'taupe', label: '灰褐色', kind: 'speckle', color: '#b3a594', size: 1.5, roughness: 0.85 },
+  { id: 'vinyl-grey', label: '灰色地胶', kind: 'speckle', color: '#9a9ba3', size: 1.5, roughness: 0.6 },
+  { id: 'linoleum', label: '芥末黄', kind: 'speckle', color: '#d4ab55', size: 1.5, roughness: 0.6 },
+  { id: 'marble', label: '白色大理石', kind: 'marble', color: '#eeebe4', color2: '#c9c6c0', size: 2, roughness: 0.25 },
+  { id: 'tile-grey', label: '灰色方砖', kind: 'tiles', color: '#cfd1d4', color2: '#a9acb0', size: 1.2, roughness: 0.4 },
+  { id: 'tile-small', label: '白色小方砖', kind: 'tiles', color: '#eff1f1', color2: '#c5c9cb', size: 0.5, roughness: 0.35 },
+  { id: 'cream', label: '奶油色', kind: 'speckle', color: '#f4efdb', size: 1.5, roughness: 0.6 },
+  { id: 'checker', label: '米色棋盘格', kind: 'checker', color: '#e7c7a0', color2: '#f4dfc4', size: 1.2, roughness: 0.4 },
+  { id: 'concrete', label: '水泥', kind: 'speckle', color: '#a09b91', size: 2, roughness: 0.9 },
+  { id: 'terrazzo', label: '水磨石', kind: 'speckle', color: '#b5ac99', color2: '#7d7466', size: 1.2, roughness: 0.5 },
+];
+
+export const DEFAULT_FLOOR = 'oak';
+
+export function floorDef(id: string | undefined): FloorMaterialDef {
+  return FLOOR_MATERIALS.find((m) => m.id === id) ?? FLOOR_MATERIALS[0];
+}
+
+// ---- drawing ------------------------------------------------------------------
+
+/** small deterministic PRNG so textures look the same every time */
+function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** colour shifted by `f` (−1 darker … +1 lighter) */
+function shade(hex: string, f: number) {
+  const [r, g, b] = hexToRgb(hex);
+  const m = (v: number) => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f));
+  return `rgb(${m(r)},${m(g)},${m(b)})`;
+}
+
+function seedOf(id: string) {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h;
+}
+
+/** wood grain inside a rectangle; `along` = grain direction */
+function grain(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, along: 'x' | 'y', base: string, rand: () => number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  const across = along === 'x' ? h : w;
+  const len = along === 'x' ? w : h;
+  const n = Math.max(6, Math.round(across / 1.6));
+  for (let i = 0; i < n; i++) {
+    const off = (i + rand()) * (across / n);
+    ctx.strokeStyle = shade(base, (rand() - 0.55) * 0.22);
+    ctx.globalAlpha = 0.25 + rand() * 0.35;
+    ctx.lineWidth = 0.6 + rand() * 1.2;
+    ctx.beginPath();
+    const wob = 1 + rand() * 2.5;
+    const freq = 0.01 + rand() * 0.03;
+    const ph = rand() * 6;
+    for (let t = 0; t <= len; t += 6) {
+      const d = off + Math.sin(t * freq + ph) * wob;
+      const [px, py] = along === 'x' ? [x + t, y + d] : [x + d, y + t];
+      if (t === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  // a knot now and then
+  if (rand() < 0.25) {
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = shade(base, -0.3);
+    const kx = x + rand() * w;
+    const ky = y + rand() * h;
+    ctx.beginPath();
+    ctx.ellipse(kx, ky, along === 'x' ? 5 : 2.5, along === 'x' ? 2.5 : 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function noise(ctx: CanvasRenderingContext2D, S: number, base: string, amount: number, rand: () => number, dots = 9000) {
+  for (let i = 0; i < dots; i++) {
+    ctx.fillStyle = shade(base, (rand() - 0.5) * amount);
+    ctx.globalAlpha = 0.5;
+    const r = 0.6 + rand() * 1.4;
+    ctx.fillRect(rand() * S, rand() * S, r, r);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Paint material `def` on a square canvas of `S` px. */
+export function paintFloor(ctx: CanvasRenderingContext2D, S: number, def: FloorMaterialDef) {
+  const rand = rng(seedOf(def.id));
+  const px = S / def.size; // pixels per metre
+  ctx.fillStyle = def.color;
+  ctx.fillRect(0, 0, S, S);
+  switch (def.kind) {
+    case 'planks': {
+      const rows = Math.round(def.size / 0.185);
+      const ph = S / rows;
+      for (let r = 0; r < rows; r++) {
+        // staggered boards covering one tile width from a random start; each is
+        // also drawn one tile to the left so the row wraps seamlessly
+        const x0 = rand() * S;
+        let x = x0;
+        while (x < x0 + S) {
+          const len = Math.min((1.1 + rand() * 1.1) * px, x0 + S - x);
+          const col = shade(def.color, (rand() - 0.5) * 0.22);
+          for (const wrap of [0, -S]) {
+            ctx.fillStyle = col;
+            ctx.fillRect(x + wrap, r * ph, len, ph);
+            grain(ctx, x + wrap, r * ph, len, ph, 'x', col, rand);
+          }
+          ctx.fillStyle = shade(def.color, -0.45);
+          ctx.globalAlpha = 0.55;
+          ctx.fillRect(x, r * ph, 1.2, ph);
+          ctx.fillRect(x - S, r * ph, 1.2, ph);
+          ctx.globalAlpha = 1;
+          x += len;
+        }
+        ctx.fillStyle = shade(def.color, -0.45);
+        ctx.globalAlpha = 0.6;
+        ctx.fillRect(0, r * ph, S, 1.2);
+        ctx.globalAlpha = 1;
+      }
+      break;
+    }
+    case 'herringbone': {
+      // cells of one plank width; cell (i, j) is in a horizontal plank when
+      // (i + j) mod 2n < n, else in a vertical one — a seamless herringbone
+      const n = 4;
+      const cells = 2 * n;
+      const cw = S / cells;
+      const colours = new Map<string, string>();
+      const plankColour = (key: string) => {
+        if (!colours.has(key)) colours.set(key, shade(def.color, (rand() - 0.5) * 0.24));
+        return colours.get(key)!;
+      };
+      for (let j = 0; j < cells; j++) {
+        for (let i = 0; i < cells; i++) {
+          const m = (((i + j) % cells) + cells) % cells;
+          const horizontal = m < n;
+          // the plank's first cell identifies it
+          const key = horizontal ? `h${(i - m + cells) % cells},${j}` : `v${i},${(j - (m - n) + cells) % cells}`;
+          const col = plankColour(key);
+          ctx.fillStyle = col;
+          ctx.fillRect(i * cw, j * cw, cw + 0.5, cw + 0.5);
+          grain(ctx, i * cw, j * cw, cw, cw, horizontal ? 'x' : 'y', col, rand);
+          ctx.fillStyle = shade(def.color, -0.45);
+          ctx.globalAlpha = 0.55;
+          if (horizontal) {
+            ctx.fillRect(i * cw, j * cw, cw, 1);
+            if (m === 0) ctx.fillRect(i * cw, j * cw, 1, cw);
+          } else {
+            ctx.fillRect(i * cw, j * cw, 1, cw);
+            if (m === n) ctx.fillRect(i * cw, j * cw, cw, 1);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+      break;
+    }
+    case 'tiles':
+    case 'checker': {
+      const count = def.kind === 'tiles' ? Math.round(def.size / (def.size > 1 ? 0.6 : 0.1)) : Math.round(def.size / 0.3);
+      const t = S / count;
+      for (let j = 0; j < count; j++) {
+        for (let i = 0; i < count; i++) {
+          const base = def.kind === 'checker' && (i + j) % 2 ? def.color2! : def.color;
+          ctx.fillStyle = shade(base, (rand() - 0.5) * 0.05);
+          ctx.fillRect(i * t, j * t, t, t);
+        }
+      }
+      noise(ctx, S, def.color, 0.08, rand, 4000);
+      if (def.kind === 'tiles') {
+        ctx.fillStyle = def.color2!;
+        const g = Math.max(1, t * 0.03);
+        for (let k = 0; k <= count; k++) {
+          ctx.fillRect(k * t - g / 2, 0, g, S);
+          ctx.fillRect(0, k * t - g / 2, S, g);
+        }
+      }
+      break;
+    }
+    case 'marble': {
+      noise(ctx, S, def.color, 0.06, rand, 6000);
+      // soft veins, drawn twice offset by the tile size so they wrap
+      for (let v = 0; v < 7; v++) {
+        const pts: [number, number][] = [];
+        let x = rand() * S;
+        let y = rand() * S;
+        const dir = rand() * Math.PI;
+        for (let k = 0; k < 14; k++) {
+          pts.push([x, y]);
+          x += Math.cos(dir + (rand() - 0.5) * 1.2) * S * 0.06;
+          y += Math.sin(dir + (rand() - 0.5) * 1.2) * S * 0.06;
+        }
+        ctx.strokeStyle = def.color2!;
+        ctx.lineWidth = 0.8 + rand() * 1.8;
+        ctx.globalAlpha = 0.35 + rand() * 0.3;
+        for (const [ox, oy] of [[0, 0], [-S, 0], [S, 0], [0, -S], [0, S]]) {
+          ctx.beginPath();
+          pts.forEach(([px2, py2], k) => (k ? ctx.lineTo(px2 + ox, py2 + oy) : ctx.moveTo(px2 + ox, py2 + oy)));
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'speckle': {
+      noise(ctx, S, def.color, 0.12, rand);
+      if (def.color2) {
+        // terrazzo chips
+        for (let i = 0; i < 900; i++) {
+          ctx.fillStyle = rand() < 0.5 ? def.color2 : shade(def.color, 0.45);
+          ctx.beginPath();
+          ctx.arc(rand() * S, rand() * S, 1 + rand() * 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      break;
+    }
+  }
+}
+
+const cache = new Map<string, THREE.CanvasTexture>();
+
+/** Repeating texture for material `id` (cached; one texture per material). */
+export function floorTexture(id: string): THREE.CanvasTexture {
+  const def = floorDef(id);
+  let tex = cache.get(def.id);
+  if (!tex) {
+    const S = 1024;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = S;
+    paintFloor(canvas.getContext('2d')!, S, def);
+    tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    cache.set(def.id, tex);
+  }
+  return tex;
+}
+
+/** Small swatch image for the picker (data URL). */
+export function floorSwatch(id: string, px = 96): string {
+  const def = floorDef(id);
+  const big = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = big;
+  paintFloor(c.getContext('2d')!, big, def);
+  const out = document.createElement('canvas');
+  out.width = out.height = px;
+  // show about 60 cm of floor so the pattern reads at swatch size
+  const crop = Math.min(big, (big * 0.6) / def.size);
+  out.getContext('2d')!.drawImage(c, 0, 0, crop, crop, 0, 0, px, px);
+  return out.toDataURL();
+}

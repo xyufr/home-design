@@ -1,0 +1,754 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
+import { normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
+import { usePrefs } from '../store/prefsStore';
+import { useRuntime } from '../store/runtimeStore';
+import type { BackgroundImage, FurnitureItem, Opening, Wall } from '../types/scene';
+import { sceneBounds, wallAngle } from '../lib/geometry';
+import { loadModel, measure } from '../lib/models';
+import { wallSegments } from './wallSegments';
+import { Opening3D } from './Opening3D';
+import { floorMask } from '../lib/floorMask';
+import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
+import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
+import { getDraggedCatalogItem, getDraggedOpeningStyle } from './dragData';
+import { furnitureFromCatalog } from '../lib/furnitureFactory';
+import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
+import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
+import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
+
+const GROUND_COLOR = '#e3e0d8';
+const EYE_HEIGHT = 1.6;
+
+export function Viewer3D() {
+  const viewMode = useScene((s) => s.viewMode);
+  const select = useScene((s) => s.select);
+  const [locked, setLocked] = useState(false);
+  const three = useRef<ThreeHandles | null>(null);
+  const [ghost, setGhost] = useState<Opening | null>(null);
+  const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
+
+  const rayAt = (e: React.DragEvent) => {
+    const h = three.current;
+    if (!h) return null;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, h.camera);
+    return ray;
+  };
+
+  /** catalogue item under the cursor → where it would land on the floor (snapped) */
+  const furnitureDrop = (e: React.DragEvent): Omit<FurnitureItem, 'id'> | null => {
+    const item = getDraggedCatalogItem(e);
+    const ray = item && rayAt(e);
+    const p = ray?.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (!item || !p) return null;
+    return snapFurniture(furnitureFromCatalog(item, { x: p.x, y: p.z }), useScene.getState().scene);
+  };
+
+  /** palette door / window under the cursor → an opening on the wall it points at */
+  const dropTarget = (e: React.DragEvent): Opening | null => {
+    const style = getDraggedOpeningStyle(e);
+    const h = three.current;
+    if (!style || !h) return null;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, h.camera);
+    const { walls } = useScene.getState().scene;
+    // first wall hit (openings belong to their wall's group)…
+    for (const hit of ray.intersectObjects(h.scene.children, true)) {
+      let obj: THREE.Object3D | null = hit.object;
+      while (obj && !obj.userData.wallId) obj = obj.parent;
+      const wall = obj && walls.find((w) => w.id === obj!.userData.wallId);
+      if (wall) {
+        const r = nearestWallHit({ x: hit.point.x, y: hit.point.z }, [wall], Infinity)!;
+        const o = openingFromStyle(style, wall, r.along, wallOpenings(useScene.getState().scene, wall.id));
+        return o ? { ...o, id: 'ghost' } : null;
+      }
+    }
+    // …else the wall nearest to where the ray meets the floor
+    const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    const near = p && nearestWallHit({ x: p.x, y: p.z }, walls, 0.6);
+    const o = near && openingFromStyle(style, near.wall, near.along, wallOpenings(useScene.getState().scene, near.wall.id));
+    return o ? { ...o, id: 'ghost' } : null;
+  };
+
+  return (
+    <div
+      className={`viewer3d${ghost || furnitureGhost ? ' drop-target' : ''}`}
+      onDragOver={(e) => {
+        if (getDraggedCatalogItem(e)) {
+          e.preventDefault();
+          const f = furnitureDrop(e);
+          e.dataTransfer.dropEffect = f ? 'copy' : 'none';
+          setFurnitureGhost(f);
+          return;
+        }
+        if (!getDraggedOpeningStyle(e)) return;
+        e.preventDefault();
+        const g = dropTarget(e);
+        e.dataTransfer.dropEffect = g ? 'copy' : 'none';
+        setGhost((prev) => (prev && g && prev.wallId === g.wallId && Math.abs(prev.offset - g.offset) < 0.01 ? prev : g));
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setGhost(null);
+          setFurnitureGhost(null);
+        }
+      }}
+      onDrop={(e) => {
+        if (getDraggedCatalogItem(e)) {
+          e.preventDefault();
+          const f = furnitureDrop(e);
+          setFurnitureGhost(null);
+          if (f) useScene.getState().addFurniture(f); // selects it: ready to move / rotate
+          return;
+        }
+        const g = getDraggedOpeningStyle(e) && dropTarget(e);
+        setGhost(null);
+        if (!g) return;
+        e.preventDefault();
+        const { id: _ghost, ...opening } = g;
+        void _ghost;
+        const st = useScene.getState();
+        st.select({ kind: 'opening', id: st.addOpening(opening) });
+      }}
+    >
+      <Canvas
+        shadows="percentage"
+        dpr={[1, 2]}
+        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        onPointerMissed={(e) => {
+          if (e.button === 0 && !useRuntime.getState().dragging3D) select(null);
+        }}
+      >
+        <color attach="background" args={['#eef1f4']} />
+        <hemisphereLight args={['#ffffff', '#c9c2b5', 0.9]} />
+        <directionalLight
+          position={[6, 10, 4]}
+          intensity={1.6}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-15}
+          shadow-camera-right={15}
+          shadow-camera-top={15}
+          shadow-camera-bottom={-15}
+          shadow-bias={-0.0004}
+        />
+        <ambientLight intensity={0.25} />
+        <ThreeBridge target={three} />
+        <SceneContent ghost={ghost} />
+        {furnitureGhost && <FurnitureGhost item={furnitureGhost} />}
+        <Cameras mode={viewMode} onLockChange={setLocked} />
+      </Canvas>
+      {viewMode === 'walk' && (
+        <div className="walk-hint">{locked ? 'WASD 移动 · 鼠标环视 · Esc 退出' : '点击画面进入第一人称漫游'}</div>
+      )}
+      {viewMode === 'walk' && !locked && (
+        <WalkEntryPicker />
+      )}
+    </div>
+  );
+}
+
+interface ThreeHandles {
+  camera: THREE.Camera;
+  scene: THREE.Scene;
+}
+
+/** exposes the live camera / scene to DOM handlers outside the Canvas (HTML5 drop) */
+function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles | null> }) {
+  const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    target.current = { camera, scene };
+  }, [camera, scene, target]);
+  return null;
+}
+
+/** translucent footprint box of a catalogue item being dragged in */
+function FurnitureGhost({ item }: { item: Omit<FurnitureItem, 'id'> }) {
+  const { width, depth, height } = item.dims;
+  return (
+    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={() => null}>
+      <mesh position={[0, height / 2, 0]} raycast={() => null}>
+        <boxGeometry args={[width, height, depth]} />
+        <meshStandardMaterial color="#0058a3" transparent opacity={0.22} depthWrite={false} />
+        <Edges color="#0058a3" lineWidth={2} />
+      </mesh>
+      {/* front marker */}
+      <mesh position={[0, 0.01, depth / 2 + 0.06]} rotation-x={-Math.PI / 2} raycast={() => null}>
+        <circleGeometry args={[0.05, 3]} />
+        <meshBasicMaterial color="#0058a3" />
+      </mesh>
+    </group>
+  );
+}
+
+function SceneContent({ ghost }: { ghost: Opening | null }) {
+  const scene = useScene((s) => s.scene);
+  const selection = useScene((s) => s.selection);
+  const collisions = useScene((s) => s.collisions);
+  const height = scene.settings.wallHeight;
+  return (
+    <group>
+      <Floor />
+      <RoomFloor />
+      {scene.background?.visible && <FloorPlanImage bg={scene.background} />}
+      {scene.walls.map((w) => (
+        <Wall3D
+          key={w.id}
+          wall={w}
+          height={w.height ?? height}
+          openings={scene.openings.filter((o) => o.wallId === w.id)}
+          selected={selection?.kind === 'wall' && selection.id === w.id}
+          selectedOpening={selection?.kind === 'opening' ? selection.id : null}
+          ghost={ghost?.wallId === w.id ? ghost : null}
+        />
+      ))}
+      {scene.furniture.map((f) => (
+        <Furniture3D key={f.id} item={f} selected={selection?.kind === 'furniture' && selection.id === f.id} colliding={!!collisions[f.id]} />
+      ))}
+    </group>
+  );
+}
+
+function useBounds() {
+  const walls = useScene((s) => s.scene.walls);
+  const furniture = useScene((s) => s.scene.furniture);
+  return useMemo(() => {
+    const b = sceneBounds(walls, furniture);
+    const cx = (b.min.x + b.max.x) / 2;
+    const cz = (b.min.y + b.max.y) / 2;
+    const span = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, 4);
+    return { cx, cz, span, min: b.min, max: b.max };
+    // only re-fit when the wall layout changes, not when furniture moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walls]);
+}
+
+function boundsOf(walls: Wall[], furniture: FurnitureItem[]) {
+  const b = sceneBounds(walls, furniture);
+  return {
+    cx: (b.min.x + b.max.x) / 2,
+    cz: (b.min.y + b.max.y) / 2,
+    span: Math.max(b.max.x - b.min.x, b.max.y - b.min.y, 4),
+  };
+}
+
+/**
+ * Camera framing: recomputed only when a project is loaded or the user asks
+ * to fit (event "irp:fit"), so editing walls never yanks the camera around.
+ */
+function useFitBounds() {
+  const sceneId = useScene((s) => s.scene.id);
+  const [token, setToken] = useState(0);
+  useEffect(() => {
+    const h = () => setToken((t) => t + 1);
+    window.addEventListener('irp:fit', h);
+    return () => window.removeEventListener('irp:fit', h);
+  }, []);
+  return useMemo(() => {
+    const { walls, furniture } = useScene.getState().scene;
+    return { ...boundsOf(walls, furniture), key: `${sceneId}-${token}` };
+  }, [sceneId, token]);
+}
+
+/** neutral ground around the building, with a metre grid */
+function Floor() {
+  const { cx, cz, span } = useBounds();
+  const size = span + 6;
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position={[cx, -0.001, cz]} receiveShadow>
+        <planeGeometry args={[size, size]} />
+        <meshStandardMaterial color={GROUND_COLOR} roughness={0.95} />
+      </mesh>
+      <gridHelper args={[size, Math.round(size * 2), '#c9c4b8', '#d6d2c8']} position={[cx, 0.001, cz]} />
+    </group>
+  );
+}
+
+/** the chosen floor finish, laid only where the walls enclose the plan */
+function RoomFloor() {
+  const walls = useScene((s) => s.scene.walls);
+  const materialId = useScene((s) => s.scene.settings.floorMaterial ?? DEFAULT_FLOOR);
+  const mask = useMemo(() => floorMask(walls), [walls]);
+  const alpha = useMemo(() => {
+    if (!mask) return null;
+    const { cols, rows, inside } = mask;
+    const data = new Uint8Array(cols * rows * 4);
+    // texture row 0 is the plane's bottom edge = the plan's largest y
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const v = inside[r * cols + c] ? 255 : 0;
+        const i = ((rows - 1 - r) * cols + c) * 4;
+        data[i] = data[i + 1] = data[i + 2] = v;
+        data[i + 3] = 255;
+      }
+    }
+    const t = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat);
+    t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }, [mask]);
+  const map = useMemo(() => {
+    if (!mask) return null;
+    const def = floorDef(materialId);
+    const t = floorTexture(def.id).clone();
+    t.repeat.set((mask.cols * mask.res) / def.size, (mask.rows * mask.res) / def.size);
+    t.needsUpdate = true;
+    return t;
+  }, [mask, materialId]);
+  useEffect(() => () => alpha?.dispose(), [alpha]);
+  useEffect(() => () => map?.dispose(), [map]);
+  if (!mask || !alpha || !map) return null;
+  const w = mask.cols * mask.res;
+  const h = mask.rows * mask.res;
+  return (
+    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.002, mask.y + h / 2]} receiveShadow raycast={() => null}>
+      <planeGeometry args={[w, h]} />
+      <meshStandardMaterial map={map} alphaMap={alpha} alphaTest={0.5} roughness={floorDef(materialId).roughness} />
+    </mesh>
+  );
+}
+
+function FloorPlanImage({ bg }: { bg: BackgroundImage }) {
+  const tex = useMemo(() => {
+    const t = new THREE.TextureLoader().load(bg.src);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, [bg.src]);
+  const w = bg.pixelWidth * bg.metersPerPixel;
+  const h = bg.pixelHeight * bg.metersPerPixel;
+  return (
+    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.003, bg.y + h / 2]} raycast={() => null}>
+      <planeGeometry args={[w, h]} />
+      <meshBasicMaterial map={tex} transparent opacity={bg.opacity * 0.6} depthWrite={false} />
+    </mesh>
+  );
+}
+
+const CUTAWAY_SCALE = 0.12;
+const SEE_THROUGH = 0.18; // opacity of a wall between the camera and the room
+const noRaycast = () => null;
+
+function Wall3D({ wall, height, openings, selected, selectedOpening, ghost }: { wall: Wall; height: number; openings: Opening[]; selected: boolean; selectedOpening: string | null; ghost: Opening | null }) {
+  const select = useScene((s) => s.select);
+  const viewMode = useScene((s) => s.viewMode);
+  const wallColor = useScene((s) => s.scene.settings.wallColor ?? DEFAULT_WALL_COLOR);
+  const frontWalls = usePrefs((s) => s.frontWalls);
+  const { cx, cz } = useBounds();
+  // a palette ghost already cuts its hole so the drop preview reads true
+  const segs = wallSegments(wall, ghost ? [...openings, ghost] : openings, height);
+  const angle = wallAngle(wall);
+  const ref = useRef<THREE.Group>(null);
+  const segsRef = useRef<THREE.Group>(null);
+  const openingsRef = useRef<THREE.Group>(null);
+  // one material per wall so it can fade as a whole
+  const material = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.95 }), []);
+  useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => {
+    material.color.set(selected ? '#9cc2e6' : wallColor);
+  }, [material, selected, wallColor]);
+
+  // "dollhouse" view: in orbit views, walls whose outer face points at the
+  // camera turn see-through at full height (or drop to a low stub) so the
+  // interior stays visible.
+  const mid = useMemo(() => new THREE.Vector3((wall.a.x + wall.b.x) / 2, 0, (wall.a.y + wall.b.y) / 2), [wall]);
+  const outward = useMemo(() => {
+    const n = new THREE.Vector3(-(wall.b.y - wall.a.y), 0, wall.b.x - wall.a.x).normalize();
+    if (n.dot(new THREE.Vector3(mid.x - cx, 0, mid.z - cz)) < 0) n.negate();
+    return n;
+  }, [wall, mid, cx, cz]);
+  const faded = useRef(false);
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    let front = false;
+    if (viewMode !== 'walk' && viewMode !== 'top' && frontWalls !== 'solid') {
+      const toCam = camera.position.clone().sub(mid).setY(0);
+      front = toCam.dot(outward) > 0.2;
+    }
+    const ease = (v: number, t: number, eps: number) => (Math.abs(v - t) < eps ? t : v + (t - v) * 0.2);
+    // lowered mode: shrink; otherwise full height
+    ref.current.scale.y = ease(ref.current.scale.y, front && frontWalls === 'lowered' ? CUTAWAY_SCALE : 1, 0.005);
+    // transparent mode: fade (a selected wall stays a little more visible)
+    const targetOpacity = front && frontWalls === 'transparent' ? (selected ? 0.4 : SEE_THROUGH) : 1;
+    material.opacity = ease(material.opacity, targetOpacity, 0.01);
+    const see = material.opacity < 0.99;
+    material.transparent = see;
+    material.depthWrite = !see;
+    const hidden = see || ref.current.scale.y < 0.6;
+    if (openingsRef.current) openingsRef.current.visible = !hidden;
+    // a faded wall neither blocks clicks on what is behind it nor shades the room
+    if (hidden !== faded.current && segsRef.current) {
+      faded.current = hidden;
+      for (const m of segsRef.current.children as THREE.Mesh[]) {
+        m.castShadow = !hidden;
+        m.raycast = hidden && see ? noRaycast : THREE.Mesh.prototype.raycast;
+      }
+    }
+  });
+
+  return (
+    <group ref={ref} position={[wall.a.x, 0, wall.a.y]} rotation-y={-angle} userData={{ wallId: wall.id }}>
+      <group ref={segsRef}>
+        {segs.map((s, i) => (
+          <mesh
+            key={i}
+            position={[(s.from + s.to) / 2, (s.bottom + s.top) / 2, 0]}
+            castShadow={!faded.current}
+            receiveShadow
+            material={material}
+            raycast={faded.current && material.transparent ? noRaycast : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              select({ kind: 'wall', id: wall.id });
+            }}
+          >
+            <boxGeometry args={[s.to - s.from, s.top - s.bottom, wall.thickness]} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={openingsRef}>
+        {openings.map((o) => (
+          <Opening3D key={o.id} opening={o} wall={wall} selected={selectedOpening === o.id} />
+        ))}
+        {ghost && <Opening3D opening={ghost} wall={wall} selected={false} ghost />}
+      </group>
+    </group>
+  );
+}
+
+function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selected: boolean; colliding: boolean }) {
+  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const showDims = usePrefs((s) => s.showDimensions);
+  const viewMode = useScene((s) => s.viewMode);
+  const [model, setModel] = useState<THREE.Group | null>(null);
+  const dragRef = useRef<{ dx: number; dz: number } | null>(null);
+  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
+
+  const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && remote)) ? item.modelUrl : null;
+  useEffect(() => {
+    let cancelled = false;
+    setModel(null);
+    if (!url) return;
+    loadModel(url)
+      .then((g) => {
+        if (cancelled) return;
+        setModel(g);
+        const m = measure(g);
+        useRuntime.getState().setMeshSize(item.id, m);
+        useRuntime.getState().setModelError(item.id, null);
+      })
+      .catch((err: Error) => !cancelled && useRuntime.getState().setModelError(item.id, err.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [url, item.id]);
+
+  const { width, depth, height } = item.dims;
+  const hit = (e: ThreeEvent<PointerEvent>) => e.ray.intersectPlane(plane, new THREE.Vector3());
+
+  const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const st = useScene.getState();
+    st.select({ kind: 'furniture', id: item.id });
+    if (viewMode === 'walk' || st.tool !== 'select') return;
+    const p = hit(e);
+    if (!p) return;
+    st.checkpoint();
+    dragRef.current = { dx: item.position.x - p.x, dz: item.position.y - p.z };
+    useRuntime.getState().setDragging3D(true);
+    (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!dragRef.current) return;
+    e.stopPropagation();
+    const p = hit(e);
+    if (p) useScene.getState().dragFurniture(item.id, { x: p.x + dragRef.current.dx, y: p.z + dragRef.current.dz });
+  };
+  const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
+    // defer so onPointerMissed of this same click sees dragging=true
+    setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
+  };
+
+  const outline = colliding ? '#e4572e' : '#0058a3';
+  return (
+    <group
+      position={[item.position.x, item.elevation, item.position.y]}
+      rotation-y={-item.rotation}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+    >
+      {model ? (
+        <primitive object={model} />
+      ) : (
+        <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[width, height, depth]} />
+          <meshStandardMaterial color={item.color ?? '#c9b79c'} roughness={0.8} />
+        </mesh>
+      )}
+      {!model && (
+        <mesh position={[0, height * 0.5, depth / 2 + 0.002]}>
+          <planeGeometry args={[width * 0.6, Math.min(0.04, height * 0.2)]} />
+          <meshBasicMaterial color="#ffffff" opacity={0.7} transparent />
+        </mesh>
+      )}
+      {(selected || colliding) && (
+        <mesh position={[0, height / 2, 0]} raycast={() => null}>
+          <boxGeometry args={[width + 0.01, height + 0.01, depth + 0.01]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          <Edges color={outline} lineWidth={2} />
+        </mesh>
+      )}
+      {selected && viewMode !== 'walk' && <FurnitureGizmo item={item} showDims={showDims} />}
+      {selected && showDims && viewMode === 'walk' && (
+        <Html position={[0, height + 0.1, 0]} center className="dim-label" pointerEvents="none">
+          {`${Math.round(width * 100)} × ${Math.round(depth * 100)} × ${Math.round(height * 100)} cm`}
+        </Html>
+      )}
+    </group>
+  );
+}
+
+const ROTATE_STEP = Math.PI / 12; // 15°
+
+/**
+ * Handles on the selected item: a floor ring to drag-rotate it (15° steps,
+ * Shift = free) with a knob marking its front, and a small action bar.
+ */
+function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boolean }) {
+  // size the handles to what is drawn: a loaded model may be larger than the
+  // catalogue size (estimated sizes are often too small)
+  const mesh = useRuntime((s) => s.meshSizes[item.id]);
+  const width = Math.max(item.dims.width, mesh?.width ?? 0);
+  const depth = Math.max(item.dims.depth, mesh?.depth ?? 0);
+  const height = Math.max(item.dims.height, mesh?.height ?? 0);
+  const radius = Math.hypot(width, depth) / 2 + 0.18;
+  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
+  const drag = useRef<{ a0: number; r0: number } | null>(null);
+  const [hover, setHover] = useState(false);
+  const angleAt = (e: ThreeEvent<PointerEvent>) => {
+    const p = e.ray.intersectPlane(plane, new THREE.Vector3());
+    // plan angle (clockwise on the y-down plan = atan2 in plan coordinates)
+    return p ? Math.atan2(p.z - item.position.y, p.x - item.position.x) : null;
+  };
+  const down = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const a = angleAt(e);
+    if (a === null) return;
+    useScene.getState().checkpoint();
+    drag.current = { a0: a, r0: item.rotation };
+    useRuntime.getState().setDragging3D(true);
+    (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
+  };
+  const move = (e: ThreeEvent<PointerEvent>) => {
+    if (!drag.current) return;
+    e.stopPropagation();
+    const a = angleAt(e);
+    if (a === null) return;
+    let r = drag.current.r0 + (a - drag.current.a0);
+    if (!e.shiftKey) r = Math.round(r / ROTATE_STEP) * ROTATE_STEP;
+    useScene.getState().updateFurniture(item.id, { rotation: normaliseAngle(r) }, { history: false });
+  };
+  const up = (e: ThreeEvent<PointerEvent>) => {
+    if (!drag.current) return;
+    e.stopPropagation();
+    drag.current = null;
+    (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
+    setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
+  };
+  const st = useScene.getState();
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return (
+    <>
+      <group position={[0, 0.02, 0]}>
+        {/* wide invisible band: easy to grab */}
+        <mesh
+          rotation-x={-Math.PI / 2}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerOver={() => setHover(true)}
+          onPointerOut={() => setHover(false)}
+        >
+          <ringGeometry args={[radius - 0.2, radius + 0.2, 64]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+        {/* the visible ring, drawn over the model so it never hides */}
+        <mesh rotation-x={-Math.PI / 2} renderOrder={10} raycast={() => null}>
+          <ringGeometry args={[radius - (hover ? 0.05 : 0.035), radius + (hover ? 0.05 : 0.035), 96]} />
+          <meshBasicMaterial color="#0058a3" transparent opacity={hover || drag.current ? 0.95 : 0.7} side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
+        </mesh>
+        {/* knob on the item's front */}
+        <mesh position={[0, 0.01, radius]} renderOrder={11} onPointerDown={down} onPointerMove={move} onPointerUp={up}>
+          <sphereGeometry args={[0.09, 20, 12]} />
+          <meshBasicMaterial color="#0058a3" depthTest={false} />
+        </mesh>
+      </group>
+      <Html position={[0, height + 0.3, 0]} center zIndexRange={[20, 0]}>
+        <div className="item-actions" onPointerDown={stop} onClick={stop}>
+          {showDims && (
+            <span className="dims">
+              {Math.round(item.dims.width * 100)} × {Math.round(item.dims.depth * 100)} × {Math.round(item.dims.height * 100)} cm
+            </span>
+          )}
+          <button title="逆时针 90°" onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>⟲</button>
+          <button title="顺时针 90°" onClick={() => st.rotateFurniture(item.id, Math.PI / 2)}>⟳</button>
+          <button title="复制 Ctrl+D" onClick={() => st.duplicateSelection()}>⧉</button>
+          <button title="删除 Del" className="danger" onClick={() => st.deleteSelection()}>🗑</button>
+        </div>
+      </Html>
+    </>
+  );
+}
+
+function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boolean) => void }) {
+  const { cx, cz, span, key } = useFitBounds();
+  const dragging = useRuntime((s) => s.dragging3D);
+  const size = useThree((s) => s.size);
+  const zoom = Math.min(size.width, size.height) / (span * 1.3);
+
+  if (mode === 'top') {
+    return (
+      <>
+        <OrthographicCamera key={`top-${key}`} makeDefault position={[cx, 40, cz]} up={[0, 0, -1]} zoom={zoom} near={0.1} far={200} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
+        <OrbitControls key={`top-c-${key}`} makeDefault target={[cx, 0, cz]} enableRotate={false} enabled={!dragging} screenSpacePanning />
+      </>
+    );
+  }
+  if (mode === 'iso') {
+    const d = span * 2;
+    return (
+      <>
+        <OrthographicCamera key={`iso-${key}`} makeDefault position={[cx + d, d * 0.8165, cz + d]} zoom={zoom * 0.85} near={-100} far={500} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
+        <OrbitControls key={`iso-c-${key}`} makeDefault target={[cx, 0, cz]} enabled={!dragging} maxPolarAngle={Math.PI / 2.05} />
+      </>
+    );
+  }
+  if (mode === 'walk') {
+    return <WalkControls key={key} onLockChange={onLockChange} />;
+  }
+  // distance that fits `span` in the narrower screen dimension
+  const fov = 45;
+  const aspect = size.width / Math.max(1, size.height);
+  const dist = ((span * 0.75) / Math.tan((fov * Math.PI) / 360)) / Math.min(1, aspect);
+  const dir = new THREE.Vector3(0.55, 0.8, 1).normalize().multiplyScalar(dist);
+  return (
+    <>
+      <PerspectiveCamera key={`persp-${key}`} makeDefault position={[cx + dir.x, dir.y, cz + dir.z]} fov={fov} near={0.05} far={300} />
+      <OrbitControls key={`persp-c-${key}`} makeDefault target={[cx, 0.6, cz]} enabled={!dragging} maxPolarAngle={Math.PI / 2.02} minDistance={0.5} maxDistance={80} />
+    </>
+  );
+}
+
+function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) {
+  const keys = useRef<Record<string, boolean>>({});
+  const camRef = useRef<THREE.PerspectiveCamera>(null);
+
+  const walkEntry = useScene((s) => s.scene.settings.walkEntry);
+  // enter through the chosen door, looking into the room. Placed on mount and
+  // when the entry changes — not via a position prop, so editing the scene
+  // never teleports the walker.
+  useEffect(() => {
+    const cam = camRef.current;
+    if (!cam) return;
+    const { walls, openings, furniture, settings } = useScene.getState().scene;
+    const { position: p, facing: f } = walkStart(walls, openings, furniture, settings.wallHeight, WALK_RADIUS, walkEntry);
+    cam.position.set(p.x, EYE_HEIGHT, p.y);
+    cam.lookAt(p.x + f.x, EYE_HEIGHT, p.y + f.y);
+  }, [walkEntry]);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest?.('input, select, textarea')) return;
+      keys.current[e.code] = true;
+    };
+    const up = (e: KeyboardEvent) => (keys.current[e.code] = false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+  useEffect(() => () => onLockChange(false), [onLockChange]);
+
+  // wall pieces and furniture that block walking; doors leave a gap, window sills block
+  const walls = useScene((s) => s.scene.walls);
+  const openings = useScene((s) => s.scene.openings);
+  const wallHeight = useScene((s) => s.scene.settings.wallHeight);
+  const furniture = useScene((s) => s.scene.furniture);
+  const blockers = useMemo(
+    () => [...walkBlockers(walls, openings, wallHeight), ...furnitureBlockers(furniture)],
+    [walls, openings, wallHeight, furniture],
+  );
+
+  useFrame((_, rawDt) => {
+    const cam = camRef.current;
+    if (!cam) return;
+    const dt = Math.min(rawDt, 0.05); // avoid huge jumps after a frame hitch
+    const k = keys.current;
+    const speed = k.ShiftLeft || k.ShiftRight ? 3 : 1.4;
+    const fwd = new THREE.Vector3();
+    cam.getWorldDirection(fwd);
+    fwd.y = 0;
+    fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
+    const move = new THREE.Vector3();
+    if (k.KeyW || k.ArrowUp) move.add(fwd);
+    if (k.KeyS || k.ArrowDown) move.sub(fwd);
+    if (k.KeyD || k.ArrowRight) move.add(right);
+    if (k.KeyA || k.ArrowLeft) move.sub(right);
+    if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed * dt);
+    // sub-step so a fast step can never tunnel through a thin wall
+    const steps = Math.max(1, Math.ceil(move.length() / (WALK_RADIUS / 2)));
+    let p = { x: cam.position.x, y: cam.position.z };
+    for (let i = 0; i < steps; i++) {
+      p = resolveWalkPosition({ x: p.x + move.x / steps, y: p.y + move.z / steps }, WALK_RADIUS, blockers);
+    }
+    cam.position.set(p.x, EYE_HEIGHT, p.y);
+  });
+  return (
+    <>
+      <PerspectiveCamera key="walk" ref={camRef} makeDefault fov={70} near={0.05} far={200} />
+      <PointerLockControls onLock={() => onLockChange(true)} onUnlock={() => onLockChange(false)} />
+    </>
+  );
+}
+
+/** Lets the user choose which door first-person walking starts from. */
+function WalkEntryPicker() {
+  const openings = useScene((s) => s.scene.openings);
+  const entry = useScene((s) => s.scene.settings.walkEntry);
+  const doors = openings.filter((o) => o.type === 'door');
+  const value = entry === WALK_ENTRY_CENTRE || doors.some((d) => d.id === entry) ? entry! : '';
+  return (
+    <label className="walk-entry" onPointerDown={(e) => e.stopPropagation()}>
+      <span>入口</span>
+      <select
+        value={value}
+        onChange={(e) => {
+          useScene.getState().updateSettings({ walkEntry: e.target.value || undefined });
+          e.target.blur();
+        }}
+      >
+        <option value="">自动（第一扇门）</option>
+        {doors.map((d, i) => (
+          <option key={d.id} value={d.id}>{doorLabel(d, i)}</option>
+        ))}
+        <option value={WALK_ENTRY_CENTRE}>房间中心</option>
+      </select>
+    </label>
+  );
+}

@@ -1,0 +1,794 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Konva from 'konva';
+import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
+import { snapFurniture, useScene } from '../store/sceneStore';
+import { usePrefs } from '../store/prefsStore';
+import type { FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
+import {
+  add,
+  dist,
+  mul,
+  perp,
+  projectOnSegment,
+  sceneBounds,
+  snapWallPoint,
+  wallAngle,
+  wallDir,
+  wallLength,
+  wallPolygon,
+} from '../lib/geometry';
+import { furnitureFromCatalog } from '../lib/furnitureFactory';
+import { getDraggedCatalogItem, getDraggedOpeningStyle } from './dragData';
+import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
+import { walkStart, WALK_RADIUS } from '../lib/walkStart';
+import { detectWallsFromPlan } from '../lib/autoDetect';
+
+const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
+const fmt = (m: number) => (m >= 1 ? `${m.toFixed(2)} m` : `${Math.round(m * 100)} cm`);
+const deg = (r: number) => (r * 180) / Math.PI;
+
+function useImage(src: string | undefined) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    if (!src) return setImg(null);
+    const i = new window.Image();
+    i.onload = () => setImg(i);
+    i.src = src;
+  }, [src]);
+  return img;
+}
+
+function useSize(ref: React.RefObject<HTMLDivElement | null>) {
+  const [size, setSize] = useState({ width: 300, height: 300 });
+  useEffect(() => {
+    if (!ref.current) return;
+    const ro = new ResizeObserver(([e]) => setSize({ width: e.contentRect.width, height: e.contentRect.height }));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
+export function Editor2D() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<Konva.Stage>(null);
+  const size = useSize(containerRef);
+  const [view, setView] = useState({ x: 0, y: 0, scale: 80 });
+  const [cursor, setCursor] = useState<Vec2 | null>(null);
+  const [wallStart, setWallStart] = useState<Vec2 | null>(null);
+  const [calib, setCalib] = useState<Vec2[]>([]);
+  const [calibInput, setCalibInput] = useState('');
+  /** ghost of a door / window being dragged from the palette */
+  const [dropGhost, setDropGhost] = useState<{ wall: Wall; opening: Omit<Opening, 'id'> } | null>(null);
+  /** footprint of a catalogue item being dragged in */
+  const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
+
+  const scene = useScene((s) => s.scene);
+  const tool = useScene((s) => s.tool);
+  const selection = useScene((s) => s.selection);
+  const collisions = useScene((s) => s.collisions);
+  const showDims = usePrefs((s) => s.showDimensions);
+  // the walk entry marker only matters while walking in the 3D pane
+  const walkVisible = useScene((s) => s.viewMode === 'walk' && s.layout !== '2d');
+  const bgImg = useImage(scene.background?.src);
+  const px = 1 / view.scale; // one screen pixel in metres
+
+  const fitView = useCallback(() => {
+    const st = useScene.getState().scene;
+    let { min, max } = sceneBounds(st.walls, st.furniture);
+    if (st.background) {
+      const b = st.background;
+      min = { x: Math.min(min.x, b.x), y: Math.min(min.y, b.y) };
+      max = { x: Math.max(max.x, b.x + b.pixelWidth * b.metersPerPixel), y: Math.max(max.y, b.y + b.pixelHeight * b.metersPerPixel) };
+    }
+    const w = Math.max(max.x - min.x, 1);
+    const h = Math.max(max.y - min.y, 1);
+    const scale = Math.min(size.width / (w * 1.2), size.height / (h * 1.2), 400);
+    setView({ scale, x: size.width / 2 - ((min.x + max.x) / 2) * scale, y: size.height / 2 - ((min.y + max.y) / 2) * scale });
+  }, [size.width, size.height]);
+
+  // fit on explicit request and whenever another project is loaded
+  const sceneId = scene.id;
+  useEffect(() => {
+    if (size.width > 50) requestAnimationFrame(fitView);
+  }, [sceneId, fitView, size.width > 50]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const h = () => requestAnimationFrame(fitView);
+    window.addEventListener('irp:fit', h);
+    return () => window.removeEventListener('irp:fit', h);
+  }, [fitView]);
+
+  // reset transient tool state when the tool changes
+  useEffect(() => {
+    setWallStart(null);
+    setCalib([]);
+  }, [tool]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setWallStart(null);
+        setCalib([]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const worldPointer = (): Vec2 | null => {
+    const p = stageRef.current?.getRelativePointerPosition();
+    return p ? { x: p.x, y: p.y } : null;
+  };
+
+  const snapPoint = (p: Vec2, from: Vec2 | null, evt?: MouseEvent) =>
+    snapWallPoint(p, scene.walls, from, {
+      endpointRadius: 12 * px,
+      grid: scene.settings.snapToGrid && !evt?.altKey ? scene.settings.gridSize : null,
+      angle: !evt?.altKey,
+    });
+
+  const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+    const stage = stageRef.current!;
+    const pointer = stage.getPointerPosition()!;
+    const factor = Math.exp(-e.evt.deltaY * 0.0015);
+    const scale = Math.max(5, Math.min(1000, view.scale * factor));
+    const wx = (pointer.x - view.x) / view.scale;
+    const wy = (pointer.y - view.y) / view.scale;
+    setView({ scale, x: pointer.x - wx * scale, y: pointer.y - wy * scale });
+  };
+
+  const onStageClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (e.evt.button !== 0) return;
+    const p = worldPointer();
+    if (!p) return;
+    const st = useScene.getState();
+    if (tool === 'wall') {
+      const q = snapPoint(p, wallStart, e.evt);
+      if (!wallStart) return setWallStart(q);
+      if (dist(q, wallStart) > 0.05) st.addWall(wallStart, q);
+      setWallStart(q);
+      return;
+    }
+    if (tool === 'door' || tool === 'window') {
+      const hit = nearestWallHit(p, scene.walls, 0.4);
+      if (!hit) return;
+      const o = openingFromStyle(DEFAULT_STYLE[tool], hit.wall, hit.along, wallOpenings(st.scene, hit.wall.id));
+      if (o) st.select({ kind: 'opening', id: st.addOpening(o) });
+      return;
+    }
+    if (tool === 'calibrate') {
+      if (calib.length >= 2) return;
+      setCalib([...calib, p]);
+      return;
+    }
+    // select tool: clicking empty space clears the selection
+    if (e.target === e.target.getStage()) st.select(null);
+  };
+
+  const onDblClick = () => {
+    if (tool === 'wall') setWallStart(null);
+  };
+
+  const onMouseMove = () => {
+    const p = worldPointer();
+    setCursor(p);
+  };
+
+  const applyCalibration = () => {
+    const real = parseFloat(calibInput.replace(',', '.'));
+    const bg = scene.background;
+    if (calib.length === 2 && real > 0) {
+      const measured = dist(calib[0], calib[1]);
+      const factor = real / measured;
+      const st = useScene.getState();
+      if (bg) {
+        const p0 = calib[0];
+        st.updateBackground({
+          metersPerPixel: bg.metersPerPixel * factor,
+          x: p0.x + (bg.x - p0.x) * factor,
+          y: p0.y + (bg.y - p0.y) * factor,
+        });
+      }
+    }
+    setCalib([]);
+    setCalibInput('');
+    useScene.getState().setTool('select');
+    // with a real scale known, trace the walls automatically
+    if (bg && real > 0) detectWallsFromPlan();
+  };
+
+  const dropPoint = (e: React.DragEvent) => {
+    const stage = stageRef.current!;
+    stage.setPointersPositions(e.nativeEvent);
+    return stage.getRelativePointerPosition();
+  };
+  /** a palette door / window snaps to the nearest wall under the cursor */
+  const openingDrop = (e: React.DragEvent) => {
+    const style = getDraggedOpeningStyle(e);
+    const p = style && dropPoint(e);
+    if (!style || !p) return null;
+    const hit = nearestWallHit(p, scene.walls, Math.max(0.6, 24 / view.scale));
+    const opening = hit && openingFromStyle(style, hit.wall, hit.along, wallOpenings(scene, hit.wall.id));
+    return hit && opening ? { wall: hit.wall, opening } : null;
+  };
+
+  // HTML5 drop from the furniture library / door & window palette
+  const onDrop = (e: React.DragEvent) => {
+    setDropGhost(null);
+    if (getDraggedOpeningStyle(e)) {
+      e.preventDefault();
+      const target = openingDrop(e);
+      if (!target) return;
+      const st = useScene.getState();
+      st.select({ kind: 'opening', id: st.addOpening(target.opening) });
+      return;
+    }
+    const item = getDraggedCatalogItem(e);
+    if (!item) return;
+    e.preventDefault();
+    setFurnitureGhost(null);
+    const f = furnitureDropAt(e);
+    if (f) useScene.getState().addFurniture(f);
+  };
+  const furnitureDropAt = (e: React.DragEvent) => {
+    const item = getDraggedCatalogItem(e);
+    const p = item && dropPoint(e);
+    return item && p ? snapFurniture(furnitureFromCatalog(item, { x: p.x, y: p.y }), useScene.getState().scene) : null;
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (getDraggedCatalogItem(e)) {
+      setFurnitureGhost(furnitureDropAt(e));
+      return;
+    }
+    if (!getDraggedOpeningStyle(e)) return;
+    const target = openingDrop(e);
+    e.dataTransfer.dropEffect = target ? 'copy' : 'none';
+    setDropGhost(target);
+  };
+
+  const preview = tool === 'wall' && wallStart && cursor ? snapPoint(cursor, wallStart) : null;
+  const cursorClass = tool === 'select' ? 'cur-default' : tool === 'pan' ? 'cur-grab' : 'cur-cross';
+
+  return (
+    <div
+      ref={containerRef}
+      className={`editor2d ${cursorClass}`}
+      onDragOver={onDragOver}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDropGhost(null);
+          setFurnitureGhost(null);
+        }
+      }}
+      onDrop={onDrop}
+    >
+      <Stage
+        ref={stageRef}
+        width={size.width}
+        height={size.height}
+        x={view.x}
+        y={view.y}
+        scaleX={view.scale}
+        scaleY={view.scale}
+        draggable={tool === 'select' || tool === 'pan'}
+        onDragEnd={(e) => {
+          if (e.target === stageRef.current) setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }));
+        }}
+        onWheel={onWheel}
+        onClick={onStageClick}
+        onDblClick={onDblClick}
+        onMouseMove={onMouseMove}
+        onContextMenu={(e) => {
+          e.evt.preventDefault();
+          setWallStart(null);
+        }}
+      >
+        <Layer listening={false}>
+          {bgImg && scene.background?.visible && (
+            <KImage
+              image={bgImg}
+              x={scene.background.x}
+              y={scene.background.y}
+              scaleX={scene.background.metersPerPixel}
+              scaleY={scene.background.metersPerPixel}
+              opacity={scene.background.opacity}
+            />
+          )}
+          <Grid view={view} size={size} step={scene.settings.gridSize} />
+        </Layer>
+
+        <Layer>
+          {scene.walls.map((w) => (
+            <WallShape key={w.id} wall={w} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
+          ))}
+          {scene.openings.map((o) => {
+            const w = scene.walls.find((x) => x.id === o.wallId);
+            return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select'} /> : null;
+          })}
+          {scene.furniture.map((f) => (
+            <FurnitureShape
+              key={f.id}
+              item={f}
+              px={px}
+              selected={selection?.kind === 'furniture' && selection.id === f.id}
+              colliding={!!collisions[f.id]}
+              interactive={tool === 'select'}
+              showDims={showDims}
+            />
+          ))}
+          {selection?.kind === 'wall' && tool === 'select' && (() => {
+            const w = scene.walls.find((x) => x.id === selection.id);
+            return w ? <WallHandles wall={w} px={px} snap={(p) => snapPoint(p, null)} /> : null;
+          })()}
+        </Layer>
+
+        <Layer listening={false}>
+          {dropGhost && (
+            <Group opacity={0.75}>
+              <OpeningShape opening={{ ...dropGhost.opening, id: 'ghost' }} wall={dropGhost.wall} px={px} selected interactive={false} />
+            </Group>
+          )}
+          {furnitureGhost && (
+            <Group x={furnitureGhost.position.x} y={furnitureGhost.position.y} rotation={deg(furnitureGhost.rotation)}>
+              <Rect
+                x={-furnitureGhost.dims.width / 2}
+                y={-furnitureGhost.dims.depth / 2}
+                width={furnitureGhost.dims.width}
+                height={furnitureGhost.dims.depth}
+                fill="rgba(0, 88, 163, 0.18)"
+                stroke="#0058a3"
+                strokeWidth={1.5 * px}
+                dash={[5 * px, 3 * px]}
+              />
+              <Line points={[-0.06, furnitureGhost.dims.depth / 2 - 0.02, 0, furnitureGhost.dims.depth / 2 + 0.05, 0.06, furnitureGhost.dims.depth / 2 - 0.02]} stroke="#0058a3" strokeWidth={1.5 * px} />
+            </Group>
+          )}
+          {walkVisible && <WalkEntryMarker px={px} />}
+          {wallStart && preview && (
+            <>
+              <Line points={flat([wallStart, preview])} stroke="#0058a3" strokeWidth={scene.settings.defaultWallThickness} opacity={0.5} />
+              <Text x={(wallStart.x + preview.x) / 2} y={(wallStart.y + preview.y) / 2 - 18 * px} text={fmt(dist(wallStart, preview))} fontSize={12 * px} fill="#0058a3" fontStyle="bold" />
+            </>
+          )}
+          {tool === 'wall' && cursor && !wallStart && <Circle {...snapPoint(cursor, null)} radius={4 * px} fill="#0058a3" />}
+          {calib.map((p, i) => (
+            <Circle key={i} x={p.x} y={p.y} radius={5 * px} fill="#e4572e" stroke="#fff" strokeWidth={1.5 * px} />
+          ))}
+          {tool === 'calibrate' && calib.length === 1 && cursor && <Line points={flat([calib[0], cursor])} stroke="#e4572e" strokeWidth={2 * px} dash={[6 * px, 4 * px]} />}
+          {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} />}
+        </Layer>
+      </Stage>
+
+      <div className="editor2d-hud">
+        {cursor && <span>x {cursor.x.toFixed(2)} · y {cursor.y.toFixed(2)} m</span>}
+        <span>{Math.round(view.scale)} px/m</span>
+        <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>适应窗口</button>
+      </div>
+      <ToolHint tool={tool} drawing={!!wallStart} calibCount={calib.length} hasBackground={!!scene.background} />
+
+      {calib.length === 2 && (
+        <div className="modal-backdrop">
+          <form
+            className="modal"
+            onSubmit={(e) => {
+              e.preventDefault();
+              applyCalibration();
+            }}
+          >
+            <h3>校准比例</h3>
+            <p className="muted">
+              当前测得 {dist(calib[0], calib[1]).toFixed(3)} m。输入这两点的实际距离：
+            </p>
+            <label className="field">
+              <span>实际距离 (m)</span>
+              <input autoFocus value={calibInput} onChange={(e) => setCalibInput(e.target.value)} placeholder="例如 3.60" inputMode="decimal" />
+            </label>
+            {!scene.background && <p className="warn">尚未上传户型图，校准不会改变任何内容。</p>}
+            <div className="row end">
+              <button type="button" onClick={() => setCalib([])}>取消</button>
+              <button type="submit" className="primary">应用</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ENTRY_COLOR = '#1a8a52';
+
+/** Shows where first-person walking starts: the entry door and an arrow into the room. */
+function WalkEntryMarker({ px }: { px: number }) {
+  const walls = useScene((s) => s.scene.walls);
+  const openings = useScene((s) => s.scene.openings);
+  const furniture = useScene((s) => s.scene.furniture);
+  const wallHeight = useScene((s) => s.scene.settings.wallHeight);
+  const entry = useScene((s) => s.scene.settings.walkEntry);
+  const start = useMemo(
+    () => (walls.length ? walkStart(walls, openings, furniture, wallHeight, WALK_RADIUS, entry) : null),
+    [walls, openings, furniture, wallHeight, entry],
+  );
+  if (!start) return null;
+  const { position: p, facing: f, doorId } = start;
+  const door = openings.find((o) => o.id === doorId);
+  const wall = door && walls.find((w) => w.id === door.wallId);
+  const L = 0.55; // arrow length, metres
+  const labelText = door ? '漫游入口' : '漫游起点';
+  return (
+    <Group>
+      {door && wall && (() => {
+        // green bar across the doorway, on the room side of the wall
+        const d = wallDir(wall);
+        const c = add(wall.a, mul(d, door.offset));
+        const half = mul(d, door.width / 2);
+        const inset = mul(f, wall.thickness / 2);
+        const a = add(add(c, inset), mul(half, -1));
+        const b = add(add(c, inset), half);
+        return <Line points={flat([a, b])} stroke={ENTRY_COLOR} strokeWidth={4 * px} lineCap="round" />;
+      })()}
+      <Circle x={p.x} y={p.y} radius={WALK_RADIUS} fill={ENTRY_COLOR} opacity={0.12} stroke={ENTRY_COLOR} strokeWidth={1 * px} dash={[4 * px, 3 * px]} />
+      <Arrow
+        points={flat([add(p, mul(f, -L / 2)), add(p, mul(f, L / 2))])}
+        stroke={ENTRY_COLOR}
+        fill={ENTRY_COLOR}
+        strokeWidth={2.5 * px}
+        pointerLength={9 * px}
+        pointerWidth={9 * px}
+      />
+      <Text
+        x={p.x + 10 * px}
+        y={p.y - 7 * px}
+        text={labelText}
+        fontSize={11 * px}
+        fontStyle="bold"
+        fill={ENTRY_COLOR}
+        padding={2 * px}
+      />
+    </Group>
+  );
+}
+
+function ToolHint({ tool, drawing, calibCount, hasBackground }: { tool: string; drawing: boolean; calibCount: number; hasBackground: boolean }) {
+  const text: Record<string, string> = {
+    select: '拖动空白处平移 · 滚轮缩放 · 选中后 Delete 删除、R 旋转、Ctrl+D 复制',
+    pan: '拖动平移视图',
+    wall: drawing ? '继续点击添加墙段 · 双击 / 右键 / Esc 结束 · 按住 Alt 关闭吸附' : '点击设置墙体起点',
+    door: '点击墙体放置门',
+    window: '点击墙体放置窗',
+    calibrate: !hasBackground ? '请先上传户型图' : calibCount === 0 ? '点击参考线段的第一个点' : '点击第二个点',
+  };
+  return <div className="tool-hint">{text[tool]}</div>;
+}
+
+function Grid({ view, size, step }: { view: { x: number; y: number; scale: number }; size: { width: number; height: number }; step: number }) {
+  // choose a grid spacing that stays >= 12px on screen
+  const minor = [step, 0.1, 0.25, 0.5, 1, 2, 5].find((s) => s * view.scale >= 12) ?? 5;
+  const major = minor < 1 ? 1 : minor * 5;
+  return (
+    <Shape
+      sceneFunc={(ctx) => {
+        const x0 = -view.x / view.scale;
+        const y0 = -view.y / view.scale;
+        const x1 = x0 + size.width / view.scale;
+        const y1 = y0 + size.height / view.scale;
+        const c = ctx._context;
+        const lw = 1 / view.scale;
+        for (const [s, color] of [
+          [minor, 'rgba(20,30,50,0.06)'],
+          [major, 'rgba(20,30,50,0.14)'],
+        ] as const) {
+          c.beginPath();
+          for (let x = Math.floor(x0 / s) * s; x <= x1; x += s) {
+            c.moveTo(x, y0);
+            c.lineTo(x, y1);
+          }
+          for (let y = Math.floor(y0 / s) * s; y <= y1; y += s) {
+            c.moveTo(x0, y);
+            c.lineTo(x1, y);
+          }
+          c.strokeStyle = color;
+          c.lineWidth = lw;
+          c.stroke();
+        }
+      }}
+    />
+  );
+}
+
+function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
+  const select = useScene((s) => s.select);
+  const L = wallLength(wall);
+  const mid = mul(add(wall.a, wall.b), 0.5);
+  const n = perp(wallDir(wall));
+  const labelPos = add(mid, mul(n, wall.thickness / 2 + 10 * px));
+  let angle = deg(wallAngle(wall));
+  if (angle > 90 || angle < -90) angle += 180;
+  return (
+    <Group>
+      <Line
+        points={flat(wallPolygon(wall))}
+        closed
+        fill={selected ? '#0058a3' : '#2b3038'}
+        stroke={selected ? '#003e73' : '#1b1e23'}
+        strokeWidth={1 * px}
+        hitStrokeWidth={8 * px}
+        listening={interactive}
+        onClick={(e) => {
+          e.cancelBubble = true;
+          select({ kind: 'wall', id: wall.id });
+        }}
+        onTap={() => select({ kind: 'wall', id: wall.id })}
+      />
+      {showDims && L > 0.2 && (
+        <Text
+          x={labelPos.x}
+          y={labelPos.y}
+          rotation={angle}
+          offsetX={30 * px}
+          offsetY={6 * px}
+          width={60 * px}
+          align="center"
+          text={fmt(L)}
+          fontSize={11 * px}
+          fill="#5b6270"
+          listening={false}
+        />
+      )}
+    </Group>
+  );
+}
+
+function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec2) => Vec2 }) {
+  const { moveWallEndpoint, checkpoint } = useScene.getState();
+  return (
+    <>
+      {(['a', 'b'] as const).map((end) => (
+        <Circle
+          key={end}
+          x={wall[end].x}
+          y={wall[end].y}
+          radius={6 * px}
+          fill="#fff"
+          stroke="#0058a3"
+          strokeWidth={2 * px}
+          draggable
+          onDragStart={(e) => {
+            e.cancelBubble = true;
+            checkpoint();
+          }}
+          onDragMove={(e) => {
+            e.cancelBubble = true;
+            const p = snap({ x: e.target.x(), y: e.target.y() });
+            moveWallEndpoint(wall.id, end, p);
+            e.target.position(p);
+          }}
+          onDragEnd={(e) => (e.cancelBubble = true)}
+          onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'move')}
+          onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
+        />
+      ))}
+    </>
+  );
+}
+
+function OpeningShape({ opening: o, wall, px, selected, interactive }: { opening: Opening; wall: Wall; px: number; selected: boolean; interactive: boolean }) {
+  const { select, updateOpening, checkpoint } = useScene.getState();
+  const d = wallDir(wall);
+  const c = add(wall.a, mul(d, o.offset));
+  const angle = deg(wallAngle(wall));
+  const t = wall.thickness;
+  const color = selected ? '#0058a3' : '#2b3038';
+  return (
+    <Group
+      x={c.x}
+      y={c.y}
+      rotation={angle}
+      draggable={interactive}
+      listening={interactive}
+      onClick={(e) => {
+        e.cancelBubble = true;
+        select({ kind: 'opening', id: o.id });
+      }}
+      onDragStart={(e) => {
+        e.cancelBubble = true;
+        checkpoint();
+        select({ kind: 'opening', id: o.id });
+      }}
+      onDragMove={(e) => {
+        e.cancelBubble = true;
+        const { t: tt } = projectOnSegment({ x: e.target.x(), y: e.target.y() }, wall.a, wall.b);
+        const offset = freeOffset(o.width, tt * wallLength(wall), wall, wallOpenings(useScene.getState().scene, wall.id, o.id)) ?? o.offset;
+        updateOpening(o.id, { offset }, { history: false });
+        const p = add(wall.a, mul(d, offset));
+        e.target.position(p);
+      }}
+      onDragEnd={(e) => (e.cancelBubble = true)}
+    >
+      {/* cut the wall */}
+      <Rect x={-o.width / 2} y={-t / 2 - 0.5 * px} width={o.width} height={t + px} fill="#fafaf7" />
+      <OpeningSymbol opening={o} t={t} px={px} color={color} />
+      {/* generous hit area */}
+      <Rect x={-o.width / 2} y={-t / 2 - 4 * px} width={o.width} height={t + 8 * px} fill="transparent" />
+    </Group>
+  );
+}
+
+/** Plan symbol of a door / window, drawn in the opening's local frame (x along the wall). */
+function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 'type' | 'style' | 'width' | 'swing'>; t: number; px: number; color: string }) {
+  const w = o.width;
+  const style = openingStyle(o);
+  const jambs = (
+    <>
+      <Line points={[-w / 2, -t / 2, -w / 2, t / 2]} stroke={color} strokeWidth={1.5 * px} />
+      <Line points={[w / 2, -t / 2, w / 2, t / 2]} stroke={color} strokeWidth={1.5 * px} />
+    </>
+  );
+  if (o.type === 'window') {
+    return (
+      <>
+        <Line points={[-w / 2, -t / 2, w / 2, -t / 2]} stroke={color} strokeWidth={1.2 * px} />
+        <Line points={[-w / 2, t / 2, w / 2, t / 2]} stroke={color} strokeWidth={1.2 * px} />
+        <Line points={[-w / 2, 0, w / 2, 0]} stroke="#4aa3df" strokeWidth={2 * px} />
+        {style === 'casement2' && <Line points={[0, -t / 2, 0, t / 2]} stroke={color} strokeWidth={1.2 * px} />}
+        {jambs}
+      </>
+    );
+  }
+  if (style === 'sliding') {
+    // two glass panels on parallel tracks, overlapping in the middle
+    const q = t / 4;
+    return (
+      <>
+        <Line points={[-w / 2, -q, w * 0.06, -q]} stroke="#4aa3df" strokeWidth={2.5 * px} />
+        <Line points={[-w * 0.06, q, w / 2, q]} stroke="#4aa3df" strokeWidth={2.5 * px} />
+        {jambs}
+      </>
+    );
+  }
+  const leaf = (hinge: number, len: number, dir: 1 | -1) => (
+    <>
+      <Line points={[hinge, t / 2, hinge, t / 2 + len]} stroke={color} strokeWidth={2 * px} />
+      <Arc x={hinge} y={t / 2} innerRadius={len} outerRadius={len} angle={90} rotation={dir === 1 ? 0 : 90} stroke={color} strokeWidth={1 * px} dash={[4 * px, 3 * px]} />
+    </>
+  );
+  if (style === 'bifold') {
+    // each half folds into two panels: a zig-zag beside each jamb
+    const p = w / 4;
+    const d = p * 0.7;
+    const zig = (x0: number, s: 1 | -1) => [x0, t / 2, x0 + s * p * 0.7, t / 2 + d, x0 + s * p * 1.4, t / 2];
+    return (
+      <Group scaleY={o.swing ?? 1}>
+        <Line points={zig(-w / 2, 1)} stroke={color} strokeWidth={1.8 * px} lineJoin="round" />
+        <Line points={zig(w / 2, -1)} stroke={color} strokeWidth={1.8 * px} lineJoin="round" />
+        {jambs}
+      </Group>
+    );
+  }
+  return (
+    <Group scaleY={o.swing ?? 1}>
+      {isDoubleLeaf(style) ? (
+        <>
+          {leaf(-w / 2, w / 2, 1)}
+          {leaf(w / 2, w / 2, -1)}
+        </>
+      ) : (
+        leaf(-w / 2, w, 1)
+      )}
+      {jambs}
+    </Group>
+  );
+}
+
+function FurnitureShape({ item: f, px, selected, colliding, interactive, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; showDims: boolean }) {
+  const { select, dragFurniture, checkpoint, updateFurniture } = useScene.getState();
+  const { width: w, depth: d } = f.dims;
+  const stroke = colliding ? '#e4572e' : selected ? '#0058a3' : '#5b6270';
+  const fontSize = Math.min(12 * px, w / 6, d / 2.5);
+  return (
+    <Group
+      x={f.position.x}
+      y={f.position.y}
+      rotation={deg(f.rotation)}
+      draggable={interactive}
+      listening={interactive}
+      onMouseDown={(e) => {
+        e.cancelBubble = true;
+        select({ kind: 'furniture', id: f.id });
+      }}
+      onClick={(e) => (e.cancelBubble = true)}
+      onDragStart={(e) => {
+        e.cancelBubble = true;
+        checkpoint();
+      }}
+      onDragMove={(e) => {
+        e.cancelBubble = true;
+        dragFurniture(f.id, { x: e.target.x(), y: e.target.y() });
+        const now = useScene.getState().scene.furniture.find((x) => x.id === f.id);
+        if (now) {
+          e.target.position(now.position);
+          e.target.rotation(deg(now.rotation));
+        }
+      }}
+      onDragEnd={(e) => (e.cancelBubble = true)}
+    >
+      <Rect
+        x={-w / 2}
+        y={-d / 2}
+        width={w}
+        height={d}
+        fill={f.color ?? '#c9b79c'}
+        opacity={0.85}
+        stroke={stroke}
+        strokeWidth={(selected || colliding ? 2 : 1) * px}
+        cornerRadius={Math.min(w, d) * 0.04}
+        shadowColor="#000"
+        shadowOpacity={selected ? 0.25 : 0.1}
+        shadowBlur={6 * px}
+      />
+      {/* front edge marker */}
+      <Line points={[-w / 2 + w * 0.15, d / 2 - 3 * px, w / 2 - w * 0.15, d / 2 - 3 * px]} stroke={stroke} strokeWidth={2 * px} listening={false} />
+      <Text
+        x={-w / 2}
+        y={-d / 2}
+        width={w}
+        height={d}
+        align="center"
+        verticalAlign="middle"
+        text={showDims ? `${f.name}\n${Math.round(w * 100)}×${Math.round(d * 100)}` : f.name}
+        fontSize={fontSize}
+        fill="#1b1e23"
+        listening={false}
+      />
+      {selected && interactive && (
+        <RotateHandle
+          distance={d / 2 + 22 * px}
+          px={px}
+          onStart={checkpoint}
+          onAngle={(ang, shift) => {
+            const step = shift ? 1 : 15;
+            const r = (Math.round(((ang * 180) / Math.PI) / step) * step * Math.PI) / 180;
+            updateFurniture(f.id, { rotation: r }, { history: false });
+          }}
+          centre={f.position}
+        />
+      )}
+    </Group>
+  );
+}
+
+function RotateHandle({ distance, px, onStart, onAngle, centre }: { distance: number; px: number; onStart: () => void; onAngle: (angle: number, shift: boolean) => void; centre: Vec2 }) {
+  return (
+    <>
+      <Line points={[0, 0, 0, distance]} stroke="#0058a3" strokeWidth={1 * px} dash={[3 * px, 3 * px]} listening={false} />
+      <Circle
+        x={0}
+        y={distance}
+        radius={6 * px}
+        fill="#0058a3"
+        stroke="#fff"
+        strokeWidth={1.5 * px}
+        draggable
+        onMouseDown={(e) => (e.cancelBubble = true)}
+        onDragStart={(e) => {
+          e.cancelBubble = true;
+          onStart();
+        }}
+        onDragMove={(e) => {
+          e.cancelBubble = true;
+          const stage = e.target.getStage()!;
+          const p = stage.getRelativePointerPosition()!;
+          // front (+local y) should point at the pointer
+          const ang = Math.atan2(-(p.x - centre.x), p.y - centre.y);
+          onAngle(ang, (e.evt as MouseEvent).shiftKey);
+          e.target.position({ x: 0, y: distance });
+        }}
+        onDragEnd={(e) => {
+          e.cancelBubble = true;
+          e.target.position({ x: 0, y: distance });
+        }}
+      />
+    </>
+  );
+}
