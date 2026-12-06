@@ -291,7 +291,7 @@ export function Editor2D() {
         }}
       >
         <Layer listening={false}>
-          {bgImg && scene.background?.visible && (
+          {bgImg && scene.background && (
             <KImage
               image={bgImg}
               x={scene.background.x}

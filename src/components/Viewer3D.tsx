@@ -211,7 +211,7 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
       <Floor />
       <RoomFloor mask={mask} />
       <RoomHighlight3D />
-      {scene.background?.visible && <FloorPlanImage bg={scene.background} />}
+      {scene.background && <FloorPlanImage bg={scene.background} />}
       {scene.walls.map((w) => (
         <Wall3D
           key={w.id}

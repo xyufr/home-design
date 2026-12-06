@@ -109,6 +109,7 @@ export interface BackgroundImage {
   /** metres per image pixel (set by calibration) */
   metersPerPixel: number;
   opacity: number;
+  /** no longer read: an uploaded plan is always shown (kept for saved projects) */
   visible: boolean;
   locked: boolean;
 }
