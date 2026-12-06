@@ -68,36 +68,6 @@ export function PropertiesPanel() {
   );
 }
 
-/**
- * How see-through the walls nearest the camera are in 3D (the ones faded so
- * the room behind shows). Moving it switches those walls to see-through.
- */
-function FrontWallTransparency() {
-  const frontWalls = usePrefs((s) => s.frontWalls);
-  const opacity = usePrefs((s) => s.frontWallOpacity);
-  const shown = frontWalls === 'transparent' ? Math.round((1 - opacity) * 100) : 0;
-  return (
-    <label className="field" title="3D 中挡住视线的墙">
-      <span>墙体透明度 <b className="mono">{shown}%</b></span>
-      <input
-        type="range"
-        min={0}
-        max={95}
-        step={5}
-        value={shown}
-        aria-label="3D 前方墙体透明度"
-        onChange={(e) => {
-          const t = Number(e.target.value);
-          const p = usePrefs.getState();
-          if (t === 0) return p.setFrontWalls('solid');
-          p.setFrontWalls('transparent');
-          p.setFrontWallOpacity(1 - t / 100);
-        }}
-      />
-    </label>
-  );
-}
-
 function FurnitureProps({ f }: { f: FurnitureItem }) {
   const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection } = useScene.getState();
   const collisions = useScene((s) => s.collisions[f.id]);
@@ -331,7 +301,18 @@ function SceneProps() {
         <div className="section">
           <h3>户型图</h3>
           <div className="kv"><span>比例</span><b>{(1 / bg.metersPerPixel).toFixed(1)} px/m</b></div>
-          <FrontWallTransparency />
+          <label className="field">
+            <span>户型图不透明度 {Math.round(bg.opacity * 100)}%</span>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              step={5}
+              value={Math.round(bg.opacity * 100)}
+              onChange={(e) => updateBackground({ opacity: Number(e.target.value) / 100 })}
+              aria-label="户型图不透明度"
+            />
+          </label>
           <label className="check"><input type="checkbox" checked={bg.visible} onChange={(e) => updateBackground({ visible: e.target.checked })} /> 显示</label>
           <div className="row">
             <button onClick={() => useScene.getState().setTool('calibrate')}>校准比例</button>
