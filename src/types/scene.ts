@@ -60,7 +60,8 @@ export interface Dimensions {
   height: number;
 }
 
-export type FurnitureSource = 'ikea' | 'custom' | 'placeholder';
+/** appliance = built-in generic model (lib/appliances), drawn from primitives */
+export type FurnitureSource = 'ikea' | 'custom' | 'placeholder' | 'appliance';
 
 export interface FurnitureItem {
   id: string;
@@ -82,6 +83,8 @@ export interface FurnitureItem {
   productUrl?: string;
   imageUrl?: string;
   color?: string;
+  /** number of doors of a built-in cabinet (lib/appliances); undefined = its default */
+  doors?: number;
 }
 
 export interface BackgroundImage {

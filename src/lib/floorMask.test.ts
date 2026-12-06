@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Wall } from '../types/scene';
-import { floorMask, maskAt } from './floorMask';
+import { floorMask, maskAt, wallOutward } from './floorMask';
 
 const wall = (id: string, ax: number, ay: number, bx: number, by: number): Wall => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.15 });
 
@@ -27,5 +27,22 @@ describe('floorMask', () => {
 
   it('returns null without walls', () => {
     expect(floorMask([])).toBeNull();
+  });
+});
+
+describe('wallOutward', () => {
+  // 6 × 4 room split by a partition at x = 3
+  const walls = [
+    wall('top', 0, 0, 6, 0), wall('right', 6, 0, 6, 4), wall('bottom', 6, 4, 0, 4), wall('left', 0, 4, 0, 0),
+    wall('part', 3, 0, 3, 4),
+  ];
+  const m = floorMask(walls)!;
+  it('points outdoors for outline walls', () => {
+    expect(wallOutward(m, walls[0])).toEqual({ x: expect.closeTo(0), y: -1 });
+    expect(wallOutward(m, walls[1])).toEqual({ x: 1, y: expect.closeTo(0) });
+    expect(wallOutward(m, walls[2])).toEqual({ x: expect.closeTo(0), y: 1 });
+  });
+  it('is null for interior partitions', () => {
+    expect(wallOutward(m, walls[4])).toBeNull();
   });
 });

@@ -17,8 +17,7 @@ import {
   wallLength,
   wallPolygon,
 } from '../lib/geometry';
-import { furnitureFromCatalog } from '../lib/furnitureFactory';
-import { getDraggedCatalogItem, getDraggedOpeningStyle } from './dragData';
+import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { walkStart, WALK_RADIUS } from '../lib/walkStart';
 import { detectWallsFromPlan } from '../lib/autoDetect';
@@ -224,21 +223,20 @@ export function Editor2D() {
       st.select({ kind: 'opening', id: st.addOpening(target.opening) });
       return;
     }
-    const item = getDraggedCatalogItem(e);
-    if (!item) return;
+    if (!getDraggedFurniture(e)) return;
     e.preventDefault();
     setFurnitureGhost(null);
     const f = furnitureDropAt(e);
     if (f) useScene.getState().addFurniture(f);
   };
   const furnitureDropAt = (e: React.DragEvent) => {
-    const item = getDraggedCatalogItem(e);
-    const p = item && dropPoint(e);
-    return item && p ? snapFurniture(furnitureFromCatalog(item, { x: p.x, y: p.y }), useScene.getState().scene) : null;
+    const make = getDraggedFurniture(e);
+    const p = make && dropPoint(e);
+    return make && p ? snapFurniture(make({ x: p.x, y: p.y }), useScene.getState().scene) : null;
   };
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
-    if (getDraggedCatalogItem(e)) {
+    if (getDraggedFurniture(e)) {
       setFurnitureGhost(furnitureDropAt(e));
       return;
     }

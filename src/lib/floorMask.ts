@@ -1,4 +1,4 @@
-import type { Wall } from '../types/scene';
+import type { Vec2, Wall } from '../types/scene';
 import { projectOnSegment } from './geometry';
 
 export interface FloorMask {
@@ -98,4 +98,27 @@ export function maskAt(m: FloorMask, px: number, py: number) {
   const c = Math.floor((px - m.x) / m.res);
   const r = Math.floor((py - m.y) / m.res);
   return c >= 0 && r >= 0 && c < m.cols && r < m.rows ? m.inside[r * m.cols + c] === 1 : false;
+}
+
+/**
+ * For a wall on the outline of the building: the unit normal (plan space)
+ * pointing outdoors. null for interior walls (indoors on both sides).
+ * Samples a few points just beyond each face along the wall.
+ */
+export function wallOutward(m: FloorMask, w: Wall): Vec2 | null {
+  const dx = w.b.x - w.a.x;
+  const dy = w.b.y - w.a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6 || m.fallback) return null;
+  const n = { x: -dy / len, y: dx / len };
+  const off = w.thickness / 2 + m.res * 2;
+  let outPlus = 0;
+  let outMinus = 0;
+  for (const t of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+    const p = { x: w.a.x + dx * t, y: w.a.y + dy * t };
+    if (!maskAt(m, p.x + n.x * off, p.y + n.y * off)) outPlus++;
+    if (!maskAt(m, p.x - n.x * off, p.y - n.y * off)) outMinus++;
+  }
+  if (outPlus === 0 && outMinus === 0) return null;
+  return outPlus >= outMinus ? n : { x: -n.x, y: -n.y };
 }

@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { APPLIANCES, applianceDef, cabinetDoors, furnitureFromAppliance } from './appliances';
+
+describe('appliances', () => {
+  it('have unique ids and real sizes', () => {
+    expect(new Set(APPLIANCES.map((a) => a.id)).size).toBe(APPLIANCES.length);
+    for (const a of APPLIANCES) for (const v of Object.values(a.dims)) expect(v).toBeGreaterThan(0.02);
+  });
+
+  it('round-trips a placed item back to its definition', () => {
+    const fridge = APPLIANCES.find((a) => a.id === 'fridge')!;
+    const f = furnitureFromAppliance(fridge, { x: 1, y: 2 });
+    expect(f).toMatchObject({ source: 'appliance', position: { x: 1, y: 2 }, elevation: 0, dims: { width: 0.6, height: 1.86 } });
+    expect(applianceDef(f.catalogId)).toBe(fridge);
+    expect(applianceDef('appliance:nope')).toBeNull();
+  });
+
+  it('gives cabinets a door count, clamped to 1–4', () => {
+    const wall = applianceDef('wall-cabinet-glass');
+    expect(furnitureFromAppliance(wall!, { x: 0, y: 0 }).doors).toBe(2);
+    expect(cabinetDoors(wall, undefined)).toBe(2);
+    expect(cabinetDoors(wall, 3)).toBe(3);
+    expect(cabinetDoors(wall, 9)).toBe(4);
+    expect(cabinetDoors(wall, 0)).toBe(1);
+    expect(cabinetDoors(applianceDef('fridge'), 2)).toBeNull();
+  });
+});

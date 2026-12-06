@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid';
 import { useCatalog } from '../store/catalogStore';
 import { useScene } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
-import { formatArticle, searchCatalog, thumbnailUrl, type CatalogItem } from '../lib/catalog';
+import { formatArticle, isDesignItem, searchCatalog, thumbnailUrl, type CatalogItem } from '../lib/catalog';
 import { colorFor, furnitureFromCatalog } from '../lib/furnitureFactory';
 import { sceneBounds } from '../lib/geometry';
 import { assetsDb } from '../lib/db';
@@ -12,6 +12,8 @@ import { startCatalogDrag } from './dragData';
 import { iconKind, ProductIcon } from './ProductIcon';
 import { OpeningPalette } from './OpeningPalette';
 import { StylePanel } from './StylePanel';
+import { ApplianceLibrary } from './ApplianceLibrary';
+import { OTHER_GROUPS } from '../lib/appliances';
 
 const PAGE = 60;
 
@@ -22,15 +24,17 @@ function placementPoint() {
 }
 
 export function LibraryPanel() {
-  const [tab, setTab] = useState<'furniture' | 'openings' | 'style'>('furniture');
+  const [tab, setTab] = useState<'furniture' | 'appliances' | 'other' | 'openings' | 'style'>('furniture');
   return (
     <aside className="panel library">
       <div className="library-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'furniture'} className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>家具</button>
+        <button role="tab" aria-selected={tab === 'appliances'} className={tab === 'appliances' ? 'active' : ''} onClick={() => setTab('appliances')}>家电</button>
+        <button role="tab" aria-selected={tab === 'other'} className={tab === 'other' ? 'active' : ''} onClick={() => setTab('other')}>其他</button>
         <button role="tab" aria-selected={tab === 'openings'} className={tab === 'openings' ? 'active' : ''} onClick={() => setTab('openings')}>门窗</button>
         <button role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>墙地</button>
       </div>
-      {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
+      {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'other' ? <ApplianceLibrary key="other" title="其他" groups={OTHER_GROUPS} /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
     </aside>
   );
 }
@@ -52,10 +56,20 @@ function FurnitureLibrary() {
   }, [deferredQuery]);
 
   const { results, total } = useMemo(() => searchCatalog(items, deferredQuery, limit), [items, deferredQuery, limit]);
-  const topCategories = useMemo(
-    () => (manifest?.categories ?? []).filter((c) => c.path.length === 1).sort((a, b) => b.count - a.count),
-    [manifest],
-  );
+  // room-design pieces per top category (so the list and counts match what is shown)
+  const designCounts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const it of items) if (isDesignItem(it)) n.set(it.categoryPath[0], (n.get(it.categoryPath[0]) ?? 0) + 1);
+    return n;
+  }, [items]);
+  const topCategories = useMemo(() => {
+    const tops = (manifest?.categories ?? []).filter((c) => c.path.length === 1);
+    return tops
+      .filter((c) => designCounts.get(c.path[0]))
+      .map((c) => ({ ...c, count: designCounts.get(c.path[0])! }))
+      .sort((a, b) => b.count - a.count);
+  }, [manifest, designCounts]);
+  const designTotal = useMemo(() => [...designCounts.values()].reduce((a, b) => a + b, 0), [designCounts]);
 
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
@@ -63,7 +77,7 @@ function FurnitureLibrary() {
     <>
       <div className="panel-head">
         <h2>家具库</h2>
-        <span className="muted small">{status === 'ready' ? `${items.length.toLocaleString()} 件` : ''}</span>
+        <span className="muted small">{status === 'ready' ? `${designTotal.toLocaleString()} 件` : ''}</span>
       </div>
 
       <div className="library-filters">

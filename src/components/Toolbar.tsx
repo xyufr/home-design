@@ -190,7 +190,7 @@ function ProjectMenu({ onClose, onSave, onImport, onExport }: { onClose: () => v
 }
 
 function SettingsMenu() {
-  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls } = usePrefs();
+  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity } = usePrefs();
   return (
     <div className="menu right wide">
       <label className="check"><input type="checkbox" checked={showDimensions} onChange={(e) => setShowDimensions(e.target.checked)} /> 显示尺寸标注</label>
@@ -202,6 +202,21 @@ function SettingsMenu() {
           ))}
         </div>
       </div>
+      {frontWalls === 'transparent' && (
+        <label className="menu-field">
+          <span>墙体透明度</span>
+          <input
+            type="range"
+            min={5}
+            max={80}
+            step={1}
+            value={Math.round(frontWallOpacity * 100)}
+            onChange={(e) => setFrontWallOpacity(Number(e.target.value) / 100)}
+            aria-label="透明墙不透明度"
+          />
+          <b className="mono">{Math.round(frontWallOpacity * 100)}%</b>
+        </label>
+      )}
       <hr />
       <label className="check">
         <input type="checkbox" checked={remoteIkeaAssets} onChange={(e) => setRemoteIkeaAssets(e.target.checked)} />

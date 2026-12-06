@@ -1,3 +1,4 @@
+import { applianceDef, cabinetDoors, MAX_DOORS } from '../lib/appliances';
 import { useEffect, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan } from '../lib/autoDetect';
@@ -8,6 +9,7 @@ import { wallLength, wallDir, add, mul } from '../lib/geometry';
 import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
+import { PlacedItems } from './PlacedItems';
 
 /** Number input that edits in display units and commits on blur / Enter. */
 function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCommit }: { label: string; value: number; unit?: string; factor?: number; min?: number; step?: number; onCommit: (v: number) => void }) {
@@ -40,9 +42,21 @@ export function PropertiesPanel() {
     : selection?.kind === 'opening' ? scene.openings.find((o) => o.id === selection.id)
     : undefined;
 
+  const [tab, setTab] = useState<'props' | 'placed'>('props');
+  const count = scene.furniture.length;
+  const propsLabel =
+    selection?.kind === 'furniture' && item ? '属性' : selection?.kind === 'wall' && item ? '墙体' : selection?.kind === 'opening' && item ? '门窗' : '项目';
+
   return (
     <aside className="panel props">
-      {selection?.kind === 'furniture' && item ? <FurnitureProps f={item as FurnitureItem} />
+      <div className="library-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'props'} className={tab === 'props' ? 'active' : ''} onClick={() => setTab('props')}>{propsLabel}</button>
+        <button role="tab" aria-selected={tab === 'placed'} className={tab === 'placed' ? 'active' : ''} onClick={() => setTab('placed')}>
+          已添加 <span className="tab-count">{count}</span>
+        </button>
+      </div>
+      {tab === 'placed' ? <PlacedItems onEdit={() => setTab('props')} />
+        : selection?.kind === 'furniture' && item ? <FurnitureProps f={item as FurnitureItem} />
         : selection?.kind === 'wall' && item ? <WallProps w={item as Wall} />
         : selection?.kind === 'opening' && item ? <OpeningProps o={item as Opening} />
         : <SceneProps />}
@@ -58,14 +72,16 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const remote = usePrefs((s) => s.remoteIkeaAssets);
   const deg = Math.round((f.rotation * 180) / Math.PI);
   const isIkea = f.source === 'ikea';
+  const doors = f.source === 'appliance' ? cabinetDoors(applianceDef(f.catalogId), f.doors) : null;
   return (
     <>
       <div className="panel-head">
         <h2>{f.name}</h2>
-        <span className="tag">{isIkea ? 'IKEA' : '自定义'}</span>
+        <span className="tag">{isIkea ? 'IKEA' : f.source === 'appliance' ? (applianceDef(f.catalogId)?.group === 'other' ? '其他' : '家电') : '自定义'}</span>
       </div>
       <div className="section">
         <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>
+        {f.source === 'appliance' && <div className="muted small">通用示意模型，尺寸为常见规格，可按实际产品修改。</div>}
         {isIkea && (
           <>
             <div className="kv"><span>商品编号</span><b className="mono">{formatArticle(f.catalogId)}</b></div>
@@ -74,6 +90,20 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
         )}
         {f.imageUrl && remote && <img className="product-img" src={f.imageUrl} alt="" />}
       </div>
+
+      {doors != null && (
+        <div className="section">
+          <h3>柜门数量</h3>
+          <div className="seg" role="group" aria-label="柜门数量">
+            {Array.from({ length: MAX_DOORS }, (_, i) => i + 1).map((n) => (
+              <button key={n} className={doors === n ? 'active' : ''} aria-pressed={doors === n} onClick={() => updateFurniture(f.id, { doors: n })}>
+                {n} 扇
+              </button>
+            ))}
+          </div>
+          <div className="muted small">柜门平分柜体宽度；需要更宽的柜子请同时修改下方「宽」。</div>
+        </div>
+      )}
 
       <div className="section">
         <h3>实际尺寸</h3>

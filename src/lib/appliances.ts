@@ -1,0 +1,101 @@
+import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
+
+/**
+ * Common household appliances. Not catalogue products: generic models drawn
+ * from simple shapes (components/Appliance3D) at typical real sizes, so they
+ * need no download and carry no third-party licence.
+ */
+export type ApplianceKind =
+  | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
+  | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet';
+
+/** 'other' items (built-in fittings such as a bar counter) live in the 其他 tab */
+export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other';
+
+export interface ApplianceDef {
+  id: string;
+  kind: ApplianceKind;
+  group: ApplianceGroup;
+  name: string;
+  /** short English type, kept for search and the plan label */
+  type: string;
+  dims: Dimensions;
+  /** metres above the floor (wall-mounted / worktop items) */
+  elevation: number;
+  /** main body colour */
+  color: string;
+  /** cabinets: default number of doors (the user can change it) */
+  doors?: number;
+}
+
+export const MAX_DOORS = 4;
+
+/** door count of a placed cabinet, or null for items without doors to choose */
+export function cabinetDoors(def: ApplianceDef | null, doors: number | undefined): number | null {
+  if (!def?.doors) return null;
+  return Math.max(1, Math.min(MAX_DOORS, Math.round(doors ?? def.doors)));
+}
+
+export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = [
+  { id: 'living', label: '影音' },
+  { id: 'kitchen', label: '厨房' },
+  { id: 'laundry', label: '洗衣' },
+  { id: 'climate', label: '空调暖通' },
+];
+
+export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = [{ id: 'other', label: '固定装置' }];
+
+const WHITE = '#f2f2f0';
+const STEEL = '#c4c7ca';
+const BLACK = '#25272b';
+
+const d = (w: number, dp: number, h: number): Dimensions => ({ width: w / 100, depth: dp / 100, height: h / 100 });
+
+export const APPLIANCES: ApplianceDef[] = [
+  { id: 'tv-55', kind: 'tv', group: 'living', name: '电视 55"', type: 'TV on stand', dims: d(123, 25, 77), elevation: 0.5, color: BLACK },
+  { id: 'tv-65', kind: 'tv', group: 'living', name: '电视 65"', type: 'TV on stand', dims: d(145, 28, 90), elevation: 0.5, color: BLACK },
+  { id: 'tv-wall-75', kind: 'tvWall', group: 'living', name: '壁挂电视 75"', type: 'Wall-mounted TV', dims: d(168, 6, 96), elevation: 0.85, color: BLACK },
+  { id: 'robot', kind: 'robot', group: 'living', name: '扫地机器人', type: 'Robot vacuum', dims: d(35, 35, 10), elevation: 0, color: '#3a3d42' },
+
+  { id: 'fridge', kind: 'fridge', group: 'kitchen', name: '冰箱 (上下门)', type: 'Fridge-freezer', dims: d(60, 66, 186), elevation: 0, color: WHITE },
+  { id: 'fridge-sxs', kind: 'fridgeSxs', group: 'kitchen', name: '对开门冰箱', type: 'Side-by-side fridge', dims: d(91, 72, 178), elevation: 0, color: STEEL },
+  { id: 'dishwasher', kind: 'dishwasher', group: 'kitchen', name: '洗碗机', type: 'Dishwasher', dims: d(60, 60, 85), elevation: 0, color: WHITE },
+  { id: 'oven', kind: 'oven', group: 'kitchen', name: '烤箱 (立式灶)', type: 'Cooker with oven', dims: d(60, 60, 85), elevation: 0, color: STEEL },
+  { id: 'cooktop', kind: 'cooktop', group: 'kitchen', name: '电磁炉', type: 'Induction hob', dims: d(59, 52, 5), elevation: 0.9, color: BLACK },
+  { id: 'microwave', kind: 'microwave', group: 'kitchen', name: '微波炉', type: 'Microwave', dims: d(46, 36, 26), elevation: 0.9, color: STEEL },
+  { id: 'hood', kind: 'hood', group: 'kitchen', name: '抽油烟机', type: 'Extractor hood', dims: d(90, 50, 70), elevation: 1.55, color: STEEL },
+
+  { id: 'washer', kind: 'washer', group: 'laundry', name: '滚筒洗衣机', type: 'Washing machine', dims: d(60, 60, 85), elevation: 0, color: WHITE },
+  { id: 'dryer', kind: 'dryer', group: 'laundry', name: '烘干机', type: 'Tumble dryer', dims: d(60, 64, 85), elevation: 0, color: WHITE },
+  { id: 'water-heater', kind: 'waterHeater', group: 'laundry', name: '热水器 200 L', type: 'Water heater', dims: d(57, 57, 160), elevation: 0, color: WHITE },
+
+  { id: 'ac', kind: 'ac', group: 'climate', name: '壁挂空调', type: 'Wall AC unit', dims: d(85, 22, 29), elevation: 2.05, color: WHITE },
+  { id: 'ac-tower', kind: 'acTower', group: 'climate', name: '立式空调', type: 'Floor AC unit', dims: d(50, 35, 180), elevation: 0, color: WHITE },
+  { id: 'bar-counter', kind: 'barCounter', group: 'other', name: '吧台', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
+  { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'other', name: '上柜 (磨砂玻璃门)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
+  { id: 'base-cabinet', kind: 'baseCabinet', group: 'other', name: '底柜 (抽屉+门)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
+  { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
+];
+
+export const APPLIANCE_PREFIX = 'appliance:';
+
+export function applianceDef(catalogId: string): ApplianceDef | null {
+  const id = catalogId.startsWith(APPLIANCE_PREFIX) ? catalogId.slice(APPLIANCE_PREFIX.length) : catalogId;
+  return APPLIANCES.find((a) => a.id === id) ?? null;
+}
+
+export function furnitureFromAppliance(a: ApplianceDef, position: Vec2): Omit<FurnitureItem, 'id'> {
+  return {
+    catalogId: APPLIANCE_PREFIX + a.id,
+    name: a.name,
+    type: a.type,
+    dims: { ...a.dims },
+    position,
+    rotation: 0,
+    elevation: a.elevation,
+    source: 'appliance',
+    color: a.color,
+    ...(a.doors ? { doors: a.doors } : {}),
+  };
+}

@@ -265,6 +265,7 @@ export function Opening3D({ opening: o, wall, selected, ghost }: { opening: Open
     <group
       position={[o.offset, 0, 0]}
       onPointerDown={onPointerDown}
+      onClick={(e) => e.stopPropagation()}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       userData={{ openingId: o.id }}

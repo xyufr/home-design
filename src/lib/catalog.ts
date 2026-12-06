@@ -171,6 +171,74 @@ export interface CatalogQuery {
   typePattern?: string;
 }
 
+/** top-level categories with nothing to place in a room plan */
+export const NON_DESIGN_CATEGORIES = new Set([
+  'kt001', // Kitchenware & tableware
+  'st007', // Small storage & organizers
+  'he001', // Home electronics
+  'hs001', // Smart home
+  'hi001', // Home improvement (hardware, tools)
+  'lc001', // Laundry & cleaning
+  'fb001', // Food & beverages
+  'pt001', // Pet products
+  'wt001', // Seasonal decor
+  'root', // Other products
+]);
+
+/**
+ * Large pieces placed in a room plan (allow list on the product type):
+ * beds, seating, tables, storage furniture, floor lamps, rugs, big mirrors…
+ */
+const DESIGN_TYPE = new RegExp(
+  '\\b(?:' +
+    [
+      'bed', 'beds', 'bunk', 'day-?bed', 'sofa', 'sofa-bed', 'loveseat', 'chaise longue', 'armchair', 'recliner',
+      'chair', 'chairs', 'stool', 'bench', 'footstool', 'pouffe', 'table', 'desk', 'wardrobe', 'wardrobes',
+      'cabinet', 'cupboard', 'bookcase', 'shelving', 'shelf unit', 'storage combination', 'storage unit',
+      'chest', 'drawer unit', 'sideboard', 'dresser', 'tv storage', 'trolley', 'kitchen island', 'island',
+      'vanity', 'washstand', 'room divider', 'clothes rack', 'clothes stand', 'coat stand', 'hat stand',
+      'hallway', 'crib', 'cot', 'changing table', 'high chair', 'floor lamp', 'floor/reading lamp',
+      'floor uplighter', 'rug', 'mirror', 'module', 'section', 'laundry combination', 'kitchen',
+      'wash-stand', 'tv unit', 'ottoman', 'sectional', 'chaise', 'nightstand', 'bedside', 'wall storage', 'utility cart', 'cart',
+    ].join('|') +
+    ')\\b',
+  'i',
+);
+
+/** parts, accessories and add-ons, even when their names mention furniture */
+const PART_TYPE = new RegExp(
+  '^(?:' +
+    [
+      'cover', 'cushion', 'seat pad', 'chair pad', 'pad\\b', '(?:foam |spring |latex |pocket spring |futon )?mattress',
+      'mattress (?:pad|protector|topper)', 'slatted', 'headboard', 'bed base', 'bed storage', 'underbed', 'bed legs?',
+      'top panel', 'glass shelf', 'shelf\\b(?! unit)', 'shelves', '(?:glass |sliding |hinged |\\d-p )?doors?\\b',
+      'drawer\\b(?! unit)', 'drawer front', 'front\\b', '.*\\bpanel$', 'cover panel', 'deco strip', 'legs?\\b',
+      'plinth', 'handle', 'knob', 'insert', 'organi[sz]er', 'box', 'basket', '.*\\btray$', 'lamp shade', 'shade\\b',
+      'rail', 'hook', 'fitting', 'castors?', 'connector', 'bracket', 'support', 'standing support', '.*worktop',
+      'countertop', 'sink', 'tap\\b', 'table ?top', 'tablecloth', '.*runner', 'place mat', '.*\\bmat$', 'frame\\b',
+      'underframe', 'hanging', 'clothes rail', 'lighting', '.*\\bstrip', 'cable', 'protector', 'plate',
+      '.*cushion', '.*\\btoy\\b', '.*\\bdoll', '.*\\block\\b', '.*\\btap\\b', '.*organi[sz]er', '.*hinge',
+      '.*(?:desk|table|work) lamp', '.*decorative light', '.*utensil',
+    ].join('|') +
+    ')',
+  'i',
+);
+
+const MIN_SIZE = 0.4; // m: the largest real dimension must reach this
+const MIN_THICK = 0.03; // m: thinner than this is a board / panel (rugs and mirrors excepted)
+
+/** a large piece worth placing in a room plan */
+export function isDesignItem(it: CatalogItem): boolean {
+  const type = it.type.trim();
+  if (!DESIGN_TYPE.test(type) || PART_TYPE.test(type)) return false;
+  if (NON_DESIGN_CATEGORIES.has(it.categoryPath[0]) && !/\b(?:table|desk|sofa|armchair|cabinet|bench|wardrobe|bookcase|shelving unit)\b/i.test(type)) return false;
+  // judge size on the real measurements: missing ones were filled with a guess
+  const known = Object.values(it.rawDimensions ?? {}).filter((v) => typeof v === 'number' && v > 0);
+  if (known.length && Math.max(...known) < MIN_SIZE) return false;
+  if (known.length >= 3 && Math.min(...known) < MIN_THICK && !/\b(?:rug|mirror)\b/i.test(type)) return false;
+  return true;
+}
+
 export const emptyQuery: CatalogQuery = {
   text: '',
   category: '',
@@ -190,6 +258,7 @@ export function searchCatalog(items: CatalogItem[], q: CatalogQuery, limit = 200
   for (const it of items) {
     if (q.category && it.categoryPath[0] !== q.category && !it.categoryPath.includes(q.category)) continue;
     if (q.onlyKnownSize && it.dimsEstimated) continue;
+    if (!isDesignItem(it)) continue;
     if (typeRe && !typeRe.test(it.type)) continue;
     if (q.maxWidth != null && cm(it.dims.width) > q.maxWidth) continue;
     if (q.minWidth != null && cm(it.dims.width) < q.minWidth) continue;
