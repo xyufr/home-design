@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/auth/login.css" />
+  <title>登录 · DIY Room Planner</title>
+  <script src="/auth/login.js" defer></script>
+</head>
+<body>
+  <main class="stage">
+    <form id="loginForm" class="card" novalidate>
+      <div class="mark"><img src="/auth/xyufr.svg" width="44" height="44" alt="xyufr" /></div>
+      <h1 data-i18n="Welcome back">欢迎回来</h1>
+      <p class="muted" data-i18n="Sign in to DIY Room Planner">登录 DIY 家居设计</p>
+      <label class="key-field">
+        <span data-i18n="Access key">访问密钥</span>
+        <span class="key-input">
+          <input id="key" type="password" required autocomplete="current-password" autofocus />
+          <button id="reveal" class="reveal" type="button" aria-label="显示密钥" title="显示密钥" data-i18n-label="Show key">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path class="slash" d="M4 4l16 16" /></svg>
+          </button>
+        </span>
+      </label>
+      <p id="error" class="error" role="alert"></p>
+      <button class="primary" type="submit">
+        <span data-i18n="Sign in">登录</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" /></svg>
+      </button>
+      <select id="lang" aria-label="Language">
+        <option lang="en" value="en">English</option>
+        <option lang="zh-CN" value="zh-CN">简体中文</option>
+      </select>
+    </form>
+  </main>
+</body>
+</html>

@@ -141,8 +141,27 @@ export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
         <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>设置 ▾</button>
         {menu === 'settings' && <SettingsMenu />}
       </div>
+      <SignOutButton />
     </header>
   );
+}
+
+/** Shown only when the diyhome site Worker reports a session (not in `vite dev`). */
+function SignOutButton() {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    fetch('/api/session')
+      .then((r) => r.json())
+      .then((b: { signedIn?: boolean }) => setSignedIn(b.signedIn === true))
+      .catch(() => setSignedIn(false));
+  }, []);
+  if (!signedIn) return null;
+  const signOut = async () => {
+    if (useScene.getState().dirty && !confirm('当前项目有未保存的修改，确定退出登录？')) return;
+    await fetch('/api/session', { method: 'DELETE' });
+    location.reload();
+  };
+  return <button onClick={signOut} title="退出登录">退出</button>;
 }
 
 function ProjectMenu({ onClose, onSave, onImport, onExport }: { onClose: () => void; onSave: () => void; onImport: () => void; onExport: () => void }) {

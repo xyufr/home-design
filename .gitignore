@@ -5,3 +5,4 @@ public/draco
 .DS_Store
 .wrangler
 *.tsbuildinfo
+.dev.vars
