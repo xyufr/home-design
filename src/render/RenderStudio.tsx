@@ -890,6 +890,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             onCompare={() => void compareReference()}
             onAiResult={showAiResult}
             onError={setError}
+            onReloadScene={() => void loadRoom()}
           />
         </Suspense>
       )}

@@ -17,6 +17,7 @@ import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, dimOu
 import { recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
+import { MissingFurniture } from './MissingFurniture';
 import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 
@@ -69,6 +70,8 @@ export interface PhotoReferenceProps {
   /** an AI result, shown beside the render (never applied to the scene) */
   onAiResult: (blob: Blob, label: string) => void;
   onError: (msg: string) => void;
+  /** reads the 3D view into the studio again (刷新场景) */
+  onReloadScene: () => void;
 }
 
 const download = (blob: Blob, name: string) => {
@@ -79,7 +82,7 @@ const download = (blob: Blob, name: string) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 
-export default function PhotoReferenceStudio({ engine, report, samples, getLight, onClose, onCompare, onAiResult, onError }: PhotoReferenceProps) {
+export default function PhotoReferenceStudio({ engine, report, samples, getLight, onClose, onCompare, onAiResult, onError, onReloadScene }: PhotoReferenceProps) {
   const ref = useReference((s) => s.state);
   const canUndo = useReference((s) => s.past.length > 0);
   const canRedo = useReference((s) => s.future.length > 0);
@@ -876,6 +879,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               )}
             </section>
           )}
+
+          {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} onReloadScene={onReloadScene} />}
 
           <section>
             <h3>绑定（{photoBindings.length}）</h3>

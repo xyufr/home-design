@@ -499,3 +499,12 @@ fieldset.plain:disabled { opacity: .55; }
 .refstudio-light dt { color: var(--s-muted); }
 .refstudio-light dd { margin: 0; color: var(--s-text2); }
 .refstudio textarea, .refstudio-input { font: inherit; font-size: 12px; background: var(--s-control); color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 6px; padding: 4px 6px; resize: vertical; }
+.refstudio-missing { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; }
+.refstudio-missing .row1 { display: flex; gap: 5px; align-items: center; }
+.refstudio-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.refstudio-product { border: 1px solid var(--s-line); border-radius: 6px; padding: 5px; display: flex; flex-direction: column; gap: 2px; font-size: 11px; min-width: 0; }
+.refstudio-product img, .refstudio-product .ph { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 4px; }
+.refstudio-product .ph { background: var(--s-control-hover); }
+.refstudio-product .name { font-weight: 600; }
+.refstudio-product .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refstudio-product .small-btn { margin-top: auto; }
