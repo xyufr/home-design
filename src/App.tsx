@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useScene } from './store/sceneStore';
 import { useRuntime } from './store/runtimeStore';
 import { Toolbar, TOOL_KEYS } from './components/Toolbar';
@@ -9,6 +9,9 @@ import { Viewer3D } from './components/Viewer3D';
 import { loadLastProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 
+// loaded on first use: it brings the WebGPU renderer and the path tracer
+const RenderStudio = lazy(() => import('./render/RenderStudio'));
+
 const isTyping = (e: KeyboardEvent) => {
   const t = e.target as HTMLElement;
   return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
@@ -16,6 +19,7 @@ const isTyping = (e: KeyboardEvent) => {
 
 export default function App() {
   const layout = useScene((s) => s.layout);
+  const studioOpen = useRuntime((s) => s.studioOpen);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(0);
   const notify = (msg: string) => {
@@ -103,6 +107,11 @@ export default function App() {
         </section>
         <PropertiesPanel />
       </main>
+      {studioOpen && (
+        <Suspense fallback={<div className="studio studio-loading">正在载入 Render Studio…</div>}>
+          <RenderStudio onClose={() => useRuntime.getState().setStudioOpen(false)} />
+        </Suspense>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

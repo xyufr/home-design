@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
 import { fitInsideWalls, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
@@ -32,6 +33,7 @@ export function Viewer3D() {
   const three = useRef<ThreeHandles | null>(null);
   const [ghost, setGhost] = useState<Opening | null>(null);
   const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
+  const studioOpen = useRuntime((s) => s.studioOpen);
 
   const rayAt = (e: React.DragEvent) => {
     const h = three.current;
@@ -124,6 +126,7 @@ export function Viewer3D() {
       }}
     >
       <Canvas
+        frameloop={studioOpen ? 'never' : 'always'}
         shadows="percentage"
         dpr={[1, 2]}
         gl={{ antialias: true, preserveDrawingBuffer: true }}
@@ -171,6 +174,8 @@ function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles |
   const scene = useThree((s) => s.scene);
   useEffect(() => {
     target.current = { camera, scene };
+    setLiveView(scene, camera);
+    return () => setLiveView(null);
   }, [camera, scene, target]);
   return null;
 }
@@ -179,7 +184,7 @@ function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles |
 function FurnitureGhost({ item }: { item: Omit<FurnitureItem, 'id'> }) {
   const { width, depth, height } = item.dims;
   return (
-    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={() => null}>
+    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={() => null} userData={NO_EXPORT}>
       <mesh position={[0, height / 2, 0]} raycast={() => null}>
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial color="#0058a3" transparent opacity={0.22} depthWrite={false} />
@@ -277,7 +282,7 @@ function Floor() {
   const { cx, cz, span } = useBounds();
   const size = span + 6;
   return (
-    <group>
+    <group userData={NO_EXPORT}>
       <mesh rotation-x={-Math.PI / 2} position={[cx, -0.001, cz]} receiveShadow>
         <planeGeometry args={[size, size]} />
         <meshStandardMaterial color={GROUND_COLOR} roughness={0.95} />
@@ -322,7 +327,7 @@ function RoomFloor({ mask }: { mask: FloorMask | null }) {
   const w = mask.cols * mask.res;
   const h = mask.rows * mask.res;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.002, mask.y + h / 2]} receiveShadow raycast={() => null}>
+    <mesh name="room-floor" userData={{ floorMaterial: materialId }} rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.002, mask.y + h / 2]} receiveShadow raycast={() => null}>
       <planeGeometry args={[w, h]} />
       <meshStandardMaterial map={map} alphaMap={alpha} alphaTest={0.5} roughness={floorDef(materialId).roughness} />
     </mesh>
@@ -342,7 +347,7 @@ function RoomHighlight3D() {
   const w = mask.cols * mask.res;
   const h = mask.rows * mask.res;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.006, mask.y + h / 2]} raycast={() => null} renderOrder={1}>
+    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.006, mask.y + h / 2]} raycast={() => null} renderOrder={1} userData={NO_EXPORT}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial color="#2f86d6" alphaMap={tex} transparent opacity={0.35} depthWrite={false} />
     </mesh>
@@ -376,7 +381,7 @@ function FloorPlanImage({ bg }: { bg: BackgroundImage }) {
   const w = bg.pixelWidth * bg.metersPerPixel;
   const h = bg.pixelHeight * bg.metersPerPixel;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.003, bg.y + h / 2]} raycast={() => null}>
+    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.003, bg.y + h / 2]} raycast={() => null} userData={NO_EXPORT}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial map={tex} transparent opacity={bg.opacity * 0.6} depthWrite={false} />
     </mesh>
@@ -614,13 +619,13 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
         </mesh>
       )}
       {!model && !appliance && (
-        <mesh position={[0, height * 0.5, depth / 2 + 0.002]}>
+        <mesh position={[0, height * 0.5, depth / 2 + 0.002]} userData={NO_EXPORT}>
           <planeGeometry args={[width * 0.6, Math.min(0.04, height * 0.2)]} />
           <meshBasicMaterial color="#ffffff" opacity={0.7} transparent />
         </mesh>
       )}
       {(selected || colliding) && (
-        <mesh position={[0, height / 2, 0]} raycast={() => null}>
+        <mesh position={[0, height / 2, 0]} raycast={() => null} userData={NO_EXPORT}>
           <boxGeometry args={[width + 0.01, height + 0.01, depth + 0.01]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           <Edges color={outline} lineWidth={2} />
@@ -691,7 +696,7 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
     <>
       {/* in front of the right front corner: clear of the wall and anything in it */}
       <HeightHandle item={item} at={[width / 2, height / 2, depth / 2 + 0.18]} maxElevation={Math.max(0, wallHeight - item.dims.height)} />
-      <group position={[0, 0.02, 0]}>
+      <group position={[0, 0.02, 0]} userData={NO_EXPORT}>
         {/* wide invisible band: easy to grab */}
         <mesh
           rotation-x={-Math.PI / 2}
@@ -780,7 +785,7 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
   const color = on ? '#0a6fd1' : '#0058a3';
   const L = 0.34; // shaft length
   return (
-    <group position={at}>
+    <group position={at} userData={NO_EXPORT}>
       {/* generous invisible grab volume */}
       <mesh onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerOver={() => setHover(true)} onPointerOut={() => setHover(false)} onClick={(e) => e.stopPropagation()}>
         <cylinderGeometry args={[0.09, 0.09, L + 0.2, 12]} />

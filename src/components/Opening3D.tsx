@@ -1,3 +1,4 @@
+import { NO_EXPORT } from '../lib/exportGlb';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -23,7 +24,7 @@ function Glass({ w, h, ghost }: { w: number; h: number; ghost?: boolean }) {
   return (
     <mesh>
       <boxGeometry args={[w, h, 0.01]} />
-      <meshPhysicalMaterial color={COLORS.glass} transparent opacity={ghost ? 0.25 : 0.35} roughness={0.05} metalness={0.1} />
+      <meshPhysicalMaterial name="glass" color={COLORS.glass} transparent opacity={ghost ? 0.25 : 0.35} roughness={0.05} metalness={0.1} />
     </mesh>
   );
 }
@@ -268,12 +269,12 @@ export function Opening3D({ opening: o, wall, selected, ghost }: { opening: Open
       onClick={(e) => e.stopPropagation()}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      userData={{ openingId: o.id }}
+      userData={ghost ? NO_EXPORT : { openingId: o.id }}
     >
       <Casing o={o} t={t} color={frame} />
       {o.type === 'door' ? <DoorBody o={o} t={t} color={leaf} /> : <WindowBody o={o} t={t} color={leaf} />}
       {(selected || ghost) && (
-        <mesh position={[0, o.sill + o.height / 2, 0]} raycast={() => null}>
+        <mesh position={[0, o.sill + o.height / 2, 0]} raycast={() => null} userData={NO_EXPORT}>
           <boxGeometry args={[o.width + 0.03, o.height + 0.03, t + 0.05]} />
           <meshBasicMaterial transparent opacity={ghost ? 0.12 : 0} color={COLORS.sel} depthWrite={false} />
           <Edges color={COLORS.sel} lineWidth={2} />

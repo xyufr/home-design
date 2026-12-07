@@ -14,6 +14,9 @@ interface RuntimeState {
   collapsedGroups: Record<string, boolean>;
   toggleGroup: (id: string) => void;
   setDragging3D: (v: boolean) => void;
+  /** Render Studio is open: the editor's 3D view stops rendering meanwhile */
+  studioOpen: boolean;
+  setStudioOpen: (v: boolean) => void;
   setMeshSize: (id: string, d: Dimensions) => void;
   setModelError: (id: string, err: string | null) => void;
 }
@@ -27,6 +30,8 @@ export const useRuntime = create<RuntimeState>((set) => ({
   collapsedGroups: {},
   toggleGroup: (id) => set((s) => ({ collapsedGroups: { ...s.collapsedGroups, [id]: !s.collapsedGroups[id] } })),
   setDragging3D: (dragging3D) => set({ dragging3D }),
+  studioOpen: false,
+  setStudioOpen: (studioOpen) => set({ studioOpen }),
   setMeshSize: (id, d) => set((s) => ({ meshSizes: { ...s.meshSizes, [id]: d } })),
   setModelError: (id, err) =>
     set((s) => {

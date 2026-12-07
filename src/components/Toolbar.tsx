@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createEmptyScene, useScene, type Layout, type Tool, type ViewMode } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
 import { exportSceneJson, parseSceneJson, saveProject } from '../lib/projectIO';
+import { canExportGlb, exportSceneGlb } from '../lib/exportGlb';
+import { useRuntime } from '../store/runtimeStore';
 import { projectsDb } from '../lib/db';
 import { recognizers } from '../services/recognition';
 import { isDemoScene } from '../lib/demoScene';
@@ -94,6 +96,14 @@ export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
             onSave={save}
             onImport={() => importRef.current?.click()}
             onExport={() => exportSceneJson(useScene.getState().scene)}
+            onExportGlb={() => {
+              if (!canExportGlb()) return onSaved('导出 GLB 需要 3D 视图：请切换到「分屏」或「3D」');
+              onSaved('正在导出 GLB…');
+              exportSceneGlb(useScene.getState().scene.name).then(
+                () => onSaved('已导出 GLB'),
+                (err) => onSaved(`导出 GLB 失败：${(err as Error).message}`),
+              );
+            }}
           />
         )}
       </div>
@@ -137,6 +147,13 @@ export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
           <button key={v.id} className={viewMode === v.id ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v.id)}>{v.label}</button>
         ))}
       </div>
+      <button
+        className="render-btn"
+        onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true) : onSaved('渲染需要 3D 视图：请切换到「分屏」或「3D」'))}
+        title="Render Studio：实时 / Enhanced / Photorealistic，导出 1080p–8K 图片与 GLB"
+      >
+        渲染
+      </button>
       <div className="menu-wrap">
         <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>设置 ▾</button>
         {menu === 'settings' && <SettingsMenu />}
@@ -164,7 +181,7 @@ function SignOutButton() {
   return <button onClick={signOut} title="退出登录">退出</button>;
 }
 
-function ProjectMenu({ onClose, onSave, onImport, onExport }: { onClose: () => void; onSave: () => void; onImport: () => void; onExport: () => void }) {
+function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
   const [list, setList] = useState<{ id: string; name: string; updatedAt: number }[] | null>(null);
   const currentId = useScene((s) => s.scene.id);
   useEffect(() => {
@@ -183,6 +200,7 @@ function ProjectMenu({ onClose, onSave, onImport, onExport }: { onClose: () => v
       <button onClick={act(onSave)}>保存 <kbd>Ctrl S</kbd></button>
       <button onClick={act(onImport)}>导入 JSON…</button>
       <button onClick={act(onExport)}>导出 JSON</button>
+      <button onClick={act(onExportGlb)} title="导出 3D 场景（墙体、门窗、家具）为 .glb 文件">导出 GLB</button>
       <hr />
       <div className="menu-label">最近项目</div>
       {list?.length === 0 && <div className="muted small pad">暂无</div>}

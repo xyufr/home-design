@@ -1,0 +1,1264 @@
+import * as THREE from 'three/webgpu';
+import { pass, mrt, normalView, screenUV, builtinAOContext, texture, uniform, uv, vec4, mix, step, abs, smoothstep, float } from 'three/tsl';
+import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { OIDNDenoiser, WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
+import { initUNetFromURL } from 'oidn-webgpu';
+import type { FloorMask } from '../lib/floorMask';
+import { floorDetailMaps } from '../lib/floorMaterials';
+import { ceilingTriangles, overFloor } from './ceiling';
+import { whiteBalanceGain } from './color';
+import { directionFromAngles, LIGHTING, proceduralSky, type LightingPreset } from './environments';
+import type { DeviceProfile } from './device';
+import { applyCutaway, type Cutaway, type ViewCamera } from './views';
+
+/**
+ * Render Studio engine. Everything runs on the visitor's GPU:
+ *  - realtime:  the editor's own look (hemisphere + sun, shadow map)
+ *  - enhanced:  HDRI image lighting, soft shadow maps, ambient occlusion (GTAO)
+ *  - photo:     three-gpu-pathtracer: progressive path tracing with global
+ *               illumination, soft shadows, glass reflection and refraction
+ * One WebGPURenderer serves all three (path tracing needs WebGPU; the raster
+ * modes also run on its WebGL 2 fallback). The scene is a copy of the 3D view:
+ * IKEA models keep their geometry, size, position and materials.
+ */
+export type RenderMode = 'realtime' | 'enhanced' | 'photo';
+
+export interface StudioSettings {
+  mode: RenderMode;
+  lighting: LightingPreset | 'custom';
+  envIntensity: number;
+  /** degrees */
+  envRotation: number;
+  showBackground: boolean;
+  sun: boolean;
+  sunAzimuth: number;
+  sunElevation: number;
+  sunIntensity: number;
+  sunColor: string;
+  roomLights: boolean;
+  roomLightIntensity: number;
+  exposure: number;
+  cutaway: Cutaway;
+  ground: boolean;
+  /** photo mode: samples per pixel, for the preview and for exports */
+  samples: number;
+  bounces: number;
+  /** photo mode: Open Image Denoise (WebGPU) guided by albedo + normal */
+  denoise: boolean;
+  /** photo mode: meter the image and expose for the preset's key; `exposureComp` (EV) on top */
+  autoExposure: boolean;
+  exposureComp: number;
+  /** photo mode: white balance, kelvin (6500 = neutral), and green ↔ magenta tint */
+  whiteBalance: number;
+  tint: number;
+  toneMapping: ToneMappingKind;
+  /** photo mode: angular radius of the sun, degrees: bigger = softer shadows */
+  sunSoftness: number;
+  /** auto: shown when the camera is indoors, hidden from above */
+  ceiling: 'auto' | 'show' | 'hide';
+}
+
+export type ToneMappingKind = 'aces' | 'agx' | 'neutral';
+const TONE_MAPPING: Record<ToneMappingKind, THREE.ToneMapping> = {
+  aces: THREE.ACESFilmicToneMapping,
+  agx: THREE.AgXToneMapping,
+  neutral: THREE.NeutralToneMapping,
+};
+
+export const SAMPLE_STEPS = [64, 128, 256, 512, 1024, 2048] as const;
+
+export const DEFAULT_SETTINGS: StudioSettings = {
+  mode: 'realtime',
+  lighting: 'day',
+  envIntensity: LIGHTING.day.envIntensity,
+  envRotation: 0,
+  showBackground: true,
+  sun: true,
+  sunAzimuth: LIGHTING.day.sunAzimuth,
+  sunElevation: LIGHTING.day.sunElevation,
+  sunIntensity: LIGHTING.day.sunIntensity,
+  sunColor: LIGHTING.day.sunColor,
+  roomLights: LIGHTING.day.roomLights,
+  roomLightIntensity: 1,
+  exposure: LIGHTING.day.exposure,
+  cutaway: 'lower',
+  ground: true,
+  samples: 256,
+  bounces: 8,
+  denoise: true,
+  autoExposure: true,
+  exposureComp: 0,
+  whiteBalance: 6500,
+  tint: 0,
+  toneMapping: 'aces',
+  sunSoftness: 2,
+  ceiling: 'auto',
+};
+
+export interface StudioStatus {
+  stage: 'idle' | 'building' | 'compiling' | 'rendering' | 'denoising' | 'complete' | 'paused';
+  /** average samples per pixel so far (photo mode) */
+  samples: number;
+  target: number;
+  /** fraction of the current stage, when known */
+  progress: number | null;
+  /** fewest samples any pixel has, measured on the GPU when the image completes */
+  minSamples?: number;
+  /** seconds spent sampling since the image restarted */
+  renderSeconds?: number;
+  /** estimated seconds until `target` samples */
+  etaSeconds?: number | null;
+  /** whether the shown image is denoised */
+  denoised?: boolean;
+}
+
+export interface StudioStats {
+  fps: number;
+  /** photo mode: samples per pixel per second */
+  samplesPerSecond: number;
+  /** photo mode: seconds since the image restarted */
+  elapsed: number;
+  triangles: number;
+  meshes: number;
+  textures: number;
+  /** estimated GPU memory, MB: scene data, render buffers, path tracer data */
+  memory: { scene: number; buffers: number; pathTracer: number };
+  /** textures scaled down to the device's limit */
+  downscaled: number;
+  /** what was turned off to keep frames smooth, if anything */
+  degraded: string | null;
+  /** photo mode: times the accumulated image was restarted, and the last reason */
+  resets: number;
+  lastReset: string;
+  /** exposure in use (photo mode: metered when auto exposure is on) */
+  exposure: number;
+  /** whether the ceiling is shown */
+  ceiling: boolean;
+}
+
+export interface BenchmarkResult {
+  mode: RenderMode;
+  width: number;
+  height: number;
+  seconds: number;
+  /** realtime / enhanced: frames per second while the camera orbits */
+  fps?: number;
+  /** slowest frame, ms */
+  worstFrameMs?: number;
+  /** photo: samples per pixel reached, and how fast */
+  samples?: number;
+  samplesPerSecond?: number;
+  /** photo: seconds spent building the BVH before the first sample */
+  buildSeconds?: number;
+  /** GPU memory three.js tracks (geometry, textures, buffers), MB */
+  gpuMB: number;
+  estimateMB: number;
+}
+
+export interface ExportResult {
+  blob: Blob;
+  seconds: number;
+  tiles: number;
+  /** photo: fewest / mean samples per pixel actually accumulated, measured per tile */
+  minSamples: number | null;
+  avgSamples: number | null;
+  denoised: boolean;
+}
+
+export interface RoomLight {
+  x: number;
+  y: number;
+  area: number;
+}
+
+const EDITOR_BACKGROUND = new THREE.Color('#eef1f4');
+const NO_BACKGROUND = new THREE.Color('#d9dde2');
+const AWAY = -1000;
+
+/**
+ * A copy of a canvas texture with a sub-pixel blur: the path tracer samples
+ * textures without mipmaps, so detail finer than a pixel (the floor's wood grain,
+ * a line every ~1.6 texels) beats against the pixel grid as stripes. This takes
+ * out roughly what the first mip level would, keeping boards and seams.
+ */
+function prefiltered(tex: THREE.Texture): THREE.Texture {
+  const img = tex.image as HTMLCanvasElement | undefined;
+  if (!img?.getContext) return tex;
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const ctx = c.getContext('2d')!;
+  ctx.filter = 'blur(0.8px)';
+  // draw wrapped copies around the edges so the blur tiles seamlessly
+  for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) ctx.drawImage(img, dx * img.width, dy * img.height);
+  const t = tex.clone();
+  t.source = new THREE.Source(c);
+  t.needsUpdate = true;
+  return t;
+}
+/** photo mode room light: a disc of this radius, metres */
+const PANEL_RADIUS = 0.2;
+/** photo mode sun: a disc this far away, metres */
+const SUN_DISTANCE = 400;
+
+export class RenderEngine {
+  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 500);
+  private renderer!: THREE.WebGPURenderer;
+  private controls!: OrbitControls;
+  private scene = new THREE.Scene();
+  private content = new THREE.Group();
+  private room: THREE.Object3D | null = null;
+  private walls: { cut: Set<string> } = { cut: new Set() };
+  private sun = new THREE.DirectionalLight('#fff4e5', 3);
+  private editorLights = new THREE.Group();
+  private roomLights = new THREE.Group();
+  private ground: THREE.Mesh;
+  private pipeline: THREE.RenderPipeline | null = null;
+  private pathTracer: WebGPUPathTracer | null = null;
+  private pathScene = false;
+  private sky: THREE.Texture | null = null;
+  private customEnv: THREE.Texture | null = null;
+  private skyTimer = 0;
+  private settings: StudioSettings = { ...DEFAULT_SETTINGS };
+  private dirty = true;
+  private exporting = false;
+  /** benchmark: orbit the camera a little every frame */
+  private spin = 0;
+  private drawn = 0;
+  private worstFrame = 0;
+  private lastFrame = 0;
+  private status: StudioStatus = { stage: 'idle', samples: 0, target: 0, progress: null };
+  private owned: THREE.Material[] = [];
+  private ownedTextures = new Map<string, THREE.Texture>();
+  private frames = 0;
+  private frameClock = performance.now();
+  private slowSeconds = 0;
+  private stats: StudioStats = { fps: 0, samplesPerSecond: 0, elapsed: 0, triangles: 0, meshes: 0, textures: 0, memory: { scene: 0, buffers: 0, pathTracer: 0 }, downscaled: 0, degraded: null, resets: 0, lastReset: '', exposure: 1, ceiling: false };
+  /** photo mode lights: the sun as a distant disc and a ceiling downlight per room, both area lights (soft shadows, sampled with MIS) */
+  private sunDisc = new THREE.RectAreaLight('#ffffff', 1, 1, 1);
+  private roomPanels = new THREE.Group();
+  private ceiling: THREE.Mesh | null = null;
+  private ceilingShown = false;
+  private mask: FloorMask | null = null;
+  private wallHeight = 2.6;
+  private denoiser: OIDNDenoiser | null = null;
+  /** photo display: the tracer's image → white balance, before / after split → tone mapping */
+  private display: { after: THREE.RenderTarget; before: THREE.RenderTarget; quad: THREE.QuadMesh; gain: ReturnType<typeof uniform>; split: ReturnType<typeof uniform>; afterNode: ReturnType<typeof texture>; beforeNode: ReturnType<typeof texture> } | null = null;
+  private compare: number | null = null;
+  private presentDirty = true;
+  /** the tracer reported the image complete (all samples, denoised); cleared on every restart */
+  private completeFired = false;
+  private meter = { target: new THREE.RenderTarget(64, 36, { type: THREE.FloatType, depthBuffer: false }), busy: false, last: 0, value: 0 };
+  private aoEnabled: boolean;
+  /** called when the camera stops moving, to recompute the wall cutaway */
+  onCameraSettled: (() => void) | null = null;
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    readonly device: DeviceProfile,
+    private onStatus: (s: StudioStatus) => void,
+    private onStats: (s: StudioStats) => void,
+  ) {
+    this.aoEnabled = device.limits.ambientOcclusion;
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#c9c4ba', roughness: 0.95 }));
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.receiveShadow = true;
+    this.sun.castShadow = true;
+    const size = device.limits.shadowMapSize;
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.bias = -0.0003;
+    this.sun.shadow.normalBias = 0.02;
+    // the editor's lights, for the realtime mode
+    const hemi = new THREE.HemisphereLight('#ffffff', '#c9c2b5', 0.9);
+    const amb = new THREE.AmbientLight('#ffffff', 0.25);
+    this.editorLights.add(hemi, amb);
+    (this.sunDisc as unknown as { isCircular: boolean }).isCircular = true;
+    (this.sunDisc as unknown as { visibleToCameraRays: boolean }).visibleToCameraRays = false;
+    this.sunDisc.visible = false;
+    this.scene.add(this.content, this.ground, this.sun, this.sun.target, this.editorLights, this.roomLights, this.roomPanels, this.sunDisc);
+  }
+
+  async init() {
+    this.renderer = new THREE.WebGPURenderer({ canvas: this.canvas, antialias: true, forceWebGL: !this.device.webgpu });
+    await this.renderer.init();
+    this.renderer.toneMapping = TONE_MAPPING[this.settings.toneMapping];
+    this.renderer.shadowMap.enabled = true;
+    this.controls = new OrbitControls(this.camera, this.canvas);
+    this.controls.enableDamping = true;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.01;
+    this.controls.addEventListener('change', () => this.cameraMoved());
+    this.controls.addEventListener('end', () => this.onCameraSettled?.());
+    this.renderer.setAnimationLoop(() => this.frame());
+    this.applyMode();
+  }
+
+  get pathTracingAvailable() {
+    return this.device.limits.pathTracing;
+  }
+
+  // ---------------------------------------------------------------- content
+
+  /**
+   * Puts a copy of the room in the studio (the copy is owned by the studio from
+   * now on). `mask` is the enclosed floor, for the ceiling.
+   */
+  async setContent(room: THREE.Object3D, lights: RoomLight[], wallHeight: number, mask: FloorMask | null) {
+    if (this.room) this.content.remove(this.room);
+    this.disposeOwned();
+    const downscaled = this.prepareMaterials(room);
+    this.room = room;
+    this.content.add(room);
+    this.wallHeight = wallHeight;
+    this.mask = mask && !mask.fallback ? mask : null;
+    this.buildCeiling();
+    this.placeRoomLights(lights, wallHeight);
+    this.fitSunAndGround();
+    applyCutaway(room, this.walls.cut, this.settings.cutaway);
+    this.measureScene(downscaled);
+    this.pathScene = false;
+    this.applyLighting(true);
+    if (this.settings.mode === 'photo') await this.startPath();
+    this.dirty = true;
+  }
+
+  /**
+   * - the app's window glass becomes real glass (transmission, IOR 1.5)
+   * - materials the path tracer cannot use become MeshStandardMaterial
+   * - textures over the device's size limit are scaled down (on copies)
+   * IKEA materials are otherwise kept as they are.
+   */
+  private prepareMaterials(root: THREE.Object3D): number {
+    const cap = this.device.limits.textureSize;
+    let downscaled = 0;
+    const smaller = (tex: THREE.Texture): THREE.Texture => {
+      const img = tex.image as { width?: number; height?: number } | null;
+      if (!img?.width || !img.height || Math.max(img.width, img.height) <= cap || (tex as THREE.DataTexture).isDataTexture) return tex;
+      const hit = this.ownedTextures.get(tex.uuid);
+      if (hit) return hit;
+      const k = cap / Math.max(img.width, img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * k);
+      canvas.height = Math.round(img.height * k);
+      canvas.getContext('2d')!.drawImage(tex.image as CanvasImageSource, 0, 0, canvas.width, canvas.height);
+      const copy = tex.clone();
+      copy.source = new THREE.Source(canvas);
+      copy.needsUpdate = true;
+      this.ownedTextures.set(tex.uuid, copy);
+      downscaled++;
+      return copy;
+    };
+    const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'transmissionMap', 'clearcoatNormalMap'] as const;
+    const fix = (m: THREE.Material): THREE.Material => {
+      if (m.name === 'glass') {
+        const g = new THREE.MeshPhysicalMaterial({ name: 'glass', color: (m as THREE.MeshPhysicalMaterial).color, transmission: 1, roughness: 0.02, metalness: 0, ior: 1.5, thickness: 0.006 });
+        this.owned.push(g);
+        return g;
+      }
+      let out = m;
+      if (!(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        const src = m as THREE.MeshBasicMaterial;
+        out = new THREE.MeshStandardMaterial({ color: src.color ?? 0xffffff, map: src.map ?? null, transparent: src.transparent, opacity: src.opacity, side: src.side, roughness: 0.8 });
+        this.owned.push(out);
+      }
+      const rec = out as unknown as Record<string, THREE.Texture | null>;
+      const big = MAPS.some((k) => rec[k] && smaller(rec[k]!) !== rec[k]);
+      if (big) {
+        if (out === m) {
+          out = m.clone();
+          this.owned.push(out);
+        }
+        const r = out as unknown as Record<string, THREE.Texture | null>;
+        for (const k of MAPS) if (r[k]) r[k] = smaller(r[k]!);
+      }
+      return out;
+    };
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fix) : fix(mesh.material);
+      if (mesh.name === 'room-floor' && !Array.isArray(mesh.material)) mesh.material = this.floorWithDetail(mesh.material as THREE.MeshStandardMaterial, mesh.userData.floorMaterial);
+    });
+    return downscaled;
+  }
+
+  /**
+   * The floor finish with relief and varied gloss: normal and roughness maps
+   * derived from its colour texture, tiled the same way; mipmapped, anisotropic.
+   */
+  private floorWithDetail(src: THREE.MeshStandardMaterial, id: string | undefined): THREE.Material {
+    if (!src.map) return src;
+    const m = src.clone();
+    const { normalMap, roughnessMap } = floorDetailMaps(id ?? '');
+    const tile = (t: THREE.Texture) => {
+      const c = t.clone();
+      c.repeat.copy(src.map!.repeat);
+      c.offset.copy(src.map!.offset);
+      c.needsUpdate = true;
+      this.ownedTextures.set(c.uuid, c);
+      return c;
+    };
+    m.map = tile(prefiltered(src.map));
+    m.map.anisotropy = 16;
+    m.map.minFilter = THREE.LinearMipmapLinearFilter;
+    m.normalMap = tile(normalMap);
+    m.normalScale.set(1, 1);
+    m.roughnessMap = tile(roughnessMap);
+    m.roughness = 1;
+    this.owned.push(m);
+    return m;
+  }
+
+  /** the ceiling: quads over the enclosed floor at wall height (shown or hidden by moving it) */
+  private buildCeiling() {
+    if (this.ceiling) {
+      this.content.remove(this.ceiling);
+      this.ceiling.geometry.dispose();
+      (this.ceiling.material as THREE.Material).dispose();
+      this.ceiling = null;
+    }
+    if (!this.mask) return;
+    const { position, normal } = ceilingTriangles(this.mask, this.wallHeight);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    // a matt white ceiling, drawn from both sides so it blocks the sun when shown
+    const m = new THREE.MeshStandardMaterial({ name: 'ceiling', color: '#f3f1ec', roughness: 0.92, side: THREE.DoubleSide });
+    this.ceiling = new THREE.Mesh(g, m);
+    this.ceiling.name = 'ceiling';
+    this.ceiling.castShadow = true;
+    this.ceiling.receiveShadow = true;
+    this.ceilingShown = false;
+    this.ceiling.position.y = AWAY;
+    this.content.add(this.ceiling);
+    this.updateCeiling(true);
+  }
+
+  /** shows the ceiling when the camera is under it (auto), or as set; true if it changed */
+  private updateCeiling(force = false): boolean {
+    if (!this.ceiling) return false;
+    const c = this.settings.ceiling;
+    const p = this.camera.position;
+    const indoors = !!this.mask && p.y < this.wallHeight - 0.05 && overFloor(this.mask, p.x, p.z);
+    const show = c === 'show' || (c === 'auto' && indoors);
+    if (show === this.ceilingShown && !force) return false;
+    this.ceilingShown = show;
+    this.ceiling.position.y = show ? 0 : AWAY;
+    this.ceiling.updateMatrixWorld();
+    return true;
+  }
+
+  get ceilingVisible() {
+    return this.ceilingShown;
+  }
+
+  private disposeOwned() {
+    for (const m of this.owned) m.dispose();
+    for (const t of this.ownedTextures.values()) t.dispose();
+    this.owned = [];
+    this.ownedTextures.clear();
+  }
+
+  private measureScene(downscaled: number) {
+    const geos = new Set<THREE.BufferGeometry>();
+    const texs = new Set<THREE.Texture>();
+    let triangles = 0;
+    let meshes = 0;
+    this.room?.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      meshes++;
+      const g = mesh.geometry;
+      geos.add(g);
+      triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        for (const v of Object.values(m)) if ((v as THREE.Texture)?.isTexture) texs.add(v as THREE.Texture);
+      }
+    });
+    let geoBytes = 0;
+    for (const g of geos) {
+      for (const a of Object.values(g.attributes)) geoBytes += (a as THREE.BufferAttribute).array.byteLength;
+      if (g.index) geoBytes += g.index.array.byteLength;
+    }
+    let texBytes = 0;
+    for (const t of texs) {
+      const img = t.image as { width?: number; height?: number } | null;
+      const bpp = t.type === THREE.FloatType ? 16 : t.type === THREE.HalfFloatType ? 8 : 4;
+      if (img?.width && img.height) texBytes += img.width * img.height * bpp * (t.generateMipmaps ? 4 / 3 : 1);
+    }
+    this.stats.triangles = Math.round(triangles);
+    this.stats.meshes = meshes;
+    this.stats.textures = texs.size;
+    this.stats.downscaled = downscaled;
+    this.stats.memory.scene = (geoBytes + texBytes) / 2 ** 20;
+    // path tracer: BVH (~2 nodes per triangle, 32 B) + triangle data (~96 B) + texture atlas (~ the textures again)
+    this.stats.memory.pathTracer = (triangles * (64 + 96) + texBytes) / 2 ** 20;
+  }
+
+  private placeRoomLights(lights: RoomLight[], wallHeight: number) {
+    this.roomLights.clear();
+    this.roomPanels.clear();
+    const shadows = lights.length <= 6;
+    for (const l of lights) {
+      const p = new THREE.PointLight('#ffd2a1', 1, 0, 2);
+      p.userData.area = l.area;
+      p.position.set(l.x, wallHeight - 0.25, l.y);
+      p.castShadow = shadows;
+      p.shadow.mapSize.set(512, 512);
+      p.shadow.bias = -0.002;
+      this.roomLights.add(p);
+      // path tracing: a round ceiling downlight, 40 cm across, just under the ceiling, facing down
+      const panel = new THREE.RectAreaLight('#ffd2a1', 1, 2 * PANEL_RADIUS, 2 * PANEL_RADIUS);
+      (panel as unknown as { isCircular: boolean }).isCircular = true;
+      panel.userData.area = l.area;
+      panel.position.set(l.x, wallHeight - 0.01, l.y);
+      panel.lookAt(l.x, 0, l.y);
+      this.roomPanels.add(panel);
+    }
+  }
+
+  private bounds() {
+    const box = this.room ? new THREE.Box3().setFromObject(this.room) : new THREE.Box3();
+    if (box.isEmpty() || box.min.y < AWAY / 2) {
+      // hidden walls sit far below the ground: measure without them
+      box.makeEmpty();
+      this.room?.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          const b = new THREE.Box3().setFromObject(o);
+          if (b.min.y > AWAY / 2) box.union(b);
+        }
+      });
+    }
+    if (box.isEmpty()) box.set(new THREE.Vector3(-3, 0, -3), new THREE.Vector3(3, 2.5, 3));
+    return box;
+  }
+
+  private fitSunAndGround() {
+    const box = this.bounds();
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const span = Math.max(size.x, size.z, 4);
+    this.ground.scale.set(span * 8, span * 8, 1);
+    this.ground.position.set(center.x, this.settings.ground ? -0.002 : AWAY, center.z);
+    const cam = this.sun.shadow.camera;
+    const r = Math.hypot(size.x, size.y, size.z) / 2 + 0.5;
+    Object.assign(cam, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 4 });
+    cam.updateProjectionMatrix();
+    this.sun.target.position.copy(center);
+  }
+
+  // ---------------------------------------------------------------- camera
+
+  setView(v: ViewCamera) {
+    this.camera.position.copy(v.position);
+    this.camera.fov = v.fov;
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(v.target);
+    this.camera.lookAt(v.target);
+    this.controls.update();
+    this.cameraMoved();
+  }
+
+  /** the 3D view's camera, with an orbit target where it looks */
+  viewFromCamera(from: THREE.Camera): ViewCamera {
+    from.updateMatrixWorld();
+    const position = new THREE.Vector3().setFromMatrixPosition(from.matrixWorld);
+    const q = new THREE.Quaternion().setFromRotationMatrix(from.matrixWorld);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    const fov = (from as THREE.PerspectiveCamera).isPerspectiveCamera ? (from as THREE.PerspectiveCamera).fov : 30;
+    let target = position.clone().addScaledVector(dir, 3);
+    if (dir.y < -0.05) {
+      const t = (0.5 - position.y) / dir.y;
+      if (t > 0) target = position.clone().addScaledVector(dir, t);
+    }
+    // orthographic views (俯视 / 等距) have no position worth keeping: back off along the view direction
+    if (!(from as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      const span = this.bounds().getSize(new THREE.Vector3()).length();
+      position.copy(target).addScaledVector(dir, -span * 1.6);
+    }
+    return { position, target, fov };
+  }
+
+  get cameraTarget() {
+    return this.controls.target.clone();
+  }
+
+  setFov(fov: number) {
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.cameraMoved();
+  }
+
+  /** lowers / hides the walls between the camera and the room */
+  setCutWalls(ids: Set<string>, force = false) {
+    const same = ids.size === this.walls.cut.size && [...ids].every((id) => this.walls.cut.has(id));
+    this.walls.cut = ids;
+    if (!this.room || (same && !force)) return;
+    applyCutaway(this.room, ids, this.settings.cutaway);
+    this.trace('墙体剖切', (pt) => pt.updateTransforms());
+    this.dirty = true;
+  }
+
+  private cameraMoved() {
+    this.dirty = true;
+    const ceiling = this.updateCeiling();
+    this.trace('相机', (pt) => {
+      if (ceiling) pt.updateTransforms();
+      pt.updateCamera();
+    });
+  }
+
+  /**
+   * Calls the path tracer for a change that restarts its image, counting the
+   * restarts so the panel can show whether anything resets sampling by accident.
+   */
+  private trace(reason: string, fn: (pt: WebGPUPathTracer) => void) {
+    if (!this.pathTracer || !this.pathScene) return;
+    fn(this.pathTracer);
+    if (this.settings.mode === 'photo' && !this.exporting) {
+      this.stats.resets++;
+      this.stats.lastReset = reason;
+    }
+    this.meter.last = 0;
+    this.completeFired = false;
+    this.presentDirty = true;
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  async setCustomEnvironment(tex: THREE.Texture) {
+    this.customEnv?.dispose();
+    this.customEnv = tex;
+    await this.update({ lighting: 'custom' });
+  }
+
+  async update(patch: Partial<StudioSettings>) {
+    const prev = this.settings;
+    const s = (this.settings = { ...prev, ...patch });
+    const changed = (...keys: (keyof StudioSettings)[]) => keys.some((k) => prev[k] !== s[k]);
+    if (changed('toneMapping')) this.renderer.toneMapping = TONE_MAPPING[s.toneMapping];
+    this.applyExposure();
+    if (changed('whiteBalance', 'tint', 'toneMapping', 'exposure', 'exposureComp', 'autoExposure')) this.presentDirty = true;
+    if (changed('mode')) this.applyMode();
+    if (changed('cutaway') && this.room) this.setCutWalls(this.walls.cut, true);
+    if (changed('ceiling') && this.updateCeiling()) this.trace('天花板', (pt) => pt.updateTransforms());
+    if (changed('ground')) {
+      this.ground.position.y = s.ground ? -0.002 : AWAY;
+      this.trace('地面', (pt) => pt.updateTransforms());
+    }
+    // the sky depends only on the preset and the sun's direction (the sun itself is a light)
+    const skyChanged = changed('lighting', 'sunAzimuth', 'sunElevation');
+    if (skyChanged || changed('mode', 'envIntensity', 'envRotation', 'showBackground', 'sun', 'sunIntensity', 'sunColor', 'sunSoftness', 'roomLights', 'roomLightIntensity')) {
+      this.applyLighting(skyChanged);
+    }
+    if (this.pathTracer) {
+      // raising the target keeps the samples so far; lowering it just stops sooner
+      this.pathTracer.maxSamples = s.samples;
+      if (changed('samples')) this.completeFired = false;
+      if (changed('bounces')) {
+        this.pathTracer.maxBounces = s.bounces;
+        this.trace('反弹次数', (pt) => pt.reset());
+      }
+      if (changed('denoise')) this.applyDenoiser();
+      if (changed('samples') && s.mode === 'photo') this.setStatus({ ...this.status, target: s.samples, stage: this.pathTracer.pause ? 'paused' : 'rendering' });
+    }
+    if (changed('mode')) {
+      if (s.mode === 'photo') await this.startPath();
+      else this.setStatus({ stage: 'idle', samples: 0, target: 0, progress: null });
+    }
+    this.dirty = true;
+  }
+
+  /** manual exposure in the raster modes; metered (auto) or manual when path tracing */
+  private applyExposure() {
+    const s = this.settings;
+    let e = s.exposure;
+    if (s.mode === 'photo' && s.autoExposure && this.meter.value > 0) {
+      const key = s.lighting === 'custom' ? 0.18 : LIGHTING[s.lighting].exposureKey;
+      e = THREE.MathUtils.clamp(key / this.meter.value, 0.02, 40) * Math.pow(2, s.exposureComp);
+    }
+    this.renderer.toneMappingExposure = e;
+    this.stats.exposure = e;
+  }
+
+  private applyMode() {
+    const s = this.settings;
+    const realtime = s.mode === 'realtime';
+    this.editorLights.visible = realtime;
+    this.renderer.shadowMap.type = realtime ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.sun.shadow.radius = realtime ? 1 : 4;
+    this.renderer.setPixelRatio(s.mode === 'enhanced' ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1.5));
+    if (s.mode === 'enhanced' && this.aoEnabled && !this.pipeline) this.buildPipeline();
+  }
+
+  private buildPipeline() {
+    try {
+      const pipeline = new THREE.RenderPipeline(this.renderer);
+      const pre = pass(this.scene, this.camera);
+      pre.setMRT(mrt({ output: normalView }));
+      const gtao = ao(pre.getTextureNode('depth'), pre.getTextureNode(), this.camera);
+      gtao.resolutionScale = 0.5;
+      const main = pass(this.scene, this.camera);
+      main.contextNode = builtinAOContext(gtao.getTextureNode().sample(screenUV).r);
+      pipeline.outputNode = main;
+      this.pipeline = pipeline;
+    } catch (e) {
+      console.warn('ambient occlusion unavailable', e);
+      this.aoEnabled = false;
+    }
+  }
+
+  /** sky / HDRI, sun, room lights, for the current mode and preset */
+  private applyLighting(rebuildSky: boolean) {
+    const s = this.settings;
+    const photo = s.mode === 'photo';
+    const preset = s.lighting === 'custom' ? null : LIGHTING[s.lighting];
+    const sunDir = directionFromAngles(s.sunAzimuth, s.sunElevation);
+    const box = this.bounds();
+    const center = box.getCenter(new THREE.Vector3());
+
+    // sun: a directional light (raster, shadow maps), or when path tracing a distant
+    // disc-shaped area light: soft shadows whose softness is the disc's size, and the
+    // tracer samples it directly (MIS with the BSDF) instead of finding it in the sky
+    this.sun.visible = s.sun && !photo;
+    this.sun.color.set(s.sunColor);
+    this.sun.intensity = s.mode === 'realtime' ? 1.6 : s.sunIntensity;
+    this.sun.position.copy(center).addScaledVector(s.mode === 'realtime' ? new THREE.Vector3(6, 10, 4).normalize() : sunDir, box.getSize(new THREE.Vector3()).length() + 5);
+    this.sun.target.position.copy(center);
+    this.sun.updateMatrixWorld();
+    this.sun.target.updateMatrixWorld();
+
+    const radius = SUN_DISTANCE * Math.tan(THREE.MathUtils.degToRad(Math.max(0.27, s.sunSoftness)));
+    // radiance that gives the same irradiance as a DirectionalLight of that intensity: E / Ω
+    const solidAngle = (Math.PI * radius * radius) / (SUN_DISTANCE * SUN_DISTANCE);
+    this.sunDisc.visible = s.sun && photo;
+    this.sunDisc.color.set(s.sunColor);
+    this.sunDisc.intensity = s.sunIntensity / solidAngle;
+    this.sunDisc.width = this.sunDisc.height = 2 * radius;
+    this.sunDisc.position.copy(center).addScaledVector(sunDir, SUN_DISTANCE);
+    this.sunDisc.lookAt(center);
+    this.sunDisc.updateMatrixWorld();
+
+    for (const l of this.roomLights.children as THREE.PointLight[]) {
+      l.visible = s.roomLights && s.mode === 'enhanced';
+      // ~800 lm bulb per 12 m², scaled with the room
+      l.intensity = 9 * s.roomLightIntensity * THREE.MathUtils.clamp(l.userData.area / 12, 0.6, 2.2);
+    }
+    const panelArea = Math.PI * PANEL_RADIUS * PANEL_RADIUS;
+    for (const l of this.roomPanels.children as THREE.RectAreaLight[]) {
+      l.visible = s.roomLights && photo;
+      // same flux as the point light: 4π·I = π·L·A for a one-sided Lambertian disc
+      l.intensity = (4 * 9 * s.roomLightIntensity * THREE.MathUtils.clamp(l.userData.area / 12, 0.6, 2.2)) / panelArea;
+    }
+
+    if (rebuildSky) {
+      // a whole sky takes a moment to build: wait for sliders to settle
+      clearTimeout(this.skyTimer);
+      const build = () => {
+        if (this.sky && this.sky !== this.customEnv) this.sky.dispose();
+        this.sky = preset ? proceduralSky(preset.sky, sunDir, null, this.device.limits.skyWidth) : this.customEnv;
+        this.applyEnvironment();
+      };
+      if (this.sky) this.skyTimer = window.setTimeout(build, 120);
+      else build();
+      this.trace('灯光', (pt) => pt.updateLights());
+    } else {
+      // one restart for lights and environment together
+      this.applyEnvironment(false);
+      this.trace('灯光', (pt) => {
+        pt.updateLights();
+        pt.updateEnvironment();
+      });
+    }
+    this.dirty = true;
+  }
+
+  private applyEnvironment(trace = true) {
+    const s = this.settings;
+    const realtime = s.mode === 'realtime';
+    const rot = new THREE.Euler(0, THREE.MathUtils.degToRad(s.envRotation), 0);
+    this.scene.environment = realtime ? null : this.sky;
+    this.scene.environmentIntensity = s.envIntensity;
+    this.scene.environmentRotation.copy(rot);
+    this.scene.background = realtime ? EDITOR_BACKGROUND : s.showBackground && this.sky ? this.sky : NO_BACKGROUND;
+    this.scene.backgroundIntensity = s.envIntensity;
+    this.scene.backgroundRotation.copy(rot);
+    if (trace) this.trace('环境光', (pt) => pt.updateEnvironment());
+    this.dirty = true;
+  }
+
+  // ---------------------------------------------------------------- path tracing
+
+  private async startPath() {
+    if (!this.pathTracingAvailable) throw new Error('此设备不支持照片级渲染（需要 WebGPU）');
+    if (!this.pathTracer) {
+      const pt = new WebGPUPathTracer(this.renderer);
+      pt.addEventListener('progress', (e) => {
+        const ev = e as unknown as { stage: StudioStatus['stage']; progress: number | null; samples?: { avg: number; samplesPerSecond: number; elapsedTime: number; renderTime: number } };
+        if (ev.samples) {
+          this.stats.samplesPerSecond = ev.samples.samplesPerSecond;
+          this.stats.elapsed = ev.samples.elapsedTime / 1000;
+        }
+        const samples = ev.samples?.avg ?? this.status.samples;
+        const sps = ev.samples?.samplesPerSecond ?? this.stats.samplesPerSecond;
+        this.setStatus({
+          stage: pt.pause ? 'paused' : ev.stage,
+          progress: ev.progress,
+          samples,
+          target: pt.maxSamples,
+          renderSeconds: ev.samples ? ev.samples.renderTime / 1000 : this.status.renderSeconds,
+          etaSeconds: ev.stage === 'rendering' && sps > 0 ? Math.max(0, pt.maxSamples - samples) / sps : null,
+          denoised: false,
+        });
+      });
+      pt.addEventListener('complete', () => {
+        if (this.exporting) return;
+        this.completeFired = true;
+        // measure what every pixel really got, rather than trusting the target
+        void pt.getSampleCountsAsync().then((c) => {
+          this.setStatus({ ...this.status, stage: 'complete', samples: c.avg, minSamples: c.min, progress: 1, renderSeconds: c.renderTime / 1000, etaSeconds: 0, denoised: !!this.denoiser && this.settings.denoise });
+        });
+        this.meter.last = 0;
+      });
+      pt.renderScale = this.device.limits.previewScale;
+      // the image goes through the studio's display pass (white balance, compare, tone mapping)
+      pt.renderToCanvas = false;
+      pt.multipleImportanceSampling = true;
+      // samples always start from the same sequence: a restart after a no-op change looks the same
+      pt.stableNoise = true;
+      this.pathTracer = pt;
+      this.buildDisplay();
+      this.applyDenoiser();
+    }
+    const pt = this.pathTracer;
+    pt.pause = false;
+    pt.maxSamples = this.settings.samples;
+    pt.maxBounces = this.settings.bounces;
+    pt.maxTransparentBounces = 16;
+    if (!this.pathScene) {
+      this.setStatus({ stage: 'building', samples: 0, target: pt.maxSamples, progress: null });
+      this.scene.updateMatrixWorld(true);
+      await pt.setScene(this.scene, this.camera);
+      this.pathScene = true;
+    } else this.trace('切换到 Photorealistic', (p) => p.reset());
+    this.meter.last = 0;
+  }
+
+  /** Open Image Denoise on WebGPU, guided by the albedo + normal the tracer accumulates */
+  private applyDenoiser() {
+    const pt = this.pathTracer;
+    if (!pt) return;
+    const want = this.settings.denoise;
+    if (want && !this.denoiser) {
+      // weights are served by the site itself; the small network on mid-range GPUs
+      const weights = this.device.tier === 'high' ? '/oidn/rt_hdr_alb_nrm.tza' : '/oidn/rt_hdr_alb_nrm_small.tza';
+      this.denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: weights, useAuxiliaryBuffers: true, maxTileSize: this.device.tier === 'high' ? 1024 : 512 });
+      this.denoiser.addEventListener('error', (e) => {
+        console.warn('denoiser failed', (e as unknown as { error: Error }).error);
+        this.stats.degraded = '降噪器加载失败，显示未降噪的图像';
+      });
+    }
+    pt.setDenoiser(want ? this.denoiser : null);
+    this.completeFired = false;
+    this.presentDirty = true;
+  }
+
+  /**
+   * The photo display pass: samples the tracer's image (denoised once done) and,
+   * when comparing, the raw accumulated samples left of the split; applies the
+   * white balance gains; the renderer then applies exposure, tone mapping and sRGB.
+   */
+  private buildDisplay() {
+    const opts = { type: THREE.HalfFloatType, depthBuffer: false } as const;
+    const after = new THREE.RenderTarget(1, 1, opts);
+    const before = new THREE.RenderTarget(1, 1, opts);
+    const afterNode = texture(after.texture);
+    const beforeNode = texture(before.texture);
+    const gain = uniform(new THREE.Vector3(1, 1, 1));
+    const split = uniform(-1);
+    const u = uv().x;
+    const left = step(u, split);
+    const col = mix(afterNode.rgb, beforeNode.rgb, left).mul(gain);
+    // a thin white line at the split
+    const line = float(1).sub(smoothstep(0, 0.0012, abs(u.sub(split)))).mul(step(0, split));
+    const material = new THREE.MeshBasicNodeMaterial();
+    material.colorNode = vec4(mix(col, col.mul(0).add(4), line), 1);
+    material.depthTest = false;
+    material.depthWrite = false;
+    this.display = { after, before, quad: new THREE.QuadMesh(material), gain, split, afterNode, beforeNode };
+  }
+
+  /** draws the path traced image to the canvas through the display pass */
+  private present() {
+    const pt = this.pathTracer;
+    const d = this.display;
+    if (!pt || !d) return;
+    const s = this.settings;
+    pt.renderTo(d.after, { output: 'beauty' });
+    const comparing = this.compare !== null;
+    if (comparing) pt.renderTo(d.before, { output: 'accumulated' });
+    d.beforeNode.value = comparing ? d.before.texture : d.after.texture;
+    (d.split.value as number) = comparing ? this.compare! : -1;
+    const g = whiteBalanceGain(s.whiteBalance, s.tint);
+    (d.gain.value as THREE.Vector3).set(g[0], g[1], g[2]);
+    this.renderer.setRenderTarget(null);
+    d.quad.render(this.renderer);
+    this.presentDirty = false;
+  }
+
+  /**
+   * Auto exposure: the log-average luminance of the accumulated image, read back
+   * at 64 × 36, about once a second while sampling and once when done.
+   */
+  private meterExposure() {
+    const pt = this.pathTracer;
+    const s = this.settings;
+    if (!pt || !s.autoExposure || this.meter.busy || this.exporting) return;
+    const now = performance.now();
+    if (this.meter.last && now - this.meter.last < 1000) return;
+    if (this.status.samples < 4) return;
+    this.meter.last = now;
+    void this.readMeter(true);
+  }
+
+  /** reads the accumulated image's log-average luminance and updates the exposure */
+  private async readMeter(smooth: boolean) {
+    const pt = this.pathTracer;
+    if (!pt || this.meter.busy) return;
+    this.meter.busy = true;
+    try {
+      pt.renderTo(this.meter.target, { output: 'accumulated', resize: false });
+      const data = (await this.renderer.readRenderTargetPixelsAsync(this.meter.target, 0, 0, 64, 36)) as Float32Array;
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const l = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        if (!Number.isFinite(l)) continue;
+        sum += Math.log(1e-4 + Math.max(0, l));
+        n++;
+      }
+      if (!n) return;
+      const avg = Math.exp(sum / n);
+      // settle quickly at first, then follow gently so the picture doesn't pump
+      this.meter.value = smooth && this.meter.value ? this.meter.value * 0.5 + avg * 0.5 : avg;
+      this.applyExposure();
+      this.presentDirty = true;
+    } catch {
+      // keep the last exposure
+    } finally {
+      this.meter.busy = false;
+    }
+  }
+
+  /**
+   * Before an export with auto exposure: make sure the preview has enough samples
+   * for a steady reading, and meter it. The export then keeps that exposure for
+   * every tile, so tiles match each other and the preview.
+   */
+  private async settleExposure(signal: AbortSignal) {
+    const pt = this.pathTracer;
+    if (!pt || !this.settings.autoExposure) return;
+    const need = Math.min(16, this.settings.samples);
+    pt.pause = false;
+    while (this.status.samples < need && !pt.complete) {
+      if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+      pt.renderSample();
+      await new Promise(requestAnimationFrame);
+    }
+    while (this.meter.busy) await new Promise(requestAnimationFrame);
+    await this.readMeter(false);
+  }
+
+  /** before / after denoising split at `x` (0..1 across the image), or null to show the result only */
+  setCompare(x: number | null) {
+    this.compare = x === null ? null : THREE.MathUtils.clamp(x, 0, 1);
+    this.presentDirty = true;
+  }
+
+  /** stop / resume accumulating samples (photo mode) */
+  setPaused(paused: boolean) {
+    if (!this.pathTracer) return;
+    this.pathTracer.pause = paused;
+    this.setStatus({ ...this.status, stage: paused ? 'paused' : 'rendering' });
+  }
+
+  restart() {
+    this.trace('重新采样', (pt) => {
+      pt.pause = false;
+      pt.reset();
+    });
+    this.dirty = true;
+  }
+
+  /** GPU memory three.js has allocated, MB */
+  get gpuMemoryMB() {
+    const mem = (this.renderer.info as unknown as { memory: { total?: number } }).memory;
+    return (mem.total ?? 0) / 2 ** 20;
+  }
+
+  /**
+   * Measure the current mode on the current scene: raster modes orbit the camera
+   * for `seconds` and count frames; photo mode restarts and samples for `seconds`
+   * (or until the target samples are reached), timing the BVH build separately.
+   */
+  async benchmark(seconds: number, signal?: AbortSignal): Promise<BenchmarkResult> {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const saved = this.camera.position.clone();
+    const wait = (ms: number) => new Promise<void>((r, j) => {
+      const id = setTimeout(r, ms);
+      signal?.addEventListener('abort', () => { clearTimeout(id); j(new DOMException('cancelled', 'AbortError')); }, { once: true });
+    });
+    const base = { mode: this.settings.mode, width: size.x, height: size.y };
+    try {
+      if (this.settings.mode !== 'photo') {
+        this.spin = (2 * Math.PI) / 600; // a full turn in ~10 s at 60 FPS
+        await wait(500); // warm-up: shader compiles, texture uploads
+        this.drawn = 0;
+        this.worstFrame = 0;
+        this.lastFrame = 0;
+        const t0 = performance.now();
+        await wait(seconds * 1000);
+        const dt = (performance.now() - t0) / 1000;
+        return { ...base, seconds: dt, fps: this.drawn / dt, worstFrameMs: this.worstFrame, gpuMB: this.gpuMemoryMB, estimateMB: this.estimateMB() };
+      }
+      const t0 = performance.now();
+      if (!this.pathScene) await this.startPath();
+      const build = (performance.now() - t0) / 1000;
+      this.restart();
+      const t1 = performance.now();
+      while (performance.now() - t1 < seconds * 1000 && !this.pathTracer!.complete) await wait(100);
+      const dt = (performance.now() - t1) / 1000;
+      const spp = this.status.samples;
+      return { ...base, seconds: dt, samples: spp, samplesPerSecond: spp / dt, buildSeconds: build, gpuMB: this.gpuMemoryMB, estimateMB: this.estimateMB() };
+    } finally {
+      this.spin = 0;
+      this.camera.position.copy(saved);
+      this.camera.lookAt(this.controls.target);
+      if (this.pathTracer && this.pathScene) this.pathTracer.updateCamera();
+      this.dirty = true;
+    }
+  }
+
+  private estimateMB() {
+    const m = this.stats.memory;
+    return m.scene + m.buffers + (this.pathScene ? m.pathTracer : 0);
+  }
+
+  private setStatus(s: StudioStatus) {
+    this.status = s;
+    this.onStatus(s);
+  }
+
+  // ---------------------------------------------------------------- frames
+
+  private renderRaster() {
+    if (this.settings.mode === 'enhanced' && this.pipeline && this.aoEnabled) this.pipeline.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  private frame() {
+    if (this.exporting) return;
+    if (this.spin) {
+      const t = this.controls.target;
+      this.camera.position.sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.spin).add(t);
+      this.camera.lookAt(t);
+      this.dirty = true;
+      if (this.pathTracer && this.pathScene && this.settings.mode === 'photo') this.pathTracer.updateCamera();
+    }
+    this.controls.update();
+    let drew = false;
+    if (this.settings.mode === 'photo') {
+      const pt = this.pathTracer;
+      if (pt && this.pathScene) {
+        // keeps running after the last sample while the denoiser finishes its tiles, and
+        // once more after that: the tracer fires 'complete' from inside renderSample
+        if (!this.completeFired && !pt.pause) {
+          pt.renderSample();
+          drew = true;
+        }
+        this.meterExposure();
+        if (drew || this.presentDirty) this.present();
+      }
+    } else if (this.dirty) {
+      this.renderRaster();
+      this.dirty = false;
+      drew = true;
+    }
+    this.countFrame(drew);
+  }
+
+  /** FPS over the last second; Enhanced drops its AO pass if frames stay slow */
+  private countFrame(drew: boolean) {
+    const now = performance.now();
+    if (drew) {
+      this.frames++;
+      this.drawn++;
+      if (this.lastFrame) this.worstFrame = Math.max(this.worstFrame, now - this.lastFrame);
+      this.lastFrame = now;
+    }
+    if (now - this.frameClock < 1000) return;
+    this.stats.fps = (this.frames * 1000) / (now - this.frameClock);
+    this.frames = 0;
+    this.frameClock = now;
+    if (this.settings.mode === 'enhanced' && this.aoEnabled && this.stats.fps > 0 && this.stats.fps < 20 && this.controls) {
+      if (++this.slowSeconds >= 3) {
+        this.aoEnabled = false;
+        this.stats.degraded = '帧率过低，已关闭环境光遮蔽（AO）';
+        this.dirty = true;
+      }
+    } else this.slowSeconds = 0;
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    // colour + depth, plus the AO pre-pass or the path tracer's float buffers
+    const perPixel = this.settings.mode === 'photo' ? 4 + 4 + 16 * 3 : this.settings.mode === 'enhanced' && this.aoEnabled ? 4 + 4 + 8 + 4 + 2 : 8;
+    this.stats.memory.buffers = (size.x * size.y * perPixel) / 2 ** 20;
+    this.stats.ceiling = this.ceilingShown;
+    this.onStats({ ...this.stats, memory: { ...this.stats.memory, pathTracer: this.pathScene ? this.stats.memory.pathTracer : 0 } });
+  }
+
+  setViewportSize(width: number, height: number) {
+    if (this.exporting || width < 2 || height < 2) return;
+    const now = this.renderer.getSize(new THREE.Vector2());
+    if (now.x === width && now.y === height) return;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.cameraMoved();
+  }
+
+  // ---------------------------------------------------------------- export
+
+  /**
+   * Renders the current view at width × height and returns it as a PNG.
+   * Large images are rendered in tiles (camera view offsets) no wider than the
+   * device's tile limit and stitched, so 4K / 8K fit in GPU memory. Tiles
+   * overlap by a margin that is cropped away, so the denoiser never sees a tile
+   * edge where tiles meet. Photo mode samples every tile to `samples` per pixel,
+   * waits for the denoiser, and captures it through the same display pass as the
+   * preview (white balance, exposure, tone mapping) — the final image, never an
+   * intermediate frame.
+   */
+  async exportImage(width: number, height: number, samples: number, onProgress: (done: number) => void, signal: AbortSignal): Promise<ExportResult> {
+    const started = performance.now();
+    const prevSize = this.renderer.getSize(new THREE.Vector2());
+    const prevRatio = this.renderer.getPixelRatio();
+    const photo = this.settings.mode === 'photo' && !!this.pathTracer;
+    const pad = photo ? 32 : 0;
+    // a tile renders up to its margin wider: 4K stays one tile on a 3840 px limit
+    const tileW = this.device.limits.tileWidth;
+    const cols = Math.ceil(width / tileW);
+    const rows = Math.ceil(height / Math.round((tileW * 9) / 16));
+    const tw = Math.ceil(width / cols);
+    const th = Math.ceil(height / rows);
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const ctx = out.getContext('2d')!;
+    const compare = this.compare;
+    this.compare = null;
+    let minSamples = Infinity;
+    let avgSamples = 0;
+    this.exporting = true;
+    try {
+      if (photo) await this.settleExposure(signal);
+      this.renderer.setPixelRatio(1);
+      this.camera.aspect = width / height;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+          const x = c * tw;
+          const y = r * th;
+          const w = Math.min(tw, width - x);
+          const h = Math.min(th, height - y);
+          // the rendered region: the tile plus the margin, within the image
+          const rx = Math.max(0, x - pad);
+          const ry = Math.max(0, y - pad);
+          const rw = Math.min(width, x + w + pad) - rx;
+          const rh = Math.min(height, y + h + pad) - ry;
+          const tile = r * cols + c;
+          const share = 1 / (rows * cols);
+          this.renderer.setSize(rw, rh, false);
+          this.camera.setViewOffset(width, height, rx, ry, rw, rh);
+          this.camera.updateProjectionMatrix();
+          if (photo) {
+            const pt = this.pathTracer!;
+            pt.renderScale = 1;
+            pt.pause = false;
+            pt.maxSamples = samples;
+            pt.updateCamera();
+            pt.reset();
+            while (!pt.complete) {
+              if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+              pt.renderSample();
+              // sampling is ~90 % of a tile's time, denoising the rest
+              const st = this.status;
+              const f = st.stage === 'denoising' ? 0.9 + 0.1 * (st.progress ?? 0) : 0.9 * Math.min(1, st.samples / samples);
+              onProgress((tile + Math.min(0.99, f)) * share);
+              await new Promise(requestAnimationFrame);
+            }
+            const counts = await pt.getSampleCountsAsync();
+            minSamples = Math.min(minSamples, counts.min);
+            avgSamples += counts.avg * share;
+            this.present();
+          } else {
+            this.renderRaster();
+          }
+          const bitmap = await createImageBitmap(this.canvas);
+          ctx.drawImage(bitmap, x - rx, y - ry, w, h, x, y, w, h);
+          bitmap.close();
+          onProgress((tile + 1) * share);
+          await new Promise(requestAnimationFrame);
+        }
+      }
+      const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error('图片编码失败'))), 'image/png'));
+      return {
+        blob,
+        seconds: (performance.now() - started) / 1000,
+        tiles: rows * cols,
+        minSamples: photo ? minSamples : null,
+        avgSamples: photo ? avgSamples : null,
+        denoised: photo && !!this.denoiser && this.settings.denoise,
+      };
+    } finally {
+      this.exporting = false;
+      this.compare = compare;
+      this.camera.clearViewOffset();
+      this.renderer.setPixelRatio(prevRatio);
+      this.renderer.setSize(prevSize.x, prevSize.y, false);
+      this.camera.aspect = prevSize.x / prevSize.y;
+      this.camera.updateProjectionMatrix();
+      if (this.pathTracer) {
+        this.pathTracer.renderScale = this.device.limits.previewScale;
+        this.pathTracer.maxSamples = this.settings.samples;
+        this.pathTracer.updateCamera();
+      }
+      this.completeFired = false;
+      this.presentDirty = true;
+      this.dirty = true;
+    }
+  }
+
+  dispose() {
+    clearTimeout(this.skyTimer);
+    this.renderer?.setAnimationLoop(null);
+    this.controls?.dispose();
+    this.pathTracer?.dispose?.();
+    this.denoiser?.dispose();
+    if (this.display) {
+      this.display.after.dispose();
+      this.display.before.dispose();
+      (this.display.quad.material as THREE.Material).dispose();
+    }
+    this.meter.target.dispose();
+    if (this.ceiling) {
+      this.ceiling.geometry.dispose();
+      (this.ceiling.material as THREE.Material).dispose();
+    }
+    this.pipeline?.dispose();
+    this.disposeOwned();
+    if (this.sky && this.sky !== this.customEnv) this.sky.dispose();
+    this.customEnv?.dispose();
+    this.ground.geometry.dispose();
+    (this.ground.material as THREE.Material).dispose();
+    this.renderer?.dispose();
+  }
+}

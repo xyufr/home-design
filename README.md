@@ -72,6 +72,45 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 
 Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` calibrate, `R` rotate, `Del` delete, `Esc` cancel.
 
+## Render Studio
+
+**渲染** (between 漫游 and 设置) opens Render Studio (`src/render/`), loaded as its own chunk on first use. It renders a copy of the 3D view with its own `WebGPURenderer` (WebGL 2 fallback); the editor canvas stops drawing while it is open. IKEA models keep their geometry, size, position and materials. Selection boxes, gizmos, the ground grid, the 户型图 image and other editor objects are left out.
+
+- **Modes**:
+  - **实时**: the editor's own lighting.
+  - **Enhanced**: HDRI sky, sun with soft shadow maps, GTAO ambient occlusion. AO switches itself off if frames stay under 20 FPS for 3 s.
+  - **Photorealistic**: [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) 0.0.30 with three-mesh-bvh, on WebGPU (Chrome, Edge, Safari 26+).
+    - **Light:** global illumination; glass reflection and refraction (windows become transmissive glass). The sun is a distant disc-shaped area light, and each room gets a round ceiling downlight; both are sampled directly with multiple importance sampling, and 阴影柔和度 sets the sun's size.
+    - **Sampling:** 64 / 128 / 256 / 512 / 1024 / 2048 samples per pixel, used for both the preview and exports. Samples accumulate progressively, with elapsed time and remaining time shown. On completion the Studio measures the real per-pixel minimum on the GPU.
+    - **Bounces:** 1–16.
+    - **Denoising:** [Open Image Denoise](https://github.com/pissang/oidn-webgpu) on WebGPU, guided by the albedo and normal buffers the tracer accumulates. It runs once the samples are done (about 2 s at 4K on an M2 Pro). Weights are served from `public/oidn/` (Apache 2.0): the default network on 高, the small one on 中.
+    - **降噪前后对比:** a draggable split between the raw samples and the denoised image.
+    - **采样重置:** counts every restart of the image and its reason, so accidental restarts show up.
+- **Tone** (色调):
+  - Tone mapping: ACES Filmic (default), AgX or Neutral.
+  - Photorealistic:
+    - Auto exposure meters the image's log-average luminance; each preset has its own target, so night stays dark. 曝光补偿 adds EV on top.
+    - White balance (2500–10000 K) and tint. These are applied in the display pass, so changing them keeps the finished image.
+- **Ceiling** (天花板): built from the enclosed floor. 自动 shows it when the camera is indoors and hides it from above; 显示 and 隐藏 force it.
+- **Floor**: the Studio adds a normal map (seams only, so the grain stays flat) and a roughness map derived from the floor's texture. It also pre-filters the colour map, because the tracer has no mipmaps.
+- **Lighting**: 白天 / 黄昏 / 夜晚 presets (sky, sun or moon, exposure; 夜晚 turns on one warm light per room), or any `.hdr` / `.exr`. Every value can be adjusted afterwards.
+- **Views**: 当前视角, 等距视角, 单个房间 (any detected room), 室内漫游 (eye height 1.6 m). Walls between the camera and the room are lowered or hidden (前方墙体), then recomputed when the camera stops.
+- **Export**:
+  - PNG at 1080p, 2K, 4K or 8K. Large images render in tiles (`camera.setViewOffset`), overlapping by 32 px and cropped, so the denoiser never sees a seam. Exports can be cancelled.
+  - Every tile is sampled to the full count and denoised, then captured through the same display pass as the preview, never an intermediate frame. With auto exposure, the exposure is metered once before the first tile and kept for all of them.
+  - 导出完整场景 GLB: walls at full height, openings, floors, furniture and textures. WebP textures are written as PNG so Blender opens the file.
+- **Device tiers** (`src/render/device.ts`): from the WebGPU adapter, memory and core count.
+
+  | Tier | Max texture | Max export | Preview scale | Path tracing / AO |
+  | --- | --- | --- | --- | --- |
+  | 高 | 4096 | 8K | 1 | yes |
+  | 中 | 2048 | 4K | 0.75 | yes |
+  | 低 | 1024 | 2560 px | 0.5 | no |
+
+  Larger textures are scaled down on copies of the materials.
+- **性能测试**: in 设备与性能. It measures the current mode: FPS while orbiting, or spp/s while sampling, plus the GPU memory three.js tracks. Results are in [docs/render-benchmark.md](docs/render-benchmark.md).
+- Everything runs on the visitor's GPU; the Cloudflare Worker only serves files.
+
 ## Phase 2 hooks
 
 - `src/services/recognition/`: the `FloorplanRecognizer` interface. Recognizers return walls and openings in image pixels, and `applyRecognition()` converts them with the calibration.

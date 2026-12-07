@@ -296,3 +296,115 @@ export function floorSwatch(id: string, px = 96): string {
   out.getContext('2d')!.drawImage(c, 0, 0, crop, crop, 0, 0, px, px);
   return out.toDataURL();
 }
+
+// ---- detail maps (Render Studio) ----------------------------------------------
+
+/**
+ * Tangent-space normal map from a height field (RGBA bytes, height = luminance),
+ * wrapping at the edges like the repeating texture. Dark seams and grain lines
+ * become grooves. `strength` scales the slopes.
+ */
+export function heightToNormal(rgba: Uint8ClampedArray, size: number, strength: number): Uint8ClampedArray {
+  const h = new Float32Array(size * size);
+  for (let i = 0; i < h.length; i++) h[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+  const out = new Uint8ClampedArray(size * size * 4);
+  const at = (x: number, y: number) => h[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Sobel; canvas row 0 is the texture's top (v = 1), so +y on the canvas is −v
+      const dx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
+      const dy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
+      let nx = -dx * strength;
+      let ny = dy * strength;
+      let nz = 1;
+      const len = Math.hypot(nx, ny, nz);
+      nx /= len;
+      ny /= len;
+      nz /= len;
+      const i = (y * size + x) * 4;
+      out[i] = Math.round((nx * 0.5 + 0.5) * 255);
+      out[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      out[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * Roughness map (green channel, as three.js reads it): the finish's roughness,
+ * rougher in the dark seams and grain, a little glossier on the light wood.
+ */
+export function heightToRoughness(rgba: Uint8ClampedArray, size: number, roughness: number): Uint8ClampedArray {
+  const n = size * size;
+  let mean = 0;
+  const lum = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    lum[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+    mean += lum[i];
+  }
+  mean /= n;
+  const out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const r = Math.min(1, Math.max(0.05, roughness + (mean - lum[i]) * 0.8));
+    out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = Math.round(r * 255);
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+/**
+ * Height field with relief only where the texture is much darker than its
+ * average (board seams, grout, knots): fine grain lines stay flat, or every
+ * line becomes a groove and the floor reads as stripes.
+ */
+export function seamHeight(rgba: Uint8ClampedArray, size: number, threshold = 0.08): Uint8ClampedArray {
+  const n = size * size;
+  const lum = new Float32Array(n);
+  let mean = 0;
+  for (let i = 0; i < n; i++) {
+    lum[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+    mean += lum[i];
+  }
+  mean /= n;
+  const out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const depth = Math.max(0, mean - lum[i] - threshold);
+    const h = Math.round(255 * (1 - Math.min(1, depth * 3)));
+    out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = h;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+const detailCache = new Map<string, { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }>();
+
+/**
+ * Normal and roughness maps that match `floorTexture(id)` (same tiling), for the
+ * path traced floor. The editor keeps the plain colour texture. Roughness in
+ * the map is absolute, so the material's `roughness` must be 1.
+ */
+export function floorDetailMaps(id: string) {
+  const def = floorDef(id);
+  let maps = detailCache.get(def.id);
+  if (!maps) {
+    const src = floorTexture(def.id).image as HTMLCanvasElement;
+    const S = src.width;
+    const rgba = src.getContext('2d')!.getImageData(0, 0, S, S).data;
+    const make = (data: Uint8ClampedArray) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = S;
+      c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, S, S), 0, 0);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = 16;
+      return t;
+    };
+    // seams are ~1 px wide (2.3 mm): a gentle bevel, not a trench
+    const strength = def.kind === 'planks' || def.kind === 'herringbone' ? 1.2 : def.kind === 'tiles' ? 1.5 : 0.6;
+    maps = { normalMap: make(heightToNormal(seamHeight(rgba, S), S, strength)), roughnessMap: make(heightToRoughness(rgba, S, def.roughness)) };
+    detailCache.set(def.id, maps);
+  }
+  return maps;
+}
