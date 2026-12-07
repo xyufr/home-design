@@ -6,7 +6,7 @@ import { guessMaterial, matchLibrary } from './guess';
 import { cctOf, estimateLight, lightPatch, withLightPoint } from './lighting';
 import { emptyMask, fillPolygon, fillRect, magicWand, maskArea } from './regions';
 import { regionOfLabel } from './segment';
-import { suggestTargets } from './targets';
+import { labelOfTarget, suggestTargets } from './targets';
 import { restoreReference, emptyReference } from './types';
 import type { LibraryMaterial } from '../materials/types';
 import type { FurnitureItem } from '../../types/scene';
@@ -38,6 +38,20 @@ describe('features', () => {
     expect(f.albedoHex).toBe('#b47850');
     expect(f.directionality).toBeLessThan(0.05);
     expect(f.fineContrast).toBeLessThan(0.01);
+  });
+
+  it('reads small bright spots as gloss, a large sunlit patch as a light surface', () => {
+    // dark floor with a big white counter in the sun: no gloss
+    const counter = image(96, 96, (x, y) => (x > 30 && y > 20 ? [245, 245, 242] : [70, 45, 30]));
+    const a = extractFeatures(counter, full(counter), { illuminant: [1, 1, 1], key: 0.3 })!;
+    expect(a.highlights).toBe(0);
+    expect(a.metalness).toBe(0);
+    expect(a.roughness).toBeGreaterThan(0.8);
+    // dark leather with small specular glints: gloss
+    const leather = image(96, 96, (x, y) => (x % 16 < 2 && y % 16 < 2 ? [250, 250, 250] : [70, 45, 30]));
+    const b = extractFeatures(leather, full(leather), { illuminant: [1, 1, 1], key: 0.3 })!;
+    expect(b.highlights).toBeGreaterThan(0.01);
+    expect(b.roughness).toBeLessThan(a.roughness - 0.1);
   });
 
   it('removes a warm colour cast', () => {
@@ -211,6 +225,25 @@ describe('targets and labels', () => {
     expect(suggestTargets('countertop', items)).toEqual([]);
     expect(suggestTargets('cabinet', items)[0]).toEqual({ kind: 'furniture', id: 'c', slots: 'main' });
     expect(suggestTargets('floor', items)).toEqual([{ kind: 'floor' }]);
+  });
+
+  it('takes the region type from the chosen target', () => {
+    const bar = { ...f('g', 'Bar counter / half wall', '吧台'), source: 'appliance' as const, catalogId: 'barcounter' };
+    const all = [...items, bar, f('h', 'Wardrobe', 'PAX'), f('i', 'Lamp'), { ...f('j', 'Coffee table', 'ÄSPERÖD'), variant: 'black-brown/glass' }, f('k', 'Glass-door cabinet', 'HAVSTA'), f('m', 'Glass display shelf')];
+    const of = (id: string) => labelOfTarget({ kind: 'furniture', id, slots: 'main' }, all);
+    expect(of('g')).toBe('countertop');
+    expect(of('a')).toBe('sofa');
+    expect(of('b')).toBe('sofa');
+    expect(of('c')).toBe('cabinet');
+    expect(of('d')).toBe('chair');
+    expect(of('e')).toBe('table');
+    expect(of('h')).toBe('cabinet');
+    expect(of('i')).toBe('furniture');
+    expect(of('j')).toBe('table');
+    expect(of('k')).toBe('cabinet');
+    expect(of('m')).toBe('glass');
+    expect(labelOfTarget({ kind: 'floor' }, all)).toBe('floor');
+    expect(labelOfTarget({ kind: 'walls' }, all)).toBe('wall');
   });
 
   it('maps model classes to regions', () => {

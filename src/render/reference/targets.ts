@@ -46,6 +46,24 @@ export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[]): 
   return out;
 }
 
+/** labels in the order an item's name is tested: the more specific first */
+const ITEM_ORDER: RegionLabel[] = ['sofa', 'bed', 'rug', 'countertop', 'table', 'cabinet', 'chair', 'glass'];
+
+/** the region type a target stands for: a bar counter is a countertop, a wardrobe a cabinet… */
+export function labelOfTarget(t: BindingTarget, furniture: FurnitureItem[]): RegionLabel {
+  if (t.kind === 'floor') return 'floor';
+  if (t.kind === 'walls') return 'wall';
+  const f = furniture.find((x) => x.id === t.id);
+  if (!f) return 'furniture';
+  const { text, kind } = itemText(f);
+  for (const l of ITEM_ORDER) {
+    const re = PATTERNS[l];
+    const kre = KIND[l];
+    if ((re && re.test(text)) || (kre && kind && kre.test(kind))) return l;
+  }
+  return 'furniture';
+}
+
 export function targetKey(t: BindingTarget) {
   return t.kind === 'furniture' ? `f:${t.id}` : t.kind;
 }

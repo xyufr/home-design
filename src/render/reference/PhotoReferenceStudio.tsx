@@ -17,7 +17,7 @@ import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, strok
 import { recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
-import { suggestTargets, targetKey, targetName } from './targets';
+import { labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type RegionLabel } from './types';
 
 /**
@@ -85,7 +85,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [poly, setPoly] = useState<[number, number][]>([]);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [label, setLabel] = useState<RegionLabel>('sofa');
-  const [target, setTarget] = useState<BindingTarget | null>(null);
+  const [target, setTarget] = useState<BindingTarget | null>(() => suggestTargets('sofa', useScene.getState().scene.furniture)[0] ?? null);
   const [brush, setBrush] = useState(14);
   const [tolerance, setTolerance] = useState(14);
   const [busy, setBusy] = useState<string | null>(null);
@@ -194,11 +194,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photo?.id, ref.bindings]);
 
-  // suggested target when the label changes
-  useEffect(() => {
-    const s = suggestTargets(label, scene.furniture);
-    setTarget(s[0] ?? null);
-  }, [label, scene.furniture]);
+  /** a region type suggests a target; a target sets the region type it stands for (bar counter → 台面) */
+  const chooseLabel = (l: RegionLabel) => {
+    setLabel(l);
+    setTarget(suggestTargets(l, scene.furniture)[0] ?? null);
+  };
+  const chooseTarget = (t: BindingTarget | null) => {
+    setTarget(t);
+    if (t) setLabel(labelOfTarget(t, scene.furniture));
+  };
 
   // ------------------------------------------------------------------ drawing
   useEffect(() => {
@@ -341,14 +345,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const hit = source.meta.legend.find((l) => Math.abs(l.color[0] - c[0]) <= 2 && Math.abs(l.color[1] - c[1]) <= 2 && Math.abs(l.color[2] - c[2]) <= 2);
     if (!hit) return;
     if (hit.kind === 'floor') {
-      setLabel('floor');
-      setTarget({ kind: 'floor' });
+      chooseTarget({ kind: 'floor' });
     } else if (hit.kind === 'wall') {
-      setLabel('wall');
-      setTarget({ kind: 'walls' });
+      chooseTarget({ kind: 'walls' });
     } else if (hit.kind === 'furniture') {
       const fid = hit.id.replace(/#mattress$/, '');
-      setTarget({ kind: 'furniture', id: fid, slots: 'main' });
+      chooseTarget({ kind: 'furniture', id: fid, slots: 'main' });
     }
     setPicked(hit.name);
     // back to the last photo to select the matching region
@@ -688,11 +690,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <div className="muted small">{draft ? `选区 ${draftArea.toLocaleString()} 像素（${Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100)}%）` : '用左侧工具在照片上选出一个区域'}</div>
               <label className="studio-field">
                 <span>区域类型</span>
-                <select value={label} onChange={(e) => setLabel(e.target.value as RegionLabel)}>
+                <select value={label} onChange={(e) => chooseLabel(e.target.value as RegionLabel)}>
                   {LABELS.map((l) => <option key={l} value={l}>{LABEL_TEXT[l]}</option>)}
                 </select>
               </label>
-              <TargetPicker target={target} onChange={setTarget} report={report} />
+              <TargetPicker target={target} onChange={chooseTarget} report={report} />
               {picked && <div className="muted small">已在 Source Render 上点选：{picked}</div>}
               <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>提取特征并绑定</button>
             </section>
@@ -712,7 +714,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               {segments.length > 0 && (
                 <div className="refstudio-list">
                   {segments.slice(0, 14).map((s, i) => (
-                    <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) setLabel(s.region); }} title="设为选区">
+                    <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) chooseLabel(s.region); }} title="设为选区">
                       <i style={{ background: s.region ? LABEL_COLOR[s.region] : '#888' }} />
                       <span>{s.region ? LABEL_TEXT[s.region] : '—'}</span>
                       <span className="muted">{s.label} · {Math.round((s.area / (pixels ? pixels.width * pixels.height : 1)) * 100)}%</span>

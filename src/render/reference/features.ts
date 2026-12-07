@@ -11,7 +11,9 @@ import type { RegionFeatures } from './types';
  *  - palette: 3-means in CIE Lab
  *  - texture: fine / coarse luminance contrast, and the structure tensor's
  *    coherence (how much the gradients share one direction: wood grain, planks)
- *  - gloss: the share of near-white, unsaturated highlight pixels
+ *  - gloss: the share of near-white, unsaturated highlight pixels that sit
+ *    in small spots; a large bright patch (a white surface in the sun) is a
+ *    light surface, not a reflection
  */
 export interface Pixels {
   data: Uint8ClampedArray;
@@ -226,7 +228,8 @@ export function extractFeatures(img: Pixels, mask: Uint8Array, ctx: FeatureConte
   const top = percentile(sorted, 0.995);
 
   // colour: trimmed mean; highlights: near-white, unsaturated, well above the median
-  let r = 0, g = 0, b = 0, n = 0, highlights = 0;
+  let r = 0, g = 0, b = 0, n = 0;
+  const bright = new Uint8Array(w * h);
   const samples: [number, number, number][] = [];
   const sampleStep = Math.max(1, Math.floor(lums.length / 3000));
   let seen = 0;
@@ -238,7 +241,7 @@ export function extractFeatures(img: Pixels, mask: Uint8Array, ctx: FeatureConte
       const l = lum[y * w + x];
       const mx = Math.max(R, G, B);
       const sat = mx > 0 ? (mx - Math.min(R, G, B)) / mx : 0;
-      if (l > Math.max(0.6 * top, 2.2 * median) && sat < 0.18) highlights++;
+      if (l > Math.max(0.6 * top, 2.2 * median) && sat < 0.18) bright[y * w + x] = 1;
       if (l < lo || l > hi) continue;
       r += R; g += G; b += B; n++;
       if (seen++ % sampleStep === 0) samples.push([R, G, B]);
@@ -286,7 +289,7 @@ export function extractFeatures(img: Pixels, mask: Uint8Array, ctx: FeatureConte
   let orientation = ((gradAngle * 180) / Math.PI + 90) % 180;
   if (orientation < 0) orientation += 180;
 
-  const hl = highlights / lums.length;
+  const hl = specularShare(bright, w, h, lums.length);
   const hsv = hsvOf(albedo);
   const gloss = Math.min(1, hl * 14);
   const roughness = Math.min(0.95, Math.max(0.05, 0.88 - 0.72 * gloss - (coarseContrast > 0.35 ? 0 : 0.04)));
@@ -313,3 +316,32 @@ export function extractFeatures(img: Pixels, mask: Uint8Array, ctx: FeatureConte
 }
 
 const round = (v: number, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
+
+/**
+ * Share of the region's pixels that are specular spots: bright pixels in
+ * small connected spots. A spot larger than 1 % of the region (at least 64 px)
+ * is a bright surface, e.g. a white counter in the sun, and does not count.
+ */
+export function specularShare(bright: Uint8Array, w: number, h: number, area: number): number {
+  const maxSpot = Math.max(64, 0.01 * area);
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  let spots = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (!bright[s] || seen[s]) continue;
+    seen[s] = 1;
+    stack.push(s);
+    let size = 0;
+    while (stack.length) {
+      const k = stack.pop()!;
+      size++;
+      const x = k % w;
+      if (x > 0 && bright[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; stack.push(k - 1); }
+      if (x < w - 1 && bright[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; stack.push(k + 1); }
+      if (k >= w && bright[k - w] && !seen[k - w]) { seen[k - w] = 1; stack.push(k - w); }
+      if (k < w * (h - 1) && bright[k + w] && !seen[k + w]) { seen[k + w] = 1; stack.push(k + w); }
+    }
+    if (size <= maxSpot) spots += size;
+  }
+  return area ? spots / area : 0;
+}
