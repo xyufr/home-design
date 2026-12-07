@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid';
 import { useCatalog } from '../store/catalogStore';
 import { useScene } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
-import { formatArticle, isDesignItem, searchCatalog, thumbnailUrl, type CatalogItem } from '../lib/catalog';
+import { downloadUrl, formatArticle, isDesignItem, searchCatalog, thumbnailUrl, type CatalogItem } from '../lib/catalog';
 import { colorFor, furnitureFromCatalog } from '../lib/furnitureFactory';
 import { sceneBounds } from '../lib/geometry';
 import { assetsDb } from '../lib/db';
@@ -155,7 +155,8 @@ function FurnitureLibrary() {
 
 function CatalogCard({ item, showImage }: { item: CatalogItem; showImage: boolean }) {
   const add = () => useScene.getState().addFurniture(furnitureFromCatalog(item, placementPoint()));
-  const img = showImage ? thumbnailUrl(item.imagePath) : null;
+  const thumb = showImage ? thumbnailUrl(item.imagePath) : null;
+  const img = thumb && downloadUrl(thumb);
   const [failed, setFailed] = useState(false);
   const d = item.dims;
   const kind = useMemo(() => iconKind(item.type, item.name), [item.type, item.name]);

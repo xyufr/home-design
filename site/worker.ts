@@ -7,6 +7,8 @@
  * - The cookie is "<expiry>.<HMAC-SHA256(expiry)>", keyed by ACCESS_KEY, so no
  *   storage is needed. Changing ACCESS_KEY signs everyone out.
  * - Signed-out page loads get the login page; other requests get 401.
+ * - /ikea/* is the local copy of the IKEA dataset (scripts/fetch-ikea.mjs),
+ *   served to signed-in users only; a missing file is a 404, not the SPA page.
  */
 interface Env {
   ASSETS: { fetch(req: Request | string): Promise<Response> };
@@ -85,7 +87,11 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/api/session') return session(req, env, url);
     if (PUBLIC.test(url.pathname)) return env.ASSETS.fetch(req);
-    if (await signedIn(req, env)) return env.ASSETS.fetch(req);
+    if (await signedIn(req, env)) {
+      const res = await env.ASSETS.fetch(req);
+      const missing = url.pathname.startsWith('/ikea/') && (res.headers.get('content-type') || '').includes('text/html');
+      return missing ? new Response('not found', { status: 404, headers: { 'cache-control': 'no-store' } }) : res;
+    }
     const page = (req.method === 'GET' || req.method === 'HEAD') && (req.headers.get('Accept') || '').includes('text/html');
     return page ? loginPage(env, url) : new Response('unauthorized', { status: 401, headers: { 'cache-control': 'no-store' } });
   },

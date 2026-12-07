@@ -58,6 +58,49 @@ export interface CatalogItem {
   haystack: string;
 }
 
+/**
+ * Part of the dataset is deployed with the site under /ikea/ (see
+ * scripts/fetch-ikea.mjs): the whole catalog, plus the models and photos of
+ * the items picked in ikeaLocal.ts. /ikea/local.json lists them. Dataset URLs
+ * stay the canonical form in scenes and in the IndexedDB cache; only where
+ * a file is downloaded from changes. Anything not listed comes from Hugging Face.
+ */
+export const LOCAL_BASE = '/ikea';
+
+interface LocalIndex {
+  revision: string;
+  models: Set<string>;
+  thumbnails: Set<string>;
+}
+
+let localIndex: LocalIndex | null = null;
+let localIndexPromise: Promise<LocalIndex | null> | null = null;
+
+/** Loads /ikea/local.json once; null when this site has no local copy. */
+export function loadLocalIndex(): Promise<LocalIndex | null> {
+  localIndexPromise ??= fetch(`${LOCAL_BASE}/local.json`)
+    .then(async (res) => {
+      if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
+      const raw = (await res.json()) as { revision: string; models: string[]; thumbnails: string[] };
+      if (raw.revision !== DATASET_REVISION) return null;
+      localIndex = { revision: raw.revision, models: new Set(raw.models), thumbnails: new Set(raw.thumbnails) };
+      return localIndex;
+    })
+    .catch(() => null);
+  return localIndexPromise;
+}
+
+/** Where to download a dataset URL from, given what /ikea/local.json lists. */
+export function downloadUrl(url: string, index: LocalIndex | null = localIndex): string {
+  if (!index || !url.startsWith(DATASET_BASE + '/')) return url;
+  const path = url.slice(DATASET_BASE.length + 1);
+  const local = `${LOCAL_BASE}/${path}`;
+  if (path.startsWith('data/')) return local;
+  const model = /^raw\/[^/]+\/([^/]+)\/model\.glb$/.exec(path);
+  if (model) return index.models.has(model[1]) ? local : url;
+  return index.thumbnails.has('/' + path) ? local : url;
+}
+
 export const modelUrl = (id: string) => `${DATASET_BASE}/raw/${id.slice(0, 2)}/${id}/model.glb`;
 export const thumbnailUrl = (path: string | null) => (path ? `${DATASET_BASE}${path}` : null);
 
@@ -94,7 +137,7 @@ async function fetchJson<T>(path: string, onBytes?: (n: number) => void): Promis
   const url = `${DATASET_BASE}/${path}`;
   const cached = await cacheDb.get(url).catch(() => undefined);
   if (cached && typeof cached.data === 'string') return JSON.parse(cached.data) as T;
-  const res = await fetch(url);
+  const res = await fetch(downloadUrl(url, await loadLocalIndex()));
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} — ${path}`);
   const text = await res.text();
   onBytes?.(text.length);
@@ -137,8 +180,18 @@ export interface CatalogLoadProgress {
   totalChunks: number;
 }
 
-/** Load manifest + all catalog chunks (metadata only, ~15 MB, cached in IndexedDB). */
+/** true when this site keeps the item's photo and 3D model itself (always true without a local copy) */
+export function isLocalItem(it: CatalogItem, index: LocalIndex | null): boolean {
+  return !index || (!!it.imagePath && index.thumbnails.has(it.imagePath) && index.models.has(it.id));
+}
+
+/**
+ * Load manifest + all catalog chunks (metadata only, ~15 MB, cached in IndexedDB).
+ * On a site with a local copy of the dataset, only items whose photo and model
+ * are in it are listed: the rest would show a blank card or need Hugging Face.
+ */
 export async function loadCatalog(onProgress?: (p: CatalogLoadProgress) => void, onPartial?: (items: CatalogItem[]) => void) {
+  const index = await loadLocalIndex();
   const manifest = await fetchJson<Manifest>('data/manifest.json');
   const items: CatalogItem[] = [];
   let loaded = 0;
@@ -146,7 +199,7 @@ export async function loadCatalog(onProgress?: (p: CatalogLoadProgress) => void,
   await Promise.all(
     manifest.chunks.map(async (chunk) => {
       const rows = await fetchJson<unknown[][]>(`data/${chunk}`);
-      items.push(...parseRows(manifest, rows));
+      items.push(...parseRows(manifest, rows).filter((it) => isLocalItem(it, index)));
       loaded++;
       onProgress?.({ loadedChunks: loaded, totalChunks: manifest.chunks.length });
       onPartial?.([...items]);

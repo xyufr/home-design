@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { assetsDb, cacheDb } from './db';
+import { downloadUrl, loadLocalIndex } from './catalog';
 
 /**
  * On-demand GLB loading. Each model is fetched individually the first time
@@ -22,7 +23,7 @@ async function getBytes(url: string): Promise<ArrayBuffer> {
   }
   const cached = await cacheDb.get(url).catch(() => undefined);
   if (cached && cached.data instanceof ArrayBuffer) return cached.data;
-  const res = await fetch(url);
+  const res = await fetch(downloadUrl(url, await loadLocalIndex()));
   if (!res.ok) throw new Error(`模型下载失败 ${res.status}`);
   const buf = await res.arrayBuffer();
   cacheDb.put(url, buf).catch(() => undefined);

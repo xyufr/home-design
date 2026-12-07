@@ -6,3 +6,4 @@ public/draco
 .wrangler
 *.tsbuildinfo
 .dev.vars
+public/ikea

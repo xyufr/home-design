@@ -6,7 +6,7 @@ import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
-import { formatArticle, ikeaFranceUrl } from '../lib/catalog';
+import { downloadUrl, formatArticle, ikeaFranceUrl } from '../lib/catalog';
 import { wallLength, wallDir, add, mul } from '../lib/geometry';
 import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
@@ -114,7 +114,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             <a className="btn block primary" href={f.productUrl ?? ikeaFranceUrl(undefined, f.catalogId)} target="_blank" rel="noreferrer">在 IKEA France 查看 ↗</a>
           </>
         )}
-        {f.imageUrl && remote && <img className="product-img" src={f.imageUrl} alt="" />}
+        {f.imageUrl && remote && <img className="product-img" src={downloadUrl(f.imageUrl)} alt="" />}
       </div>
 
       {(isBedFrame(f) || f.mattress != null) && (

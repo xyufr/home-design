@@ -11,7 +11,8 @@
     "test": "vitest run",
     "gen:test-model": "node scripts/gen-test-model.mjs",
     "postinstall": "node scripts/copy-draco.mjs",
-    "deploy": "npm run build && wrangler deploy"
+    "fetch:ikea": "node scripts/fetch-ikea.mjs",
+    "deploy": "npm run fetch:ikea && npm run build && wrangler deploy"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
