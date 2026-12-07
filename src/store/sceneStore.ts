@@ -26,6 +26,7 @@ export const defaultSettings: SceneSettings = {
   snapToGrid: true,
   snapToWalls: true,
   preventCollisions: false,
+  ignoreCollisions: false,
   keepInsideWalls: true,
 };
 
@@ -119,7 +120,11 @@ function sameCollisions(a: Record<string, string[]>, b: Record<string, string[]>
   return true;
 }
 
+const NO_COLLISIONS: Record<string, string[]> = {};
+
 function computeCollisions(scene: Scene, prevCollisions?: Record<string, string[]>): Record<string, string[]> {
+  // 忽略碰撞: report none, so no red outline, warning or list tag anywhere
+  if (scene.settings.ignoreCollisions) return NO_COLLISIONS;
   const next = computeAllCollisions(scene.furniture, scene.walls);
   // keep the same object reference when unchanged so subscribers don't re-render
   if (prevCollisions && sameCollisions(prevCollisions, next)) return prevCollisions;
@@ -131,7 +136,8 @@ export const useScene = create<SceneState>((set, get) => {
   const commit = (fn: (s: Scene) => Scene, history = true) => {
     const prev = get().scene;
     const next = touch(fn(prev));
-    const geomChanged = next.furniture !== prev.furniture || next.walls !== prev.walls;
+    const geomChanged =
+      next.furniture !== prev.furniture || next.walls !== prev.walls || !!next.settings.ignoreCollisions !== !!prev.settings.ignoreCollisions;
     set((st) => ({
       scene: next,
       dirty: true,
@@ -169,7 +175,7 @@ export const useScene = create<SceneState>((set, get) => {
         past: [],
         future: [],
         dirty: false,
-        collisions: computeCollisions(scene),
+        collisions: computeCollisions({ ...scene, settings: { ...defaultSettings, ...scene.settings } }),
       }),
     markSaved: () => set({ dirty: false }),
 
@@ -301,7 +307,7 @@ export const useScene = create<SceneState>((set, get) => {
       if (inLockedRoom(scene, f.position)) return;
       const next = fitInsideWalls(snapFurniture({ ...f, position: pos }, scene), scene, f.position);
       if (!next || inLockedRoom(scene, next.position)) return;
-      if (scene.settings.preventCollisions && findCollisions(next, scene.furniture, scene.walls).length) return;
+      if (scene.settings.preventCollisions && !scene.settings.ignoreCollisions && findCollisions(next, scene.furniture, scene.walls).length) return;
       commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), false);
     },
     rotateFurniture: (id, delta) => {

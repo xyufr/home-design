@@ -353,7 +353,8 @@ function SceneProps() {
         <label className="check"><input type="checkbox" checked={s.snapToGrid} onChange={(e) => updateSettings({ snapToGrid: e.target.checked })} /> 吸附网格</label>
         <label className="check"><input type="checkbox" checked={s.snapToWalls} onChange={(e) => updateSettings({ snapToWalls: e.target.checked })} /> 家具吸附墙壁</label>
         <label className="check"><input type="checkbox" checked={s.keepInsideWalls !== false} onChange={(e) => updateSettings({ keepInsideWalls: e.target.checked })} /> 家具不穿墙、不出室外</label>
-        <label className="check"><input type="checkbox" checked={s.preventCollisions} onChange={(e) => updateSettings({ preventCollisions: e.target.checked })} /> 阻止碰撞（否则仅高亮）</label>
+        <label className="check"><input type="checkbox" checked={!!s.ignoreCollisions} onChange={(e) => updateSettings({ ignoreCollisions: e.target.checked })} /> 忽略碰撞（不显示红框）</label>
+        <label className={`check${s.ignoreCollisions ? ' muted' : ''}`}><input type="checkbox" checked={s.preventCollisions && !s.ignoreCollisions} disabled={!!s.ignoreCollisions} onChange={(e) => updateSettings({ preventCollisions: e.target.checked })} /> 阻止碰撞（否则仅高亮）</label>
       </div>
       {bg && (
         <div className="section">

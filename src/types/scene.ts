@@ -127,6 +127,8 @@ export interface SceneSettings {
   snapToWalls: boolean;
   /** if true, a drag that would collide is rejected */
   preventCollisions: boolean;
+  /** if true, collisions are neither shown (no red outlines or warnings) nor blocked; undefined = off */
+  ignoreCollisions?: boolean;
   /** furniture may not cut into walls or leave the indoors; undefined = on */
   keepInsideWalls?: boolean;
   /**
