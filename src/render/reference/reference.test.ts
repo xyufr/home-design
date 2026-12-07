@@ -257,6 +257,14 @@ describe('targets and labels', () => {
     expect(ids('glass')).toEqual(['v']);
   });
 
+  it('binds recognised shelves to bookcases, other furniture to nothing', () => {
+    const more = [...items, f('k1', 'Bookcase', 'BILLY'), f('k2', 'Shelving unit', 'KALLAX'), f('k3', 'Wall shelf', 'LACK'), f('tv', 'TV bench', 'BESTÅ')];
+    const ids = (cls?: string) => suggestTargets('furniture', more, cls).map((t) => (t.kind === 'furniture' ? t.id : ''));
+    expect(ids('shelf')).toEqual(['k1', 'k2', 'k3']);
+    expect(ids('tv')).toEqual([]);
+    expect(ids()).toEqual([]);
+  });
+
   it('maps model classes to regions', () => {
     expect(regionOfLabel('couch')).toBe('sofa');
     expect(regionOfLabel('floor-wood')).toBe('floor');

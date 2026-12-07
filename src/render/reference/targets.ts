@@ -33,9 +33,26 @@ export function itemText(f: FurnitureItem) {
   return { text: `${f.type} ${f.name} ${f.variant ?? ''}`.toLowerCase(), kind };
 }
 
-export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[]): BindingTarget[] {
+/**
+ * Kinds of "other furniture" a model class can name, and the scene items
+ * each one fits. A class with no entry here (a TV, a fridge…) is not bound.
+ */
+const FURNITURE_KINDS: { cls: RegExp; name: string; items: RegExp }[] = [
+  { cls: /shelf|bookcase/, name: '书架', items: /bookcase|bookshelf|shelving|shelf|书架|置物架/ },
+];
+
+/** the "other furniture" kind a model class names, e.g. shelf → 书架 */
+export function furnitureKind(cls: string) {
+  return FURNITURE_KINDS.find((k) => k.cls.test(cls.toLowerCase()));
+}
+
+export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[], cls?: string): BindingTarget[] {
   if (label === 'floor') return [{ kind: 'floor' }];
   if (label === 'wall') return [{ kind: 'walls' }];
+  if (label === 'furniture') {
+    const k = cls ? furnitureKind(cls) : undefined;
+    return k ? furniture.filter((f) => k.items.test(itemText(f).text)).map((f) => ({ kind: 'furniture', id: f.id, slots: 'main' })) : [];
+  }
   const re = PATTERNS[label];
   const kre = KIND[label];
   if (!re && !kre) return [];

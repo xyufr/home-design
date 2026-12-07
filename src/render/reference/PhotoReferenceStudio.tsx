@@ -17,7 +17,7 @@ import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, strok
 import { recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
-import { labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
+import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 
 /**
@@ -35,7 +35,7 @@ import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPa
 type Tool = 'rect' | 'polygon' | 'brush' | 'wand' | 'grabcut' | 'light' | 'pick';
 
 /** an AI-recognised region and the scene items it fits */
-type Suggestion = { region: RegionLabel; mask: Mask; targets: BindingTarget[]; on: boolean };
+type Suggestion = { region: RegionLabel; name: string; mask: Mask; targets: BindingTarget[]; on: boolean };
 
 /** the photo's light, to fold into the same undo step as the AI bindings */
 type PhotoLight = { apply: (s: ReferenceState) => ReferenceState; note: string };
@@ -106,6 +106,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [suggest, setSuggest] = useState<Suggestion[]>([]);
   const [autoBind, setAutoBind] = useState(() => localStorage.getItem('ref-auto-bind') !== '0');
   const [autoNote, setAutoNote] = useState<string | null>(null);
+  /** the AI run in progress (shown next to its button), and how the last one ended */
+  const [aiRun, setAiRun] = useState<{ started: number; step: string } | null>(null);
+  const [aiResult, setAiResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!aiRun) return;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [aiRun]);
   const [autoLight, setAutoLight] = useState(() => localStorage.getItem('ref-auto-light') !== '0');
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
@@ -153,6 +162,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     setPoly([]);
     setSegments([]);
     setSuggest([]);
+    setAiResult(null);
+    setAutoNote(null);
     (async () => {
       if (view?.kind === 'photo' && photo) {
         const px = await photoPixels(photo);
@@ -486,9 +497,23 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const runSegmentation = async () => {
     if (!photo || !pixels) return;
     const model = SEG_MODELS.find((m) => m.id === segModel)!;
-    setBusy(`AI 识别中（${model.label}）…`);
+    const started = performance.now();
+    const step = (text: string) => {
+      setBusy(text);
+      setAiRun({ started, step: text });
+    };
+    step(`AI 识别中（${model.label}）…`);
+    setAiResult(null);
     try {
-      const res = await segmentPhoto(pixels, model, (p) => setBusy(progressText('AI 识别', p)));
+      const res = await segmentPhoto(pixels, model, (p) => step(progressText('AI 识别', p)));
+      const usable = res.segments.filter((x) => x.region);
+      const kinds = [...new Set(usable.map((x) => LABEL_TEXT[x.region!]))];
+      const how = `${res.device === 'webgpu' ? 'WebGPU' : 'WASM'} · ${Math.round((performance.now() - started) / 1000)} 秒`;
+      setAiResult(
+        usable.length
+          ? { ok: true, text: `识别到 ${usable.length} 个区域：${kinds.join('、')}（${how}）${kinds.includes(LABEL_TEXT.sofa) ? '' : '。没有识别到沙发：可用矩形或智能抠图手动选出'}` }
+          : { ok: false, text: `没有识别到沙发、地板、墙壁等可用区域（${how}）。可换「SegFormer」模型重试，或用左侧工具手动选区` },
+      );
       setSegments(res.segments);
       setShowSegments(true);
       // cached as a label map: the biggest segments win where they overlap
@@ -506,27 +531,33 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setAutoNote(light.note);
       }
     } catch (e) {
-      onError(`AI 识别失败：${(e as Error).message}`);
+      const msg = `AI 识别失败：${(e as Error).message}`;
+      setAiResult({ ok: false, text: msg });
+      onError(msg);
     } finally {
       setBusy(null);
+      setAiRun(null);
     }
   };
 
   const buildSuggestions = (segs: Segment[]): Suggestion[] => {
     if (!pixels) return [];
-    const byRegion = new Map<RegionLabel, Mask>();
+    // one group per region type; "other furniture" per kind (shelves…)
+    const groups = new Map<string, { region: RegionLabel; name: string; cls: string; mask: Mask }>();
     for (const s of segs) {
       if (!s.region) continue;
       // the photo's windows and mirrors: the scene's own window glass stays as it is
       if (/window|mirror/.test(s.label)) continue;
-      const m = byRegion.get(s.region) ?? emptyMask(pixels.width, pixels.height);
-      for (let i = 0; i < s.mask.length; i++) if (s.mask[i]) m.data[i] = 255;
-      byRegion.set(s.region, m);
+      const kind = s.region === 'furniture' ? furnitureKind(s.label) : undefined;
+      const key = s.region === 'furniture' ? `furniture:${kind?.name ?? s.label}` : s.region;
+      const g = groups.get(key) ?? { region: s.region, name: kind?.name ?? LABEL_TEXT[s.region], cls: s.label, mask: emptyMask(pixels.width, pixels.height) };
+      for (let i = 0; i < s.mask.length; i++) if (s.mask[i]) g.mask.data[i] = 255;
+      groups.set(key, g);
     }
     const out: typeof suggest = [];
-    for (const [region, mask] of byRegion) {
-      const targets = suggestTargets(region, scene.furniture);
-      out.push({ region, mask, targets, on: targets.length > 0 && !ref.bindings.some((b) => b.photoId === photo?.id && b.label === region) });
+    for (const { region, name, cls, mask } of groups.values()) {
+      const targets = suggestTargets(region, scene.furniture, cls);
+      out.push({ region, name, mask, targets, on: targets.length > 0 && !ref.bindings.some((b) => b.photoId === photo?.id && b.label === region) });
     }
     setSuggest(out);
     return out;
@@ -547,7 +578,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       for (const s of list) {
         if (!s.on) continue;
         if (!s.targets.length) {
-          missing.push(LABEL_TEXT[s.region]);
+          if (!missing.includes(s.name)) missing.push(s.name);
           continue;
         }
         const todo = s.targets.filter((t) => !taken.has(slotKey(t)));
@@ -778,7 +809,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </select>
               </label>
               <div className="muted small">{SEG_MODELS.find((m) => m.id === segModel)?.data}。Transformers.js + ONNX Runtime Web（WebGPU / WASM），首次运行下载模型并缓存。</div>
-              <button onClick={runSegmentation} disabled={!pixels || !!busy}>{segments.length ? '重新识别' : '识别沙发、地板、墙壁、橱柜…'}</button>
+              <button onClick={runSegmentation} disabled={!pixels || !!busy}>{aiRun ? '识别中…' : segments.length ? '重新识别' : '识别沙发、地板、墙壁、橱柜…'}</button>
+              {aiRun && (
+                <div className="refstudio-ai-status">
+                  <span className="spinner" />
+                  {aiRun.step} · 已用 {Math.round((performance.now() - aiRun.started) / 1000)} 秒
+                  {/WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">在 WASM（CPU）上识别较慢，可能需要 1–2 分钟，请稍候</div> : null}
+                </div>
+              )}
+              {!aiRun && aiResult && <div className={`refstudio-ai-status ${aiResult.ok ? 'ok' : 'fail'}`}>{aiResult.text}</div>}
               {segments.length > 0 && (
                 <div className="refstudio-list">
                   {segments.slice(0, 14).map((s, i) => (
@@ -804,9 +843,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 <div className="refstudio-list">
                   <div className="muted small">勾选后才会绑定（只调整材质，不移动、删除或替换家具）：</div>
                   {suggest.map((s, i) => (
-                    <label key={s.region} className="check small">
+                    <label key={i} className="check small">
                       <input type="checkbox" checked={s.on} disabled={!s.targets.length} onChange={(e) => setSuggest(suggest.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
-                      {LABEL_TEXT[s.region]} → {s.targets.length ? s.targets.map((t) => targetName(t, scene.furniture)).join('、') : '场景中没有对应对象'}
+                      {s.name} → {s.targets.length ? s.targets.map((t) => targetName(t, scene.furniture)).join('、') : '场景中没有对应对象'}
                     </label>
                   ))}
                   <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>绑定所选</button>
