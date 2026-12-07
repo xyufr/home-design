@@ -89,6 +89,8 @@ interface SceneState {
   setStructure: (walls: Wall[], openings: Opening[]) => void;
   updateOpening: (id: string, p: Partial<Opening>, opts?: { history?: boolean }) => void;
   addFurniture: (f: Omit<FurnitureItem, 'id'>) => string;
+  /** several items in one undo step; returns their ids */
+  addFurnitureBatch: (list: Omit<FurnitureItem, 'id'>[]) => string[];
   updateFurniture: (id: string, p: Partial<FurnitureItem>, opts?: { history?: boolean }) => void;
   /** drag with grid/wall snapping and collision rules applied */
   dragFurniture: (id: string, pos: Vec2) => void;
@@ -239,6 +241,12 @@ export const useScene = create<SceneState>((set, get) => {
       commit((s) => ({ ...s, furniture: [...s.furniture, { ...f, id }] }));
       set({ selection: { kind: 'furniture', id } });
       return id;
+    },
+    addFurnitureBatch: (list) => {
+      if (!list.length) return [];
+      const items = list.map((f) => ({ ...f, id: nanoid(8) }));
+      commit((s) => ({ ...s, furniture: [...s.furniture, ...items] }));
+      return items.map((f) => f.id);
     },
     updateFurniture: (id, p, opts) => {
       // a locked room keeps its furniture in place, and takes no new furniture

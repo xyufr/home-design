@@ -5,19 +5,22 @@ import { usePrefs } from '../../store/prefsStore';
 import { downloadUrl, formatArticle, loadLocalIndex, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { sceneBounds } from '../../lib/geometry';
-import { addKindOf, catalogMatches, sceneHas, type AddKind } from './catalogMatch';
+import { catalogMatches, missingGroups, type AddKind } from './catalogMatch';
 import type { Segment } from './segment';
 
+export interface AddedPiece {
+  id: string;
+  label: string;
+}
+
 interface Props {
+  /** pieces added from the studio so far (here or after recognition) */
+  added: AddedPiece[];
+  onAdded: (list: AddedPiece[]) => void;
   segments: Segment[];
   pixels: { data: Uint8ClampedArray; width: number; height: number };
   /** reads the 3D view into the studio again, once added items have loaded there */
   onReloadScene: () => void;
-}
-
-interface Group {
-  kind: AddKind;
-  colour: [number, number, number] | null;
 }
 
 const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -27,14 +30,13 @@ const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Ma
  * IKEA products that could stand in. Nothing is added until the user clicks;
  * an added item is one step of the editor's undo, and can be taken out here.
  */
-export function MissingFurniture({ segments, pixels, onReloadScene }: Props) {
+export function MissingFurniture({ added, onAdded, segments, pixels, onReloadScene }: Props) {
   const furniture = useScene((s) => s.scene.furniture);
   const items = useCatalog((s) => s.items);
   const status = useCatalog((s) => s.status);
   // product photos follow the library's setting (设置 → 按需加载 IKEA 3D 模型与商品图片)
   const remote = usePrefs((s) => s.remoteIkeaAssets);
   const [local, setLocal] = useState<Set<string> | null>(null);
-  const [added, setAdded] = useState<{ id: string; label: string }[]>([]);
 
   useEffect(() => {
     if (status === 'idle') void useCatalog.getState().load();
@@ -43,25 +45,7 @@ export function MissingFurniture({ segments, pixels, onReloadScene }: Props) {
     void loadLocalIndex().then((i) => setLocal(i?.models ?? null));
   }, []);
 
-  const groups = useMemo(() => {
-    const min = pixels.width * pixels.height * 0.004;
-    const acc = new Map<string, { kind: AddKind; r: number; g: number; b: number; n: number }>();
-    for (const s of segments) {
-      if (s.area < min) continue;
-      const kind = addKindOf(s.label, s.region);
-      if (!kind || sceneHas(s.region, s.label, furniture)) continue;
-      const a = acc.get(kind.key) ?? { kind, r: 0, g: 0, b: 0, n: 0 };
-      for (let i = 0; i < s.mask.length; i += 3) {
-        if (!s.mask[i]) continue;
-        a.r += pixels.data[4 * i];
-        a.g += pixels.data[4 * i + 1];
-        a.b += pixels.data[4 * i + 2];
-        a.n++;
-      }
-      acc.set(kind.key, a);
-    }
-    return [...acc.values()].map((a): Group => ({ kind: a.kind, colour: a.n ? [a.r / a.n, a.g / a.n, a.b / a.n] : null }));
-  }, [segments, pixels, furniture]);
+  const groups = useMemo(() => missingGroups(segments, pixels, furniture), [segments, pixels, furniture]);
 
   // kinds the library has no product for are left out
   const shown = useMemo(
@@ -76,7 +60,7 @@ export function MissingFurniture({ segments, pixels, onReloadScene }: Props) {
     const { walls, furniture: all } = useScene.getState().scene;
     const b = sceneBounds(walls, all);
     const id = useScene.getState().addFurniture(furnitureFromCatalog(it, { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }));
-    setAdded((list) => [...list, { id, label: `${kind.name} · ${it.name} ${it.type}` }]);
+    onAdded([{ id, label: `${kind.name} · ${it.name} ${it.type}` }]);
   };
   const remove = (id: string) => {
     const st = useScene.getState();
@@ -121,7 +105,7 @@ export function MissingFurniture({ segments, pixels, onReloadScene }: Props) {
               <button className="small-btn" onClick={() => remove(a.id)} title="从场景中移除（编辑器里也可撤销）">移除</button>
             </div>
           ))}
-          <div>新家具放在房间中央：请在 2D 平面图里摆到合适的位置，再点「刷新场景」，然后「重新生成绑定建议」，让它用上照片的材质。</div>
+          <div>识别后自动添加的家具已放在吧台前 / 桌边 / 房间空位，并绑定了照片材质；手动加入的放在场景中央。在 2D 平面图里调整位置后点「刷新场景」，手动加入的再点「重新生成绑定建议」。</div>
           <button className="small-btn" onClick={onReloadScene}>刷新场景</button>
         </div>
       )}

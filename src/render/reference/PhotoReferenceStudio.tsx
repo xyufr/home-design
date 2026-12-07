@@ -17,7 +17,13 @@ import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, dimOu
 import { BAR_STOOL_CLASS, markBarStools, recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
-import { MissingFurniture } from './MissingFurniture';
+import { MissingFurniture, type AddedPiece } from './MissingFurniture';
+import { catalogMatches, missingGroups } from './catalogMatch';
+import { photoRoom, placePieces, type PlaceRequest } from './autoPlace';
+import { useCatalog } from '../../store/catalogStore';
+import { loadLocalIndex, type CatalogItem } from '../../lib/catalog';
+import { furnitureFromCatalog } from '../../lib/furnitureFactory';
+import { getLiveView } from '../../lib/exportGlb';
 import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 
@@ -122,6 +128,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     return () => clearInterval(t);
   }, [aiRun]);
   const [autoLight, setAutoLight] = useState(() => localStorage.getItem('ref-auto-light') !== '0');
+  const [autoAdd, setAutoAdd] = useState(() => localStorage.getItem('ref-auto-add') !== '0');
+  /** pieces added to the scene from this studio (by hand or after recognition), for 移除 */
+  const [added, setAddedState] = useState<AddedPiece[]>(() => addedThisSession);
+  const setAdded = (fn: (l: AddedPiece[]) => AddedPiece[]) => setAddedState((l) => (addedThisSession = fn(l)));
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
   const [exportSize, setExportSize] = useState(EXPORT_SIZES[0].id);
@@ -540,13 +550,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         for (let j = 0; j < map.length; j++) if (s.mask[j] && !map[j]) map[j] = i + 1;
       });
       await saveSegmentation(photo.id, model.id, map, pixels.width, pixels.height, res.segments.slice(0, 254).map((s, i) => ({ label: s.label, region: s.region, score: s.score, index: i + 1, area: s.area })));
-      const list = buildSuggestions(segs);
       setAutoNote(null);
+      const addNote = autoAdd ? await addMissing(segs) : null;
+      // after adding, so the new pieces are bound to the photo too
+      const list = buildSuggestions(segs);
       const light = autoLight ? await photoLight() : null;
-      if (autoBind) await bindSuggestions(list.map((x) => ({ ...x, on: true })), true, light);
-      else if (light) {
-        change(light.apply);
-        setAutoNote(light.note);
+      if (autoBind) await bindSuggestions(list.map((x) => ({ ...x, on: true })), true, light, addNote);
+      else {
+        if (light) change(light.apply);
+        setAutoNote([addNote, light?.note].filter(Boolean).join('；') || null);
       }
     } catch (e) {
       const msg = `AI 识别失败：${(e as Error).message}`;
@@ -556,6 +568,65 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       setBusy(null);
       setAiRun(null);
     }
+  };
+
+  /**
+   * 识别后自动添加: one IKEA piece per kind the photo shows and the scene
+   * lacks (as many bar stools / chairs as the photo has, up to 4), placed at
+   * the counter / table or in a free spot of the photo's room, in one editor
+   * undo step. The studio reloads the room once their models are in.
+   */
+  const addMissing = async (segs: Segment[]): Promise<string | null> => {
+    if (!pixels || !photo) return null;
+    const st = useScene.getState().scene;
+    const groups = missingGroups(segs, pixels, st.furniture);
+    if (!groups.length) return null;
+    setBusy('从家具库挑选照片里有、场景里没有的家具…');
+    const items = await catalogItems();
+    const local = (await loadLocalIndex())?.models ?? null;
+    const requests: PlaceRequest[] = [];
+    const names: string[] = [];
+    for (const g of groups) {
+      const it = catalogMatches(items, g.kind, g.colour, local, 1)[0];
+      if (!it) continue;
+      const seat = g.kind.key === 'barStool' || g.kind.key === 'chair';
+      const { position: _p, rotation: _r, ...piece } = furnitureFromCatalog(it, { x: 0, y: 0 });
+      void _p;
+      void _r;
+      // the catalogue often has no height for a rug, and guesses half a metre
+      if (g.kind.key === 'rug') piece.dims = { ...piece.dims, height: Math.min(piece.dims.height, 0.01) };
+      requests.push({ kind: g.kind.key === 'barStool' ? 'barStool' : g.kind.key === 'chair' ? 'chair' : g.kind.key === 'rug' ? 'rug' : ['shelf', 'cabinet', 'sofa', 'bed'].includes(g.kind.key) ? 'wall' : 'other', piece, count: seat ? Math.min(4, g.count) : 1 });
+    }
+    // the room the photo shows: where the items it is already bound to stand
+    const targets = [...ref.bindings.filter((b) => b.photoId === photo.id).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
+    const pieces = placePieces(st, requests, photoRoom(st, targets));
+    if (!pieces.length) return '照片里有、场景里没有的家具找不到空位，未自动添加（可在下方手动加入）';
+    const ids = useScene.getState().addFurnitureBatch(pieces);
+    const label = (f: (typeof pieces)[number]) => `${f.name} ${f.type}`;
+    setAdded((l) => [...l, ...ids.map((id, i) => ({ id, label: label(pieces[i]) }))]);
+    for (const f of pieces) {
+      const n = label(f);
+      if (!names.includes(n)) names.push(n);
+    }
+    void reloadWhenLoaded(ids);
+    return `已自动添加 ${pieces.length} 件：${names.join('、')}（编辑器里 Ctrl+Z 一步撤销，或在下方逐个移除）`;
+  };
+  /** re-reads the 3D view once the added pieces show their models (or after 20 s) */
+  const reloadWhenLoaded = async (ids: string[]) => {
+    const started = performance.now();
+    while (performance.now() - started < 20000) {
+      await new Promise((r) => setTimeout(r, 500));
+      const live = getLiveView();
+      if (!live) continue;
+      let ready = 0;
+      live.scene.traverse((o) => {
+        if (!ids.includes(o.userData.furnitureId)) return;
+        const first = o.children[0] as { geometry?: { type?: string } } | undefined;
+        if (first && first.geometry?.type !== 'BoxGeometry') ready++;
+      });
+      if (ready >= ids.length) break;
+    }
+    onReloadScene();
   };
 
   const buildSuggestions = (segs: Segment[]): Suggestion[] => {
@@ -577,7 +648,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const out: typeof suggest = [];
     const taken = new Set(ref.bindings.filter((b) => b.photoId === photo?.id).map((b) => slotKey(b.target)));
     for (const { region, name, cls, mask } of groups.values()) {
-      const targets = suggestTargets(region, scene.furniture, cls);
+      // the store, not the render's copy: pieces may have just been added
+      const targets = suggestTargets(region, useScene.getState().scene.furniture, cls);
       out.push({ region, name, mask, targets, on: targets.some((t) => !taken.has(slotKey(t))) });
     }
     setSuggest(out);
@@ -589,7 +661,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
    * region. A target this photo already has a binding for (made by hand or by
    * an earlier run) is left as it is. Only materials change; one undo step.
    */
-  const bindSuggestions = async (list: Suggestion[] = suggest, auto = false, light: PhotoLight | null = null) => {
+  const bindSuggestions = async (list: Suggestion[] = suggest, auto = false, light: PhotoLight | null = null, pre: string | null = null) => {
     if (!photo || !pixels) return;
     setBusy('按 AI 识别结果绑定…');
     try {
@@ -624,6 +696,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         const parts = [made.length ? `已自动绑定 ${made.length} 项` : '没有新的绑定（照片中的对象都已绑定）'];
         if (light) parts.push(light.note);
         if (made.length || light) parts.push('撤销可一次取消');
+        if (pre) parts.unshift(pre);
         if (missing.length) parts.push(`场景中没有对应对象：${missing.join('、')}`);
         setAutoNote(parts.join('；'));
       }
@@ -867,6 +940,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
                 识别后自动应用照片光照
               </label>
+              <label className="check small" title="照片里有、场景里没有的家具（如吧台凳、地毯），自动从 IKEA 家具库挑颜色相近的商品放进场景：吧台凳放在吧台前，椅子放在桌边，其余放在照片所在房间的空位。编辑器里一步撤销，或逐个「移除」">
+                <input type="checkbox" checked={autoAdd} onChange={(e) => { setAutoAdd(e.target.checked); localStorage.setItem('ref-auto-add', e.target.checked ? '1' : '0'); }} />
+                识别后自动添加场景里没有的家具
+              </label>
               {autoNote && <div className="muted small">{autoNote}</div>}
               {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? '重新生成绑定建议' : '生成自动绑定建议'}</button>}
               {suggest.length > 0 && (
@@ -884,7 +961,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             </section>
           )}
 
-          {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} onReloadScene={onReloadScene} />}
+          {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={(a) => setAdded((l) => [...l, ...a])} onReloadScene={onReloadScene} />}
 
           <section>
             <h3>绑定（{photoBindings.length}）</h3>
@@ -1130,4 +1207,24 @@ function useThumbs(photos: ReferencePhoto[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photos]);
   return urls;
+}
+
+/** pieces added from the studio, kept while the page is open so 移除 still works after reopening it */
+let addedThisSession: AddedPiece[] = [];
+
+/** the IKEA catalogue, loaded if it is not yet */
+async function catalogItems(): Promise<CatalogItem[]> {
+  const st = useCatalog.getState();
+  if (st.status === 'ready') return st.items;
+  if (st.status !== 'loading') await st.load();
+  await new Promise<void>((resolve) => {
+    if (useCatalog.getState().status !== 'loading') return resolve();
+    const off = useCatalog.subscribe((s) => {
+      if (s.status !== 'loading') {
+        off();
+        resolve();
+      }
+    });
+  });
+  return useCatalog.getState().items;
 }

@@ -95,15 +95,36 @@ export function catalogMatches(items: CatalogItem[], kind: AddKind, colour: [num
   return out;
 }
 
-/** mean colour of the masked pixels */
-export function maskColour(px: { data: Uint8ClampedArray; width: number; height: number }, mask: Uint8Array): [number, number, number] | null {
-  let r = 0, g = 0, b = 0, n = 0;
-  for (let i = 0; i < mask.length; i += 3) {
-    if (!mask[i]) continue;
-    r += px.data[4 * i];
-    g += px.data[4 * i + 1];
-    b += px.data[4 * i + 2];
-    n++;
+export interface MissingGroup {
+  kind: AddKind;
+  /** mean colour in the photo */
+  colour: [number, number, number] | null;
+  /** how many the photo shows (separate recognised instances) */
+  count: number;
+}
+
+/** recognised objects (≥ 0.4 % of the photo) that no scene item stands for, one group per kind */
+export function missingGroups(
+  segments: { label: string; region: RegionLabel | null; mask: Uint8Array; area: number }[],
+  px: { data: Uint8ClampedArray; width: number; height: number },
+  furniture: FurnitureItem[],
+): MissingGroup[] {
+  const min = px.width * px.height * 0.004;
+  const acc = new Map<string, { kind: AddKind; r: number; g: number; b: number; n: number; count: number }>();
+  for (const s of segments) {
+    if (s.area < min) continue;
+    const kind = addKindOf(s.label, s.region);
+    if (!kind || sceneHas(s.region, s.label, furniture)) continue;
+    const a = acc.get(kind.key) ?? { kind, r: 0, g: 0, b: 0, n: 0, count: 0 };
+    a.count++;
+    for (let i = 0; i < s.mask.length; i += 3) {
+      if (!s.mask[i]) continue;
+      a.r += px.data[4 * i];
+      a.g += px.data[4 * i + 1];
+      a.b += px.data[4 * i + 2];
+      a.n++;
+    }
+    acc.set(kind.key, a);
   }
-  return n ? [r / n, g / n, b / n] : null;
+  return [...acc.values()].map((a) => ({ kind: a.kind, colour: a.n ? [a.r / a.n, a.g / a.n, a.b / a.n] : null, count: a.count }));
 }
