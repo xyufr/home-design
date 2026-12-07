@@ -26,22 +26,27 @@ export function usePanelCollapsed(side: PanelSide): [boolean, (collapsed: boolea
   return [collapsed, set];
 }
 
-/** a chevron pointing left or right */
-function Chevron({ dir }: { dir: 'left' | 'right' }) {
+/** a pushpin: upright when the panel is pinned open, on its side when it is folded away */
+function Pin({ pinned }: { pinned: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d={dir === 'left' ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <g transform={pinned ? undefined : 'rotate(90 8 8)'} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5.5 1.75h5v6.5h-5z" />
+        <path d="M9 2.5v5" strokeWidth="1" />
+        <path d="M3.5 8.75h9" />
+        <path d="M8 9v5.5" />
+      </g>
     </svg>
   );
 }
 
 const NAME: Record<PanelSide, string> = { left: '家具库', right: '属性面板' };
 
-/** the fold button at the end of a side panel's tab bar */
+/** the pin at the end of a side panel's tab bar */
 export function CollapseButton({ side, onClick }: { side: PanelSide; onClick: () => void }) {
   return (
-    <button className="panel-toggle" onClick={onClick} title={`收起${NAME[side]}`} aria-label={`收起${NAME[side]}`}>
-      <Chevron dir={side} />
+    <button className="panel-toggle" onClick={onClick} title={`取消固定，收起${NAME[side]}`} aria-label={`取消固定，收起${NAME[side]}`}>
+      <Pin pinned />
     </button>
   );
 }
@@ -49,8 +54,8 @@ export function CollapseButton({ side, onClick }: { side: PanelSide; onClick: ()
 /** the thin strip a folded panel leaves behind */
 export function PanelRail({ side, label, onExpand }: { side: PanelSide; label: string; onExpand: () => void }) {
   return (
-    <button className={`panel-rail ${side}`} onClick={onExpand} title={`展开${NAME[side]}`} aria-label={`展开${NAME[side]}`}>
-      <Chevron dir={side === 'left' ? 'right' : 'left'} />
+    <button className={`panel-rail ${side}`} onClick={onExpand} title={`固定并展开${NAME[side]}`} aria-label={`固定并展开${NAME[side]}`}>
+      <Pin pinned={false} />
       <span>{label}</span>
     </button>
   );
