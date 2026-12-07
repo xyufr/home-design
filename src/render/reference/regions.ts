@@ -205,3 +205,13 @@ export function paintMask(ctx: CanvasRenderingContext2D, m: Mask, hex: string, a
   c.getContext('2d')!.putImageData(img, 0, 0);
   ctx.drawImage(c, 0, 0);
 }
+
+/** darken everything outside the mask, to single one region out */
+export function dimOutside(ctx: CanvasRenderingContext2D, m: Mask, alpha = 0.6) {
+  const img = ctx.createImageData(m.width, m.height);
+  const a = Math.round(alpha * 255);
+  for (let i = 0; i < m.data.length; i++) if (!m.data[i]) img.data[4 * i + 3] = a;
+  const c = new OffscreenCanvas(m.width, m.height);
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  ctx.drawImage(c, 0, 0);
+}

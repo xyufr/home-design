@@ -487,6 +487,8 @@ fieldset.plain:disabled { opacity: .55; }
 .refstudio-bindings { display: flex; flex-direction: column; gap: 8px; max-height: 460px; overflow-y: auto; }
 .refstudio-binding { border: 1px solid var(--s-line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .refstudio-binding.off { opacity: .55; }
+.refstudio-binding.focused { border-color: var(--s-accent); box-shadow: 0 0 0 1px var(--s-accent); }
+.studio .refstudio-binding .small-btn.on, .studio .refstudio-binding .small-btn.on:hover { background: var(--s-accent); border-color: var(--s-accent); color: #fff; }
 .refstudio-binding .row1 { display: flex; gap: 5px; align-items: center; white-space: nowrap; overflow: hidden; }
 .refstudio-binding .row1 .muted { overflow: hidden; text-overflow: ellipsis; }
 .refstudio .sw, .refstudio-light .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--s-swatch-line); flex: none; vertical-align: -2px; }

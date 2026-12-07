@@ -13,7 +13,7 @@ import { guessMaterial, matchLibrary } from './guess';
 import { libraryStats } from './libraryStats';
 import { estimateLight, lightPatch, withLightPoint } from './lighting';
 import { grabCut } from './opencv';
-import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, strokeLine, addMask, type Mask } from './regions';
+import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, dimOutside, strokeLine, addMask, type Mask } from './regions';
 import { recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
@@ -102,6 +102,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [segModel, setSegModel] = useState(SEG_MODELS[0].id);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [showSegments, setShowSegments] = useState(true);
+  /** the binding singled out on the photo by 查看 */
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [showBindings, setShowBindings] = useState(() => localStorage.getItem('ref-show-bindings') !== '0');
   const [suggest, setSuggest] = useState<Suggestion[]>([]);
   const [autoBind, setAutoBind] = useState(() => localStorage.getItem('ref-auto-bind') !== '0');
@@ -224,6 +226,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     setLabel(l);
     setTarget(suggestTargets(l, scene.furniture)[0] ?? null);
   };
+  const viewBinding = (b: Binding) => {
+    if (focusId === b.id) return setFocusId(null);
+    if (ref.photos.some((p) => p.id === b.photoId)) setView({ kind: 'photo', id: b.photoId });
+    setFocusId(b.id);
+    canvasRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
   const chooseTarget = (t: BindingTarget | null) => {
     setTarget(t);
     if (t) setLabel(labelOfTarget(t, scene.furniture));
@@ -237,7 +245,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     c.height = pixels.height;
     const ctx = c.getContext('2d')!;
     ctx.drawImage(bitmap, 0, 0, pixels.width, pixels.height);
-    if (view?.kind === 'photo' && photo) {
+    const focus = view?.kind === 'photo' && photo ? ref.bindings.find((b) => b.id === focusId && b.photoId === photo.id) : undefined;
+    const focusMask = focus && masks.get(focus.maskKey);
+    if (focus && focusMask) {
+      dimOutside(ctx, focusMask, 0.62);
+      paintMask(ctx, focusMask, LABEL_COLOR[focus.label], 0.22);
+    } else if (view?.kind === 'photo' && photo) {
       if (showSegments)
         for (const s of segments) paintMask(ctx, { data: s.mask, width: pixels.width, height: pixels.height }, s.region ? LABEL_COLOR[s.region] : '#888888', 0.28, false);
       for (const b of showBindings ? ref.bindings : []) {
@@ -279,7 +292,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       for (const [x, y] of poly) ctx.fillRect(x - 3, y - 3, 6, 6);
     }
     ctx.restore();
-  }, [bitmap, pixels, segments, showSegments, showBindings, ref.bindings, ref.light, masks, draft, drag, poly, view, photo]);
+  }, [bitmap, pixels, segments, showSegments, showBindings, ref.bindings, ref.light, masks, draft, drag, poly, view, photo, focusId]);
 
   const at = (e: React.PointerEvent | React.MouseEvent): [number, number] => {
     const c = canvasRef.current!;
@@ -869,7 +882,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             {!photoBindings.length && <div className="muted small">还没有绑定。选区绑定后，渲染中对应家具的颜色、Normal、Roughness、Metalness、Sheen、Clearcoat 会向照片靠拢；几何、尺寸与位置不变。</div>}
             <div className="refstudio-bindings">
               {photoBindings.map((b) => (
-                <div key={b.id} className={`refstudio-binding${b.enabled ? '' : ' off'}`}>
+                <div key={b.id} className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
                   <div className="row1">
                     <i className="sw" style={{ background: b.features.observedHex }} title={`照片中观察到的颜色 ${b.features.observedHex}`} />
                     <i className="sw" style={{ background: b.features.albedoHex }} title={`白平衡与曝光校正后的反照率 ${b.features.albedoHex}`} />
@@ -904,7 +917,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     <label className="check small" title="关闭则保留 IKEA 原有颜色，只增强纹理与光泽"><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />迁移颜色</label>
                   </div>
                   <div className="studio-row">
-                    <button className="small-btn" onClick={() => { const p = ref.photos.find((x) => x.id === b.photoId); if (p) setView({ kind: 'photo', id: p.id }); }}>查看</button>
+                    <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title="在照片上单独高亮这个区域（其余部分变暗）">{focusId === b.id ? '取消查看' : '查看'}</button>
                     <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title="用 CLIP 零样本分类复核材质类型（浏览器端）">AI 复核材质</button>
                     <button className="small-btn" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title="删除绑定（可撤销），恢复该家具原始材质">删除</button>
                   </div>
