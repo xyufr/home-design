@@ -66,4 +66,10 @@ describe('appliances', () => {
     expect(p).toMatchObject({ kind: 'wallPlant', group: 'wallDecor' });
     expect(p!.elevation).toBeGreaterThan(0.5);
   });
+
+  it('offers a wall lamp in 墙上装饰', () => {
+    const l = applianceDef('wall-lamp');
+    expect(l).toMatchObject({ kind: 'wallLamp', group: 'wallDecor' });
+    expect(l!.elevation).toBeGreaterThan(1);
+  });
 });

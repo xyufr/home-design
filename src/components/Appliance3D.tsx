@@ -8,6 +8,7 @@ import { paintingTexture } from '../lib/paintingTexture';
 import { mirrorTexture } from '../lib/mirrorTexture';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import type { ApplianceKind } from '../lib/appliances';
+import { NO_EXPORT } from '../lib/exportGlb';
 import type { Dimensions } from '../types/scene';
 
 function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c: string; rough?: number; metal?: number }) {
@@ -512,6 +513,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
     case 'wallPlant':
       return <WallPlant w={w} d={d} h={h} color={color} />;
+    case 'wallLamp':
+      return <WallLamp w={w} d={d} h={h} color={color} />;
     case 'wallClock':
       return <WallClock w={w} d={d} h={h} color={color} />;
     case 'toilet':
@@ -1020,6 +1023,94 @@ function WallPlant({ w, d, h, color }: { w: number; d: number; h: number; color:
           <sphereGeometry args={[1, 10, 6]} />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+let haloTex: THREE.CanvasTexture | null = null;
+/** soft warm pool of light, transparent at the edge (shared by all wall lamps) */
+function lampHalo(): THREE.CanvasTexture {
+  if (haloTex) return haloTex;
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grad.addColorStop(0, 'rgba(255,214,150,0.75)');
+  grad.addColorStop(0.35, 'rgba(255,200,130,0.32)');
+  grad.addColorStop(1, 'rgba(255,190,120,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  haloTex = new THREE.CanvasTexture(c);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  return haloTex;
+}
+
+/**
+ * Wall lamp: a round brass plate on the wall, a curved arm reaching out and
+ * up to a fabric cone shade (open top and bottom) that glows warm round a lit
+ * bulb, and a soft light pool on the wall above and below. No real light
+ * source in the live view (the glow is emissive; the path tracer lights from
+ * emissive surfaces). Back against the wall at -d/2.
+ */
+function WallLamp({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const back = -d / 2;
+  const rb = Math.min(w / 2, d * 0.42);
+  const rt = rb * 0.62;
+  const sh = h * 0.55;
+  const shadeZ = d / 2 - rb;
+  const shadeY = h - sh / 2;
+  const bulbY = shadeY - sh * 0.1;
+  const plateY = h * 0.3;
+  const plateR = Math.min(0.045, w * 0.22);
+  const arm = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, plateY, back + 0.012),
+      new THREE.Vector3(0, plateY + 0.01, back + (shadeZ - back) * 0.45),
+      new THREE.Vector3(0, plateY + (bulbY - plateY) * 0.55, shadeZ - 0.005),
+      new THREE.Vector3(0, bulbY - 0.03, shadeZ),
+    ]);
+    return new THREE.TubeGeometry(curve, 24, 0.006, 8, false);
+  }, [plateY, back, shadeZ, bulbY]);
+  useEffect(() => () => arm.dispose(), [arm]);
+  const brass = stdMaterial('#b08d57', 0.3, 0.75, { emissive: '#3a2a14', emissiveIntensity: 0.25 });
+  const halo = lampHalo();
+  const haloS = Math.min(0.9, Math.max(w, h) * 2.2);
+  return (
+    <group>
+      {/* wall plate */}
+      <mesh position={[0, plateY, back + 0.006]} rotation-x={Math.PI / 2} castShadow material={brass}>
+        <cylinderGeometry args={[plateR, plateR, 0.012, 32]} />
+      </mesh>
+      <mesh geometry={arm} material={brass} castShadow />
+      {/* bulb holder and lit bulb */}
+      <mesh position={[0, bulbY - 0.03, shadeZ]} material={brass}>
+        <cylinderGeometry args={[0.014, 0.014, 0.035, 16]} />
+      </mesh>
+      <mesh position={[0, bulbY + 0.012, shadeZ]} material={basicMaterial('#fff4dc')}>
+        <sphereGeometry args={[Math.min(0.028, rt * 0.6), 20, 14]} />
+      </mesh>
+      {/* fabric shade glowing from inside */}
+      <mesh position={[0, shadeY, shadeZ]} castShadow>
+        <cylinderGeometry args={[rt, rb, sh, 40, 1, true]} />
+        <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} emissive="#ffc98a" emissiveIntensity={0.55} />
+      </mesh>
+      {/* thin brass rims top and bottom */}
+      {[
+        [shadeY + sh / 2, rt],
+        [shadeY - sh / 2, rb],
+      ].map(([y, r]) => (
+        <mesh key={y} position={[0, y, shadeZ]} rotation-x={Math.PI / 2} material={brass}>
+          <torusGeometry args={[r, 0.0025, 6, 40]} />
+        </mesh>
+      ))}
+      {/* light pool on the wall */}
+      {/* a view-only effect: not exported, not clickable */}
+      <mesh position={[0, bulbY, back + 0.002]} renderOrder={1} userData={NO_EXPORT} raycast={() => null}>
+        <planeGeometry args={[haloS, haloS * 1.3]} />
+        <meshBasicMaterial map={halo} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
     </group>
   );
 }

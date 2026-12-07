@@ -363,6 +363,17 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         ))}
       </>
     ),
+    wallLamp: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <circle className="ai-w-fill" cx="44" cy="30" r="16" opacity=".25" />
+        <rect className="ai-p" x="8" y="44" width="5" height="14" rx="1.5" />
+        <path className="ai-k" d="M13 51c10 0 18-2 22-8s5-8 5-10" />
+        <path className="ai-o" d="M36 14h16l8 22H28z" />
+        <path className="ai-l" d="M37 41l-3 5M44 42v6M51 41l3 5" />
+        <circle className="ai-w-fill" cx="44" cy="37" r="3" />
+      </>
+    ),
     wallClock: (
       <>
         <path className="ai-fd" d="M6 4v64" />
