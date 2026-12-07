@@ -16,6 +16,8 @@ export interface DeviceProfile {
   maxTexture: number;
   maxBufferMB: number;
   limits: TierLimits;
+  /** stepped down after the GPU timed out (this visit or one in the last days) */
+  reduced?: boolean;
 }
 
 export interface TierLimits {
@@ -42,6 +44,28 @@ const LIMITS: Record<DeviceTier, TierLimits> = {
 };
 
 export const TIER_LABEL: Record<DeviceTier, string> = { high: '高', medium: '中', low: '低' };
+
+/** one tier lighter: smaller textures, shadow maps and sky; path tracing only while the tier allows it */
+export function stepDown(dev: DeviceProfile): DeviceProfile {
+  const tier: DeviceTier = dev.tier === 'high' ? 'medium' : 'low';
+  const limits = { ...LIMITS[tier], pathTracing: dev.limits.pathTracing && LIMITS[tier].pathTracing };
+  limits.maxExportWidth = Math.min(limits.maxExportWidth, dev.limits.maxExportWidth);
+  limits.tileWidth = Math.min(limits.tileWidth, dev.limits.tileWidth);
+  return { ...dev, tier, limits, reduced: true };
+}
+
+const LOST_KEY = 'render-gpu-lost';
+const LOST_DAYS = 7;
+
+/** the GPU timed out in Render Studio: later visits start a tier lighter for a few days */
+export function noteGpuLost() {
+  localStorage.setItem(LOST_KEY, String(Date.now()));
+}
+
+export function gpuLostRecently(): boolean {
+  const t = Number(localStorage.getItem(LOST_KEY));
+  return t > 0 && Date.now() - t < LOST_DAYS * 864e5;
+}
 
 export async function detectDevice(): Promise<DeviceProfile> {
   const nav = navigator as Navigator & { deviceMemory?: number; gpu?: { requestAdapter(o?: object): Promise<GPUAdapterLike | null> } };

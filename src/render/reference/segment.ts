@@ -72,6 +72,9 @@ let wasmOnly = false;
 type Waiter = { resolve: (v: unknown) => void; reject: (e: Error & { gpuLost?: boolean }) => void; onProgress?: (p: Progress) => void };
 const waiting = new Map<number, Waiter>();
 
+/** an AI model is running in the worker now */
+export const aiRunning = () => waiting.size > 0;
+
 export interface Progress {
   status: string;
   file: string;

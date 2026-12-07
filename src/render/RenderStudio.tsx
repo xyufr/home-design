@@ -4,7 +4,8 @@ import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
 import { sceneRooms } from '../lib/rooms';
 import { floorMask } from '../lib/floorMask';
 import { useScene } from '../store/sceneStore';
-import { detectDevice, TIER_LABEL, type DeviceProfile } from './device';
+import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
+import { aiRunning } from './reference/segment';
 import { LIGHTING, loadHdriFile, type LightingPreset } from './environments';
 import { DEFAULT_SETTINGS, RenderEngine, SAMPLE_STEPS, type BenchmarkResult, type RenderMode, type ToneMappingKind, type StudioSettings, type StudioStats, type StudioStatus } from './RenderEngine';
 import { frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
@@ -82,6 +83,15 @@ export function furnitureMeta(scene: Scene): Map<string, FurnitureMeta> {
   return out;
 }
 
+/** what the studio was doing, in the lost-device message */
+const STAGE_TEXT: Partial<Record<StudioStatus['stage'], string>> = {
+  materials: '烘焙增强材质',
+  building: '准备路径追踪',
+  compiling: '编译着色器',
+  rendering: 'Photorealistic 路径追踪',
+  denoising: '降噪',
+};
+
 /** saved studio settings, checked against the current defaults */
 export function restoreSettings(saved: Record<string, unknown> | undefined): StudioSettings {
   const out: StudioSettings = { ...DEFAULT_SETTINGS };
@@ -120,6 +130,9 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   settingsRef.current = settings;
   const saveTimer = useRef(0);
   const [status, setStatus] = useState<StudioStatus>({ stage: 'idle', samples: 0, target: 0, progress: null });
+  /** the stage now, for the lost-device message */
+  const statusRef = useRef(status);
+  statusRef.current = status;
   const [stats, setStats] = useState<StudioStats>(EMPTY_STATS);
   const [ready, setReady] = useState(false);
   /** engines started so far: each lost GPU device starts the next one */
@@ -192,20 +205,26 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     const lost = lostRef.current;
     (async () => {
       let dev = await detectDevice();
+      // a tier lighter after a GPU timeout: on this visit, or on one in the last days
+      if (lost === 1 || (lost === 0 && gpuLostRecently())) dev = stepDown(dev);
       // lost twice: WebGL 2 keeps the studio going on this GPU, without path tracing
-      if (lost >= 2 && dev.webgpu) dev = { ...dev, webgpu: false, limits: { ...dev.limits, pathTracing: false } };
+      if (lost >= 2 && dev.webgpu) dev = { ...dev, webgpu: false, reduced: true, limits: { ...dev.limits, pathTracing: false } };
       if (!alive) return;
       setDevice(dev);
       engine = new RenderEngine(canvasRef.current!, dev, setStatus, setStats);
       engine.onDeviceLost = (message) => {
         if (!alive) return;
         lostRef.current++;
+        noteGpuLost();
         const again = lostRef.current >= 2;
-        console.warn('Render Studio: GPU device lost', message);
+        const doing = [STAGE_TEXT[statusRef.current.stage], aiRunning() ? 'AI 识别' : ''].filter(Boolean).join('、');
+        // the driver's own words are for the console; the visitor gets what happened and what was done
+        console.warn('Render Studio: GPU device lost', { doing, message });
         setError(
-          again
-            ? `显卡再次超时、GPU 设备丢失（${message || '原因未知'}）。已改用 WebGL 2 重新启动渲染器：可继续预览与 Enhanced，Photorealistic 路径追踪不可用。`
-            : `显卡超时、GPU 设备丢失（${message || '原因未知'}）。已自动重新启动渲染器并切回实时模式。若在 Photorealistic 时发生，可降低采样数或分辨率；若在 AI 识别时发生，可先切到实时再识别。`,
+          `显卡超时，Windows / 驱动重置了显卡${doing ? `（当时正在${doing}）` : ''}。` +
+            (again
+              ? '渲染器已改用 WebGL 2 重新启动：可继续实时与 Enhanced 预览，Photorealistic 不可用。'
+              : '渲染器已自动重启：切回实时模式，并降低纹理与阴影精度以减轻显卡负担（之后几天也按较低精度启动）。'),
         );
         setReady(false);
         setSettings((x) => ({ ...x, mode: 'realtime' }));
@@ -558,7 +577,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        {device && <span className="muted small">本机 GPU · 性能等级 {TIER_LABEL[device.tier]}{device.webgpu ? '' : ' · 无 WebGPU'}</span>}
+        {device && <span className="muted small" title={device.reduced ? '显卡曾超时：已自动降低纹理、阴影与天空精度，7 天后恢复' : undefined}>本机 GPU · 性能等级 {TIER_LABEL[device.tier]}{device.reduced ? '（显卡超时后已降低）' : ''}{device.webgpu ? '' : ' · 无 WebGPU'}</span>}
         <div className="spacer" />
         <button
           onClick={() => {
