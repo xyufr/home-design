@@ -1,5 +1,6 @@
 import { assetsDb, cacheDb, kv } from '../../lib/db';
 import type { Library, LibraryMaterial } from './types';
+import { pick, t } from '../../i18n';
 
 /**
  * The material library: public/materials/library.json plus its CC0 textures,
@@ -32,12 +33,23 @@ export interface LoadedMaps {
 
 let library: Promise<Library> | null = null;
 
+/** library.json gives each name in Chinese (`label`) and English (`labelEn`): `label` then follows the UI language */
+function localiseLabel(entry: { label: string; labelEn?: string }) {
+  const zh = entry.label;
+  const en = entry.labelEn ?? zh;
+  Object.defineProperty(entry, 'label', { get: () => pick(en, zh), enumerable: true, configurable: true });
+}
+
 export function loadLibrary(): Promise<Library> {
   if (!library) {
     library = fetch(LIBRARY_URL)
       .then((r) => {
-        if (!r.ok) throw new Error(`材质库读取失败 ${r.status}`);
+        if (!r.ok) throw new Error(t('engine.libraryFailed', { status: r.status }));
         return r.json() as Promise<Library>;
+      })
+      .then((lib) => {
+        for (const entry of [...lib.materials, ...lib.hdri]) localiseLabel(entry);
+        return lib;
       })
       .catch((e) => {
         library = null;

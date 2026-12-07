@@ -6,6 +6,7 @@ import { buildWorkflow, colabNotebook, comfyReadme, constraints, RUN_SCRIPT, saf
 import type { IdLegendEntry } from './storage';
 import { photoBlob } from './storage';
 import type { ReferencePhoto } from './types';
+import { t } from '../../i18n';
 
 /**
  * Control maps of the current studio view, for ControlNet and for checking:
@@ -31,8 +32,8 @@ const png = (u: Uint8Array) => new Blob([u as BlobPart], { type: 'image/png' });
 export async function controlMaps(engine: RenderEngine, width: number, height: number, samples: number, onProgress: (f: number, step: string) => void, signal: AbortSignal): Promise<ControlMaps> {
   onProgress(0, 'RGB');
   const rgb = (await engine.exportImage(width, height, samples, (d) => onProgress(d * 0.6, 'RGB'), signal)).blob;
-  if (signal.aborted) throw new DOMException('已取消', 'AbortError');
-  onProgress(0.62, '通道');
+  if (signal.aborted) throw new DOMException(t('engine.cancelled'), 'AbortError');
+  onProgress(0.62, t('engine.step.passesShort'));
   const p = await engine.renderPasses(width, height, ['albedo', 'normalView', 'depth', 'id']);
   const { bottomUp } = p;
 
@@ -65,7 +66,7 @@ export async function controlMaps(engine: RenderEngine, width: number, height: n
   }
   ctx.putImageData(out, 0, 0);
   const cannyPng = await c.convertToBlob({ type: 'image/png' });
-  onProgress(1, '完成');
+  onProgress(1, t('engine.step.done'));
   return { width, height, rgb, depth, canny: cannyPng, normal, albedo, objectId, legend: p.legend };
 }
 

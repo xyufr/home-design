@@ -22,6 +22,7 @@ import { zip, type ZipEntry } from '../lib/zip';
 import { ReferenceSurfaces } from './reference/surfaces';
 import type { ResolvedReference } from './reference/types';
 import type { IdLegendEntry } from './reference/storage';
+import { t } from '../i18n';
 
 /** passes renderPasses can make: linear albedo, world / view normals, view depth (metres), object ids */
 export type AovKind = 'albedo' | 'normal' | 'normalView' | 'depth' | 'id';
@@ -754,7 +755,7 @@ export class RenderEngine {
     this.walls.cut = ids;
     if (!this.room || (same && !force)) return;
     applyCutaway(this.room, ids, this.settings.cutaway);
-    this.trace('墙体剖切', (pt) => pt.updateTransforms());
+    this.trace(t('engine.reason.cutaway'), (pt) => pt.updateTransforms());
     this.dirty = true;
   }
 
@@ -762,7 +763,7 @@ export class RenderEngine {
     this.dirty = true;
     const ceiling = this.updateCeiling();
     if (ceiling) this.syncWindowPortals();
-    this.trace('相机', (pt) => {
+    this.trace(t('engine.reason.camera'), (pt) => {
       if (ceiling) {
         pt.updateTransforms();
         pt.updateLights();
@@ -806,7 +807,7 @@ export class RenderEngine {
     if (changed('cutaway') && this.room) this.setCutWalls(this.walls.cut, true);
     if (changed('ceiling') && this.updateCeiling()) {
       this.syncWindowPortals();
-      this.trace('天花板', (pt) => {
+      this.trace(t('engine.reason.ceiling'), (pt) => {
         pt.updateTransforms();
         pt.updateLights();
       });
@@ -825,7 +826,7 @@ export class RenderEngine {
     if (changed('environment')) await this.loadEnvironment(s.environment);
     if (changed('ground')) {
       this.ground.position.y = s.ground ? -0.002 : AWAY;
-      this.trace('地面', (pt) => pt.updateTransforms());
+      this.trace(t('engine.reason.ground'), (pt) => pt.updateTransforms());
     }
     // the sky depends only on the preset and the sun's direction (the sun itself is a light)
     const skyChanged = changed('lighting', 'sunAzimuth', 'sunElevation', 'environment');
@@ -838,7 +839,7 @@ export class RenderEngine {
       if (changed('samples')) this.completeFired = false;
       if (changed('bounces')) {
         this.pathTracer.maxBounces = s.bounces;
-        this.trace('反弹次数', (pt) => pt.reset());
+        this.trace(t('engine.reason.bounces'), (pt) => pt.reset());
       }
       if (changed('denoise')) this.applyDenoiser();
       if (changed('samples') && s.mode === 'photo') this.setStatus({ ...this.status, target: s.samples, stage: this.pathTracer.pause ? 'paused' : 'rendering' });
@@ -944,11 +945,11 @@ export class RenderEngine {
       };
       if (this.sky) this.skyTimer = window.setTimeout(build, 120);
       else build();
-      this.trace('灯光', (pt) => pt.updateLights());
+      this.trace(t('engine.reason.lights'), (pt) => pt.updateLights());
     } else {
       // one restart for lights and environment together
       this.applyEnvironment(false);
-      this.trace('灯光', (pt) => {
+      this.trace(t('engine.reason.lights'), (pt) => {
         pt.updateLights();
         pt.updateEnvironment();
       });
@@ -966,7 +967,7 @@ export class RenderEngine {
     this.scene.background = realtime ? EDITOR_BACKGROUND : s.showBackground && this.sky ? this.sky : NO_BACKGROUND;
     this.scene.backgroundIntensity = s.envIntensity;
     this.scene.backgroundRotation.copy(rot);
-    if (trace) this.trace('环境光', (pt) => pt.updateEnvironment());
+    if (trace) this.trace(t('engine.reason.environment'), (pt) => pt.updateEnvironment());
     this.dirty = true;
   }
 
@@ -1003,7 +1004,7 @@ export class RenderEngine {
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
         console.warn('material engine failed', e);
-        this.stats.degraded = `材质增强失败：${(e as Error).message}`;
+        this.stats.degraded = t('engine.materialsFailed', { msg: (e as Error).message });
       } finally {
         if (this.enhanceAbort === ctrl) this.enhanceAbort = null;
       }
@@ -1022,7 +1023,7 @@ export class RenderEngine {
         this.pathScene = false;
         if (this.settings.mode === 'photo') await this.startPath();
       } else if (this.pathTracer && this.pathScene) {
-        this.trace('材质', (pt) => pt.updateMaterials());
+        this.trace(t('engine.reason.materials'), (pt) => pt.updateMaterials());
         this.setStatus({ stage: 'rendering', samples: 0, target: this.settings.samples, progress: 0 });
       } else this.setStatus({ stage: 'idle', samples: 0, target: 0, progress: null });
     };
@@ -1096,7 +1097,7 @@ export class RenderEngine {
       this.floorMesh.material = this.floorOriginal;
     }
     this.measureScene();
-    this.trace('材质切换', (pt) => pt.updateMaterials());
+    this.trace(t('engine.reason.materialSwitch'), (pt) => pt.updateMaterials());
     this.dirty = true;
   }
 
@@ -1108,7 +1109,7 @@ export class RenderEngine {
       p = (async () => {
         const lib = await loadLibrary();
         const entry = lib.hdri.find((h) => h.id === id);
-        if (!entry) throw new Error(`没有这个 HDRI：${id}`);
+        if (!entry) throw new Error(t('engine.noHdri', { id }));
         this.hdriSun.set(id, entry.sunInImage);
         const tex = (await new HDRLoader().loadAsync(`/materials/hdri/${id}.hdr`)) as THREE.DataTexture;
         tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -1157,13 +1158,13 @@ export class RenderEngine {
     c.height = bitmap.height;
     c.getContext('2d')!.drawImage(bitmap, 0, 0);
     bitmap.close();
-    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('截图失败'))), 'image/png'));
+    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error(t('engine.captureFailed')))), 'image/png'));
   }
 
   // ---------------------------------------------------------------- path tracing
 
   private async startPath() {
-    if (!this.pathTracingAvailable) throw new Error('此设备不支持照片级渲染（需要 WebGPU）');
+    if (!this.pathTracingAvailable) throw new Error(t('engine.needWebgpu'));
     if (!this.pathTracer) {
       const pt = new WebGPUPathTracer(this.renderer);
       pt.addEventListener('progress', (e) => {
@@ -1213,7 +1214,7 @@ export class RenderEngine {
       this.scene.updateMatrixWorld(true);
       await pt.setScene(this.scene, this.camera);
       this.pathScene = true;
-    } else this.trace('切换到 Photorealistic', (p) => p.reset());
+    } else this.trace(t('engine.reason.toPhoto'), (p) => p.reset());
     this.meter.last = 0;
   }
 
@@ -1228,7 +1229,7 @@ export class RenderEngine {
       this.denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: weights, useAuxiliaryBuffers: true, maxTileSize: this.device.tier === 'high' ? 1024 : 512 });
       this.denoiser.addEventListener('error', (e) => {
         console.warn('denoiser failed', (e as unknown as { error: Error }).error);
-        this.stats.degraded = '降噪器加载失败，显示未降噪的图像';
+        this.stats.degraded = t('engine.denoiserFailed');
       });
     }
     pt.setDenoiser(want ? this.denoiser : null);
@@ -1334,7 +1335,7 @@ export class RenderEngine {
     const need = Math.min(16, this.settings.samples);
     pt.pause = false;
     while (this.status.samples < need && !pt.complete) {
-      if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+      if (signal.aborted) throw new DOMException(t('engine.cancelled'), 'AbortError');
       pt.renderSample();
       await new Promise(requestAnimationFrame);
     }
@@ -1356,7 +1357,7 @@ export class RenderEngine {
   }
 
   restart() {
-    this.trace('重新采样', (pt) => {
+    this.trace(t('engine.reason.resample'), (pt) => {
       pt.pause = false;
       pt.reset();
     });
@@ -1476,7 +1477,7 @@ export class RenderEngine {
     if (this.settings.mode === 'enhanced' && this.aoEnabled && this.stats.fps > 0 && this.stats.fps < 20 && this.controls) {
       if (++this.slowSeconds >= 3) {
         this.aoEnabled = false;
-        this.stats.degraded = '帧率过低，已关闭环境光遮蔽（AO）';
+        this.stats.degraded = t('engine.aoOff');
         this.dirty = true;
       }
     } else this.slowSeconds = 0;
@@ -1537,7 +1538,7 @@ export class RenderEngine {
       this.camera.aspect = width / height;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+          if (signal.aborted) throw new DOMException(t('engine.cancelled'), 'AbortError');
           const x = c * tw;
           const y = r * th;
           const w = Math.min(tw, width - x);
@@ -1560,7 +1561,7 @@ export class RenderEngine {
             pt.updateCamera();
             pt.reset();
             while (!pt.complete) {
-              if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+              if (signal.aborted) throw new DOMException(t('engine.cancelled'), 'AbortError');
               pt.renderSample();
               // sampling is ~90 % of a tile's time, denoising the rest
               const st = this.status;
@@ -1582,7 +1583,7 @@ export class RenderEngine {
           await new Promise(requestAnimationFrame);
         }
       }
-      const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error('图片编码失败'))), 'image/png'));
+      const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error(t('engine.encodeFailed')))), 'image/png'));
       return {
         blob,
         seconds: (performance.now() - started) / 1000,
@@ -1623,12 +1624,12 @@ export class RenderEngine {
     const files: ZipEntry[] = [];
     const s = this.settings;
 
-    const render = await this.exportImage(width, height, s.samples, (d) => onProgress(d * 0.7, '渲染图片'), signal);
+    const render = await this.exportImage(width, height, s.samples, (d) => onProgress(d * 0.7, t('engine.step.render')), signal);
     files.push({ name: 'render.png', data: new Uint8Array(await render.blob.arrayBuffer()) });
 
-    onProgress(0.72, '渲染通道');
+    onProgress(0.72, t('engine.step.passes'));
     const aov = await this.renderPasses(width, height);
-    if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+    if (signal.aborted) throw new DOMException(t('engine.cancelled'), 'AbortError');
     const { albedo, normal, depth, bottomUp } = aov;
     files.push({ name: 'albedo.png', data: await floatToPng(albedo, width, height, bottomUp, (r, g, b, a) => [linearToSrgb(r), linearToSrgb(g), linearToSrgb(b), a > 0 ? 1 : 0]) });
     // world normal in Blender coordinates (x, −z, y), 0.5 + 0.5·n
@@ -1642,11 +1643,11 @@ export class RenderEngine {
     }) });
     files.push({ name: 'depth.hdr', data: encodeRgbe(depth, width, height, bottomUp) });
 
-    onProgress(0.8, '导出场景 GLB');
+    onProgress(0.8, t('engine.step.glb'));
     files.push({ name: 'scene.glb', data: new Uint8Array(await this.sceneGlb()) });
-    if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+    if (signal.aborted) throw new DOMException(t('engine.cancelled'), 'AbortError');
 
-    onProgress(0.92, '环境贴图');
+    onProgress(0.92, t('engine.step.env'));
     const env = await this.environmentFile();
     if (env) files.push({ name: 'environment.hdr', data: env.data });
 
@@ -1693,7 +1694,7 @@ export class RenderEngine {
     files.push({ name: 'scene.json', data: JSON.stringify(json, null, 2) });
     files.push({ name: 'render_cycles.py', data: CYCLES_SCRIPT });
     files.push({ name: 'README.md', data: readme(json) });
-    onProgress(1, '打包');
+    onProgress(1, t('engine.step.pack'));
     return { blob: zip(files), seconds: (performance.now() - started) / 1000, files: files.map((f) => f.name) };
   }
 
@@ -1714,8 +1715,8 @@ export class RenderEngine {
     const legend: IdLegendEntry[] = [];
     const idColor = new Map<string, THREE.Color>();
     const idOf = (mesh: THREE.Object3D): { key: string; kind: IdLegendEntry['kind']; name: string } => {
-      if (mesh === this.ceiling) return { key: 'ceiling', kind: 'ceiling', name: '天花板' };
-      if (mesh.name === 'room-floor') return { key: 'floor', kind: 'floor', name: '地板' };
+      if (mesh === this.ceiling) return { key: 'ceiling', kind: 'ceiling', name: t('engine.part.ceiling') };
+      if (mesh.name === 'room-floor') return { key: 'floor', kind: 'floor', name: t('engine.part.floor') };
       let wall: string | null = null;
       for (let p: THREE.Object3D | null = mesh; p; p = p.parent) {
         const fid = p.userData.furnitureId as string | undefined;
@@ -1723,11 +1724,11 @@ export class RenderEngine {
           const meta = this.furniture.get(fid);
           return { key: `f:${fid}`, kind: 'furniture', name: meta?.name ?? fid };
         }
-        if (p.parent?.userData.wallId && p !== p.parent.children[0]) return { key: `o:${p.parent.userData.wallId}`, kind: 'opening', name: '门窗' };
+        if (p.parent?.userData.wallId && p !== p.parent.children[0]) return { key: `o:${p.parent.userData.wallId}`, kind: 'opening', name: t('engine.part.opening') };
         if (p.userData.wallId && !wall) wall = p.userData.wallId;
       }
-      if (wall) return { key: 'walls', kind: 'wall', name: '墙体' };
-      return { key: 'other', kind: 'other', name: '其他' };
+      if (wall) return { key: 'walls', kind: 'wall', name: t('engine.part.walls') };
+      return { key: 'other', kind: 'other', name: t('engine.part.other') };
     };
     const FIXED: Record<string, [number, number, number]> = { walls: [120, 120, 120], floor: [80, 50, 50], ceiling: [120, 120, 80], other: [40, 40, 40] };
     const colorFor = (o: THREE.Object3D) => {
@@ -1840,7 +1841,7 @@ export class RenderEngine {
 
   /** the rendered scene as GLB: walls as cut, the ceiling when shown, the materials in use */
   private async sceneGlb(): Promise<ArrayBuffer> {
-    if (!this.room) throw new Error('场景未载入');
+    if (!this.room) throw new Error(t('engine.noScene'));
     const roots: THREE.Object3D[] = [this.room];
     if (this.ceiling && this.ceilingShown) roots.push(this.ceiling);
     const hidden: THREE.Object3D[] = [];

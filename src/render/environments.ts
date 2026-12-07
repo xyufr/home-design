@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { t } from '../i18n';
 
 /**
  * Lighting for Render Studio: 白天 / 黄昏 / 夜晚, or any .hdr / .exr file.
@@ -32,7 +33,9 @@ export interface Lighting {
 
 export const LIGHTING: Record<LightingPreset, Lighting> = {
   day: {
-    label: '白天',
+    get label() {
+      return t('studio.light.day');
+    },
     sky: { zenith: [0.22, 0.42, 0.88], horizon: [0.85, 0.91, 1.0], ground: [0.22, 0.21, 0.19], gradient: 0.42, glow: [1.8, 1.55, 1.2], glowWidth: 0.09 },
     sunAzimuth: 42,
     sunElevation: 48,
@@ -44,7 +47,9 @@ export const LIGHTING: Record<LightingPreset, Lighting> = {
     roomLights: false,
   },
   dusk: {
-    label: '黄昏',
+    get label() {
+      return t('studio.light.dusk');
+    },
     sky: { zenith: [0.12, 0.18, 0.42], horizon: [1.3, 0.62, 0.32], ground: [0.12, 0.09, 0.08], gradient: 0.3, glow: [3.0, 1.4, 0.6], glowWidth: 0.12 },
     sunAzimuth: 250,
     sunElevation: 10,
@@ -56,7 +61,9 @@ export const LIGHTING: Record<LightingPreset, Lighting> = {
     roomLights: true,
   },
   night: {
-    label: '夜晚',
+    get label() {
+      return t('studio.light.night');
+    },
     sky: { zenith: [0.006, 0.01, 0.03], horizon: [0.025, 0.035, 0.07], ground: [0.005, 0.005, 0.006], gradient: 0.5, glow: [0.03, 0.04, 0.06], glowWidth: 0.05 },
     sunAzimuth: 120,
     sunElevation: 40,
@@ -105,8 +112,12 @@ export interface SceneLightingProfile {
 export const SCENE_LIGHTING_PROFILES: Record<LightingProfile, SceneLightingProfile> = {
   iso: {
     id: 'iso',
-    label: '等距户型',
-    description: '开放顶面柔和自然天光与清晰接触阴影，适合全局俯瞰户型展示',
+    get label() {
+      return t('studio.profile.iso');
+    },
+    get description() {
+      return t('studio.profile.isoDesc');
+    },
     lighting: 'day',
     environment: 'overcast',
     envIntensity: 1.05,
@@ -128,8 +139,12 @@ export const SCENE_LIGHTING_PROFILES: Record<LightingProfile, SceneLightingProfi
   },
   interior: {
     id: 'interior',
-    label: '室内摄影',
-    description: '真实天花板 + 窗户自然采光 + 柔和漫反射与微弱暖色补光（IKEA 室内目录质感）',
+    get label() {
+      return t('studio.profile.interior');
+    },
+    get description() {
+      return t('studio.profile.interiorDesc');
+    },
     lighting: 'day',
     environment: 'overcast',
     envIntensity: 1.45,

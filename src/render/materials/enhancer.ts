@@ -7,6 +7,7 @@ import { loadLibrary, loadMaps, type LoadedMaps } from './library';
 import type { Classification, EnhanceSettings, LibraryMaterial, MaterialChoice } from './types';
 import { applyLook } from '../reference/apply';
 import type { ResolvedReference } from '../reference/types';
+import { t } from '../../i18n';
 
 /**
  * Material enhancement engine. Works on Render Studio's copy of the room:
@@ -441,7 +442,7 @@ export class MaterialEnhancer {
           return { material: out, textures, strategy, used: true };
         }
 
-        if (!maps) throw new Error('材质贴图未载入');
+        if (!maps) throw new Error(t('engine.mapsMissing'));
         const grain = lib.class === 'wood' || lib.class === 'veneer' || (p.anisotropy ?? 0) > 0;
 
         if (strategy === 'tiled') {

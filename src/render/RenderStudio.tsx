@@ -9,7 +9,7 @@ import { aiRunning } from './reference/segment';
 import { LIGHTING, loadHdriFile, SCENE_LIGHTING_PROFILES, type LightingPreset, type LightingProfile } from './environments';
 import { DEFAULT_SETTINGS, RenderEngine, SAMPLE_STEPS, type BenchmarkResult, type RenderMode, type ToneMappingKind, type StudioSettings, type StudioStats, type StudioStatus } from './RenderEngine';
 import { frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
-import { applianceDef } from '../lib/appliances';
+import { applianceDef, itemName } from '../lib/appliances';
 import type { Scene } from '../types/scene';
 import { MaterialPanel } from './MaterialPanel';
 import type { EnhanceReport, FurnitureMeta } from './materials/enhancer';
@@ -20,6 +20,7 @@ import { resolveReference } from './reference/apply';
 import { pickLight } from './reference/lighting';
 import { photoBlob } from './reference/storage';
 import type { LightPatch, ReferenceState } from './reference/types';
+import { t, useLang } from '../i18n';
 
 const PhotoReferenceStudio = lazy(() => import('./reference/PhotoReferenceStudio'));
 
@@ -28,7 +29,6 @@ const PhotoReferenceStudio = lazy(() => import('./reference/PhotoReferenceStudio
  * 实时 / Enhanced / Photorealistic, 白天 / 黄昏 / 夜晚 or an HDRI, four camera
  * presets, PNG export up to 8K (tiled), and a full-scene GLB export.
  */
-const MODE_LABEL: Record<RenderMode, string> = { realtime: '实时', enhanced: 'Enhanced', photo: 'Photorealistic' };
 
 const RESOLUTIONS = [
   { id: '1080p', w: 1920, h: 1080 },
@@ -37,22 +37,12 @@ const RESOLUTIONS = [
   { id: '8K', w: 7680, h: 4320 },
 ] as const;
 
-const MODES: { id: RenderMode; label: string; hint: string }[] = [
-  { id: 'realtime', label: '实时', hint: '与编辑器 3D 视图相同的实时渲染' },
-  { id: 'enhanced', label: 'Enhanced', hint: 'HDRI 环境光、柔和阴影、环境光遮蔽' },
-  { id: 'photo', label: 'Photorealistic', hint: '路径追踪：全局光照、柔和阴影、玻璃反射与折射' },
-];
+const MODES: RenderMode[] = ['realtime', 'enhanced', 'photo'];
 
-const STAGE: Record<StudioStatus['stage'], string> = {
-  idle: '',
-  materials: '材质增强中（分类、烘焙）…',
-  building: '正在构建加速结构…',
-  compiling: '正在编译着色器…',
-  rendering: '路径追踪中',
-  denoising: '降噪中（OIDN）',
-  complete: '完成',
-  paused: '已停止',
-};
+const stageText = (stage: StudioStatus['stage']) => (stage === 'idle' ? '' : t(`studio.stage.${stage}`));
+
+/** the left of the before / after split: what it shows decides both labels */
+type BaselineKind = 'before' | 'original' | 'raw' | 'manual' | 'ai';
 
 const EMPTY_STATS: StudioStats = { fps: 0, samplesPerSecond: 0, elapsed: 0, triangles: 0, meshes: 0, textures: 0, memory: { scene: 0, buffers: 0, pathTracer: 0 }, downscaled: 0, degraded: null, resets: 0, lastReset: '', exposure: 1, ceiling: false };
 
@@ -78,19 +68,14 @@ export function furnitureMeta(scene: Scene): Map<string, FurnitureMeta> {
   for (const f of scene.furniture) {
     const kind = f.source === 'appliance' ? applianceDef(f.catalogId)?.kind : undefined;
     out.set(f.id, { id: f.id, name: f.name, type: f.type, variant: f.variant, source: f.source, kind, materials: f.materials });
-    out.set(`${f.id}#mattress`, { id: `${f.id}#mattress`, name: `${f.name} 床垫`, type: 'Mattress', variant: '', source: 'placeholder', materials: undefined });
+    out.set(`${f.id}#mattress`, { id: `${f.id}#mattress`, name: t('studio.mattressOf', { name: itemName(f) }), type: 'Mattress', variant: '', source: 'placeholder', materials: undefined });
   }
   return out;
 }
 
 /** what the studio was doing, in the lost-device message */
-const STAGE_TEXT: Partial<Record<StudioStatus['stage'], string>> = {
-  materials: '烘焙增强材质',
-  building: '准备路径追踪',
-  compiling: '编译着色器',
-  rendering: 'Photorealistic 路径追踪',
-  denoising: '降噪',
-};
+const doingText = (stage: StudioStatus['stage']) =>
+  stage === 'materials' || stage === 'building' || stage === 'compiling' || stage === 'rendering' || stage === 'denoising' ? t(`studio.doing.${stage}`) : '';
 
 /** saved studio settings, checked against the current defaults */
 export function restoreSettings(saved: Record<string, unknown> | undefined): StudioSettings {
@@ -109,6 +94,8 @@ export function restoreSettings(saved: Record<string, unknown> | undefined): Stu
   return out;
 }
 
+const baselineLabel = (b: { kind: BaselineKind; label?: string }) => (b.kind === 'ai' ? b.label ?? '' : t(`studio.base.${b.kind}`));
+
 /** m:ss for render times */
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
@@ -118,12 +105,13 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const engineRef = useRef<RenderEngine | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [theme, setTheme] = useState<StudioTheme>(studioTheme);
+  useLang(); // re-render on a language switch: `t` below reads the current language
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [settings, setSettings] = useState<StudioSettings>(() => restoreSettings(useScene.getState().scene.render?.studio));
   const [report, setReport] = useState<EnhanceReport | null>(null);
   const [hdris, setHdris] = useState<HdriEntry[]>([]);
   /** before / after: a captured image (left of the split) against the live view */
-  const [baseline, setBaseline] = useState<{ url: string; label: string } | null>(null);
+  const [baseline, setBaseline] = useState<{ url: string; kind: BaselineKind; label?: string } | null>(null);
   const [ab, setAb] = useState<number | null>(null);
   const [abBusy, setAbBusy] = useState(false);
   const settingsRef = useRef(settings);
@@ -144,7 +132,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const [roomIndex, setRoomIndex] = useState(0);
   const [fov, setFov] = useState(50);
   const [compare, setCompare] = useState<number | null>(null);
-  const [exporting, setExporting] = useState<{ label: string; done: number } | null>(null);
+  const [exporting, setExporting] = useState<{ label: string; bundle?: boolean; done: number } | null>(null);
   const [lastExport, setLastExport] = useState<ExportRecord | null>(null);
   const [customName, setCustomName] = useState<string | null>(null);
   const [bench, setBench] = useState<BenchmarkResult[]>([]);
@@ -211,7 +199,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
 
   const applyView = (kind: ViewKind, index: number, syncProfile = false) => {
     const v = cameraFor(kind, index);
-    if (!v || !engineRef.current) return setError(kind === 'room' || kind === 'walk' ? '没有检测到封闭的房间' : '请先打开 3D 视图');
+    if (!v || !engineRef.current) return setError(kind === 'room' || kind === 'walk' ? t('studio.noRooms') : t('studio.open3d'));
     engineRef.current.setView(v);
     setFov(v.fov);
     updateCutaway();
@@ -223,7 +211,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const loadRoom = async () => {
     const engine = engineRef.current;
     const live = getLiveView();
-    if (!engine || !live) return setError('请先打开 3D 视图（分屏或 3D）');
+    if (!engine || !live) return setError(t('studio.open3dSplit'));
     const st = useScene.getState().scene;
     const map = sceneRooms(st);
     const lights = map ? map.rooms.map((r) => ({ x: r.centre.x, y: r.centre.y, area: r.area })) : [];
@@ -250,14 +238,12 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         lostRef.current++;
         noteGpuLost();
         const again = lostRef.current >= 2;
-        const doing = [STAGE_TEXT[statusRef.current.stage], aiRunning() ? 'AI 识别' : ''].filter(Boolean).join('、');
+        const doing = [doingText(statusRef.current.stage), aiRunning() ? t('studio.doing.ai') : ''].filter(Boolean).join(t('studio.doingJoin'));
         // the driver's own words are for the console; the visitor gets what happened and what was done
         console.warn('Render Studio: GPU device lost', { doing, message });
         setError(
-          `显卡超时，Windows / 驱动重置了显卡${doing ? `（当时正在${doing}）` : ''}。` +
-            (again
-              ? '渲染器已改用 WebGL 2 重新启动：可继续实时与 Enhanced 预览，Photorealistic 不可用。'
-              : '渲染器已自动重启：切回实时模式，并降低纹理与阴影精度以减轻显卡负担（之后几天也按较低精度启动）。'),
+          t('studio.gpuLost', { doing: doing ? t('studio.gpuLostDoing', { doing }) : '' }) +
+            (again ? t('studio.gpuLostWebgl') : t('studio.gpuLostRestart')),
         );
         setReady(false);
         setSettings((x) => ({ ...x, mode: 'realtime' }));
@@ -281,7 +267,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         if (start.mode === 'photo' && !dev.limits.pathTracing) setSettings((x) => ({ ...x, mode: 'enhanced' }));
         await engine.update({ mode: start.mode === 'photo' && !dev.limits.pathTracing ? 'enhanced' : start.mode });
       }
-    })().catch((e) => setError(`渲染器初始化失败：${(e as Error).message}`));
+    })().catch((e) => setError(t('studio.initFailed', { msg: (e as Error).message })));
     // once: a restarted engine keeps the reference undo history
     if (!lost) useReference.getState().load();
     const libReady = loadLibrary().then(
@@ -416,13 +402,13 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   };
 
   /** keeps the current picture as the left side of the before / after split */
-  const captureBaseline = async (label: string) => {
+  const captureBaseline = async (kind: BaselineKind) => {
     const engine = engineRef.current;
     if (!engine) return;
     const blob = await engine.capture();
     setBaseline((b) => {
       if (b) URL.revokeObjectURL(b.url);
-      return { url: URL.createObjectURL(blob), label };
+      return { url: URL.createObjectURL(blob), kind };
     });
     setAb(0.5);
   };
@@ -436,7 +422,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       const was = settingsRef.current.material.mode;
       set({ material: { ...settingsRef.current.material, mode: 'original' } });
       await engine.waitForImage();
-      await captureBaseline('Original Material');
+      await captureBaseline('original');
       set({ material: { ...settingsRef.current.material, mode: was === 'original' ? 'enhanced' : was } });
     } finally {
       setAbBusy(false);
@@ -465,7 +451,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         material: { ...saved.material, mode: 'original' },
       });
       await engine.waitForImage();
-      await captureBaseline('优化前');
+      await captureBaseline('before');
     } finally {
       await engine.update({ ...saved, material: { ...saved.material, mode: 'enhanced' } });
       if (saved.material.mode !== 'enhanced') setMaterial({ mode: 'enhanced' });
@@ -501,8 +487,8 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.fillRect(splitX - 1, 0, 2, h);
       // corner labels
-      const leftLabel = baseline.label;
-      const rightLabel = baseline.label === '优化前' ? '优化后（PBR + 自然光）' : baseline.label === 'Original Material' ? 'Enhanced Material' : '当前渲染';
+      const leftLabel = baselineLabel(baseline);
+      const rightLabel = baseline.kind === 'before' ? t('studio.right.before') : baseline.kind === 'original' ? t('studio.right.original') : t('studio.right.currentRender');
       const drawTag = (text: string, x: number, align: 'left' | 'right') => {
         ctx.font = `600 ${Math.max(14, Math.round(h * 0.022))}px system-ui, -apple-system, sans-serif`;
         const padX = 12;
@@ -518,7 +504,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       };
       drawTag(leftLabel, 16, 'left');
       drawTag(rightLabel, w - 16, 'right');
-      const png = await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('对比图编码失败'))), 'image/png'));
+      const png = await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error(t('studio.compareEncodeFailed')))), 'image/png'));
       download(png, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-compare.png`);
     } finally {
       beforeBmp.close();
@@ -541,7 +527,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       await engine.setReference(null);
       await engine.update({ ...((st.lightApplied?.before ?? {}) as Partial<StudioSettings>), material: { ...settingsRef.current.material, mode: 'original' } });
       await engine.waitForImage();
-      await captureBaseline('原始渲染');
+      await captureBaseline('raw');
     } finally {
       await engine.update({ ...settingsRef.current, material: { ...settingsRef.current.material, mode: 'enhanced' } });
       if (settingsRef.current.material.mode !== 'enhanced') setMaterial({ mode: 'enhanced' });
@@ -554,7 +540,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const showAiResult = (blob: Blob, label: string) => {
     setBaseline((b) => {
       if (b) URL.revokeObjectURL(b.url);
-      return { url: URL.createObjectURL(blob), label };
+      return { url: URL.createObjectURL(blob), kind: 'ai', label };
     });
     setAb(0.5);
     setRefOpen(false);
@@ -574,7 +560,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       setCustomName(file.name);
       setSettings((s) => ({ ...s, lighting: 'custom' }));
     } catch (e) {
-      setError(`HDRI 读取失败：${(e as Error).message}`);
+      setError(t('studio.hdriFailed', { msg: (e as Error).message }));
     }
   };
 
@@ -597,7 +583,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       download(res.blob, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-${settings.mode}-${r.id}.png`);
       setLastExport({ label: r.id, mode: settings.mode, seconds: res.seconds, tiles: res.tiles, samples: settings.mode === 'photo' ? settings.samples : null, minSamples: res.minSamples, denoised: res.denoised });
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError(`导出失败：${(e as Error).message}`);
+      if ((e as Error).name !== 'AbortError') setError(t('studio.exportFailed', { msg: (e as Error).message }));
     } finally {
       abortRef.current = null;
       setExporting(null);
@@ -611,13 +597,13 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     if (!engine || exporting) return;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setExporting({ label: `Blender 场景包 ${r.id}`, done: 0 });
+    setExporting({ label: t('studio.bundle', { res: r.id }), bundle: true, done: 0 });
     try {
-      const res = await engine.exportBundle(r.w, r.h, (done, step) => setExporting({ label: `Blender 场景包 ${r.id} · ${step}`, done }), ctrl.signal);
+      const res = await engine.exportBundle(r.w, r.h, (done, step) => setExporting({ label: `${t('studio.bundle', { res: r.id })} · ${step}`, bundle: true, done }), ctrl.signal);
       download(res.blob, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-blender-${r.id}.zip`);
-      setLastExport({ label: `Blender 场景包 ${r.id}（${(res.blob.size / 2 ** 20).toFixed(0)} MB）`, mode: settings.mode, seconds: res.seconds, tiles: 1, samples: settings.mode === 'photo' ? settings.samples : null, minSamples: null, denoised: false });
+      setLastExport({ label: t('studio.bundleSize', { res: r.id, mb: (res.blob.size / 2 ** 20).toFixed(0) }), mode: settings.mode, seconds: res.seconds, tiles: 1, samples: settings.mode === 'photo' ? settings.samples : null, minSamples: null, denoised: false });
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError(`导出 Blender 场景包失败：${(e as Error).message}`);
+      if ((e as Error).name !== 'AbortError') setError(t('studio.bundleFailed', { msg: (e as Error).message }));
     } finally {
       abortRef.current = null;
       setExporting(null);
@@ -628,7 +614,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     try {
       await exportSceneGlb(scene.name);
     } catch (e) {
-      setError(`导出 GLB 失败：${(e as Error).message}`);
+      setError(t('studio.glbFailed', { msg: (e as Error).message }));
     }
   };
 
@@ -683,17 +669,17 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         <div className="seg">
           {MODES.map((m) => (
             <button
-              key={m.id}
-              className={settings.mode === m.id ? 'active' : ''}
-              disabled={!ready || !!exporting || (m.id === 'photo' && !canPhoto)}
-              title={m.id === 'photo' && !canPhoto ? '此设备不支持（需要 WebGPU 及足够的显存）' : m.hint}
-              onClick={() => set({ mode: m.id })}
+              key={m}
+              className={settings.mode === m ? 'active' : ''}
+              disabled={!ready || !!exporting || (m === 'photo' && !canPhoto)}
+              title={m === 'photo' && !canPhoto ? t('studio.photoUnsupported') : t(`studio.modeHint.${m}`)}
+              onClick={() => set({ mode: m })}
             >
-              {m.label}
+              {t(`studio.mode.${m}`)}
             </button>
           ))}
         </div>
-        {device && <span className="muted small" title={device.reduced ? '显卡曾超时：已自动降低纹理、阴影与天空精度，7 天后恢复' : undefined}>本机 GPU · 性能等级 {TIER_LABEL[device.tier]}{device.reduced ? '（显卡超时后已降低）' : ''}{device.webgpu ? '' : ' · 无 WebGPU'}</span>}
+        {device && <span className="muted small" title={device.reduced ? t('studio.reducedTitle') : undefined}>{t('studio.deviceTier', { tier: TIER_LABEL[device.tier] })}{device.reduced ? t('studio.deviceReduced') : ''}{device.webgpu ? '' : t('studio.noWebgpu')}</span>}
         <div className="spacer" />
         <button
           onClick={() => {
@@ -701,11 +687,11 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             setTheme(next);
             saveStudioTheme(next);
           }}
-          title="切换渲染界面的浅色 / 深色样式"
+          title={t('studio.themeTitle')}
         >
-          {theme === 'dark' ? '浅色界面' : '深色界面'}
+          {theme === 'dark' ? t('studio.themeLight') : t('studio.themeDark')}
         </button>
-        <button onClick={onClose} disabled={!!exporting} title="Esc">关闭</button>
+        <button onClick={onClose} disabled={!!exporting} title="Esc">{t('studio.close')}</button>
       </header>
 
       <div className="studio-body">
@@ -714,37 +700,37 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           <canvas key={generation} ref={canvasRef} />
           {photo && compare !== null && canvasRef.current && (
             <div className="studio-compare" style={{ left: canvasRef.current.offsetLeft, top: canvasRef.current.offsetTop, width: canvasRef.current.offsetWidth, height: canvasRef.current.offsetHeight }}>
-              <span className="tag left">降噪前</span>
-              <span className="tag right">降噪后</span>
-              <div className="handle" style={{ left: `${compare * 100}%` }} onPointerDown={dragSplit} title="拖动对比" />
+              <span className="tag left">{t('studio.beforeDenoise')}</span>
+              <span className="tag right">{t('studio.afterDenoise')}</span>
+              <div className="handle" style={{ left: `${compare * 100}%` }} onPointerDown={dragSplit} title={t('studio.dragCompare')} />
             </div>
           )}
           {ab !== null && baseline && canvasRef.current && (
             <div className="studio-compare" style={{ left: canvasRef.current.offsetLeft, top: canvasRef.current.offsetTop, width: canvasRef.current.offsetWidth, height: canvasRef.current.offsetHeight }}>
               <img src={baseline.url} alt="" className="studio-baseline" style={{ clipPath: `inset(0 ${(1 - ab) * 100}% 0 0)` }} />
-              <span className="tag left">{baseline.label}</span>
-              <span className="tag right">{baseline.label === '优化前' ? '优化后（PBR + 自然光）' : baseline.label === 'Original Material' ? (settings.material.mode === 'enhanced' ? 'Enhanced Material' : '当前') : baseline.label === '原始渲染' ? '参考照片增强' : baseline.label.startsWith('AI') ? '当前渲染（3D 场景未改动）' : '当前'}</span>
-              <div className="handle" style={{ left: `${ab * 100}%` }} onPointerDown={(e) => dragAb(e)} title="拖动对比" />
+              <span className="tag left">{baselineLabel(baseline)}</span>
+              <span className="tag right">{baseline.kind === 'before' ? t('studio.right.before') : baseline.kind === 'original' ? (settings.material.mode === 'enhanced' ? t('studio.right.original') : t('studio.right.current')) : baseline.kind === 'raw' ? t('studio.right.raw') : baseline.kind === 'ai' ? t('studio.right.ai') : t('studio.right.current')}</span>
+              <div className="handle" style={{ left: `${ab * 100}%` }} onPointerDown={(e) => dragAb(e)} title={t('studio.dragCompare')} />
             </div>
           )}
-          {pip && <img className="studio-pip" src={pip.url} alt="参考照片" title="参考照片（仅显示）" />}
+          {pip && <img className="studio-pip" src={pip.url} alt={t('studio.refPhoto')} title={t('studio.refPhotoTitle')} />}
           <div className="studio-status">
             {photo ? (
               <>
-                <span>{STAGE[status.stage]}</span>
+                <span>{stageText(status.stage)}</span>
                 {sampling && (
                   <>
                     <div className="studio-progress"><div style={{ width: `${status.stage === 'denoising' ? (status.progress ?? 0) * 100 : pct}%` }} /></div>
                     <span className="mono">
                       {Math.floor(status.samples)} / {status.target} spp
-                      {status.stage === 'complete' && status.minSamples != null ? `（每像素最少 ${status.minSamples}）` : ''}
+                      {status.stage === 'complete' && status.minSamples != null ? t('studio.minSamples', { n: status.minSamples }) : ''}
                     </span>
-                    {status.renderSeconds != null && <span className="mono">用时 {clock(status.renderSeconds)}</span>}
-                    {status.stage === 'rendering' && status.etaSeconds != null && <span className="mono muted">剩余 ≈ {clock(status.etaSeconds)}</span>}
+                    {status.renderSeconds != null && <span className="mono">{t('studio.elapsed', { t: clock(status.renderSeconds) })}</span>}
+                    {status.stage === 'rendering' && status.etaSeconds != null && <span className="mono muted">{t('studio.eta', { t: clock(status.etaSeconds) })}</span>}
                     {status.stage === 'denoising' && <span className="mono">{Math.round((status.progress ?? 0) * 100)}%</span>}
-                    {status.stage === 'complete' && <span className="muted">{status.denoised ? '已降噪' : '未降噪'}</span>}
+                    {status.stage === 'complete' && <span className="muted">{status.denoised ? t('studio.denoised') : t('studio.notDenoised')}</span>}
                     {status.stage !== 'complete' && status.stage !== 'denoising' && (
-                      <button className="small-btn" onClick={() => engineRef.current?.setPaused(status.stage !== 'paused')}>{status.stage === 'paused' ? '继续' : '停止'}</button>
+                      <button className="small-btn" onClick={() => engineRef.current?.setPaused(status.stage !== 'paused')}>{status.stage === 'paused' ? t('studio.resume') : t('studio.stop')}</button>
                     )}
                   </>
                 )}
@@ -752,36 +738,36 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
               </>
             ) : status.stage === 'materials' ? (
               <>
-                <span>{STAGE.materials}</span>
+                <span>{stageText('materials')}</span>
                 <div className="studio-progress"><div style={{ width: `${(status.progress ?? 0) * 100}%` }} /></div>
               </>
             ) : (
-              <span>{ready ? `${settings.mode === 'realtime' ? '实时' : 'Enhanced'} · 拖动旋转、滚轮缩放、右键平移` : '正在准备…'}</span>
+              <span>{ready ? t('studio.navHint', { mode: t(settings.mode === 'realtime' ? 'studio.mode.realtime' : 'studio.mode.enhanced') }) : t('studio.preparing')}</span>
             )}
           </div>
           <div className="studio-stats mono">
-            <span>{photo ? `${stats.samplesPerSecond.toFixed(1)} spp/s · ${stats.elapsed.toFixed(1)} s` : stats.fps ? `${Math.round(stats.fps)} FPS` : '静止（按需渲染）'}</span>
-            <span>{(stats.triangles / 1000).toFixed(0)}k 三角面 · {stats.textures} 纹理</span>
+            <span>{photo ? `${stats.samplesPerSecond.toFixed(1)} spp/s · ${stats.elapsed.toFixed(1)} s` : stats.fps ? `${Math.round(stats.fps)} FPS` : t('studio.idle')}</span>
+            <span>{t('studio.trisTextures', { k: (stats.triangles / 1000).toFixed(0), n: stats.textures })}</span>
             <span>GPU ≈ {mem.toFixed(0)} MB</span>
           </div>
           {exporting && (
             <div className="studio-exporting">
-              <div>正在导出 {exporting.label}{exporting.label.startsWith('Blender') ? '' : ' 图片'}… {Math.round(exporting.done * 100)}%</div>
+              <div>{t(exporting.bundle ? 'studio.exportingBundle' : 'studio.exportingImage', { label: exporting.label, pct: Math.round(exporting.done * 100) })}</div>
               <div className="studio-progress wide"><div style={{ width: `${exporting.done * 100}%` }} /></div>
-              <button onClick={() => abortRef.current?.abort()}>取消渲染</button>
+              <button onClick={() => abortRef.current?.abort()}>{t('studio.cancelRender')}</button>
             </div>
           )}
           {error && (
             <div className="error-box studio-error">
               <span>{error}</span>
-              <button onClick={() => setError(null)}>知道了</button>
+              <button onClick={() => setError(null)}>{t('studio.ok')}</button>
             </div>
           )}
         </div>
 
         <aside className="studio-panel">
           <section>
-            <h3>视角</h3>
+            <h3>{t('studio.view')}</h3>
             <div className="seg studio-seg">
               {(Object.keys(VIEW_LABEL) as ViewKind[]).map((k) => (
                 <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; applyView(k, roomIndex, true); }}>
@@ -791,32 +777,32 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             </div>
             {roomChoice && rooms && (
               <label className="studio-field">
-                <span>房间</span>
+                <span>{t('studio.room')}</span>
                 <select value={roomIndex} onChange={(e) => { const i = +e.target.value; setRoomIndex(i); viewRef.current.roomIndex = i; applyView(view, i); }}>
                   {rooms.rooms.map((r) => <option key={r.index} value={r.index}>{r.name} · {r.area.toFixed(1)} m²</option>)}
                 </select>
               </label>
             )}
             <label className="studio-field">
-              <span>前方墙体</span>
+              <span>{t('studio.frontWalls')}</span>
               <select value={settings.cutaway} disabled={view === 'walk'} onChange={(e) => set({ cutaway: e.target.value as StudioSettings['cutaway'] })}>
-                <option value="lower">降低</option>
-                <option value="hide">隐藏</option>
-                <option value="none">实体</option>
+                <option value="lower">{t('studio.cut.lower')}</option>
+                <option value="hide">{t('studio.cut.hide')}</option>
+                <option value="none">{t('studio.cut.none')}</option>
               </select>
             </label>
             <label className="studio-field">
-              <span>天花板 <b className="muted">{stats.ceiling ? '显示中' : '隐藏中'}</b></span>
+              <span>{t('studio.ceiling')} <b className="muted">{stats.ceiling ? t('studio.ceilingShown') : t('studio.ceilingHidden')}</b></span>
               <select value={settings.ceiling} onChange={(e) => set({ ceiling: e.target.value as StudioSettings['ceiling'] })}>
-                <option value="auto">自动（室内视角显示，俯视隐藏）</option>
-                <option value="show">显示</option>
-                <option value="hide">隐藏</option>
+                <option value="auto">{t('studio.ceiling.auto')}</option>
+                <option value="show">{t('studio.ceiling.show')}</option>
+                <option value="hide">{t('studio.ceiling.hide')}</option>
               </select>
             </label>
-            <Slider label="视野" value={fov} min={20} max={90} step={1} unit="°" onChange={(v) => { setFov(v); engineRef.current?.setFov(v); }} />
+            <Slider label={t('studio.fov')} value={fov} min={20} max={90} step={1} unit="°" onChange={(v) => { setFov(v); engineRef.current?.setFov(v); }} />
             <div className="studio-row">
-              <button onClick={() => loadRoom()} disabled={!ready} title="编辑房间后，重新读取 3D 视图的内容">刷新场景</button>
-              <label className="check"><input type="checkbox" checked={settings.ground} onChange={(e) => set({ ground: e.target.checked })} />地面</label>
+              <button onClick={() => loadRoom()} disabled={!ready} title={t('studio.refreshTitle')}>{t('studio.refresh')}</button>
+              <label className="check"><input type="checkbox" checked={settings.ground} onChange={(e) => set({ ground: e.target.checked })} />{t('studio.ground')}</label>
             </div>
           </section>
 
@@ -833,23 +819,23 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           <section>
             <h3>Photo Reference Studio</h3>
             <div className="muted small">
-              {reference.photos.length} 张参考照片 · {reference.bindings.filter((b) => b.enabled).length} 个绑定{reference.lightApplied ? ' · 已应用照片光照' : ''}
-              {settings.material.mode === 'original' && reference.bindings.length > 0 ? '（Original Material 下不显示）' : ''}
+              {t('studio.refSummary', { photos: reference.photos.length, bindings: reference.bindings.filter((b) => b.enabled).length })}{reference.lightApplied ? t('studio.refLightApplied') : ''}
+              {settings.material.mode === 'original' && reference.bindings.length > 0 ? t('studio.refHiddenOriginal') : ''}
             </div>
-            <button className="primary" disabled={!ready} onClick={() => setRefOpen(true)} title="上传真实室内照片，选区绑定家具，匹配 CC0 PBR 材质，估计自然光，导出 ComfyUI 工作流">打开 Photo Reference Studio</button>
+            <button className="primary" disabled={!ready} onClick={() => setRefOpen(true)} title={t('studio.openRefTitle')}>{t('studio.openRef')}</button>
             <label className="check">
-              <input type="checkbox" checked={reference.enabled} disabled={!reference.bindings.length} onChange={(e) => useReference.getState().change((s) => ({ ...s, enabled: e.target.checked }))} />参考照片增强
+              <input type="checkbox" checked={reference.enabled} disabled={!reference.bindings.length} onChange={(e) => useReference.getState().change((s) => ({ ...s, enabled: e.target.checked }))} />{t('studio.refEnhance')}
             </label>
-            <Slider label="增强强度" value={reference.strength} min={0} max={1} step={0.05} disabled={!reference.enabled || !reference.bindings.length} onChange={(v) => useReference.getState().change((s) => ({ ...s, strength: v }), { merge: 'strength' })} />
+            <Slider label={t('studio.refStrength')} value={reference.strength} min={0} max={1} step={0.05} disabled={!reference.enabled || !reference.bindings.length} onChange={(v) => useReference.getState().change((s) => ({ ...s, strength: v }), { merge: 'strength' })} />
             <div className="studio-row">
-              <button disabled={!ready || abBusy || !!exporting || (!reference.bindings.length && !reference.lightApplied)} onClick={() => { setRefBusy(true); void compareReference().finally(() => setRefBusy(false)); }} title="原始材质与光照 vs 参考照片增强，左右拖动对比">{refBusy ? '渲染原始画面…' : '原始 vs 参考增强'}</button>
-              <button onClick={() => useReference.getState().undo()} disabled={!useReference.getState().past.length} title="撤销参考照片的上一步">撤销</button>
+              <button disabled={!ready || abBusy || !!exporting || (!reference.bindings.length && !reference.lightApplied)} onClick={() => { setRefBusy(true); void compareReference().finally(() => setRefBusy(false)); }} title={t('studio.refCompareTitle')}>{refBusy ? t('studio.refCompareBusy') : t('studio.refCompare')}</button>
+              <button onClick={() => useReference.getState().undo()} disabled={!useReference.getState().past.length} title={t('studio.undoRefTitle')}>{t('studio.undo')}</button>
             </div>
             {reference.photos.length > 0 && (
               <label className="studio-field">
-                <span>画面角落显示参考照片</span>
+                <span>{t('studio.pip')}</span>
                 <select value={pip?.id ?? ''} onChange={(e) => void togglePip(e.target.value || null)}>
-                  <option value="">不显示</option>
+                  <option value="">{t('studio.pipNone')}</option>
                   {reference.photos.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </label>
@@ -857,27 +843,27 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           </section>
 
           <section>
-            <h3>渲染前后对比</h3>
+            <h3>{t('studio.compareTitle')}</h3>
             <div className="studio-row">
-              <button onClick={compareFullOptimization} disabled={!ready || abBusy || !!exporting} title="在当前同一视角下，渲染优化前（原始材质 + 程序天空）并与当前优化渲染左右对比">{abBusy ? '正在渲染对比基准…' : '优化前 vs 优化后'}</button>
-              <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title="仅对比原始材质与增强 PBR 材质">原始 vs 增强材质</button>
+              <button onClick={compareFullOptimization} disabled={!ready || abBusy || !!exporting} title={t('studio.compareFullTitle')}>{abBusy ? t('studio.compareFullBusy') : t('studio.compareFull')}</button>
+              <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title={t('studio.compareMaterialsTitle')}>{t('studio.compareMaterials')}</button>
             </div>
             <div className="studio-row">
-              <button onClick={() => captureBaseline('基准')} disabled={!ready || !!exporting} title="记录当前画面为对比基准，之后修改任意设置（材质、光照、降噪…）再对比">记录当前为基准</button>
-              <button onClick={() => void exportComparisonPng()} disabled={!ready || !baseline || !!exporting} title="导出带标注的同视角左右对比截图 PNG">导出对比截图</button>
+              <button onClick={() => captureBaseline('manual')} disabled={!ready || !!exporting} title={t('studio.captureBaselineTitle')}>{t('studio.captureBaseline')}</button>
+              <button onClick={() => void exportComparisonPng()} disabled={!ready || !baseline || !!exporting} title={t('studio.exportCompareTitle')}>{t('studio.exportCompare')}</button>
             </div>
             <label className="check">
-              <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />显示对比{baseline ? `（左：${baseline.label}）` : '（先生成或记录基准）'}
+              <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />{t('studio.showCompare')}{baseline ? t('studio.showCompareLeft', { label: baselineLabel(baseline) }) : t('studio.showCompareNone')}
             </label>
           </section>
 
           <section>
-            <h3>光照</h3>
+            <h3>{t('studio.lighting')}</h3>
             {settings.mode === 'realtime' ? (
-              <div className="muted small">实时模式使用编辑器的灯光；切换到 Enhanced 或 Photorealistic 以使用 HDRI 与昼夜光照。</div>
+              <div className="muted small">{t('studio.realtimeLighting')}</div>
             ) : (
               <>
-                <div className="studio-field"><span>场景光照预设</span></div>
+                <div className="studio-field"><span>{t('studio.lightingPresets')}</span></div>
                 <div className="seg studio-seg">
                   {(['iso', 'interior'] as LightingProfile[]).map((id) => (
                     <button key={id} className={lightProfile === id ? 'active' : ''} title={SCENE_LIGHTING_PROFILES[id].description} onClick={() => applyLightingProfile(id)}>
@@ -892,54 +878,54 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
                   {customName && <button className={settings.lighting === 'custom' ? 'active' : ''} onClick={() => set({ lighting: 'custom' })}>HDRI</button>}
                 </div>
                 <label className="studio-field">
-                  <span>环境贴图</span>
+                  <span>{t('studio.environment')}</span>
                   <select value={settings.lighting === 'custom' ? 'custom' : settings.environment} onChange={(e) => (e.target.value === 'custom' ? set({ lighting: 'custom' }) : chooseEnvironment(e.target.value))}>
-                    <option value="sky">程序天空（随预设与太阳方向）</option>
+                    <option value="sky">{t('studio.envSky')}</option>
                     {hdris.map((h) => <option key={h.id} value={h.id}>CC0 HDRI · {h.label}</option>)}
-                    {customName && <option value="custom">自定义：{customName}</option>}
+                    {customName && <option value="custom">{t('studio.envCustom', { name: customName })}</option>}
                   </select>
                 </label>
                 <label className="btn studio-file">
-                  {customName ? `HDRI：${customName}` : '载入 HDRI（.hdr / .exr）…'}
+                  {customName ? t('studio.hdriName', { name: customName }) : t('studio.loadHdri')}
                   <input type="file" accept=".hdr,.exr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onHdri(f); }} />
                 </label>
-                <Slider label="环境强度" value={settings.envIntensity} min={0} max={3} step={0.05} onChange={(v) => set({ envIntensity: v })} />
-                <Slider label="环境旋转" value={settings.envRotation} min={0} max={360} step={1} unit="°" onChange={(v) => set({ envRotation: v })} />
-                <label className="check"><input type="checkbox" checked={settings.showBackground} onChange={(e) => set({ showBackground: e.target.checked })} />显示为背景</label>
-                <label className="check"><input type="checkbox" checked={settings.sun} onChange={(e) => set({ sun: e.target.checked })} />{settings.lighting === 'night' ? '月光' : '阳光'}</label>
-                <Slider label="方位" value={settings.sunAzimuth} min={0} max={360} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunAzimuth: v })} />
-                <Slider label="高度" value={settings.sunElevation} min={2} max={89} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunElevation: v })} />
-                <Slider label="强度" value={settings.sunIntensity} min={0} max={8} step={0.05} disabled={!settings.sun} onChange={(v) => set({ sunIntensity: v })} />
-                {photo && <Slider label="阴影柔和度（光源大小）" value={settings.sunSoftness} min={0.27} max={8} step={0.05} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunSoftness: v })} />}
-                <label className="check"><input type="checkbox" checked={settings.roomLights} onChange={(e) => set({ roomLights: e.target.checked })} />室内灯光（每个房间）</label>
-                <Slider label="灯光强度" value={settings.roomLightIntensity} min={0} max={4} step={0.05} disabled={!settings.roomLights} onChange={(v) => set({ roomLightIntensity: v })} />
+                <Slider label={t('studio.envIntensity')} value={settings.envIntensity} min={0} max={3} step={0.05} onChange={(v) => set({ envIntensity: v })} />
+                <Slider label={t('studio.envRotation')} value={settings.envRotation} min={0} max={360} step={1} unit="°" onChange={(v) => set({ envRotation: v })} />
+                <label className="check"><input type="checkbox" checked={settings.showBackground} onChange={(e) => set({ showBackground: e.target.checked })} />{t('studio.showBackground')}</label>
+                <label className="check"><input type="checkbox" checked={settings.sun} onChange={(e) => set({ sun: e.target.checked })} />{settings.lighting === 'night' ? t('studio.moon') : t('studio.sun')}</label>
+                <Slider label={t('studio.azimuth')} value={settings.sunAzimuth} min={0} max={360} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunAzimuth: v })} />
+                <Slider label={t('studio.elevation')} value={settings.sunElevation} min={2} max={89} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunElevation: v })} />
+                <Slider label={t('studio.intensity')} value={settings.sunIntensity} min={0} max={8} step={0.05} disabled={!settings.sun} onChange={(v) => set({ sunIntensity: v })} />
+                {photo && <Slider label={t('studio.softness')} value={settings.sunSoftness} min={0.27} max={8} step={0.05} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunSoftness: v })} />}
+                <label className="check"><input type="checkbox" checked={settings.roomLights} onChange={(e) => set({ roomLights: e.target.checked })} />{t('studio.roomLights')}</label>
+                <Slider label={t('studio.roomLightIntensity')} value={settings.roomLightIntensity} min={0} max={4} step={0.05} disabled={!settings.roomLights} onChange={(v) => set({ roomLightIntensity: v })} />
               </>
             )}
           </section>
 
           <section>
-            <h3>色调</h3>
+            <h3>{t('studio.tone')}</h3>
             <label className="studio-field">
-              <span>色调映射</span>
+              <span>{t('studio.toneMapping')}</span>
               <select value={settings.toneMapping} onChange={(e) => set({ toneMapping: e.target.value as ToneMappingKind })}>
-                {TONE.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                {TONE.map((tm) => <option key={tm.id} value={tm.id}>{tm.label}</option>)}
               </select>
             </label>
             {photo && (
-              <label className="check" title="按画面平均亮度自动曝光（白天 / 黄昏 / 夜晚各有目标亮度）">
-                <input type="checkbox" checked={settings.autoExposure} onChange={(e) => set({ autoExposure: e.target.checked })} />自动曝光 <span className="muted mono">×{stats.exposure.toFixed(2)}</span>
+              <label className="check" title={t('studio.autoExposureTitle')}>
+                <input type="checkbox" checked={settings.autoExposure} onChange={(e) => set({ autoExposure: e.target.checked })} />{t('studio.autoExposure')} <span className="muted mono">×{stats.exposure.toFixed(2)}</span>
               </label>
             )}
             {photo && settings.autoExposure ? (
-              <Slider label="曝光补偿" value={settings.exposureComp} min={-3} max={3} step={0.1} unit=" EV" onChange={(v) => set({ exposureComp: v })} />
+              <Slider label={t('studio.exposureComp')} value={settings.exposureComp} min={-3} max={3} step={0.1} unit=" EV" onChange={(v) => set({ exposureComp: v })} />
             ) : (
-              <Slider label="曝光" value={settings.exposure} min={0.05} max={3} step={0.05} onChange={(v) => set({ exposure: v })} />
+              <Slider label={t('studio.exposure')} value={settings.exposure} min={0.05} max={3} step={0.05} onChange={(v) => set({ exposure: v })} />
             )}
             {photo && (
               <>
-                <Slider label="白平衡" value={settings.whiteBalance} min={2500} max={10000} step={50} unit=" K" onChange={(v) => set({ whiteBalance: v })} />
-                <Slider label="色调偏移（绿 ↔ 品红）" value={settings.tint} min={-1} max={1} step={0.05} onChange={(v) => set({ tint: v })} />
-                <button className="small-btn" onClick={() => set({ whiteBalance: 6500, tint: 0, exposureComp: 0 })}>恢复默认</button>
+                <Slider label={t('studio.whiteBalance')} value={settings.whiteBalance} min={2500} max={10000} step={50} unit=" K" onChange={(v) => set({ whiteBalance: v })} />
+                <Slider label={t('studio.tint')} value={settings.tint} min={-1} max={1} step={0.05} onChange={(v) => set({ tint: v })} />
+                <button className="small-btn" onClick={() => set({ whiteBalance: 6500, tint: 0, exposureComp: 0 })}>{t('studio.resetDefault')}</button>
               </>
             )}
           </section>
@@ -947,26 +933,26 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           {canPhoto && (
             <section>
               <h3>Photorealistic</h3>
-              <div className="studio-field"><span>采样数（预览与导出）</span></div>
+              <div className="studio-field"><span>{t('studio.samples')}</span></div>
               <div className="seg studio-seg">
                 {SAMPLE_STEPS.map((n) => (
                   <button key={n} className={settings.samples === n ? 'active' : ''} onClick={() => set({ samples: n })}>{n}</button>
                 ))}
               </div>
-              <Slider label="光线反弹次数" value={settings.bounces} min={1} max={16} step={1} onChange={(v) => set({ bounces: v })} />
-              <label className="check" title="Open Image Denoise（WebGPU），使用反照率与法线辅助缓冲，保留纹理与边缘">
-                <input type="checkbox" checked={settings.denoise} onChange={(e) => { set({ denoise: e.target.checked }); if (!e.target.checked) toggleCompare(false); }} />降噪（OIDN · 反照率 + 法线）
+              <Slider label={t('studio.bounces')} value={settings.bounces} min={1} max={16} step={1} onChange={(v) => set({ bounces: v })} />
+              <label className="check" title={t('studio.denoiseTitle')}>
+                <input type="checkbox" checked={settings.denoise} onChange={(e) => { set({ denoise: e.target.checked }); if (!e.target.checked) toggleCompare(false); }} />{t('studio.denoise')}
               </label>
               <label className="check">
-                <input type="checkbox" checked={compare !== null} disabled={!photo || !settings.denoise} onChange={(e) => toggleCompare(e.target.checked)} />降噪前后对比
+                <input type="checkbox" checked={compare !== null} disabled={!photo || !settings.denoise} onChange={(e) => toggleCompare(e.target.checked)} />{t('studio.denoiseCompare')}
               </label>
-              <button onClick={() => engineRef.current?.restart()} disabled={!photo}>重新采样</button>
+              <button onClick={() => engineRef.current?.restart()} disabled={!photo}>{t('studio.resample')}</button>
             </section>
           )}
 
           <section>
-            <h3>导出</h3>
-            {photo && <div className="muted small">每块采样到 {settings.samples} spp{settings.denoise ? '，降噪后' : ''}再导出（与预览相同的曝光、白平衡与色调映射）</div>}
+            <h3>{t('studio.export')}</h3>
+            {photo && <div className="muted small">{t('studio.exportNote', { spp: settings.samples, denoised: settings.denoise ? t('studio.exportNoteDenoised') : '' })}</div>}
             <div className="studio-row">
               {RESOLUTIONS.map((r) => (
                 <button
@@ -974,22 +960,22 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
                   className="primary"
                   disabled={!ready || !!exporting || r.w > maxExport || (photo && !sampling)}
                   onClick={() => exportImage(r)}
-                  title={r.w > maxExport ? `此设备最高导出 ${maxExport} 像素宽` : `${r.w} × ${r.h} PNG`}
+                  title={r.w > maxExport ? t('studio.maxExport', { px: maxExport }) : `${r.w} × ${r.h} PNG`}
                 >
                   {r.id}
                 </button>
               ))}
             </div>
-            <button onClick={exportGlb} disabled={!!exporting} title="墙体、门窗、地板、家具及纹理；PNG 纹理，可直接导入 Blender">导出完整场景 GLB</button>
+            <button onClick={exportGlb} disabled={!!exporting} title={t('studio.exportGlbTitle')}>{t('studio.exportGlb')}</button>
             <div className="studio-row">
               <button
                 onClick={exportBundle}
                 disabled={!ready || !!exporting || (photo && !sampling)}
-                title="一个 .zip：渲染图、Albedo / Normal / Depth 通道、带当前材质的场景 GLB、相机与灯光 scene.json、环境贴图，以及在本机 Blender Cycles 中重新渲染的 Python 脚本"
+                title={t('studio.exportBundleTitle')}
               >
-                导出 Blender 场景包
+                {t('studio.exportBundle')}
               </button>
-              <select value={bundleRes} onChange={(e) => setBundleRes(e.target.value as typeof bundleRes)} disabled={!!exporting} aria-label="场景包分辨率">
+              <select value={bundleRes} onChange={(e) => setBundleRes(e.target.value as typeof bundleRes)} disabled={!!exporting} aria-label={t('studio.bundleRes')}>
                 {RESOLUTIONS.filter((r) => r.w <= Math.min(maxExport, 3840)).map((r) => (
                   <option key={r.id} value={r.id}>{r.id}</option>
                 ))}
@@ -997,27 +983,27 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             </div>
             {lastExport && (
               <div className="muted small">
-                上次导出：{lastExport.label} · {lastExport.mode === 'photo' ? `${lastExport.samples} spp（每像素最少 ${lastExport.minSamples}）${lastExport.denoised ? ' · 已降噪' : ''} · ` : ''}{lastExport.tiles > 1 ? `${lastExport.tiles} 块拼接 · ` : ''}{lastExport.seconds.toFixed(1)} s
+                {t('studio.lastExport', { label: lastExport.label })}{lastExport.mode === 'photo' ? t('studio.lastExportPhoto', { spp: String(lastExport.samples), min: String(lastExport.minSamples), denoised: lastExport.denoised ? t('studio.lastExportDenoised') : '' }) : ''}{lastExport.tiles > 1 ? t('studio.lastExportTiles', { n: lastExport.tiles }) : ''}{lastExport.seconds.toFixed(1)} s
               </div>
             )}
           </section>
 
           {device && (
             <section className="studio-device">
-              <h3>设备与性能</h3>
+              <h3>{t('studio.device')}</h3>
               <dl>
-                <dt>GPU</dt><dd>{device.gpu || '未知'}</dd>
-                <dt>等级</dt><dd>{TIER_LABEL[device.tier]}{device.memoryGB ? ` · 内存 ≥ ${device.memoryGB} GB` : ''} · {device.cores} 核</dd>
-                <dt>纹理上限</dt><dd>{device.limits.textureSize}px{stats.downscaled ? `（已缩小 ${stats.downscaled} 张）` : ''}</dd>
-                <dt>导出分块</dt><dd>{device.limits.tileWidth}px 宽</dd>
-                <dt>GPU 内存</dt><dd>场景 {stats.memory.scene.toFixed(0)} · 缓冲 {stats.memory.buffers.toFixed(0)} · 路径追踪 {stats.memory.pathTracer.toFixed(0)} MB（估算）</dd>
-                <dt>网格</dt><dd>{stats.meshes} 个 · {stats.triangles.toLocaleString()} 三角面</dd>
-                {photo && <><dt>采样重置</dt><dd>{stats.resets} 次{stats.lastReset ? `（最近：${stats.lastReset}）` : ''}</dd></>}
+                <dt>GPU</dt><dd>{device.gpu || t('studio.unknown')}</dd>
+                <dt>{t('studio.tier')}</dt><dd>{t('studio.tierValue', { tier: TIER_LABEL[device.tier], mem: device.memoryGB ? t('studio.tierMem', { gb: device.memoryGB }) : '', cores: device.cores })}</dd>
+                <dt>{t('studio.textureLimit')}</dt><dd>{device.limits.textureSize}px{stats.downscaled ? t('studio.downscaled', { n: stats.downscaled }) : ''}</dd>
+                <dt>{t('studio.exportTiles')}</dt><dd>{t('studio.tileWidth', { px: device.limits.tileWidth })}</dd>
+                <dt>{t('studio.gpuMemory')}</dt><dd>{t('studio.gpuMemoryValue', { scene: stats.memory.scene.toFixed(0), buffers: stats.memory.buffers.toFixed(0), pt: stats.memory.pathTracer.toFixed(0) })}</dd>
+                <dt>{t('studio.meshes')}</dt><dd>{t('studio.meshesValue', { n: stats.meshes, tris: stats.triangles.toLocaleString() })}</dd>
+                {photo && <><dt>{t('studio.resets')}</dt><dd>{t('studio.resetsValue', { n: stats.resets })}{stats.lastReset ? t('studio.lastResetValue', { reason: stats.lastReset }) : ''}</dd></>}
               </dl>
               {stats.degraded && <div className="warn">{stats.degraded}</div>}
               <button
                 disabled={benching || !!exporting || !ready}
-                title="在当前模式和视角下测试：实时 / Enhanced 绕场景旋转 5 秒计 FPS；Photorealistic 采样 10 秒计 spp/s"
+                title={t('studio.benchTitle')}
                 onClick={async () => {
                   const engine = engineRef.current;
                   if (!engine) return;
@@ -1033,16 +1019,16 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
                   }
                 }}
               >
-                {benching ? '测试中…' : '性能测试（当前模式）'}
+                {benching ? t('studio.benching') : t('studio.bench')}
               </button>
               {bench.length > 0 && (
                 <table className="studio-bench mono">
                   <tbody>
                     {bench.map((r, i) => (
                       <tr key={i}>
-                        <td>{MODE_LABEL[r.mode]}</td>
+                        <td>{t(`studio.mode.${r.mode}`)}</td>
                         <td>{r.width}×{r.height}</td>
-                        <td>{r.fps !== undefined ? `${r.fps.toFixed(0)} FPS · 最慢 ${r.worstFrameMs!.toFixed(0)} ms` : `${r.samplesPerSecond!.toFixed(1)} spp/s · 构建 ${r.buildSeconds!.toFixed(1)} s`}</td>
+                        <td>{r.fps !== undefined ? t('studio.benchFps', { fps: r.fps.toFixed(0), ms: r.worstFrameMs!.toFixed(0) }) : t('studio.benchSpp', { spp: r.samplesPerSecond!.toFixed(1), s: r.buildSeconds!.toFixed(1) })}</td>
                         <td>{r.gpuMB.toFixed(0)} MB</td>
                       </tr>
                     ))}
@@ -1054,7 +1040,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         </aside>
       </div>
       {refOpen && (
-        <Suspense fallback={<div className="refstudio studio-loading">正在载入 Photo Reference Studio…</div>}>
+        <Suspense fallback={<div className="refstudio studio-loading">{t('studio.loadingRef')}</div>}>
           <PhotoReferenceStudio
             engine={engineRef.current}
             report={report}

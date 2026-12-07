@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { isIndoors, roomIndexAt, type RoomMap } from '../lib/rooms';
 import type { Vec2, Wall } from '../types/scene';
+import { t } from '../i18n';
 
 /**
  * Camera presets for Render Studio, and the studio's own wall cutaway:
@@ -12,10 +13,18 @@ import type { Vec2, Wall } from '../types/scene';
 export type ViewKind = 'current' | 'iso' | 'room' | 'walk';
 
 export const VIEW_LABEL: Record<ViewKind, string> = {
-  current: '当前视角',
-  iso: '等距户型',
-  room: '单个房间',
-  walk: '室内摄影',
+  get current() {
+    return t('studio.viewKind.current');
+  },
+  get iso() {
+    return t('studio.viewKind.iso');
+  },
+  get room() {
+    return t('studio.viewKind.room');
+  },
+  get walk() {
+    return t('studio.viewKind.walk');
+  },
 };
 
 export interface ViewCamera {

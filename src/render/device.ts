@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * What this device can render, and the limits Render Studio applies to it.
  * Detected once from the WebGPU adapter and the browser's hints; the studio
@@ -43,7 +44,17 @@ const LIMITS: Record<DeviceTier, TierLimits> = {
   low: { pathTracing: false, ambientOcclusion: false, textureSize: 1024, maxExportWidth: 2560, tileWidth: 1280, previewScale: 0.5, shadowMapSize: 1024, skyWidth: 1024 },
 };
 
-export const TIER_LABEL: Record<DeviceTier, string> = { high: '高', medium: '中', low: '低' };
+export const TIER_LABEL: Record<DeviceTier, string> = {
+  get high() {
+    return t('studio.tier.high');
+  },
+  get medium() {
+    return t('studio.tier.medium');
+  },
+  get low() {
+    return t('studio.tier.low');
+  },
+};
 
 /** one tier lighter: smaller textures, shadow maps and sky; path tracing only while the tier allows it */
 export function stepDown(dev: DeviceProfile): DeviceProfile {

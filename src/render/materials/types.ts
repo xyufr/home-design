@@ -7,21 +7,17 @@
  * relief (normal), gloss variation (roughness) and fine colour variation,
  * projected at the material's real-world size.
  */
+import { t } from '../../i18n';
+
 export type MaterialClass = 'fabric' | 'leather' | 'wood' | 'veneer' | 'painted' | 'plastic' | 'metal' | 'steel' | 'glass' | 'stone' | 'ceramic';
 
-export const CLASS_LABEL: Record<MaterialClass, string> = {
-  fabric: '布艺',
-  leather: '皮革',
-  wood: '实木',
-  veneer: '木纹贴面',
-  painted: '烤漆',
-  plastic: '塑料',
-  metal: '金属',
-  steel: '不锈钢',
-  glass: '玻璃',
-  stone: '石材',
-  ceramic: '陶瓷',
-};
+const CLASSES: MaterialClass[] = ['fabric', 'leather', 'wood', 'veneer', 'painted', 'plastic', 'metal', 'steel', 'glass', 'stone', 'ceramic'];
+
+/** material class names in the UI language */
+export const CLASS_LABEL = Object.defineProperties(
+  {} as Record<MaterialClass, string>,
+  Object.fromEntries(CLASSES.map((c) => [c, { get: () => t(`mat.class.${c}`), enumerable: true }])),
+);
 
 export interface MaterialParams {
   /** roughness range the detail roughness map is remapped into */
@@ -45,7 +41,9 @@ export interface MaterialParams {
 
 export interface LibraryMaterial {
   id: string;
+  /** in the UI language once loaded (library.json: Chinese `label`, English `labelEn`) */
   label: string;
+  labelEn?: string;
   class: MaterialClass;
   source: 'polyhaven' | 'ambientcg' | 'none' | 'local';
   asset?: string;
@@ -59,6 +57,7 @@ export interface LibraryMaterial {
 export interface HdriEntry {
   id: string;
   label: string;
+  labelEn?: string;
   source: string;
   asset: string;
   /** the image has a sun: the studio's own sun light is turned off when it is chosen */
