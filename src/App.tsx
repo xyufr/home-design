@@ -9,6 +9,7 @@ import { Viewer3D } from './components/Viewer3D';
 import { loadLastProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 import { studioTheme } from './render/theme';
+import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
 const RenderStudio = lazy(() => import('./render/RenderStudio'));
@@ -20,6 +21,7 @@ const isTyping = (e: KeyboardEvent) => {
 
 export default function App() {
   const layout = useScene((s) => s.layout);
+  const [split, setSplit] = useState(savedSplitRatio);
   const studioOpen = useRuntime((s) => s.studioOpen);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(0);
@@ -103,7 +105,13 @@ export default function App() {
       <main className={`workspace layout-${layout}`}>
         <LibraryPanel />
         <section className="editors">
-          {layout !== '3d' && <div className="pane pane-2d"><span className="pane-label">2D 平面</span><Editor2D /></div>}
+          {layout !== '3d' && (
+            <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
+              <span className="pane-label">2D 平面</span>
+              <Editor2D />
+            </div>
+          )}
+          {layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
           {layout !== '2d' && <div className="pane pane-3d"><span className="pane-label">3D</span><Viewer3D /></div>}
         </section>
         <PropertiesPanel />
