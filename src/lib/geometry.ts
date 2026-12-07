@@ -47,26 +47,56 @@ export function furnitureCorners(f: Pick<FurnitureItem, 'position' | 'rotation' 
 
 /** Separating Axis Theorem for two convex polygons. Touching does not count. */
 export function polygonsOverlap(a: Vec2[], b: Vec2[], epsilon = 1e-3): boolean {
-  for (const poly of [a, b]) {
-    for (let i = 0; i < poly.length; i++) {
+  for (let pIdx = 0; pIdx < 2; pIdx++) {
+    const poly = pIdx === 0 ? a : b;
+    const n = poly.length;
+    for (let i = 0; i < n; i++) {
       const p1 = poly[i];
-      const p2 = poly[(i + 1) % poly.length];
-      const axis = norm(perp(sub(p2, p1)));
+      const p2 = poly[(i + 1) % n];
+      const ex = p2.x - p1.x;
+      const ey = p2.y - p1.y;
+      const l = Math.hypot(ex, ey) || 1;
+      const ax = -ey / l;
+      const ay = ex / l;
       let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
-      for (const p of a) {
-        const d = dot(p, axis);
-        minA = Math.min(minA, d);
-        maxA = Math.max(maxA, d);
+      for (let j = 0; j < a.length; j++) {
+        const d = a[j].x * ax + a[j].y * ay;
+        if (d < minA) minA = d;
+        if (d > maxA) maxA = d;
       }
-      for (const p of b) {
-        const d = dot(p, axis);
-        minB = Math.min(minB, d);
-        maxB = Math.max(maxB, d);
+      for (let j = 0; j < b.length; j++) {
+        const d = b[j].x * ax + b[j].y * ay;
+        if (d < minB) minB = d;
+        if (d > maxB) maxB = d;
       }
       if (maxA - epsilon <= minB || maxB - epsilon <= minA) return false;
     }
   }
   return true;
+}
+
+interface PolyBox {
+  poly: Vec2[];
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+function toPolyBox(poly: Vec2[]): PolyBox {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { poly, minX, minY, maxX, maxY };
+}
+
+function boxesOverlap(a: PolyBox, b: PolyBox, eps = 1e-3): boolean {
+  return a.maxX - eps > b.minX && b.maxX - eps > a.minX && a.maxY - eps > b.minY && b.maxY - eps > a.minY;
 }
 
 function verticalOverlap(a: FurnitureItem, b: FurnitureItem) {
@@ -79,18 +109,62 @@ export function findCollisions(
   furniture: FurnitureItem[],
   walls: Wall[],
 ): string[] {
-  const poly = furnitureCorners(candidate);
+  const cBox = toPolyBox(furnitureCorners(candidate));
   const hits: string[] = [];
   for (const other of furniture) {
     if (other.id === candidate.id) continue;
     if (!verticalOverlap(candidate, other)) continue;
-    if (polygonsOverlap(poly, furnitureCorners(other))) hits.push(other.id);
+    const oBox = toPolyBox(furnitureCorners(other));
+    if (boxesOverlap(cBox, oBox) && polygonsOverlap(cBox.poly, oBox.poly)) hits.push(other.id);
   }
   for (const w of walls) {
     if (wallLength(w) < 1e-6) continue;
-    if (polygonsOverlap(poly, wallPolygon(w))) hits.push(w.id);
+    const wBox = toPolyBox(wallPolygon(w));
+    if (boxesOverlap(cBox, wBox) && polygonsOverlap(cBox.poly, wBox.poly)) hits.push(w.id);
   }
   return hits;
+}
+
+/**
+ * Compute all furniture collisions in one pass: precomputes each polygon and
+ * AABB once, uses AABB broadphase, and tests each furniture pair only once.
+ */
+export function computeAllCollisions(furniture: FurnitureItem[], walls: Wall[]): Record<string, string[]> {
+  const n = furniture.length;
+  if (n === 0) return {};
+  const fBoxes: PolyBox[] = new Array(n);
+  for (let i = 0; i < n; i++) fBoxes[i] = toPolyBox(furnitureCorners(furniture[i]));
+  const wallBoxes: { id: string; box: PolyBox }[] = [];
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    if (wallLength(w) >= 1e-6) wallBoxes.push({ id: w.id, box: toPolyBox(wallPolygon(w)) });
+  }
+  const out: Record<string, string[]> = {};
+  const addHit = (id: string, hit: string) => {
+    let arr = out[id];
+    if (!arr) out[id] = arr = [];
+    arr.push(hit);
+  };
+  for (let i = 0; i < n; i++) {
+    const fi = furniture[i];
+    const bi = fBoxes[i];
+    for (let j = i + 1; j < n; j++) {
+      const fj = furniture[j];
+      if (!verticalOverlap(fi, fj)) continue;
+      const bj = fBoxes[j];
+      if (boxesOverlap(bi, bj) && polygonsOverlap(bi.poly, bj.poly)) {
+        addHit(fi.id, fj.id);
+        addHit(fj.id, fi.id);
+      }
+    }
+    for (let k = 0; k < wallBoxes.length; k++) {
+      const wb = wallBoxes[k];
+      if (boxesOverlap(bi, wb.box) && polygonsOverlap(bi.poly, wb.box.poly)) {
+        addHit(fi.id, wb.id);
+      }
+    }
+  }
+  return out;
 }
 
 export interface WallSnap {
@@ -192,43 +266,79 @@ export function snapEdgesToWalls(
   return used.length ? { position, rotation, wallIds: used.map((u) => u.id) } : null;
 }
 
-const minOn = (p: Vec2[], axis: Vec2) => Math.min(...p.map((q) => dot(q, axis)));
-const maxOn = (p: Vec2[], axis: Vec2) => Math.max(...p.map((q) => dot(q, axis)));
-
 /**
  * Smallest move that separates convex polygon `a` from `b` (Separating Axis
  * Theorem), or null when they don't overlap. The vector moves `a`.
  */
 export function separation(a: Vec2[], b: Vec2[], epsilon = 1e-3, from?: Vec2): Vec2 | null {
-  let best: { axis: Vec2; depth: number } | null = null;
-  const centre = (p: Vec2[]) => mul(p.reduce((s, q) => add(s, q), v(0, 0)), 1 / p.length);
-  const ca = centre(a);
-  const cb = centre(b);
-  for (const poly of [a, b]) {
-    for (let i = 0; i < poly.length; i++) {
-      const axis = norm(perp(sub(poly[(i + 1) % poly.length], poly[i])));
+  let bestAx = 0, bestAy = 0, bestDepth = Infinity;
+  let found = false;
+  for (let pIdx = 0; pIdx < 2; pIdx++) {
+    const poly = pIdx === 0 ? a : b;
+    const n = poly.length;
+    for (let i = 0; i < n; i++) {
+      const p1 = poly[i];
+      const p2 = poly[(i + 1) % n];
+      const ex = p2.x - p1.x;
+      const ey = p2.y - p1.y;
+      const l = Math.hypot(ex, ey) || 1;
+      const ax = -ey / l;
+      const ay = ex / l;
       let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
-      for (const p of a) {
-        const d = dot(p, axis);
-        minA = Math.min(minA, d);
-        maxA = Math.max(maxA, d);
+      for (let j = 0; j < a.length; j++) {
+        const d = a[j].x * ax + a[j].y * ay;
+        if (d < minA) minA = d;
+        if (d > maxA) maxA = d;
       }
-      for (const p of b) {
-        const d = dot(p, axis);
-        minB = Math.min(minB, d);
-        maxB = Math.max(maxB, d);
+      for (let j = 0; j < b.length; j++) {
+        const d = b[j].x * ax + b[j].y * ay;
+        if (d < minB) minB = d;
+        if (d > maxB) maxB = d;
       }
       const depth = Math.min(maxA - minB, maxB - minA);
       if (depth <= epsilon) return null; // a gap on this axis: no overlap
-      if (!best || depth < best.depth) best = { axis, depth };
+      if (depth < bestDepth) {
+        bestAx = ax;
+        bestAy = ay;
+        bestDepth = depth;
+        found = true;
+      }
     }
   }
-  if (!best) return null;
+  if (!found) return null;
+  let cbX = 0, cbY = 0;
+  for (let i = 0; i < b.length; i++) { cbX += b[i].x; cbY += b[i].y; }
+  cbX /= b.length; cbY /= b.length;
+  let refX: number, refY: number;
+  if (from) {
+    refX = from.x;
+    refY = from.y;
+  } else {
+    let caX = 0, caY = 0;
+    for (let i = 0; i < a.length; i++) { caX += a[i].x; caY += a[i].y; }
+    refX = caX / a.length;
+    refY = caY / a.length;
+  }
   // push a away from b's centre along the shallowest axis, or back towards
   // `from` (where a came from) so a drag can't be shoved through to the far side
-  const sign = dot(sub(from ?? ca, cb), best.axis) >= 0 ? 1 : -1;
-  const depth = from ? (sign > 0 ? maxOn(b, best.axis) - minOn(a, best.axis) : maxOn(a, best.axis) - minOn(b, best.axis)) : best.depth;
-  return mul(best.axis, sign * (depth + 1e-4));
+  const sign = (refX - cbX) * bestAx + (refY - cbY) * bestAy >= 0 ? 1 : -1;
+  let depth = bestDepth;
+  if (from) {
+    let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+    for (let j = 0; j < a.length; j++) {
+      const d = a[j].x * bestAx + a[j].y * bestAy;
+      if (d < minA) minA = d;
+      if (d > maxA) maxA = d;
+    }
+    for (let j = 0; j < b.length; j++) {
+      const d = b[j].x * bestAx + b[j].y * bestAy;
+      if (d < minB) minB = d;
+      if (d > maxB) maxB = d;
+    }
+    depth = sign > 0 ? maxB - minA : maxA - minB;
+  }
+  const scale = sign * (depth + 1e-4);
+  return { x: bestAx * scale, y: bestAy * scale };
 }
 
 /**
@@ -237,13 +347,19 @@ export function separation(a: Vec2[], b: Vec2[], epsilon = 1e-3, from?: Vec2): V
  * (e.g. wedged in a gap narrower than the item).
  */
 export function pushOutOfWalls(f: Pick<FurnitureItem, 'position' | 'rotation' | 'dims'>, walls: Wall[], from?: Vec2): Vec2 | null {
+  const wallBoxes: PolyBox[] = [];
+  for (let i = 0; i < walls.length; i++) {
+    if (wallLength(walls[i]) >= 1e-6) wallBoxes.push(toPolyBox(wallPolygon(walls[i])));
+  }
+  if (!wallBoxes.length) return f.position;
   let position = f.position;
   for (let iter = 0; iter < 6; iter++) {
-    const poly = furnitureCorners({ ...f, position });
+    const pBox = toPolyBox(furnitureCorners({ ...f, position }));
     let moved = false;
-    for (const w of walls) {
-      if (wallLength(w) < 1e-6) continue;
-      const mtv = separation(poly, wallPolygon(w), 1e-3, from);
+    for (let i = 0; i < wallBoxes.length; i++) {
+      const wb = wallBoxes[i];
+      if (!boxesOverlap(pBox, wb)) continue;
+      const mtv = separation(pBox.poly, wb.poly, 1e-3, from);
       if (!mtv) continue;
       position = add(position, mtv);
       moved = true;
@@ -251,8 +367,8 @@ export function pushOutOfWalls(f: Pick<FurnitureItem, 'position' | 'rotation' | 
     }
     if (!moved) return position;
   }
-  const poly = furnitureCorners({ ...f, position });
-  return walls.some((w) => wallLength(w) >= 1e-6 && polygonsOverlap(poly, wallPolygon(w))) ? null : position;
+  const pBox = toPolyBox(furnitureCorners({ ...f, position }));
+  return wallBoxes.some((wb) => boxesOverlap(pBox, wb) && polygonsOverlap(pBox.poly, wb.poly)) ? null : position;
 }
 
 export function snapValue(value: number, step: number) {

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 /**
  * Export of the 3D view as a binary glTF (.glb): walls, floors, openings and
@@ -112,6 +111,7 @@ export async function exportSceneGlb(name: string): Promise<void> {
   for (const t of webp) t.userData.mimeType = 'image/png';
   let glb: ArrayBuffer;
   try {
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
     glb = (await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: 2048 })) as ArrayBuffer;
   } finally {
     for (const t of webp) t.userData.mimeType = 'image/webp';

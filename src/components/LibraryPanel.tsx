@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { nanoid } from 'nanoid';
 import { useCatalog } from '../store/catalogStore';
 import { useScene } from '../store/sceneStore';
@@ -153,7 +153,7 @@ function FurnitureLibrary() {
   );
 }
 
-function CatalogCard({ item, showImage }: { item: CatalogItem; showImage: boolean }) {
+const CatalogCard = memo(function CatalogCard({ item, showImage }: { item: CatalogItem; showImage: boolean }) {
   const add = () => useScene.getState().addFurniture(furnitureFromCatalog(item, placementPoint()));
   const thumb = showImage ? thumbnailUrl(item.imagePath) : null;
   const img = thumb && downloadUrl(thumb);
@@ -174,7 +174,7 @@ function CatalogCard({ item, showImage }: { item: CatalogItem; showImage: boolea
       <div className="product-art mono">{formatArticle(item.id)}</div>
     </div>
   );
-}
+});
 
 /** one-tap filters on the product type (catalogue types are English) */
 const QUICK = [

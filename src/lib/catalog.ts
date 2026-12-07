@@ -56,6 +56,8 @@ export interface CatalogItem {
   inferred: boolean;
   /** pre-lowercased text used for search */
   haystack: string;
+  /** cached result of isDesignItem() computed once at parse time */
+  isDesign?: boolean;
 }
 
 /**
@@ -171,6 +173,7 @@ export function parseRows(manifest: Manifest, rows: unknown[][]): CatalogItem[] 
       haystack: '',
     };
     item.haystack = `${item.name} ${item.type} ${item.variant} ${item.id} ${cats}`.toLowerCase();
+    item.isDesign = computeIsDesignItem(item);
     return item;
   });
 }
@@ -280,16 +283,33 @@ const PART_TYPE = new RegExp(
 const MIN_SIZE = 0.4; // m: the largest real dimension must reach this
 const MIN_THICK = 0.03; // m: thinner than this is a board / panel (rugs and mirrors excepted)
 
-/** a large piece worth placing in a room plan */
-export function isDesignItem(it: CatalogItem): boolean {
+function computeIsDesignItem(it: CatalogItem): boolean {
   const type = it.type.trim();
   if (!DESIGN_TYPE.test(type) || PART_TYPE.test(type)) return false;
   if (NON_DESIGN_CATEGORIES.has(it.categoryPath[0]) && !/\b(?:table|desk|sofa|armchair|cabinet|bench|wardrobe|bookcase|shelving unit)\b/i.test(type)) return false;
   // judge size on the real measurements: missing ones were filled with a guess
-  const known = Object.values(it.rawDimensions ?? {}).filter((v) => typeof v === 'number' && v > 0);
-  if (known.length && Math.max(...known) < MIN_SIZE) return false;
-  if (known.length >= 3 && Math.min(...known) < MIN_THICK && !/\b(?:rug|mirror)\b/i.test(type)) return false;
+  const raw = it.rawDimensions;
+  if (raw) {
+    let count = 0;
+    let max = -Infinity;
+    let min = Infinity;
+    for (const k in raw) {
+      const v = raw[k];
+      if (typeof v === 'number' && v > 0) {
+        count++;
+        if (v > max) max = v;
+        if (v < min) min = v;
+      }
+    }
+    if (count > 0 && max < MIN_SIZE) return false;
+    if (count >= 3 && min < MIN_THICK && !/\b(?:rug|mirror)\b/i.test(type)) return false;
+  }
   return true;
+}
+
+/** a large piece worth placing in a room plan */
+export function isDesignItem(it: CatalogItem): boolean {
+  return it.isDesign ?? computeIsDesignItem(it);
 }
 
 export const emptyQuery: CatalogQuery = {

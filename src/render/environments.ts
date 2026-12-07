@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 
 /**
  * Lighting for Render Studio: 白天 / 黄昏 / 夜晚, or any .hdr / .exr file.
@@ -83,8 +82,6 @@ export interface SkyParams {
   glowWidth: number;
 }
 
-const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
 /** unit vector for an azimuth / elevation in degrees, in three.js' equirect convention */
 export function directionFromAngles(azimuthDeg: number, elevationDeg: number): THREE.Vector3 {
   const az = THREE.MathUtils.degToRad(azimuthDeg);
@@ -109,28 +106,68 @@ export interface SunDisc {
 export function proceduralSky(sky: SkyParams, sunDir: THREE.Vector3, disc: SunDisc | null = null, width = 2048): THREE.DataTexture {
   const height = width / 2;
   const data = new Float32Array(width * height * 4);
-  const dir = new THREE.Vector3();
   const cosDisc = Math.cos(SUN_DISC_RADIUS);
   const solidAngle = 2 * Math.PI * (1 - cosDisc);
   // a DirectionalLight of intensity E lights a facing surface with E (three.js' physical units, ×π for Lambert)
   const discRadiance = disc ? (disc.intensity * Math.PI) / solidAngle / Math.PI : 0;
+  const discR = disc ? disc.color.r * discRadiance : 0;
+  const discG = disc ? disc.color.g * discRadiance : 0;
+  const discB = disc ? disc.color.b * discRadiance : 0;
+  const sunX = sunDir.x, sunY = sunDir.y, sunZ = sunDir.z;
+  const invGlowW = 1 / sky.glowWidth;
+  const [hr, hg, hb] = sky.horizon;
+  const [zr, zg, zb] = sky.zenith;
+  const [gr, gg, gb] = sky.ground;
+  const [glr, glg, glb] = sky.glow;
+
+  // precompute azimuth trig once instead of width * height times
+  const cosAz = new Float32Array(width);
+  const sinAz = new Float32Array(width);
+  for (let c = 0; c < width; c++) {
+    const az = ((c + 0.5) / width - 0.5) * 2 * Math.PI;
+    cosAz[c] = Math.cos(az);
+    sinAz[c] = Math.sin(az);
+  }
+
   for (let r = 0; r < height; r++) {
     // row 0 is v = 0, the bottom of the sphere (DataTextures are not flipped)
     const el = ((r + 0.5) / height - 0.5) * Math.PI;
-    for (let c = 0; c < width; c++) {
-      const az = ((c + 0.5) / width - 0.5) * 2 * Math.PI;
-      dir.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
-      let col: RGB = dir.y >= 0 ? mix(sky.horizon, sky.zenith, Math.pow(dir.y, sky.gradient)) : mix(sky.horizon, sky.ground, Math.min(1, -dir.y * 8));
-      const d = dir.dot(sunDir);
-      if (dir.y > -0.05) {
-        const glow = Math.exp((d - 1) / sky.glowWidth);
-        col = [col[0] + sky.glow[0] * glow, col[1] + sky.glow[1] * glow, col[2] + sky.glow[2] * glow];
+    const sinEl = Math.sin(el);
+    const cosEl = Math.cos(el);
+    const hasGlow = sinEl > -0.05;
+    // base sky colour depends only on elevation (constant across the whole row)
+    let baseR: number, baseG: number, baseB: number;
+    if (sinEl >= 0) {
+      const t = Math.pow(sinEl, sky.gradient);
+      baseR = hr + (zr - hr) * t;
+      baseG = hg + (zg - hg) * t;
+      baseB = hb + (zb - hb) * t;
+    } else {
+      const t = Math.min(1, -sinEl * 8);
+      baseR = hr + (gr - hr) * t;
+      baseG = hg + (gg - hg) * t;
+      baseB = hb + (gb - hb) * t;
+    }
+    const sunYSinEl = sinEl * sunY;
+    const sunXCosEl = cosEl * sunX;
+    const sunZCosEl = cosEl * sunZ;
+    let i = r * width * 4;
+    for (let c = 0; c < width; c++, i += 4) {
+      const d = cosAz[c] * sunXCosEl + sunYSinEl + sinAz[c] * sunZCosEl;
+      if (disc && d > cosDisc) {
+        data[i] = discR;
+        data[i + 1] = discG;
+        data[i + 2] = discB;
+      } else if (hasGlow) {
+        const glow = Math.exp((d - 1) * invGlowW);
+        data[i] = baseR + glr * glow;
+        data[i + 1] = baseG + glg * glow;
+        data[i + 2] = baseB + glb * glow;
+      } else {
+        data[i] = baseR;
+        data[i + 1] = baseG;
+        data[i + 2] = baseB;
       }
-      if (disc && d > cosDisc) col = [disc.color.r * discRadiance, disc.color.g * discRadiance, disc.color.b * discRadiance];
-      const i = (r * width + c) * 4;
-      data[i] = col[0];
-      data[i + 1] = col[1];
-      data[i + 2] = col[2];
       data[i + 3] = 1;
     }
   }
@@ -148,7 +185,9 @@ export function proceduralSky(sky: SkyParams, sunDir: THREE.Vector3, disc: SunDi
 export async function loadHdriFile(file: File): Promise<THREE.DataTexture> {
   const url = URL.createObjectURL(file);
   try {
-    const loader = /\.exr$/i.test(file.name) ? new EXRLoader() : new HDRLoader();
+    const loader = /\.exr$/i.test(file.name)
+      ? new (await import('three/examples/jsm/loaders/EXRLoader.js')).EXRLoader()
+      : new HDRLoader();
     const tex = (await loader.loadAsync(url)) as THREE.DataTexture;
     tex.mapping = THREE.EquirectangularReflectionMapping;
     return tex;

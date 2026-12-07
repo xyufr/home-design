@@ -7,32 +7,31 @@ import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import type { ApplianceKind } from '../lib/appliances';
 import type { Dimensions } from '../types/scene';
 
-/**
- * Generic appliance models built from boxes and cylinders (original, no
- * downloaded assets). Local frame as for furniture: origin at the bottom
- * centre of the footprint, front facing +z.
- */
-export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number }) {
-  const { width: w, depth: d, height: h } = dims;
-  const front = d / 2 + 0.003;
-
-  const Box = ({ s, p, c = color, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c?: string; rough?: number; metal?: number }) => (
+function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c: string; rough?: number; metal?: number }) {
+  return (
     <mesh position={p} castShadow receiveShadow>
       <boxGeometry args={s} />
       <meshStandardMaterial color={c} roughness={rough} metalness={metal} />
     </mesh>
   );
-  /** flat dark panel on the front face */
-  const Panel = ({ s, p, c = GLASS }: { s: [number, number]; p: [number, number]; c?: string }) => (
+}
+
+/** flat dark panel on the front face */
+function Panel({ s, p, front, c = GLASS }: { s: [number, number]; p: [number, number]; front: number; c?: string }) {
+  return (
     <mesh position={[p[0], p[1], front]}>
       <planeGeometry args={s} />
       <meshStandardMaterial color={c} roughness={0.15} metalness={0.2} />
     </mesh>
   );
-  const Handle = ({ s, p }: { s: [number, number, number]; p: [number, number] }) => (
-    <Box s={s} p={[p[0], p[1], d / 2 + s[2] / 2 + 0.01]} c={HANDLE} rough={0.3} metal={0.6} />
-  );
-  const Porthole = ({ r, y }: { r: number; y: number }) => (
+}
+
+function Handle({ s, p, d }: { s: [number, number, number]; p: [number, number]; d: number }) {
+  return <Box s={s} p={[p[0], p[1], d / 2 + s[2] / 2 + 0.01]} c={HANDLE} rough={0.3} metal={0.6} />;
+}
+
+function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
+  return (
     <group position={[0, y, d / 2]} rotation-x={Math.PI / 2}>
       <mesh position={[0, 0.012, 0]}>
         <cylinderGeometry args={[r, r, 0.024, 40]} />
@@ -44,6 +43,16 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       </mesh>
     </group>
   );
+}
+
+/**
+ * Generic appliance models built from boxes and cylinders (original, no
+ * downloaded assets). Local frame as for furniture: origin at the bottom
+ * centre of the footprint, front facing +z.
+ */
+export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number }) {
+  const { width: w, depth: d, height: h } = dims;
+  const front = d / 2 + 0.003;
 
   switch (kind) {
     case 'tv':
@@ -67,55 +76,55 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const split = h * 0.62;
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} />
-          <Panel s={[w, 0.006]} p={[0, split]} c={SEAM} />
-          <Handle s={[0.025, 0.35, 0.03]} p={[w / 2 - 0.06, split + 0.25]} />
-          <Handle s={[0.025, 0.3, 0.03]} p={[w / 2 - 0.06, split - 0.22]} />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} />
+          <Panel s={[w, 0.006]} p={[0, split]} front={front} c={SEAM} />
+          <Handle s={[0.025, 0.35, 0.03]} p={[w / 2 - 0.06, split + 0.25]} d={d} />
+          <Handle s={[0.025, 0.3, 0.03]} p={[w / 2 - 0.06, split - 0.22]} d={d} />
         </group>
       );
     }
     case 'fridgeSxs':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} rough={0.3} metal={0.5} />
-          <Panel s={[0.006, h - 0.04]} p={[0, h / 2]} c={SEAM} />
-          {[-1, 1].map((s) => <Handle key={s} s={[0.025, h * 0.55, 0.035]} p={[s * 0.05, h * 0.55]} />)}
-          <Panel s={[0.12, 0.2]} p={[-w * 0.22, h * 0.7]} c="#3b4148" />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.3} metal={0.5} />
+          <Panel s={[0.006, h - 0.04]} p={[0, h / 2]} front={front} c={SEAM} />
+          {[-1, 1].map((s) => <Handle key={s} s={[0.025, h * 0.55, 0.035]} p={[s * 0.05, h * 0.55]} d={d} />)}
+          <Panel s={[0.12, 0.2]} p={[-w * 0.22, h * 0.7]} front={front} c="#3b4148" />
         </group>
       );
     case 'washer':
     case 'dryer':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} />
-          <Panel s={[w, 0.006]} p={[0, h - 0.13]} c={SEAM} />
-          <Panel s={[w * 0.32, 0.06]} p={[w * 0.18, h - 0.065]} c="#3b4148" />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} />
+          <Panel s={[w, 0.006]} p={[0, h - 0.13]} front={front} c={SEAM} />
+          <Panel s={[w * 0.32, 0.06]} p={[w * 0.18, h - 0.065]} front={front} c="#3b4148" />
           <mesh position={[-w * 0.3, h - 0.065, front + 0.01]} rotation-x={Math.PI / 2}>
             <cylinderGeometry args={[0.025, 0.025, 0.02, 24]} />
             <meshStandardMaterial color={STEEL} roughness={0.3} metalness={0.6} />
           </mesh>
-          <Porthole r={Math.min(w, h) * 0.3} y={h * 0.47} />
-          {kind === 'dryer' && <Panel s={[w * 0.5, 0.05]} p={[0, 0.07]} c={SEAM} />}
+          <Porthole r={Math.min(w, h) * 0.3} y={h * 0.47} d={d} />
+          {kind === 'dryer' && <Panel s={[w * 0.5, 0.05]} p={[0, 0.07]} front={front} c={SEAM} />}
         </group>
       );
     case 'dishwasher':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} />
-          <Panel s={[w, 0.08]} p={[0, h - 0.04]} c="#e4e5e6" />
-          <Panel s={[w * 0.3, 0.025]} p={[w * 0.2, h - 0.04]} c="#3b4148" />
-          <Handle s={[w * 0.5, 0.02, 0.025]} p={[0, h - 0.12]} />
-          <Panel s={[w, 0.1]} p={[0, 0.05]} c="#cfd1d3" />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} />
+          <Panel s={[w, 0.08]} p={[0, h - 0.04]} front={front} c="#e4e5e6" />
+          <Panel s={[w * 0.3, 0.025]} p={[w * 0.2, h - 0.04]} front={front} c="#3b4148" />
+          <Handle s={[w * 0.5, 0.02, 0.025]} p={[0, h - 0.12]} d={d} />
+          <Panel s={[w, 0.1]} p={[0, 0.05]} front={front} c="#cfd1d3" />
         </group>
       );
     case 'oven':
       return (
         <group>
-          <Box s={[w, h - 0.02, d]} p={[0, (h - 0.02) / 2, 0]} rough={0.3} metal={0.5} />
+          <Box s={[w, h - 0.02, d]} p={[0, (h - 0.02) / 2, 0]} c={color} rough={0.3} metal={0.5} />
           <Box s={[w, 0.02, d]} p={[0, h - 0.01, 0]} c={BLACK} rough={0.15} />
           <Hob w={w} d={d} y={h} />
-          <Panel s={[w * 0.8, h * 0.45]} p={[0, h * 0.4]} />
-          <Handle s={[w * 0.7, 0.02, 0.03]} p={[0, h * 0.7]} />
+          <Panel s={[w * 0.8, h * 0.45]} p={[0, h * 0.4]} front={front} />
+          <Handle s={[w * 0.7, 0.02, 0.03]} p={[0, h * 0.7]} d={d} />
           {[-0.3, -0.1, 0.1, 0.3].map((x) => (
             <mesh key={x} position={[x * w, h - 0.07, front + 0.01]} rotation-x={Math.PI / 2}>
               <cylinderGeometry args={[0.018, 0.018, 0.02, 20]} />
@@ -134,17 +143,17 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     case 'microwave':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} rough={0.3} metal={0.5} />
-          <Panel s={[w * 0.66, h * 0.72]} p={[-w * 0.13, h / 2]} />
-          <Panel s={[w * 0.18, h * 0.72]} p={[w * 0.35, h / 2]} c="#3b4148" />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.3} metal={0.5} />
+          <Panel s={[w * 0.66, h * 0.72]} p={[-w * 0.13, h / 2]} front={front} />
+          <Panel s={[w * 0.18, h * 0.72]} p={[w * 0.35, h / 2]} front={front} c="#3b4148" />
         </group>
       );
     case 'hood': {
       const canopy = Math.min(0.12, h * 0.3);
       return (
         <group>
-          <Box s={[w, canopy, d]} p={[0, canopy / 2, 0]} rough={0.3} metal={0.6} />
-          <Box s={[w * 0.32, h - canopy, d * 0.5]} p={[0, canopy + (h - canopy) / 2, -d * 0.25]} rough={0.3} metal={0.6} />
+          <Box s={[w, canopy, d]} p={[0, canopy / 2, 0]} c={color} rough={0.3} metal={0.6} />
+          <Box s={[w * 0.32, h - canopy, d * 0.5]} p={[0, canopy + (h - canopy) / 2, -d * 0.25]} c={color} rough={0.3} metal={0.6} />
           <mesh position={[0, -0.001, 0]} rotation-x={Math.PI / 2}>
             <planeGeometry args={[w * 0.85, d * 0.8]} />
             <meshStandardMaterial color="#6b7076" roughness={0.6} metalness={0.4} />
@@ -155,17 +164,17 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     case 'ac':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} rough={0.6} />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.6} />
           <Box s={[w * 0.9, 0.035, 0.02]} p={[0, 0.04, d / 2 - 0.005]} c="#8a8f95" rough={0.6} />
-          <Panel s={[0.06, 0.015]} p={[w * 0.35, h * 0.65]} c="#58c0e8" />
+          <Panel s={[0.06, 0.015]} p={[w * 0.35, h * 0.65]} front={front} c="#58c0e8" />
         </group>
       );
     case 'acTower':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} rough={0.6} />
-          <Panel s={[w * 0.7, h * 0.35]} p={[0, h * 0.72]} c="#9aa0a6" />
-          <Panel s={[w * 0.3, 0.05]} p={[0, h * 0.48]} c="#3b4148" />
+          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.6} />
+          <Panel s={[w * 0.7, h * 0.35]} p={[0, h * 0.72]} front={front} c="#9aa0a6" />
+          <Panel s={[w * 0.3, 0.05]} p={[0, h * 0.48]} front={front} c="#3b4148" />
         </group>
       );
     case 'waterHeater': {
@@ -190,9 +199,9 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return (
         <group>
           {Array.from({ length: n }, (_, i) => (
-            <Box key={i} s={[step * 0.7, h, d]} p={[-w / 2 + step * (i + 0.5), h / 2, 0]} rough={0.5} />
+            <Box key={i} s={[step * 0.7, h, d]} p={[-w / 2 + step * (i + 0.5), h / 2, 0]} c={color} rough={0.5} />
           ))}
-          {[0.06, h - 0.06].map((y) => <Box key={y} s={[w, 0.03, d * 0.5]} p={[0, y, 0]} rough={0.5} />)}
+          {[0.06, h - 0.06].map((y) => <Box key={y} s={[w, 0.03, d * 0.5]} p={[0, y, 0]} c={color} rough={0.5} />)}
         </group>
       );
     }
@@ -207,7 +216,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const plinth = Math.min(0.08, bh * 0.15);
       return (
         <group>
-          <Box s={[bw, bh, bd]} p={[0, bh / 2, 0]} rough={0.7} />
+          <Box s={[bw, bh, bd]} p={[0, bh / 2, 0]} c={color} rough={0.7} />
           <Box s={[bw + 0.006, plinth, bd + 0.012]} p={[0, plinth / 2, 0]} c="#f6f5f1" rough={0.6} />
           <Box s={[0.012, bh, bd]} p={[-bw / 2 - 0.006, bh / 2, 0]} c="#c79a5e" rough={0.6} />
           <Box s={[w, top, d]} p={[0, h - top / 2, 0]} c="#2a2b2e" rough={0.35} />
@@ -279,8 +288,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
             const hx = x + handleSide(i, n) * (fw / 2 - Math.min(0.05, fw * 0.12));
             return (
               <group key={i}>
-                <Box s={[fw, drawerH - gap, fd]} p={[x, plinth + doorH + gap + drawerH / 2, fz]} rough={0.55} />
-                <Box s={[fw, doorH - gap, fd]} p={[x, plinth + doorH / 2, fz]} rough={0.55} />
+                <Box s={[fw, drawerH - gap, fd]} p={[x, plinth + doorH + gap + drawerH / 2, fz]} c={color} rough={0.55} />
+                <Box s={[fw, doorH - gap, fd]} p={[x, plinth + doorH / 2, fz]} c={color} rough={0.55} />
                 <Box s={[Math.min(0.3, fw * 0.5), 0.012, 0.02]} p={[x, plinth + doorH + gap + drawerH * 0.55, hz]} c={HANDLE} rough={0.35} metal={0.25} />
                 <Box s={[0.012, barH, 0.02]} p={[hx, plinth + doorH - barH / 2 - 0.06, hz]} c={HANDLE} rough={0.35} metal={0.25} />
               </group>
@@ -308,7 +317,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
             const y = (h * (i + 1)) / n - board / 2;
             return (
               <group key={i}>
-                <Box s={[w, board, bd]} p={[0, y, -d / 2 + 0.016 + bd / 2]} rough={0.6} />
+                <Box s={[w, board, bd]} p={[0, y, -d / 2 + 0.016 + bd / 2]} c={color} rough={0.6} />
                 {rails.map((x) => (
                   <Box key={x} s={[0.012, 0.035, bd - 0.03]} p={[x, y - board / 2 - 0.0175, -d / 2 + 0.016 + (bd - 0.03) / 2]} c={RAIL} rough={0.5} metal={0.2} />
                 ))}
@@ -330,7 +339,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const back = d - 0.09;
       return (
         <group>
-          <Box s={[w, h, back]} p={[0, h / 2, -d / 2 + back / 2]} rough={0.8} />
+          <Box s={[w, h, back]} p={[0, h / 2, -d / 2 + back / 2]} c={color} rough={0.8} />
           <Box s={[w, topRail, d - back]} p={[0, h - topRail / 2, d / 2 - (d - back) / 2]} c={TRACK} rough={0.5} />
           <Box s={[w, botRail, d - back]} p={[0, botRail / 2, d / 2 - (d - back) / 2]} c={TRACK} rough={0.5} />
           {Array.from({ length: n }, (_, i) => {
@@ -412,12 +421,12 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
           {/* back and carcass interior */}
           <Box s={[inner, bodyTop - base, cd - fd]} p={[0, base + (bodyTop - base) / 2, cz - fd / 2]} c="#e7e4dd" rough={0.85} />
           {[-1, 1].map((s) => (
-            <Box key={s} s={[side, bodyTop, cd]} p={[s * (w / 2 - side / 2), bodyTop / 2, cz]} rough={0.6} />
+            <Box key={s} s={[side, bodyTop, cd]} p={[s * (w / 2 - side / 2), bodyTop / 2, cz]} c={color} rough={0.6} />
           ))}
-          <Box s={[inner, 0.05, fd]} p={[0, base - 0.025, fz]} rough={0.6} />
-          <Box s={[inner, midRail, fd + 0.004]} p={[0, base + lowerH + midRail / 2, fz + 0.002]} rough={0.6} />
-          <Box s={[inner, topRail, fd]} p={[0, bodyTop - topRail / 2, fz]} rough={0.6} />
-          <Box s={[w + 0.02, cap, d + 0.006]} p={[0, h - cap / 2, -0.003 + 0.006]} rough={0.6} />
+          <Box s={[inner, 0.05, fd]} p={[0, base - 0.025, fz]} c={color} rough={0.6} />
+          <Box s={[inner, midRail, fd + 0.004]} p={[0, base + lowerH + midRail / 2, fz + 0.002]} c={color} rough={0.6} />
+          <Box s={[inner, topRail, fd]} p={[0, bodyTop - topRail / 2, fz]} c={color} rough={0.6} />
+          <Box s={[w + 0.02, cap, d + 0.006]} p={[0, h - cap / 2, -0.003 + 0.006]} c={color} rough={0.6} />
           {doorsAt(upperY, upperH, -upperH * 0.22)}
           {doorsAt(lowerY, lowerH, lowerH * 0.28)}
         </group>
@@ -471,7 +480,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
               <meshStandardMaterial color="#303133" roughness={0.6} metalness={0.3} transparent opacity={0.75} />
             </mesh>
           ))}
-          <Box s={[w, seatT, d]} p={[0, seatY - seatT / 2, 0]} rough={0.65} />
+          <Box s={[w, seatT, d]} p={[0, seatY - seatT / 2, 0]} c={color} rough={0.65} />
           {/* mirror bay */}
           <Box s={[midX + w / 2 - t, t * 0.8, t]} p={[(-w / 2 + t + midX) / 2, mirrorBot - t / 2, backZ]} {...metal} />
           <mesh position={[(-w / 2 + t + midX) / 2, (mirrorBot + mirrorTop) / 2, backZ + t / 2 + 0.002]}>
@@ -567,6 +576,7 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
     t.needsUpdate = true;
     return t;
   }, [w, h]);
+  useEffect(() => () => tiles.dispose(), [tiles]);
   const panelT = 0.015;
   const panelH = h - rimT;
   const chrome = <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />;
@@ -804,15 +814,17 @@ function ShakerDoor({ w, h, t, p, c }: { w: number; h: number; t: number; p: [nu
 
 /** box faced with the birch stave texture, the staves running along its longest side */
 function Birch({ s, p }: { s: [number, number, number]; p: [number, number, number] }) {
+  const [sx, sy, sz] = s;
   const map = useMemo(() => {
     const t = birchTexture().clone();
     // box UVs map each face 0–1; scale to the larger face dimension so staves keep their size
-    const along = Math.max(s[0], s[2]);
-    const across = s[1] > 0.1 ? s[1] : Math.min(s[0], s[2]);
+    const along = Math.max(sx, sz);
+    const across = sy > 0.1 ? sy : Math.min(sx, sz);
     t.repeat.set(along / BIRCH_TILE, across / BIRCH_TILE);
     t.needsUpdate = true;
     return t;
-  }, [s]);
+  }, [sx, sy, sz]);
+  useEffect(() => () => map.dispose(), [map]);
   return (
     <mesh position={p} castShadow receiveShadow>
       <boxGeometry args={s} />
@@ -828,6 +840,7 @@ function SlidingDoor({ w, h, x, y, z }: { w: number; h: number; x: number; y: nu
     t.needsUpdate = true;
     return t;
   }, [w, h]);
+  useEffect(() => () => map.dispose(), [map]);
   const t = 0.012;
   const edge = 0.022;
   return (

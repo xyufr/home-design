@@ -99,20 +99,19 @@ export function loadMaps(m: LibraryMaterial, maxSize: number): Promise<LoadedMap
   if (!p) {
     p = (async () => {
       const local = new Set(await localMaterialIds()).has(m.id);
-      const blobs: Partial<Record<MapKind, Blob>> = {};
+      const loaded = await Promise.all(
+        MAPS.map(async (k) => {
+          const rec = local ? await assetsDb.get(localKey(m.id, k)) : undefined;
+          if (rec) return { blob: rec.blob, from: 'local' as const };
+          return bytes(`/materials/${m.id}/${k}.jpg`);
+        }),
+      );
       let from: LoadedMaps['from'] = 'site';
-      for (const k of MAPS) {
-        const rec = local ? await assetsDb.get(localKey(m.id, k)) : undefined;
-        if (rec) {
-          blobs[k] = rec.blob;
-          from = 'local';
-        } else {
-          const r = await bytes(`/materials/${m.id}/${k}.jpg`);
-          blobs[k] = r.blob;
-          if (from !== 'local') from = r.from;
-        }
+      for (const r of loaded) {
+        if (r.from === 'local') from = 'local';
+        else if (from !== 'local') from = r.from;
       }
-      const bitmaps = await Promise.all(MAPS.map((k) => decode(blobs[k]!, maxSize)));
+      const bitmaps = await Promise.all(loaded.map((r) => decode(r.blob, maxSize)));
       const [color, normal, roughness] = bitmaps;
       const stats = measure(color, roughness);
       return { material: m, color, normal, roughness, ...stats, grain: stats.grain ?? m.grain ?? 'h', size: color.width, from };

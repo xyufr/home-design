@@ -48,7 +48,9 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
     const per = new Map<number, FurnitureItem[]>();
     for (const f of furniture) {
       const i = roomIndexAt(map, f.position);
-      per.set(i, [...(per.get(i) ?? []), f]);
+      let arr = per.get(i);
+      if (!arr) per.set(i, (arr = []));
+      arr.push(f);
     }
     const out: Group[] = map.rooms.map((r) => ({
       id: r.meta ? `room:${r.meta.id}` : `room${r.index}`,

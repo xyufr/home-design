@@ -39,15 +39,15 @@ function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCo
 
 export function PropertiesPanel() {
   const selection = useScene((s) => s.selection);
-  const scene = useScene((s) => s.scene);
-  const item =
-    selection?.kind === 'furniture' ? scene.furniture.find((f) => f.id === selection.id)
-    : selection?.kind === 'wall' ? scene.walls.find((w) => w.id === selection.id)
-    : selection?.kind === 'opening' ? scene.openings.find((o) => o.id === selection.id)
-    : undefined;
+  const item = useScene((s) =>
+    s.selection?.kind === 'furniture' ? s.scene.furniture.find((f) => f.id === s.selection!.id)
+    : s.selection?.kind === 'wall' ? s.scene.walls.find((w) => w.id === s.selection!.id)
+    : s.selection?.kind === 'opening' ? s.scene.openings.find((o) => o.id === s.selection!.id)
+    : undefined,
+  );
+  const count = useScene((s) => s.scene.furniture.length);
 
   const [tab, setTab] = useState<'props' | 'placed'>('props');
-  const count = scene.furniture.length;
   const propsLabel =
     selection?.kind === 'furniture' && item ? '属性' : selection?.kind === 'wall' && item ? '墙体' : selection?.kind === 'opening' && item ? '门窗' : '项目';
 

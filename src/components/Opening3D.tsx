@@ -1,5 +1,5 @@
 import { NO_EXPORT } from '../lib/exportGlb';
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
@@ -219,11 +219,13 @@ function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
   );
 }
 
+const _openingDragHit = new THREE.Vector3();
+
 /**
  * One door / window. In the select tool it can be dragged along its wall;
  * `ghost` draws a translucent preview (palette drag) that ignores the pointer.
  */
-export function Opening3D({ opening: o, wall, selected, ghost }: { opening: Opening; wall: Wall; selected: boolean; ghost?: boolean }) {
+export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, ghost }: { opening: Opening; wall: Wall; selected: boolean; ghost?: boolean }) {
   const t = wall.thickness;
   const frame = selected || ghost ? '#cfe0f1' : COLORS.frame;
   const leaf = selected || ghost ? '#dde9f5' : COLORS.leaf;
@@ -248,7 +250,7 @@ export function Opening3D({ opening: o, wall, selected, ghost }: { opening: Open
   const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
     if (!drag.current) return;
     e.stopPropagation();
-    const p = e.ray.intersectPlane(plane, new THREE.Vector3());
+    const p = e.ray.intersectPlane(plane, _openingDragHit);
     if (!p) return;
     const { t: tt } = projectOnSegment({ x: p.x, y: p.z }, wall.a, wall.b);
     const st = useScene.getState();
@@ -282,4 +284,4 @@ export function Opening3D({ opening: o, wall, selected, ghost }: { opening: Open
       )}
     </group>
   );
-}
+});

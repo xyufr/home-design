@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import { fitInsideWalls, snapFurniture, useScene } from '../store/sceneStore';
@@ -53,8 +53,10 @@ function useSize(ref: React.RefObject<HTMLDivElement | null>) {
 export function Editor2D() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
+  const cursorHudRef = useRef<HTMLSpanElement>(null);
   const size = useSize(containerRef);
   const [view, setView] = useState({ x: 0, y: 0, scale: 80 });
+  /** only populated when the canvas needs a live pointer overlay (drawing wall / calibrating) */
   const [cursor, setCursor] = useState<Vec2 | null>(null);
   const [wallStart, setWallStart] = useState<Vec2 | null>(null);
   const [calib, setCalib] = useState<Vec2[]>([]);
@@ -69,6 +71,7 @@ export function Editor2D() {
   const selection = useScene((s) => s.selection);
   const collisions = useScene((s) => s.collisions);
   const rooms = useMemo(() => sceneRooms(scene), [scene.walls, scene.rooms]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wallById = useMemo(() => new Map(scene.walls.map((w) => [w.id, w])), [scene.walls]);
   const highlight = useRuntime((s) => s.highlightRoom);
   const showDims = usePrefs((s) => s.showDimensions);
   // the walk entry marker only matters while walking in the 3D pane
@@ -105,6 +108,7 @@ export function Editor2D() {
   useEffect(() => {
     setWallStart(null);
     setCalib([]);
+    setCursor(null);
   }, [tool]);
 
   useEffect(() => {
@@ -175,7 +179,12 @@ export function Editor2D() {
 
   const onMouseMove = () => {
     const p = worldPointer();
-    setCursor(p);
+    if (cursorHudRef.current) {
+      cursorHudRef.current.textContent = p ? `x ${p.x.toFixed(2)} · y ${p.y.toFixed(2)} m` : '';
+    }
+    if (tool === 'wall' || (tool === 'calibrate' && calib.length === 1)) {
+      setCursor(p);
+    }
   };
 
   const applyCalibration = () => {
@@ -244,13 +253,20 @@ export function Editor2D() {
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     if (getDraggedFurniture(e)) {
-      setFurnitureGhost(furnitureDropAt(e));
+      const f = furnitureDropAt(e);
+      setFurnitureGhost((prev) =>
+        prev && f && prev.catalogId === f.catalogId && Math.abs(prev.position.x - f.position.x) < 1e-3 && Math.abs(prev.position.y - f.position.y) < 1e-3 && Math.abs(prev.rotation - f.rotation) < 1e-3
+          ? prev
+          : f,
+      );
       return;
     }
     if (!getDraggedOpeningStyle(e)) return;
     const target = openingDrop(e);
     e.dataTransfer.dropEffect = target ? 'copy' : 'none';
-    setDropGhost(target);
+    setDropGhost((prev) =>
+      prev && target && prev.wall.id === target.wall.id && Math.abs(prev.opening.offset - target.opening.offset) < 0.01 ? prev : target,
+    );
   };
 
   const preview = tool === 'wall' && wallStart && cursor ? snapPoint(cursor, wallStart) : null;
@@ -309,33 +325,7 @@ export function Editor2D() {
         </Layer>
         <Layer listening={tool === 'select'}>
           {rooms?.rooms.map((r) => (
-            <Text
-              key={r.index}
-              onClick={(e) => {
-                e.cancelBubble = true;
-                const st = useRuntime.getState();
-                st.setHighlightRoom(st.highlightRoom === r.index ? null : r.index);
-              }}
-              onDblClick={(e) => {
-                e.cancelBubble = true;
-                const name = window.prompt('房间名称（留空恢复默认）', r.name);
-                if (name == null) return;
-                const v = name.trim();
-                if (v !== r.name) useScene.getState().updateRoom(r.index, { name: v || undefined });
-              }}
-              onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'text')}
-              onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
-              // auto width, centred on the room, so only the words take clicks
-              ref={(n) => {
-                n?.offsetX(n.width() / 2);
-              }}
-              x={r.centre.x}
-              y={r.centre.y - 7 * px}
-              text={`${r.locked ? '🔒 ' : ''}${r.name}`}
-              fontSize={11 * px}
-              fill={highlight === r.index ? '#0058a3' : r.locked ? '#9a6b00' : '#9aa0a8'}
-              fontStyle="bold"
-            />
+            <RoomLabel key={r.index} room={r} px={px} highlighted={highlight === r.index} />
           ))}
         </Layer>
 
@@ -344,7 +334,7 @@ export function Editor2D() {
             <WallShape key={w.id} wall={w} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
           ))}
           {scene.openings.map((o) => {
-            const w = scene.walls.find((x) => x.id === o.wallId);
+            const w = wallById.get(o.wallId);
             return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select'} /> : null;
           })}
           {scene.furniture.map((f) => {
@@ -363,7 +353,7 @@ export function Editor2D() {
             );
           })}
           {selection?.kind === 'wall' && tool === 'select' && (() => {
-            const w = scene.walls.find((x) => x.id === selection.id);
+            const w = wallById.get(selection.id);
             return w ? <WallHandles wall={w} px={px} snap={(p) => snapPoint(p, null)} /> : null;
           })()}
         </Layer>
@@ -406,7 +396,7 @@ export function Editor2D() {
       </Stage>
 
       <div className="editor2d-hud">
-        {cursor && <span>x {cursor.x.toFixed(2)} · y {cursor.y.toFixed(2)} m</span>}
+        <span ref={cursorHudRef} />
         <span>{Math.round(view.scale)} px/m</span>
         <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>适应窗口</button>
       </div>
@@ -441,10 +431,47 @@ export function Editor2D() {
   );
 }
 
+/** Room name label centred on its room; only re-measures when text or scale changes. */
+const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: RoomMap['rooms'][number]; px: number; highlighted: boolean }) {
+  const ref = useRef<Konva.Text>(null);
+  const label = `${r.locked ? '🔒 ' : ''}${r.name}`;
+  const fontSize = 11 * px;
+  useLayoutEffect(() => {
+    const n = ref.current;
+    if (n) n.offsetX(n.width() / 2);
+  }, [label, fontSize]);
+  return (
+    <Text
+      ref={ref}
+      onClick={(e) => {
+        e.cancelBubble = true;
+        const st = useRuntime.getState();
+        st.setHighlightRoom(st.highlightRoom === r.index ? null : r.index);
+      }}
+      onDblClick={(e) => {
+        e.cancelBubble = true;
+        const name = window.prompt('房间名称（留空恢复默认）', r.name);
+        if (name == null) return;
+        const v = name.trim();
+        if (v !== r.name) useScene.getState().updateRoom(r.index, { name: v || undefined });
+      }}
+      onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'text')}
+      onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
+      x={r.centre.x}
+      y={r.centre.y - 7 * px}
+      text={label}
+      fontSize={fontSize}
+      fill={highlighted ? '#0058a3' : r.locked ? '#9a6b00' : '#9aa0a8'}
+      fontStyle="bold"
+      perfectDrawEnabled={false}
+    />
+  );
+});
+
 const ENTRY_COLOR = '#1a8a52';
 
 /** Shows where first-person walking starts: the entry door and an arrow into the room. */
-function WalkEntryMarker({ px }: { px: number }) {
+const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
   const walls = useScene((s) => s.scene.walls);
   const openings = useScene((s) => s.scene.openings);
   const furniture = useScene((s) => s.scene.furniture);
@@ -492,7 +519,7 @@ function WalkEntryMarker({ px }: { px: number }) {
       />
     </Group>
   );
-}
+});
 
 function ToolHint({ tool, drawing, calibCount, hasBackground }: { tool: string; drawing: boolean; calibCount: number; hasBackground: boolean }) {
   const text: Record<string, string> = {
@@ -506,12 +533,13 @@ function ToolHint({ tool, drawing, calibCount, hasBackground }: { tool: string; 
   return <div className="tool-hint">{text[tool]}</div>;
 }
 
-function Grid({ view, size, step }: { view: { x: number; y: number; scale: number }; size: { width: number; height: number }; step: number }) {
+const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: number; scale: number }; size: { width: number; height: number }; step: number }) {
   // choose a grid spacing that stays >= 12px on screen
   const minor = [step, 0.1, 0.25, 0.5, 1, 2, 5].find((s) => s * view.scale >= 12) ?? 5;
   const major = minor < 1 ? 1 : minor * 5;
   return (
     <Shape
+      perfectDrawEnabled={false}
       sceneFunc={(ctx) => {
         const x0 = -view.x / view.scale;
         const y0 = -view.y / view.scale;
@@ -539,9 +567,9 @@ function Grid({ view, size, step }: { view: { x: number; y: number; scale: numbe
       }}
     />
   );
-}
+});
 
-function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
+const WallShape = memo(function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
   const select = useScene((s) => s.select);
   const L = wallLength(wall);
   const mid = mul(add(wall.a, wall.b), 0.5);
@@ -558,6 +586,7 @@ function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; 
         stroke={selected ? '#003e73' : '#1b1e23'}
         strokeWidth={1 * px}
         hitStrokeWidth={8 * px}
+        perfectDrawEnabled={false}
         listening={interactive}
         onClick={(e) => {
           e.cancelBubble = true;
@@ -578,11 +607,12 @@ function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; 
           fontSize={11 * px}
           fill="#5b6270"
           listening={false}
+          perfectDrawEnabled={false}
         />
       )}
     </Group>
   );
-}
+});
 
 function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec2) => Vec2 }) {
   const { moveWallEndpoint, checkpoint } = useScene.getState();
@@ -617,7 +647,7 @@ function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec
   );
 }
 
-function OpeningShape({ opening: o, wall, px, selected, interactive }: { opening: Opening; wall: Wall; px: number; selected: boolean; interactive: boolean }) {
+const OpeningShape = memo(function OpeningShape({ opening: o, wall, px, selected, interactive }: { opening: Opening; wall: Wall; px: number; selected: boolean; interactive: boolean }) {
   const { select, updateOpening, checkpoint } = useScene.getState();
   const d = wallDir(wall);
   const c = add(wall.a, mul(d, o.offset));
@@ -651,13 +681,13 @@ function OpeningShape({ opening: o, wall, px, selected, interactive }: { opening
       onDragEnd={(e) => (e.cancelBubble = true)}
     >
       {/* cut the wall */}
-      <Rect x={-o.width / 2} y={-t / 2 - 0.5 * px} width={o.width} height={t + px} fill="#fafaf7" />
+      <Rect x={-o.width / 2} y={-t / 2 - 0.5 * px} width={o.width} height={t + px} fill="#fafaf7" perfectDrawEnabled={false} listening={false} />
       <OpeningSymbol opening={o} t={t} px={px} color={color} />
       {/* generous hit area */}
-      <Rect x={-o.width / 2} y={-t / 2 - 4 * px} width={o.width} height={t + 8 * px} fill="transparent" />
+      <Rect x={-o.width / 2} y={-t / 2 - 4 * px} width={o.width} height={t + 8 * px} fill="transparent" perfectDrawEnabled={false} />
     </Group>
   );
-}
+});
 
 /** Plan symbol of a door / window, drawn in the opening's local frame (x along the wall). */
 function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 'type' | 'style' | 'width' | 'swing'>; t: number; px: number; color: string }) {
@@ -726,7 +756,7 @@ function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 't
 }
 
 /** a room's floor tinted blue, drawn as horizontal runs of its mask cells */
-function RoomHighlight({ map, index }: { map: RoomMap; index: number }) {
+const RoomHighlight = memo(function RoomHighlight({ map, index }: { map: RoomMap; index: number }) {
   const runs = useMemo(() => {
     const { mask, labels } = map;
     const out: number[] = []; // x, y, w triples per run
@@ -754,11 +784,12 @@ function RoomHighlight({ map, index }: { map: RoomMap; index: number }) {
         ctx.fillShape(shape);
       }}
       fill="rgba(0, 88, 163, 0.16)"
+      perfectDrawEnabled={false}
     />
   );
-}
+});
 
-function FurnitureShape({ item: f, px, selected, colliding, interactive, locked, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; locked: boolean; showDims: boolean }) {
+const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, colliding, interactive, locked, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; locked: boolean; showDims: boolean }) {
   const { select, dragFurniture, checkpoint, updateFurniture } = useScene.getState();
   const { width: w, depth: d } = f.dims;
   const stroke = colliding ? '#e4572e' : selected ? '#0058a3' : '#5b6270';
@@ -803,9 +834,11 @@ function FurnitureShape({ item: f, px, selected, colliding, interactive, locked,
         shadowColor="#000"
         shadowOpacity={selected ? 0.25 : 0.1}
         shadowBlur={6 * px}
+        perfectDrawEnabled={false}
+        shadowForStrokeEnabled={false}
       />
       {/* front edge marker */}
-      <Line points={[-w / 2 + w * 0.15, d / 2 - 3 * px, w / 2 - w * 0.15, d / 2 - 3 * px]} stroke={stroke} strokeWidth={2 * px} listening={false} />
+      <Line points={[-w / 2 + w * 0.15, d / 2 - 3 * px, w / 2 - w * 0.15, d / 2 - 3 * px]} stroke={stroke} strokeWidth={2 * px} listening={false} perfectDrawEnabled={false} />
       <Text
         x={-w / 2}
         y={-d / 2}
@@ -817,6 +850,7 @@ function FurnitureShape({ item: f, px, selected, colliding, interactive, locked,
         fontSize={fontSize}
         fill="#1b1e23"
         listening={false}
+        perfectDrawEnabled={false}
       />
       {selected && interactive && !locked && (
         <RotateHandle
@@ -833,7 +867,7 @@ function FurnitureShape({ item: f, px, selected, colliding, interactive, locked,
       )}
     </Group>
   );
-}
+});
 
 function RotateHandle({ distance, px, onStart, onAngle, centre }: { distance: number; px: number; onStart: () => void; onAngle: (angle: number, shift: boolean) => void; centre: Vec2 }) {
   return (

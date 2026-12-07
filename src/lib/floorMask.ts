@@ -1,5 +1,4 @@
 import type { Vec2, Wall } from '../types/scene';
-import { projectOnSegment } from './geometry';
 
 export interface FloorMask {
   /** plan position of the mask's top-left corner, metres */
@@ -18,6 +17,8 @@ export interface FloorMask {
 }
 
 const MAX_CELLS = 900;
+const DEFAULT_RES = 0.05;
+const maskCache = new WeakMap<Wall[], FloorMask | null>();
 
 /**
  * Which part of the plan is "indoors": rasterise the walls (openings ignored,
@@ -25,8 +26,9 @@ const MAX_CELLS = 900;
  * everything the flood can't reach. Works for any wall layout, L-shapes and
  * several rooms included.
  */
-export function floorMask(walls: Wall[], preferredRes = 0.05): FloorMask | null {
+export function floorMask(walls: Wall[], preferredRes = DEFAULT_RES): FloorMask | null {
   if (!walls.length) return null;
+  if (preferredRes === DEFAULT_RES && maskCache.has(walls)) return maskCache.get(walls)!;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const w of walls) {
     const t = w.thickness / 2;
@@ -41,27 +43,43 @@ export function floorMask(walls: Wall[], preferredRes = 0.05): FloorMask | null 
   const y = minY - res;
   const cols = Math.ceil((maxX - minX) / res) + 2;
   const rows = Math.ceil((maxY - minY) / res) + 2;
-  const wall = new Uint8Array(cols * rows);
+  const total = cols * rows;
+  const wall = new Uint8Array(total);
   for (const w of walls) {
+    const ax = w.a.x, ay = w.a.y, bx = w.b.x, by = w.b.y;
+    const abx = bx - ax, aby = by - ay;
+    const l2 = abx * abx + aby * aby || 1e-12;
+    const invL2 = 1 / l2;
     const reach = w.thickness / 2 + res * 0.75;
-    const c0 = Math.max(0, Math.floor((Math.min(w.a.x, w.b.x) - reach - x) / res));
-    const c1 = Math.min(cols - 1, Math.ceil((Math.max(w.a.x, w.b.x) + reach - x) / res));
-    const r0 = Math.max(0, Math.floor((Math.min(w.a.y, w.b.y) - reach - y) / res));
-    const r1 = Math.min(rows - 1, Math.ceil((Math.max(w.a.y, w.b.y) + reach - y) / res));
+    const reachSq = reach * reach;
+    const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach - x) / res));
+    const c1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx) + reach - x) / res));
+    const r0 = Math.max(0, Math.floor((Math.min(ay, by) - reach - y) / res));
+    const r1 = Math.min(rows - 1, Math.ceil((Math.max(ay, by) + reach - y) / res));
     for (let r = r0; r <= r1; r++) {
+      const py = y + (r + 0.5) * res;
+      const pay = py - ay;
+      const rowOff = r * cols;
       for (let c = c0; c <= c1; c++) {
-        const p = { x: x + (c + 0.5) * res, y: y + (r + 0.5) * res };
-        if (projectOnSegment(p, w.a, w.b).distance <= reach) wall[r * cols + c] = 1;
+        const px = x + (c + 0.5) * res;
+        const pax = px - ax;
+        let t = (pax * abx + pay * aby) * invL2;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const dx = pax - abx * t;
+        const dy = pay - aby * t;
+        if (dx * dx + dy * dy <= reachSq) wall[rowOff + c] = 1;
       }
     }
   }
-  // flood the outside (4-connected) from every border cell
-  const outside = new Uint8Array(cols * rows);
-  const stack: number[] = [];
+  // flood the outside (4-connected) from every border cell using a typed stack
+  const outside = new Uint8Array(total);
+  const stack = new Int32Array(total);
+  let top = 0;
   const push = (i: number) => {
     if (!outside[i] && !wall[i]) {
       outside[i] = 1;
-      stack.push(i);
+      stack[top++] = i;
     }
   };
   for (let c = 0; c < cols; c++) {
@@ -72,20 +90,22 @@ export function floorMask(walls: Wall[], preferredRes = 0.05): FloorMask | null 
     push(r * cols);
     push(r * cols + cols - 1);
   }
-  while (stack.length) {
-    const i = stack.pop()!;
-    const r = Math.floor(i / cols);
+  while (top > 0) {
+    const i = stack[--top];
+    const r = (i / cols) | 0;
     const c = i - r * cols;
     if (c > 0) push(i - 1);
     if (c < cols - 1) push(i + 1);
     if (r > 0) push(i - cols);
     if (r < rows - 1) push(i + cols);
   }
-  const inside = new Uint8Array(cols * rows);
+  const inside = new Uint8Array(total);
   let enclosed = 0;
-  for (let i = 0; i < inside.length; i++) {
-    inside[i] = outside[i] ? 0 : 1;
-    if (inside[i] && !wall[i]) enclosed++;
+  for (let i = 0; i < total; i++) {
+    if (!outside[i]) {
+      inside[i] = 1;
+      if (!wall[i]) enclosed++;
+    }
   }
   // nothing enclosed (open sketch): floor the whole bounding box instead
   const fallback = enclosed === 0;
@@ -93,7 +113,9 @@ export function floorMask(walls: Wall[], preferredRes = 0.05): FloorMask | null 
     inside.fill(0);
     for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) inside[r * cols + c] = 1;
   }
-  return { x, y, res, cols, rows, inside, fallback, wall };
+  const out: FloorMask = { x, y, res, cols, rows, inside, fallback, wall };
+  if (preferredRes === DEFAULT_RES) maskCache.set(walls, out);
+  return out;
 }
 
 export function maskAt(m: FloorMask, px: number, py: number) {

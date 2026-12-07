@@ -40,24 +40,26 @@ function detect(walls: Wall[]) {
     return mask ? empty : null;
   }
   const { cols, rows, inside, wall, res } = mask;
-  const comp = new Int32Array(cols * rows).fill(-1);
+  const total = cols * rows;
+  const comp = new Int32Array(total).fill(-1);
   const found: { cells: number[] }[] = [];
-  const stack: number[] = [];
-  for (let s = 0; s < comp.length; s++) {
+  const stack = new Int32Array(total);
+  for (let s = 0; s < total; s++) {
     if (!inside[s] || wall[s] || comp[s] !== -1) continue;
     const id = found.length;
     const cells: number[] = [];
     comp[s] = id;
-    stack.push(s);
-    while (stack.length) {
-      const i = stack.pop()!;
+    let top = 0;
+    stack[top++] = s;
+    while (top > 0) {
+      const i = stack[--top];
       cells.push(i);
-      const r = Math.floor(i / cols);
+      const r = (i / cols) | 0;
       const c = i - r * cols;
       const visit = (j: number) => {
         if (inside[j] && !wall[j] && comp[j] === -1) {
           comp[j] = id;
-          stack.push(j);
+          stack[top++] = j;
         }
       };
       if (c > 0) visit(i - 1);

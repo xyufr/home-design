@@ -118,11 +118,29 @@ function grain(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 }
 
 function noise(ctx: CanvasRenderingContext2D, S: number, base: string, amount: number, rand: () => number, dots = 9000) {
-  for (let i = 0; i < dots; i++) {
-    ctx.fillStyle = shade(base, (rand() - 0.5) * amount);
-    ctx.globalAlpha = 0.5;
+  // scale speckle density for smaller canvases (e.g. swatches) and batch by shade
+  // bucket to avoid thousands of CSS colour parses and individual fillRect calls
+  const count = S < 1024 ? Math.max(400, Math.round(dots * (S / 1024) * (S / 1024))) : dots;
+  const BUCKETS = 16;
+  const shades: string[] = new Array(BUCKETS);
+  const rects: number[][] = Array.from({ length: BUCKETS }, () => []);
+  for (let b = 0; b < BUCKETS; b++) {
+    const f = ((b + 0.5) / BUCKETS - 0.5) * amount;
+    shades[b] = shade(base, f);
+  }
+  for (let i = 0; i < count; i++) {
+    const b = Math.min(BUCKETS - 1, (rand() * BUCKETS) | 0);
     const r = 0.6 + rand() * 1.4;
-    ctx.fillRect(rand() * S, rand() * S, r, r);
+    rects[b].push(rand() * S, rand() * S, r);
+  }
+  ctx.globalAlpha = 0.5;
+  for (let b = 0; b < BUCKETS; b++) {
+    const list = rects[b];
+    if (!list.length) continue;
+    ctx.fillStyle = shades[b];
+    ctx.beginPath();
+    for (let i = 0; i < list.length; i += 3) ctx.rect(list[i], list[i + 1], list[i + 2], list[i + 2]);
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
 }
@@ -282,10 +300,15 @@ export function floorTexture(id: string): THREE.CanvasTexture {
   return tex;
 }
 
-/** Small swatch image for the picker (data URL). */
+const swatchCache = new Map<string, string>();
+
+/** Small swatch image for the picker (data URL, cached across panel mounts). */
 export function floorSwatch(id: string, px = 96): string {
   const def = floorDef(id);
-  const big = 512;
+  const key = `${def.id}@${px}`;
+  const hit = swatchCache.get(key);
+  if (hit) return hit;
+  const big = 256;
   const c = document.createElement('canvas');
   c.width = c.height = big;
   paintFloor(c.getContext('2d')!, big, def);
@@ -294,7 +317,9 @@ export function floorSwatch(id: string, px = 96): string {
   // show about 60 cm of floor so the pattern reads at swatch size
   const crop = Math.min(big, (big * 0.6) / def.size);
   out.getContext('2d')!.drawImage(c, 0, 0, crop, crop, 0, 0, px, px);
-  return out.toDataURL();
+  const url = out.toDataURL();
+  swatchCache.set(key, url);
+  return url;
 }
 
 // ---- detail maps (Render Studio) ----------------------------------------------

@@ -13,7 +13,7 @@ import {
   type Wall,
 } from '../types/scene';
 import { inLockedRoom, isIndoors, sceneRooms } from '../lib/rooms';
-import { clampOpeningOffset, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallLength } from '../lib/geometry';
+import { clampOpeningOffset, computeAllCollisions, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallLength } from '../lib/geometry';
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
 export type ViewMode = 'top' | 'iso' | 'perspective' | 'walk';
@@ -101,13 +101,11 @@ function touch(scene: Scene): Scene {
   return { ...scene, updatedAt: Date.now() };
 }
 
-function computeCollisions(scene: Scene): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const f of scene.furniture) {
-    const hits = findCollisions(f, scene.furniture, scene.walls);
-    if (hits.length) out[f.id] = hits;
-  }
-  return out;
+function computeCollisions(scene: Scene, prevCollisions?: Record<string, string[]>): Record<string, string[]> {
+  const next = computeAllCollisions(scene.furniture, scene.walls);
+  // keep the same object reference when both prev and next are empty so subscribers don't re-render
+  if (prevCollisions && Object.keys(prevCollisions).length === 0 && Object.keys(next).length === 0) return prevCollisions;
+  return next;
 }
 
 export const useScene = create<SceneState>((set, get) => {
@@ -115,10 +113,11 @@ export const useScene = create<SceneState>((set, get) => {
   const commit = (fn: (s: Scene) => Scene, history = true) => {
     const prev = get().scene;
     const next = touch(fn(prev));
+    const geomChanged = next.furniture !== prev.furniture || next.walls !== prev.walls;
     set((st) => ({
       scene: next,
       dirty: true,
-      collisions: computeCollisions(next),
+      collisions: geomChanged ? computeCollisions(next, st.collisions) : st.collisions,
       ...(history ? { past: [...st.past, prev].slice(-HISTORY_LIMIT), future: [] } : {}),
     }));
   };
