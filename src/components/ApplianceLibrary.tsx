@@ -330,6 +330,26 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-l" d="M11 60h58" />
       </>
     ),
+    pictureFrame: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <path className="ai-l" d="M40 4l-11 9M40 4l11 9" />
+        <circle className="ai-a" cx="40" cy="4" r="1.6" />
+        <rect className="ai-o" x="23" y="13" width="34" height="52" />
+        <rect className="ai-p" x="26.5" y="16.5" width="27" height="45" />
+        <path className="ai-f" d="M38 30l-9 31M42 30l9 31M28 26h24" />
+        {[[31, 24], [35, 34], [30, 42], [49, 25], [47, 36], [50, 45]].map(([x, y]) => <circle key={`${x}-${y}`} className="ai-w-fill" cx={x} cy={y} r="2" />)}
+      </>
+    ),
+    wallMirror: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <rect className="ai-g" x="26" y="5" width="28" height="30" rx="0.5" />
+        <rect className="ai-g" x="26" y="37" width="28" height="30" rx="0.5" />
+        {glare('M30 28l14-18M36 30l12-15')}
+        {glare('M30 60l14-18M36 62l12-15')}
+      </>
+    ),
     bathtub: (
       <>
         {shadow(34, 64)}

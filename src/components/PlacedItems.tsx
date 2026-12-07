@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
-import { applianceDef } from '../lib/appliances';
+import { applianceDef, isOtherGroup } from '../lib/appliances';
 import { formatArticle } from '../lib/catalog';
 import type { FurnitureItem } from '../types/scene';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
@@ -11,7 +11,7 @@ import { iconKind, ProductIcon } from './ProductIcon';
 type Group = { id: string; label: string; items: FurnitureItem[]; room?: { index: number; area: number; locked: boolean; named: boolean } };
 
 function groupOf(f: FurnitureItem): string {
-  if (f.source === 'appliance') return applianceDef(f.catalogId)?.group === 'other' ? 'other' : 'appliance';
+  if (f.source === 'appliance') return isOtherGroup(applianceDef(f.catalogId)) ? 'other' : 'appliance';
   return 'furniture';
 }
 

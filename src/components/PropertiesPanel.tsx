@@ -1,4 +1,4 @@
-import { applianceDef, cabinetDoors, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
+import { applianceDef, cabinetDoors, isOtherGroup, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -137,7 +137,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
     <>
       <div className="panel-head">
         <h2>{f.name}</h2>
-        <span className="tag">{isIkea ? 'IKEA' : f.source === 'appliance' ? (applianceDef(f.catalogId)?.group === 'other' ? '其他' : '家电') : '自定义'}</span>
+        <span className="tag">{isIkea ? 'IKEA' : f.source === 'appliance' ? (isOtherGroup(applianceDef(f.catalogId)) ? '其他' : '家电') : '自定义'}</span>
       </div>
       <div className="section">
         <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>

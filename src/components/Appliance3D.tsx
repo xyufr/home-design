@@ -4,6 +4,7 @@ import { RoundedBox } from '@react-three/drei';
 import { floralTexture, TILE_H, TILE_W } from '../lib/floralTexture';
 import { BIRCH_TILE, birchTexture } from '../lib/birchTexture';
 import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
+import { paintingTexture } from '../lib/paintingTexture';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import type { ApplianceKind } from '../lib/appliances';
 import type { Dimensions } from '../types/scene';
@@ -492,6 +493,31 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'pictureFrame':
+      return <Painting w={w} d={d} h={h} color={color} />;
+    case 'wallMirror': {
+      // frameless mirror tiles stacked flush, a hairline gap between them,
+      // 6 mm glass held off the wall by a dark mounting pad; a plain silver
+      // face with no reflected content (low metalness: the live view has no
+      // environment map, the photoreal renderer reads 'mirror' as chrome)
+      const n = Math.max(1, Math.round(h / w));
+      const gap = 0.003;
+      const th = (h - gap * (n - 1)) / n;
+      const glassT = Math.min(0.006, d / 2);
+      const glass = stdMaterial(color, 0.08, 0.35, { emissive: '#c3cbcf', emissiveIntensity: 0.22 });
+      return (
+        <group>
+          {Array.from({ length: n }, (_, i) => (
+            <group key={i} position={[0, th / 2 + i * (th + gap), 0]}>
+              <mesh position={[0, 0, d / 2 - glassT / 2]} castShadow receiveShadow material={glass}>
+                <boxGeometry args={[w, th, glassT]} />
+              </mesh>
+              <Box s={[w * 0.8, th * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
+            </group>
+          ))}
+        </group>
+      );
+    }
     case 'toilet':
       return <Toilet w={w} d={d} h={h} color={color} />;
     case 'vanity':
@@ -794,6 +820,24 @@ function Birch({ s, p }: { s: [number, number, number]; p: [number, number, numb
       <boxGeometry args={s} />
       <meshStandardMaterial map={map} roughness={0.6} />
     </mesh>
+  );
+}
+
+/**
+ * Gallery-wrapped canvas print: a stretcher box hung flat on the wall (back
+ * at -d/2), the painting on its front face and the item colour on its edges.
+ */
+function Painting({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const map = paintingTexture();
+  return (
+    <group>
+      <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.85} />
+      <mesh position={[0, h / 2, d / 2 + 0.001]} receiveShadow>
+        <planeGeometry args={[w, h]} />
+        {/* faint self-light keeps the colours from going muddy on a wall in shade */}
+        <meshStandardMaterial map={map} roughness={0.8} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.1} />
+      </mesh>
+    </group>
   );
 }
 

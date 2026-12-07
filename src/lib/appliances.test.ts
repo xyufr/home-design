@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLIANCES, applianceDef, cabinetDoors, furnitureFromAppliance, shelfCount } from './appliances';
+import { APPLIANCES, applianceDef, cabinetDoors, furnitureFromAppliance, isOtherGroup, shelfCount } from './appliances';
 
 describe('appliances', () => {
   it('have unique ids and real sizes', () => {
@@ -31,5 +31,26 @@ describe('appliances', () => {
     expect(shelfCount(sh, 6)).toBe(6);
     expect(shelfCount(sh, 20)).toBe(8);
     expect(shelfCount(applianceDef('base-cabinet'), 3)).toBeNull();
+  });
+
+  it('puts furniture and wall decor in the 其他 tab, appliances in 家电', () => {
+    expect(isOtherGroup(applianceDef('hall-tree'))).toBe(true);
+    expect(isOtherGroup(applianceDef('bar-counter'))).toBe(true);
+    expect(isOtherGroup(applianceDef('fridge'))).toBe(false);
+  });
+
+  it('hangs the picture frame on the wall in 墙上装饰', () => {
+    const p = applianceDef('picture-frame');
+    expect(p).toMatchObject({ kind: 'pictureFrame', group: 'wallDecor' });
+    expect(isOtherGroup(p)).toBe(true);
+    expect(p!.elevation).toBeGreaterThan(0.8);
+    expect(p!.dims.depth).toBeLessThan(0.05);
+  });
+
+  it('offers a thin wall mirror the photoreal renderer reads as a mirror', () => {
+    const m = applianceDef('wall-mirror');
+    expect(m).toMatchObject({ kind: 'wallMirror', group: 'wallDecor' });
+    expect(m!.type).toMatch(/mirror/i);
+    expect(m!.dims.depth).toBeLessThan(0.03);
   });
 });
