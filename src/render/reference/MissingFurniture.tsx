@@ -7,6 +7,7 @@ import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { sceneBounds } from '../../lib/geometry';
 import { catalogMatches, missingGroups, type AddKind } from './catalogMatch';
 import type { Segment } from './segment';
+import { useT } from '../../i18n';
 
 export interface AddedPiece {
   id: string;
@@ -31,6 +32,7 @@ const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Ma
  * an added item is one step of the editor's undo, and can be taken out here.
  */
 export function MissingFurniture({ added, onAdded, segments, pixels, onReloadScene }: Props) {
+  const t = useT();
   const furniture = useScene((s) => s.scene.furniture);
   const items = useCatalog((s) => s.items);
   const status = useCatalog((s) => s.status);
@@ -70,15 +72,15 @@ export function MissingFurniture({ added, onAdded, segments, pixels, onReloadSce
 
   return (
     <section>
-      <h3>照片里有、场景里没有</h3>
+      <h3>{t('ref.missing.title')}</h3>
       <div className="muted small">
-        这些对象在场景中没有对应的家具。下面是 IKEA 家具库里相近的商品（按照片颜色排序）；点「＋ 加入」才会放进场景，可撤销。
+        {t('ref.missing.note')}
       </div>
-      {status !== 'ready' && <div className="muted small">正在加载家具库…</div>}
+      {status !== 'ready' && <div className="muted small">{t('ref.missing.loading')}</div>}
       {shown.map((g) => (
         <div key={g.kind.key} className="refstudio-missing">
           <div className="row1">
-            {g.colour && <i className="sw" style={{ background: hex(g.colour) }} title={`照片中的颜色 ${hex(g.colour)}`} />}
+            {g.colour && <i className="sw" style={{ background: hex(g.colour) }} title={t('ref.missing.colour', { hex: hex(g.colour) })} />}
             <b>{g.kind.name}</b>
           </div>
           <div className="refstudio-products">
@@ -90,7 +92,7 @@ export function MissingFurniture({ added, onAdded, segments, pixels, onReloadSce
                   <div className="name">{it.name}</div>
                   <div className="muted">{it.variant || it.type}</div>
                   <div className="muted">{Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</div>
-                  <button className="small-btn" onClick={() => add(it, g.kind)}>＋ 加入</button>
+                  <button className="small-btn" onClick={() => add(it, g.kind)}>{t('ref.missing.add')}</button>
                 </div>
               );
             })}
@@ -101,12 +103,12 @@ export function MissingFurniture({ added, onAdded, segments, pixels, onReloadSce
         <div className="refstudio-ai-status ok">
           {present.map((a) => (
             <div key={a.id} className="studio-row">
-              <span>已加入：{a.label}</span>
-              <button className="small-btn" onClick={() => remove(a.id)} title="从场景中移除（编辑器里也可撤销）">移除</button>
+              <span>{t('ref.missing.added', { label: a.label })}</span>
+              <button className="small-btn" onClick={() => remove(a.id)} title={t('ref.missing.removeTitle')}>{t('ref.missing.remove')}</button>
             </div>
           ))}
-          <div>识别后自动添加的家具已放在吧台前 / 桌边 / 房间空位，并绑定了照片材质；手动加入的放在场景中央。在 2D 平面图里调整位置后点「刷新场景」，手动加入的再点「重新生成绑定建议」。</div>
-          <button className="small-btn" onClick={onReloadScene}>刷新场景</button>
+          <div>{t('ref.missing.placed')}</div>
+          <button className="small-btn" onClick={onReloadScene}>{t('ref.missing.refresh')}</button>
         </div>
       )}
     </section>

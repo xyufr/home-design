@@ -26,6 +26,9 @@ import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
 import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
+import { t as tr, useLang } from '../../i18n';
+import { itemName } from '../../lib/appliances';
+import { guessReasonText } from './guess';
 
 /**
  * Photo Reference Studio: real interior photos guide Render Studio's
@@ -49,14 +52,7 @@ type PhotoLight = { apply: (s: ReferenceState) => ReferenceState; note: string }
 
 /** a target down to its part: the same item's body and top are bound separately */
 const slotKey = (t: BindingTarget) => `${targetKey(t)}|${t.kind === 'furniture' ? JSON.stringify(t.slots) : ''}`;
-const TOOLS: { id: Tool; label: string; hint: string }[] = [
-  { id: 'rect', label: '矩形', hint: '拖出一个矩形区域' },
-  { id: 'polygon', label: '多边形', hint: '逐点单击，双击或回到起点闭合' },
-  { id: 'brush', label: '画笔', hint: '按住拖动涂抹（Alt 擦除）' },
-  { id: 'wand', label: '魔棒', hint: '单击按颜色选取相连区域（Shift 加选）' },
-  { id: 'grabcut', label: '智能抠图', hint: '框住家具，OpenCV GrabCut 自动分离前景（首次需下载约 9 MB）' },
-  { id: 'light', label: '光源点', hint: '单击照片中的窗户或光源位置，修正光照方向' },
-];
+const TOOLS = ['rect', 'polygon', 'brush', 'wand', 'grabcut', 'light'] as const satisfies readonly Tool[];
 const LABELS = Object.keys(LABEL_TEXT) as RegionLabel[];
 const EXPORT_SIZES = [
   { id: '1024×576', w: 1024, h: 576 },
@@ -89,6 +85,7 @@ const download = (blob: Blob, name: string) => {
 };
 
 export default function PhotoReferenceStudio({ engine, report, samples, getLight, onClose, onCompare, onAiResult, onError, onReloadScene }: PhotoReferenceProps) {
+  useLang(); // re-render on a language switch: `tr` below reads the current language
   const ref = useReference((s) => s.state);
   const canUndo = useReference((s) => s.past.length > 0);
   const canRedo = useReference((s) => s.future.length > 0);
@@ -128,7 +125,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     return () => clearInterval(t);
   }, [aiRun]);
   const [autoLight, setAutoLight] = useState(() => localStorage.getItem('ref-auto-light') !== '0');
-  const [panelTab, setPanelTab] = useState<PanelTab>(() => (PANEL_TABS.find((t) => t.id === localStorage.getItem('ref-panel-tab'))?.id ?? 'bind'));
+  const [panelTab, setPanelTab] = useState<PanelTab>(() => (PANEL_TABS.find((id) => id === localStorage.getItem('ref-panel-tab')) ?? 'bind'));
   const choosePanelTab = (t: PanelTab) => {
     setPanelTab(t);
     localStorage.setItem('ref-panel-tab', t);
@@ -367,15 +364,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       setDraftSource('rect');
       setDraft(m);
     } else if (tool === 'grabcut') {
-      setBusy('OpenCV GrabCut 分离前景…');
+      setBusy(tr('ref.busy.grabcut'));
       try {
         const box: [number, number, number, number] = [Math.round(Math.min(d.x0, d.x1)), Math.round(Math.min(d.y0, d.y1)), Math.round(Math.max(d.x0, d.x1)), Math.round(Math.max(d.y0, d.y1))];
         const m = await grabCut(pixels, box, draft ?? undefined);
-        if (!maskArea(m)) throw new Error('没有分离出前景，请框得更贴近家具');
+        if (!maskArea(m)) throw new Error(tr('ref.err.noForeground'));
         setDraftSource('grabcut');
         setDraft(m);
       } catch (e) {
-        onError(`智能抠图失败：${(e as Error).message}`);
+        onError(tr('ref.err.grabcut', { msg: (e as Error).message }));
       } finally {
         setBusy(null);
       }
@@ -392,7 +389,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
   const [picked, setPicked] = useState<string | null>(null);
   const pickOnSource = (x: number, y: number) => {
-    if (!source?.id || !pixels) return onError('Source Render 没有对象 ID 图，请重新生成');
+    if (!source?.id || !pixels) return onError(tr('ref.err.noObjectId'));
     const id = source.id;
     const sx = Math.min(id.width - 1, Math.floor((x / pixels.width) * id.width));
     const sy = Math.min(id.height - 1, Math.floor((y / pixels.height) * id.height));
@@ -417,14 +414,14 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   // ------------------------------------------------------------------ photos & source
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
-    setBusy('保存照片到本机 IndexedDB…');
+    setBusy(tr('ref.busy.savePhoto'));
     try {
       const added: ReferencePhoto[] = [];
       for (const f of Array.from(files)) if (f.type.startsWith('image/')) added.push(await addPhoto(f));
       change((s) => ({ ...s, photos: [...s.photos, ...added] }));
       if (added[0]) setView({ kind: 'photo', id: added[0].id });
     } catch (e) {
-      onError(`照片读取失败：${(e as Error).message}`);
+      onError(tr('ref.err.photoRead', { msg: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -434,7 +431,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
   const takeSource = async () => {
     if (!engine) return;
-    setBusy('生成 Source Render…');
+    setBusy(tr('ref.busy.source'));
     try {
       await engine.waitForImage(60_000);
       const png = await engine.capture();
@@ -450,7 +447,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       setSource({ url: URL.createObjectURL(png), meta, id: await blobPixels(idPng) });
       setView({ kind: 'source' });
     } catch (e) {
-      onError(`Source Render 失败：${(e as Error).message}`);
+      onError(tr('ref.err.source', { msg: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -487,16 +484,16 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
   const bindDraft = async () => {
     if (!draft || !photo || !pixels || !target) return;
-    setBusy('提取颜色、纹理与材质特征…');
+    setBusy(tr('ref.busy.features'));
     try {
       const b = await makeBinding(photo, pixels, draft, label, target, draftSource);
-      if (!b) throw new Error('区域太小或全部是高光 / 阴影');
+      if (!b) throw new Error(tr('ref.err.regionTooSmall'));
       setMasks((m) => new Map(m).set(b.maskKey, draft));
       change((s) => ({ ...s, bindings: [...s.bindings, b] }));
       setDraft(null);
       setPicked(null);
     } catch (e) {
-      onError(`绑定失败：${(e as Error).message}`);
+      onError(tr('ref.err.bind', { msg: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -507,19 +504,19 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const aiMaterial = async (b: Binding) => {
     const p = ref.photos.find((x) => x.id === b.photoId);
     if (!p) return;
-    setBusy('AI 材质识别（CLIP，首次需下载模型）…');
+    setBusy(tr('ref.busy.aiMaterial'));
     try {
       const px = await photoPixels(p);
       const size = analysisSize(p);
       const m = masks.get(b.maskKey) ?? (await loadMask(b.maskKey, size.width, size.height));
-      if (!m) throw new Error('区域蒙版丢失');
+      if (!m) throw new Error(tr('ref.err.maskLost'));
       const box = maskBox(m.data, m.width, m.height)!;
-      const ai = await recogniseMaterial(px, m.data, box, (pr) => setBusy(progressText('AI 材质识别', pr)));
+      const ai = await recogniseMaterial(px, m.data, box, (pr) => setBusy(progressText(tr('ref.what.aiMaterial'), pr)));
       const guess = guessMaterial(b.features, b.label, ai);
       const candidates = matchLibrary(b.features, guess, library, await libraryStats());
       updateBinding(b.id, { guess, candidates, ...(b.manual ? {} : { materialId: candidates[0]?.id ?? b.materialId }) });
     } catch (e) {
-      onError(`AI 材质识别失败：${(e as Error).message}`);
+      onError(tr('ref.err.aiMaterial', { msg: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -534,17 +531,17 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       setBusy(text);
       setAiRun({ started, step: text });
     };
-    step(`AI 识别中（${model.label}）…`);
+    step(tr('ref.step.recognising', { model: model.label }));
     setAiResult(null);
     try {
-      const res = await segmentPhoto(pixels, model, (p) => step(progressText('AI 识别', p)));
+      const res = await segmentPhoto(pixels, model, (p) => step(progressText(tr('ref.what.ai'), p)));
       const usable = res.segments.filter((x) => x.region);
       const kinds = [...new Set(usable.map((x) => LABEL_TEXT[x.region!]))];
-      const how = `${res.device === 'webgpu' ? 'WebGPU' : 'WASM'} · ${Math.round((performance.now() - started) / 1000)} 秒`;
+      const how = `${res.device === 'webgpu' ? 'WebGPU' : 'WASM'} · ${tr('ref.seconds', { n: Math.round((performance.now() - started) / 1000) })}`;
       setAiResult(
         usable.length
-          ? { ok: true, text: `识别到 ${usable.length} 个区域：${kinds.join('、')}（${how}）${kinds.includes(LABEL_TEXT.sofa) ? '' : '。没有识别到沙发：可用矩形或智能抠图手动选出'}` }
-          : { ok: false, text: `没有识别到沙发、地板、墙壁等可用区域（${how}）。可换「SegFormer」模型重试，或用左侧工具手动选区` },
+          ? { ok: true, text: tr('ref.ai.found', { n: usable.length, kinds: joinList(kinds), how }) + (kinds.includes(LABEL_TEXT.sofa) ? '' : tr('ref.ai.noSofa')) }
+          : { ok: false, text: tr('ref.ai.none', { how }) },
       );
       const segs = markBarStools(res.segments, pixels.width);
       // a chair with no counter recognised behind it: CLIP looks at it with its surroundings
@@ -552,7 +549,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         const s = segs[i];
         if (s.region !== 'chair' || s.label === BAR_STOOL_CLASS || s.area < pixels.width * pixels.height * 0.004) continue;
         try {
-          if (await looksLikeBarStool(pixels, s.mask, (p) => step(progressText('判断椅子类型', p)))) segs[i] = { ...s, label: BAR_STOOL_CLASS };
+          if (await looksLikeBarStool(pixels, s.mask, (p) => step(progressText(tr('ref.what.chairType'), p)))) segs[i] = { ...s, label: BAR_STOOL_CLASS };
         } catch {
           // without CLIP the chair stays a chair
         }
@@ -577,7 +574,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setAutoNote([addNote, light?.note].filter(Boolean).join('；') || null);
       }
     } catch (e) {
-      const msg = `AI 识别失败：${(e as Error).message}`;
+      const msg = tr('ref.err.ai', { msg: (e as Error).message });
       setAiResult({ ok: false, text: msg });
       onError(msg);
     } finally {
@@ -597,7 +594,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const st = useScene.getState().scene;
     const groups = missingGroups(segs, pixels, st.furniture);
     if (!groups.length) return null;
-    setBusy('从家具库挑选照片里有、场景里没有的家具…');
+    setBusy(tr('ref.busy.pickMissing'));
     const items = await catalogItems();
     const local = (await loadLocalIndex())?.models ?? null;
     const requests: PlaceRequest[] = [];
@@ -616,7 +613,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     // the room the photo shows: where the items it is already bound to stand
     const targets = [...ref.bindings.filter((b) => b.photoId === photo.id && (b.source !== 'ai' || b.manual)).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
     const pieces = placePieces(st, requests, photoRoom(st, targets));
-    if (!pieces.length) return '照片里有、场景里没有的家具找不到空位，未自动添加（可在下方手动加入）';
+    if (!pieces.length) return tr('ref.added.noRoom');
     const ids = useScene.getState().addFurnitureBatch(pieces);
     const label = (f: (typeof pieces)[number]) => `${f.name} ${f.type}`;
     setAdded((l) => [...l, ...ids.map((id, i) => ({ id, label: label(pieces[i]) }))]);
@@ -625,7 +622,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       if (!names.includes(n)) names.push(n);
     }
     void reloadWhenLoaded(ids);
-    return `已自动添加 ${pieces.length} 件：${names.join('、')}（编辑器里 Ctrl+Z 一步撤销，或在下方逐个移除）`;
+    return tr('ref.added.done', { n: pieces.length, names: joinList(names) });
   };
   /** re-reads the 3D view once the added pieces show their models (or after 20 s) */
   const reloadWhenLoaded = async (ids: string[]) => {
@@ -657,7 +654,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       // bar stools apart from other chairs: they bind to different scene items
       const bar = s.region === 'chair' && s.label === BAR_STOOL_CLASS;
       const key = s.region === 'furniture' ? `furniture:${kind?.name ?? s.label}` : bar ? 'chair:bar' : s.region;
-      const g = groups.get(key) ?? { region: s.region, name: kind?.name ?? (bar ? '吧台凳' : LABEL_TEXT[s.region]), cls: s.label, mask: emptyMask(pixels.width, pixels.height) };
+      const g = groups.get(key) ?? { region: s.region, name: kind?.name ?? (bar ? tr('ref.kind.barStool') : LABEL_TEXT[s.region]), cls: s.label, mask: emptyMask(pixels.width, pixels.height) };
       for (let i = 0; i < s.mask.length; i++) if (s.mask[i]) g.mask.data[i] = 255;
       groups.set(key, g);
     }
@@ -679,7 +676,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
    */
   const bindSuggestions = async (list: Suggestion[] = suggest, auto = false, light: PhotoLight | null = null, pre: string | null = null) => {
     if (!photo || !pixels) return;
-    setBusy('按 AI 识别结果绑定…');
+    setBusy(tr('ref.busy.bindAi'));
     try {
       const made: Binding[] = [];
       // a new recognition run replaces the photo's earlier AI bindings; ones made or edited by hand stay
@@ -712,15 +709,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       });
       setSuggest([]);
       if (auto) {
-        const parts = [made.length ? `已自动绑定 ${made.length} 项${replaced ? `（替换了上次识别的 ${replaced} 项）` : ''}` : replaced ? `已移除上次识别的 ${replaced} 项绑定` : '没有新的绑定（照片中的对象都已绑定）'];
+        const parts = [made.length ? tr('ref.bound', { n: made.length, replaced: replaced ? tr('ref.boundReplaced', { n: replaced }) : '' }) : replaced ? tr('ref.removedLast', { n: replaced }) : tr('ref.noNewBindings')];
         if (light) parts.push(light.note);
-        if (made.length || replaced || light) parts.push('撤销可一次取消');
+        if (made.length || replaced || light) parts.push(tr('ref.undoAll'));
         if (pre) parts.unshift(pre);
-        if (missing.length) parts.push(`场景中没有对应对象：${missing.join('、')}`);
-        setAutoNote(parts.join('；'));
+        if (missing.length) parts.push(tr('ref.missingTargets', { names: joinList(missing) }));
+        setAutoNote(parts.join(tr('ref.partsJoin')));
       }
     } catch (e) {
-      onError(`绑定失败：${(e as Error).message}`);
+      onError(tr('ref.err.bind', { msg: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -746,11 +743,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const { patch, current } = await patchFor(ref.light);
     const same = (Object.keys(patch) as (keyof LightPatch)[]).every((k) => patch[k] === current[k]);
     if (same) {
-      setLightNote('渲染已经是这张照片的光照，无需再次应用。（改动渲染设置里的光照后，可再点此恢复照片光照）');
+      setLightNote(tr('ref.light.alreadyApplied'));
       return;
     }
     change((s) => ({ ...s, lightApplied: { patch, before: s.lightApplied?.before ?? current } }));
-    setLightNote(`已应用到渲染：太阳方位 ${patch.sunAzimuth}° · 高度 ${patch.sunElevation}° · ${patch.whiteBalance} K（撤销可还原）`);
+    setLightNote(tr('ref.light.appliedNote', { az: patch.sunAzimuth, el: patch.sunElevation, k: patch.whiteBalance }));
   };
   /** after AI recognition: estimate the current photo's light, ready to apply (the original light is kept for 恢复原始光照) */
   const photoLight = async (): Promise<PhotoLight | null> => {
@@ -759,7 +756,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const { patch, current } = await patchFor(est);
     return {
       apply: (s) => ({ ...s, light: est, lightApplied: { patch, before: s.lightApplied?.before ?? current } }),
-      note: `已应用照片光照（太阳方位 ${patch.sunAzimuth}° · 高度 ${patch.sunElevation}° · ${patch.whiteBalance} K）`,
+      note: tr('ref.light.appliedShort', { az: patch.sunAzimuth, el: patch.sunElevation, k: patch.whiteBalance }),
     };
   };
 
@@ -771,21 +768,21 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     abortRef.current = ctrl;
     const name = scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room';
     try {
-      setBusy('渲染控制图…');
-      const maps = await controlMaps(engine, size.w, size.h, samples, (f, step) => setBusy(`渲染控制图 · ${step} ${Math.round(f * 100)}%`), ctrl.signal);
+      setBusy(tr('ref.busy.controlMaps'));
+      const maps = await controlMaps(engine, size.w, size.h, samples, (f, step) => setBusy(tr('ref.busy.controlMapsStep', { step, pct: Math.round(f * 100) })), ctrl.signal);
       if (kind === 'maps') return download(await controlMapsZip(maps, scene.name), `${name}-control-maps-${size.id}.zip`);
-      setBusy('打包 ComfyUI 工作流…');
+      setBusy(tr('ref.busy.packComfy'));
       const bundle = await comfyBundle(maps, ref.photos, { ...comfy, width: comfy.width, height: comfy.height }, scene.name);
       if (kind === 'comfy') return download(bundle.zip, `${name}-comfyui-${comfy.preset}.zip`);
       await kv.set('comfy-server', server);
       const result = await runOnComfy(server, bundle.files, bundle.workflow, (s) => setComfyStatus(s), ctrl.signal);
-      setComfyStatus('完成：已在渲染画面左侧显示（仅预览，不修改场景）');
+      setComfyStatus(tr('ref.comfy.done'));
       download(result, `${name}-ai-photoreal.png`);
-      onAiResult(result, 'AI 实拍化（仅预览）');
+      onAiResult(result, tr('ref.aiResultLabel'));
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         const msg = (e as Error).message;
-        onError(kind === 'send' && /fetch|network|Failed/i.test(msg) ? `连接 ComfyUI 失败：请确认已用 --enable-cors-header 启动，地址 ${server}` : `导出失败：${msg}`);
+        onError(kind === 'send' && /fetch|network|Failed/i.test(msg) ? tr('ref.err.comfyConnect', { server }) : tr('ref.err.export', { msg }));
         if (kind === 'send') setComfyStatus(null);
       }
     } finally {
@@ -826,40 +823,40 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     <div className="refstudio">
       <header className="refstudio-bar">
         <strong>Photo Reference Studio</strong>
-        <span className="muted small">真实参考照片 → 材质与自然光增强 · 全部在本机浏览器完成</span>
+        <span className="muted small">{tr('ref.subtitle')}</span>
         <div className="spacer" />
-        <button onClick={undo} disabled={!canUndo} title="撤销（Ctrl+Z）">↶ 撤销</button>
-        <button onClick={redo} disabled={!canRedo} title="恢复（Ctrl+Shift+Z）">↷ 重做</button>
-        <label className="check" title="关闭后渲染使用材质引擎的原始结果（绑定保留）">
-          <input type="checkbox" checked={ref.enabled} onChange={(e) => change((s) => ({ ...s, enabled: e.target.checked }))} />参考增强
+        <button onClick={undo} disabled={!canUndo} title={tr('ref.undoTitle')}>{tr('ref.undo')}</button>
+        <button onClick={redo} disabled={!canRedo} title={tr('ref.redoTitle')}>{tr('ref.redo')}</button>
+        <label className="check" title={tr('ref.enhanceTitle')}>
+          <input type="checkbox" checked={ref.enabled} onChange={(e) => change((s) => ({ ...s, enabled: e.target.checked }))} />{tr('ref.enhance')}
         </label>
-        <button onClick={onCompare} disabled={!ref.bindings.length && !ref.lightApplied} title="先渲染原始材质与光照，再与参考增强后的画面左右对比">原始 vs 增强对比</button>
-        <button onClick={onClose} title="Esc">返回渲染</button>
+        <button onClick={onCompare} disabled={!ref.bindings.length && !ref.lightApplied} title={tr('ref.compareTitle')}>{tr('ref.compare')}</button>
+        <button onClick={onClose} title="Esc">{tr('ref.back')}</button>
       </header>
 
       <div className="refstudio-body">
         <aside className="refstudio-photos">
-          <h3>参考照片</h3>
+          <h3>{tr('ref.photos')}</h3>
           <label className="btn studio-file">
-            上传照片…
+            {tr('ref.upload')}
             <input type="file" accept="image/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
           </label>
-          <div className="muted small">照片只保存在本机 IndexedDB。</div>
+          <div className="muted small">{tr('ref.photosLocal')}</div>
           {ref.photos.map((p) => (
             <div key={p.id} className={`refstudio-thumb${view?.kind === 'photo' && view.id === p.id ? ' active' : ''}`} onClick={() => setView({ kind: 'photo', id: p.id })}>
               {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" /> : <div className="ph" />}
               <span title={p.name}>{p.name}</span>
-              <span className="muted">{ref.bindings.filter((b) => b.photoId === p.id).length} 个绑定</span>
-              <button className="small-btn" title="移除照片及其绑定（可撤销）" onClick={(e) => { e.stopPropagation(); removePhoto(p.id); }}>×</button>
+              <span className="muted">{tr('ref.bindingsCount', { n: ref.bindings.filter((b) => b.photoId === p.id).length })}</span>
+              <button className="small-btn" title={tr('ref.removePhoto')} onClick={(e) => { e.stopPropagation(); removePhoto(p.id); }}>×</button>
             </div>
           ))}
           <h3 style={{ marginTop: 12 }}>Source Render</h3>
-          <button onClick={takeSource} disabled={!engine || !!busy} title="把渲染工作室当前视角的 3D 场景存为 Source Render，并生成对象 ID 图用于点选家具">用当前 3D 视角生成</button>
+          <button onClick={takeSource} disabled={!engine || !!busy} title={tr('ref.sourceTitle')}>{tr('ref.sourceGenerate')}</button>
           {source && (
             <div className={`refstudio-thumb${view?.kind === 'source' ? ' active' : ''}`} onClick={() => setView({ kind: 'source' })}>
               <img src={source.url} alt="" />
-              <span>当前场景</span>
-              <span className="muted">{new Date(source.meta.takenAt).toLocaleTimeString()} · 点选家具</span>
+              <span>{tr('ref.currentScene')}</span>
+              <span className="muted">{new Date(source.meta.takenAt).toLocaleTimeString()} · {tr('ref.pickFurniture')}</span>
             </div>
           )}
         </aside>
@@ -868,22 +865,22 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           {view?.kind === 'photo' && (
             <div className="refstudio-tools">
               <div className="seg studio-seg">
-                {TOOLS.map((t) => (
-                  <button key={t.id} className={tool === t.id ? 'active' : ''} title={t.hint} onClick={() => { setTool(t.id); setPoly([]); }}>{t.label}</button>
+                {TOOLS.map((id) => (
+                  <button key={id} className={tool === id ? 'active' : ''} title={tr(`ref.toolHint.${id}`)} onClick={() => { setTool(id); setPoly([]); }}>{tr(`ref.tool.${id}`)}</button>
                 ))}
               </div>
-              {tool === 'brush' && <label className="small">笔刷 <input type="range" min={3} max={60} value={brush} onChange={(e) => setBrush(+e.target.value)} /></label>}
-              {tool === 'wand' && <label className="small">容差 <input type="range" min={4} max={40} value={tolerance} onChange={(e) => setTolerance(+e.target.value)} /></label>}
-              {poly.length >= 3 && <button className="small-btn" onClick={closePolygon}>闭合多边形</button>}
-              {(draft || poly.length > 0) && <button className="small-btn" onClick={() => { setDraft(null); setPoly([]); }}>清除选区</button>}
-              <label className="check small"><input type="checkbox" checked={showSegments} onChange={(e) => setShowSegments(e.target.checked)} />显示 AI 分割</label>
-              <label className="check small" title="在照片上显示已绑定的区域；隐藏只影响显示，绑定和渲染效果不变">
+              {tool === 'brush' && <label className="small">{tr('ref.brushSize')} <input type="range" min={3} max={60} value={brush} onChange={(e) => setBrush(+e.target.value)} /></label>}
+              {tool === 'wand' && <label className="small">{tr('ref.tolerance')} <input type="range" min={4} max={40} value={tolerance} onChange={(e) => setTolerance(+e.target.value)} /></label>}
+              {poly.length >= 3 && <button className="small-btn" onClick={closePolygon}>{tr('ref.closePolygon')}</button>}
+              {(draft || poly.length > 0) && <button className="small-btn" onClick={() => { setDraft(null); setPoly([]); }}>{tr('ref.clearSelection')}</button>}
+              <label className="check small"><input type="checkbox" checked={showSegments} onChange={(e) => setShowSegments(e.target.checked)} />{tr('ref.showSegments')}</label>
+              <label className="check small" title={tr('ref.showBoundTitle')}>
                 <input type="checkbox" checked={showBindings} onChange={(e) => { setShowBindings(e.target.checked); localStorage.setItem('ref-show-bindings', e.target.checked ? '1' : '0'); }} />
-                显示已绑定区域
+                {tr('ref.showBound')}
               </label>
             </div>
           )}
-          {view?.kind === 'source' && <div className="refstudio-tools muted small">单击 Source Render 上的家具、地板或墙体，把它设为绑定目标{picked ? `（已选：${picked}）` : ''}</div>}
+          {view?.kind === 'source' && <div className="refstudio-tools muted small">{tr('ref.sourceHint')}{picked ? tr('ref.sourcePicked', { name: picked }) : ''}</div>}
           <div className="refstudio-stage">
             {pixels ? (
               <canvas
@@ -896,12 +893,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               />
             ) : (
               <div className="refstudio-empty">
-                <p>上传一张或多张真实室内照片（客厅、开放式厨房…），</p>
-                <p>框选沙发、地板、墙面、橱柜、台面，绑定到场景中的家具。</p>
+                <p>{tr('ref.empty1')}</p>
+                <p>{tr('ref.empty2')}</p>
               </div>
             )}
           </div>
-          {busy && <div className="refstudio-busy">{busy}{abortRef.current && <button className="small-btn" onClick={() => abortRef.current?.abort()}>取消</button>}</div>}
+          {busy && <div className="refstudio-busy">{busy}{abortRef.current && <button className="small-btn" onClick={() => abortRef.current?.abort()}>{tr('ref.cancel')}</button>}</div>}
         </main>
 
         <aside className="studio-panel refstudio-panel">
@@ -910,45 +907,45 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <>
               {view?.kind === 'photo' && (
                 <section>
-                  <h3>选区 → 绑定</h3>
-                  <div className="muted small">{draft ? `选区 ${draftArea.toLocaleString()} 像素（${Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100)}%）` : '用左侧工具在照片上选出一个区域'}</div>
+                  <h3>{tr('ref.selectionBind')}</h3>
+                  <div className="muted small">{draft ? tr('ref.selectionArea', { px: draftArea.toLocaleString(), pct: Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100) }) : tr('ref.selectionNone')}</div>
                   <label className="studio-field">
-                    <span>区域类型</span>
+                    <span>{tr('ref.regionType')}</span>
                     <select value={label} onChange={(e) => chooseLabel(e.target.value as RegionLabel)}>
                       {LABELS.map((l) => <option key={l} value={l}>{LABEL_TEXT[l]}</option>)}
                     </select>
                   </label>
                   <TargetPicker target={target} onChange={chooseTarget} report={report} />
-                  {picked && <div className="muted small">已在 Source Render 上点选：{picked}</div>}
-                  <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>提取特征并绑定</button>
+                  {picked && <div className="muted small">{tr('ref.pickedOnSource', { name: picked })}</div>}
+                  <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>{tr('ref.bindDraft')}</button>
                 </section>
               )}
 
               <section>
-                <h3>绑定（{photoBindings.length}）</h3>
-                {!photoBindings.length && <div className="muted small">还没有绑定。选区绑定后，渲染中对应家具的颜色、Normal、Roughness、Metalness、Sheen、Clearcoat 会向照片靠拢；几何、尺寸与位置不变。</div>}
+                <h3>{tr('ref.bindings', { n: photoBindings.length })}</h3>
+                {!photoBindings.length && <div className="muted small">{tr('ref.noBindings')}</div>}
                 <div className="refstudio-bindings">
                   {photoBindings.map((b) => (
                     <div key={b.id} className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
                       <div className="row1">
-                        <i className="sw" style={{ background: b.features.observedHex }} title={`照片中观察到的颜色 ${b.features.observedHex}`} />
-                        <i className="sw" style={{ background: b.features.albedoHex }} title={`白平衡与曝光校正后的反照率 ${b.features.albedoHex}`} />
+                        <i className="sw" style={{ background: b.features.observedHex }} title={tr('ref.observedColour', { hex: b.features.observedHex })} />
+                        <i className="sw" style={{ background: b.features.albedoHex }} title={tr('ref.albedoColour', { hex: b.features.albedoHex })} />
                         <b>{LABEL_TEXT[b.label]}</b>
                         <span className="muted" title={targetName(b.target, scene.furniture)}>→ {targetName(b.target, scene.furniture)}</span>
                       </div>
                       <div className="muted small">
-                        {CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}% · {b.guess.reason}
+                        {CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}% · {guessReasonText(b.guess.reason)}
                         <br />
-                        粗糙度 {b.features.roughness.toFixed(2)} · 金属 {b.features.metalness.toFixed(2)} · 纹理方向 {Math.round(b.features.directionality * 100)}% · 对比 {b.features.fineContrast.toFixed(2)}
+                        {tr('ref.features', { r: b.features.roughness.toFixed(2), m: b.features.metalness.toFixed(2), d: Math.round(b.features.directionality * 100), c: b.features.fineContrast.toFixed(2) })}
                         {b.features.palette.length > 1 && (
                           <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
                         )}
                       </div>
                       <label className="studio-field">
-                        <span>CC0 PBR 材质 <b className="muted">{b.manual ? '手动' : `匹配 ${Math.round((b.candidates[0]?.score ?? 0) * 100)}`}</b></span>
+                        <span>{tr('ref.pbr')} <b className="muted">{b.manual ? tr('ref.manual') : tr('ref.match', { n: Math.round((b.candidates[0]?.score ?? 0) * 100) })}</b></span>
                         <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
                           {b.candidates.length > 0 && (
-                            <optgroup label="最佳匹配">
+                            <optgroup label={tr('ref.bestMatches')}>
                               {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
                             </optgroup>
                           )}
@@ -960,13 +957,13 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                         </select>
                       </label>
                       <div className="studio-row">
-                        <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />启用</label>
-                        <label className="check small" title="关闭则保留 IKEA 原有颜色，只增强纹理与光泽"><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />迁移颜色</label>
+                        <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />{tr('ref.enabled')}</label>
+                        <label className="check small" title={tr('ref.transferColourTitle')}><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />{tr('ref.transferColour')}</label>
                       </div>
                       <div className="studio-row">
-                        <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title="在照片上单独高亮这个区域（其余部分变暗）">{focusId === b.id ? '取消查看' : '查看'}</button>
-                        <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title="用 CLIP 零样本分类复核材质类型（浏览器端）">AI 复核材质</button>
-                        <button className="small-btn" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title="删除绑定（可撤销），恢复该家具原始材质">删除</button>
+                        <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title={tr('ref.viewTitle')}>{focusId === b.id ? tr('ref.unview') : tr('ref.view')}</button>
+                        <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title={tr('ref.aiCheckTitle')}>{tr('ref.aiCheck')}</button>
+                        <button className="small-btn" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title={tr('ref.deleteBindingTitle')}>{tr('ref.delete')}</button>
                       </div>
                     </div>
                   ))}
@@ -974,46 +971,46 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               </section>
 
               <section>
-                <h3>增强</h3>
+                <h3>{tr('ref.enhancement')}</h3>
                 <label className="studio-field">
-                  <span>增强强度 <b className="mono">{ref.strength.toFixed(2)}</b></span>
+                  <span>{tr('ref.strength')} <b className="mono">{ref.strength.toFixed(2)}</b></span>
                   <input type="range" min={0} max={1} step={0.05} value={ref.strength} onChange={(e) => change((s) => ({ ...s, strength: +e.target.value }), { merge: 'strength' })} />
                 </label>
                 <div className="refstudio-channels">
                   {(['color', 'normal', 'roughness', 'metalness', 'sheen', 'clearcoat'] as const).map((k) => (
                     <label key={k} className="check small">
                       <input type="checkbox" checked={ref.channels[k]} onChange={(e) => change((s) => ({ ...s, channels: { ...s.channels, [k]: e.target.checked } }))} />
-                      {{ color: '颜色', normal: 'Normal', roughness: 'Roughness', metalness: 'Metalness', sheen: 'Sheen', clearcoat: 'Clearcoat' }[k]}
+                      {{ color: tr('ref.channel.color'), normal: 'Normal', roughness: 'Roughness', metalness: 'Metalness', sheen: 'Sheen', clearcoat: 'Clearcoat' }[k]}
                     </label>
                   ))}
                 </div>
-                <button onClick={resetAll} disabled={!ref.bindings.length && !ref.lightApplied} title="删除全部绑定并恢复原始光照（可撤销）">恢复原始材质与光照</button>
+                <button onClick={resetAll} disabled={!ref.bindings.length && !ref.lightApplied} title={tr('ref.resetAllTitle')}>{tr('ref.resetAll')}</button>
               </section>
 
               <section>
-                <h3>自然光估计</h3>
+                <h3>{tr('ref.naturalLight')}</h3>
                 <div className="studio-row">
-                  <button onClick={estimate} disabled={!photo || !pixels} title="从当前照片估计光源方向、色温、曝光与阴影">估计光照</button>
-                  <button onClick={() => setTool('light')} disabled={!photo} title="在照片中单击窗户或光源">点选光源</button>
+                  <button onClick={estimate} disabled={!photo || !pixels} title={tr('ref.estimateTitle')}>{tr('ref.estimate')}</button>
+                  <button onClick={() => setTool('light')} disabled={!photo} title={tr('ref.pickLightTitle')}>{tr('ref.pickLight')}</button>
                 </div>
                 {light && (
                   <dl className="refstudio-light">
-                    <dt>来源</dt><dd>{ref.photos.find((p) => p.id === light.photoId)?.name ?? '—'}{light.manual ? '（手动光源点）' : ''}</dd>
-                    <dt>方向</dt><dd>{light.imageAzimuth > 0 ? `右 ${light.imageAzimuth}°` : light.imageAzimuth < 0 ? `左 ${-light.imageAzimuth}°` : '正前方'} · 高度 {light.elevation}°</dd>
-                    <dt>色温</dt><dd><i className="sw" style={{ background: kelvinCss(light.kelvin) }} /> {light.kelvin} K · 色调 {light.tint > 0 ? '偏绿' : light.tint < 0 ? '偏品红' : '中性'}</dd>
-                    <dt>曝光</dt><dd>{light.exposureEV > 0 ? '+' : ''}{light.exposureEV} EV</dd>
-                    <dt>阴影</dt><dd>{light.softness > 0.6 ? '柔和（阴天 / 漫射）' : light.softness > 0.3 ? '中等' : '硬朗（直射阳光）'} · 对比 {light.contrast}:1 · 光斑 {(light.sunPatches * 100).toFixed(1)}%</dd>
-                    <dt>置信度</dt><dd>{Math.round(light.confidence * 100)}%</dd>
+                    <dt>{tr('ref.lightSource')}</dt><dd>{ref.photos.find((p) => p.id === light.photoId)?.name ?? '—'}{light.manual ? tr('ref.manualLight') : ''}</dd>
+                    <dt>{tr('ref.direction')}</dt><dd>{light.imageAzimuth > 0 ? tr('ref.right', { n: light.imageAzimuth }) : light.imageAzimuth < 0 ? tr('ref.left', { n: -light.imageAzimuth }) : tr('ref.ahead')}{tr('ref.elevationValue', { n: light.elevation })}</dd>
+                    <dt>{tr('ref.colourTemp')}</dt><dd><i className="sw" style={{ background: kelvinCss(light.kelvin) }} /> {light.kelvin} K{tr('ref.tintValue', { v: light.tint > 0 ? tr('ref.tint.green') : light.tint < 0 ? tr('ref.tint.magenta') : tr('ref.tint.neutral') })}</dd>
+                    <dt>{tr('ref.exposure')}</dt><dd>{light.exposureEV > 0 ? '+' : ''}{light.exposureEV} EV</dd>
+                    <dt>{tr('ref.shadows')}</dt><dd>{light.softness > 0.6 ? tr('ref.shadow.soft') : light.softness > 0.3 ? tr('ref.shadow.medium') : tr('ref.shadow.hard')}{tr('ref.shadowValue', { c: light.contrast, p: (light.sunPatches * 100).toFixed(1) })}</dd>
+                    <dt>{tr('ref.confidence')}</dt><dd>{Math.round(light.confidence * 100)}%</dd>
                   </dl>
                 )}
                 <div className="studio-row">
-                  <button className="primary" onClick={applyLight} disabled={!light || !engine}>应用到渲染</button>
-                  <button onClick={() => { change((s) => ({ ...s, lightApplied: null })); setLightNote('已恢复原始光照（撤销可再次应用）'); }} disabled={!ref.lightApplied}>恢复原始光照</button>
+                  <button className="primary" onClick={applyLight} disabled={!light || !engine}>{tr('ref.applyLight')}</button>
+                  <button onClick={() => { change((s) => ({ ...s, lightApplied: null })); setLightNote(tr('ref.restoredLight')); }} disabled={!ref.lightApplied}>{tr('ref.restoreLight')}</button>
                 </div>
                 {lightNote && <div className="refstudio-ai-status ok" role="status">{lightNote}</div>}
                 {ref.lightApplied && (
                   <div className="muted small">
-                    已应用：太阳方位 {ref.lightApplied.patch.sunAzimuth}° · 高度 {ref.lightApplied.patch.sunElevation}° · 强度 {ref.lightApplied.patch.sunIntensity} · 白平衡 {ref.lightApplied.patch.whiteBalance} K · 曝光补偿 {ref.lightApplied.patch.exposureComp} EV · 阴影柔和度 {ref.lightApplied.patch.sunSoftness}°{engine && engine.windowAzimuths().length ? '（已对准最近的窗户）' : ''}
+                    {tr('ref.appliedLight', { az: String(ref.lightApplied.patch.sunAzimuth), el: String(ref.lightApplied.patch.sunElevation), i: String(ref.lightApplied.patch.sunIntensity), k: String(ref.lightApplied.patch.whiteBalance), ev: String(ref.lightApplied.patch.exposureComp), soft: String(ref.lightApplied.patch.sunSoftness) })}{engine && engine.windowAzimuths().length ? tr('ref.alignedWindow') : ''}
                   </div>
                 )}
               </section>
@@ -1023,27 +1020,27 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <>
               {view?.kind === 'photo' && (
                 <section>
-                  <h3>AI 识别（浏览器端）</h3>
+                  <h3>{tr('ref.aiTitle')}</h3>
                   <label className="studio-field">
-                    <span>分割模型</span>
+                    <span>{tr('ref.segModel')}</span>
                     <select value={segModel} onChange={(e) => setSegModel(e.target.value)}>
                       {SEG_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.licence}</option>)}
                     </select>
                   </label>
-                  <div className="muted small">{SEG_MODELS.find((m) => m.id === segModel)?.data}。Transformers.js + ONNX Runtime Web（WebGPU / WASM），首次运行下载模型并缓存。</div>
-                  <button onClick={runSegmentation} disabled={!pixels || !!busy}>{aiRun ? '识别中…' : segments.length ? '重新识别' : '识别沙发、地板、墙壁、橱柜…'}</button>
+                  <div className="muted small">{tr('ref.segNote', { data: SEG_MODELS.find((m) => m.id === segModel)?.data ?? '' })}</div>
+                  <button onClick={runSegmentation} disabled={!pixels || !!busy}>{aiRun ? tr('ref.recognising') : segments.length ? tr('ref.recogniseAgain') : tr('ref.recognise')}</button>
                   {aiRun && (
                     <div className="refstudio-ai-status">
                       <span className="spinner" />
-                      {aiRun.step} · 已用 {Math.round((performance.now() - aiRun.started) / 1000)} 秒
-                      {/WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">在 WASM（CPU）上识别较慢，可能需要 1–2 分钟，请稍候</div> : null}
+                      {tr('ref.elapsed', { step: aiRun.step, n: Math.round((performance.now() - aiRun.started) / 1000) })}
+                      {/WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">{tr('ref.wasmSlow')}</div> : null}
                     </div>
                   )}
                   {!aiRun && aiResult && <div className={`refstudio-ai-status ${aiResult.ok ? 'ok' : 'fail'}`}>{aiResult.text}</div>}
                   {segments.length > 0 && (
                     <div className="refstudio-list">
                       {segments.slice(0, 14).map((s, i) => (
-                        <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) chooseLabel(s.region); }} title="设为选区">
+                        <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) chooseLabel(s.region); }} title={tr('ref.useAsSelection')}>
                           <i style={{ background: s.region ? LABEL_COLOR[s.region] : '#888' }} />
                           <span>{s.region ? LABEL_TEXT[s.region] : '—'}</span>
                           <span className="muted">{s.label} · {Math.round((s.area / (pixels ? pixels.width * pixels.height : 1)) * 100)}%</span>
@@ -1051,97 +1048,97 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                       ))}
                     </div>
                   )}
-                  <label className="check small" title="识别完成后，把照片中识别出的沙发、地板、墙壁、橱柜等全部绑定到场景中对应的家具；只调整材质，不移动、删除或替换家具">
+                  <label className="check small" title={tr('ref.autoBindTitle')}>
                     <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
-                    识别后自动绑定整张照片的家具
+                    {tr('ref.autoBind')}
                   </label>
-                  <label className="check small" title="识别完成后，从这张照片估计太阳方向、色温、曝光与阴影，并应用到渲染；「恢复原始光照」可还原">
+                  <label className="check small" title={tr('ref.autoLightTitle')}>
                     <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
-                    识别后自动应用照片光照
+                    {tr('ref.autoLight')}
                   </label>
-                  <label className="check small" title="照片里有、场景里没有的家具（如吧台凳、地毯），自动从 IKEA 家具库挑颜色相近的商品放进场景：吧台凳放在吧台前，椅子放在桌边，其余放在照片所在房间的空位。编辑器里一步撤销，或逐个「移除」">
+                  <label className="check small" title={tr('ref.autoAddTitle')}>
                     <input type="checkbox" checked={autoAdd} onChange={(e) => { setAutoAdd(e.target.checked); localStorage.setItem('ref-auto-add', e.target.checked ? '1' : '0'); }} />
-                    识别后自动添加场景里没有的家具
+                    {tr('ref.autoAdd')}
                   </label>
                   {autoNote && <div className="muted small">{autoNote}</div>}
-                  {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? '重新生成绑定建议' : '生成自动绑定建议'}</button>}
+                  {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? tr('ref.regenSuggest') : tr('ref.genSuggest')}</button>}
                   {suggest.length > 0 && (
                     <div className="refstudio-list">
-                      <div className="muted small">勾选后才会绑定（只调整材质，不移动、删除或替换家具）：</div>
+                      <div className="muted small">{tr('ref.suggestNote')}</div>
                       {suggest.map((s, i) => (
                         <label key={i} className="check small">
                           <input type="checkbox" checked={s.on} disabled={!s.targets.length} onChange={(e) => setSuggest(suggest.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
-                          {s.name} → {s.targets.length ? s.targets.map((t) => targetName(t, scene.furniture)).join('、') : '场景中没有对应对象'}
+                          {s.name} → {s.targets.length ? joinList(s.targets.map((target) => targetName(target, scene.furniture))) : tr('ref.noTarget')}
                         </label>
                       ))}
-                      <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>绑定所选</button>
+                      <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>{tr('ref.bindSelected')}</button>
                     </div>
                   )}
                 </section>
               )}
 
               {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={(a) => setAdded((l) => [...l, ...a])} onReloadScene={onReloadScene} />}
-                {view?.kind !== 'photo' && <div className="muted small">先在左侧选择一张参考照片，再进行 AI 识别。</div>}
+                {view?.kind !== 'photo' && <div className="muted small">{tr('ref.pickPhotoFirst')}</div>}
               </>
             )}
             {panelTab === 'export' && (
               <>
               <section>
-                <h3>导出控制图</h3>
+                <h3>{tr('ref.exportMaps')}</h3>
                 <label className="studio-field">
-                  <span>尺寸</span>
+                  <span>{tr('ref.size')}</span>
                   <select value={exportSize} onChange={(e) => { setExportSize(e.target.value); const s = EXPORT_SIZES.find((x) => x.id === e.target.value)!; setComfy((c) => ({ ...c, width: s.w, height: s.h })); }}>
                     {EXPORT_SIZES.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
                   </select>
                 </label>
-                <button onClick={() => runExport('maps')} disabled={!engine || !!busy} title="RGB、Depth Map、Canny Map、Normal Map、Albedo Map、Object ID Mask（同一相机），zip">导出 RGB / Depth / Canny / Normal / Albedo / Object ID</button>
+                <button onClick={() => runExport('maps')} disabled={!engine || !!busy} title={tr('ref.exportMapsTitle')}>{tr('ref.exportMapsButton')}</button>
               </section>
 
               <section>
-                <h3>ComfyUI AI 实拍化（可选）</h3>
-                <div className="muted small">ControlNet Depth + Canny 锁定结构，IP-Adapter 读取参考照片的材质与光照。在本机或 Colab 免费 GPU 上运行；结果只作对比，不会覆盖 3D 场景，也不会移动、删除或替换家具。</div>
+                <h3>{tr('ref.comfyTitle')}</h3>
+                <div className="muted small">{tr('ref.comfyNote')}</div>
                 <label className="studio-field">
-                  <span>模型</span>
+                  <span>{tr('ref.model')}</span>
                   <select value={comfy.preset} onChange={(e) => { const p = e.target.value as ComfyPreset; setComfy((c) => ({ ...c, preset: p })); }}>
                     {(Object.keys(PRESETS) as ComfyPreset[]).map((p) => <option key={p} value={p}>{PRESETS[p].label}</option>)}
                   </select>
                 </label>
                 <label className="studio-field">
-                  <span>重绘强度（越低越忠于渲染）<b className="mono">{comfy.denoise.toFixed(2)}</b></span>
+                  <span>{tr('ref.denoise')}<b className="mono">{comfy.denoise.toFixed(2)}</b></span>
                   <input type="range" min={0.15} max={0.6} step={0.01} value={comfy.denoise} onChange={(e) => setComfy({ ...comfy, denoise: +e.target.value })} />
                 </label>
                 <label className="studio-field">
-                  <span>Depth / Canny 强度 <b className="mono">{comfy.depthStrength.toFixed(2)} / {comfy.cannyStrength.toFixed(2)}</b></span>
+                  <span>{tr('ref.depthCanny')} <b className="mono">{comfy.depthStrength.toFixed(2)} / {comfy.cannyStrength.toFixed(2)}</b></span>
                   <input type="range" min={0.6} max={1.2} step={0.05} value={comfy.depthStrength} onChange={(e) => setComfy({ ...comfy, depthStrength: +e.target.value })} />
                   <input type="range" min={0.4} max={1.2} step={0.05} value={comfy.cannyStrength} onChange={(e) => setComfy({ ...comfy, cannyStrength: +e.target.value })} />
                 </label>
                 <label className="studio-field">
-                  <span>IP-Adapter 参考权重 <b className="mono">{comfy.ipAdapterWeight.toFixed(2)}</b></span>
+                  <span>{tr('ref.ipWeight')} <b className="mono">{comfy.ipAdapterWeight.toFixed(2)}</b></span>
                   <input type="range" min={0} max={1.2} step={0.05} value={comfy.ipAdapterWeight} onChange={(e) => setComfy({ ...comfy, ipAdapterWeight: +e.target.value })} />
                 </label>
                 <label className="studio-field">
-                  <span>提示词</span>
+                  <span>{tr('ref.prompt')}</span>
                   <textarea rows={3} value={comfy.prompt} onChange={(e) => setComfy({ ...comfy, prompt: e.target.value })} />
                 </label>
-                <button className="primary" onClick={() => runExport('comfy')} disabled={!engine || !!busy}>导出 ComfyUI 工作流包（含 Colab 笔记本）</button>
+                <button className="primary" onClick={() => runExport('comfy')} disabled={!engine || !!busy}>{tr('ref.exportComfy')}</button>
                 <label className="studio-field">
-                  <span>本地 ComfyUI 地址</span>
+                  <span>{tr('ref.comfyServer')}</span>
                   <input className="refstudio-input" value={server} onChange={(e) => setServer(e.target.value)} />
                 </label>
-                <button onClick={() => runExport('send')} disabled={!engine || !!busy} title="需用 --enable-cors-header 启动 ComfyUI">发送到本地 ComfyUI 并对比结果</button>
+                <button onClick={() => runExport('send')} disabled={!engine || !!busy} title={tr('ref.sendTitle')}>{tr('ref.send')}</button>
                 {comfyStatus && <div className="muted small">{comfyStatus}</div>}
                 <label className="btn studio-file">
-                  载入 AI 结果对比（仅预览）…
-                  <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onAiResult(f, 'AI 实拍化（仅预览）'); }} />
+                  {tr('ref.loadAiResult')}
+                  <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onAiResult(f, tr('ref.aiResultLabel')); }} />
                 </label>
               </section>
               </>
             )}
           </div>
           <div className="refstudio-tabs" role="tablist">
-            {PANEL_TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={panelTab === t.id} className={panelTab === t.id ? 'active' : ''} onClick={() => choosePanelTab(t.id)} title={t.title}>
-                {t.label}
+            {PANEL_TABS.map((id) => (
+              <button key={id} role="tab" aria-selected={panelTab === id} className={panelTab === id ? 'active' : ''} onClick={() => choosePanelTab(id)} title={tr(`ref.tabTitle.${id}`)}>
+                {tr(`ref.tab.${id}`)}
               </button>
             ))}
           </div>
@@ -1160,33 +1157,33 @@ function TargetPicker({ target, onChange, report }: { target: BindingTarget | nu
   return (
     <>
       <label className="studio-field">
-        <span>绑定到</span>
+        <span>{tr('ref.bindTo')}</span>
         <select value={value} onChange={(e) => {
           const v = e.target.value;
           if (!v) return onChange(null);
           if (v === 'floor' || v === 'walls') return onChange({ kind: v });
           onChange({ kind: 'furniture', id: v.slice(2), slots: 'main' });
         }}>
-          <option value="">选择目标…</option>
-          <optgroup label="房间表面">
-            <option value="floor">地板</option>
-            <option value="walls">墙体（全部）</option>
+          <option value="">{tr('ref.chooseTarget')}</option>
+          <optgroup label={tr('ref.roomSurfaces')}>
+            <option value="floor">{tr('ref.floor')}</option>
+            <option value="walls">{tr('ref.allWalls')}</option>
           </optgroup>
-          <optgroup label="家具">
-            {sorted.map((f) => <option key={f.id} value={`f:${f.id}`}>{f.name} · {f.type}</option>)}
+          <optgroup label={tr('ref.furniture')}>
+            {sorted.map((f) => <option key={f.id} value={`f:${f.id}`}>{itemName(f)} · {f.type}</option>)}
           </optgroup>
         </select>
       </label>
       {target?.kind === 'furniture' && (
         <label className="studio-field">
-          <span>部件</span>
+          <span>{tr('ref.part')}</span>
           <select value={Array.isArray(slots) ? `s${slots[0]}` : slots} onChange={(e) => {
             const v = e.target.value;
             onChange({ ...target, slots: v === 'main' || v === 'top' ? v : [Number(v.slice(1))] });
           }}>
-            <option value="main">主体（面积较大的部件，不含金属腿与玻璃）</option>
-            <option value="top">台面（顶部薄板）</option>
-            {item?.slots.map((s) => <option key={s.index} value={`s${s.index}`}>部件 {s.index + 1} · {Math.round(s.areaShare * 100)}%{s.topSlab ? ' · 台面' : ''}</option>)}
+            <option value="main">{tr('ref.part.main')}</option>
+            <option value="top">{tr('ref.part.top')}</option>
+            {item?.slots.map((s) => <option key={s.index} value={`s${s.index}`}>{tr('ref.partN', { n: s.index + 1, pct: Math.round(s.areaShare * 100) })}{s.topSlab ? tr('ref.topSuffix') : ''}</option>)}
           </select>
         </label>
       )}
@@ -1202,11 +1199,14 @@ function segmentsFromMap(map: Uint8Array, segs: { label: string; region: string 
   });
 }
 
+/** a list in the UI language: 甲、乙 or a, b */
+const joinList = (items: string[]) => (items.length ? items.reduce((a, b) => tr('ref.list', { a, b })) : '');
+
 function progressText(what: string, p: Progress) {
-  if (p.status === 'running') return `${what}：推理中…`;
-  if (p.status === 'fallback') return `${what}：WebGPU 不可用（显存被渲染占用），改用 WASM 重试…`;
-  if (p.progress != null && p.file) return `${what}：下载模型 ${p.file.split('/').pop()} ${Math.round(p.progress)}%`;
-  return `${what}：载入模型…`;
+  if (p.status === 'running') return tr('ref.progress.running', { what });
+  if (p.status === 'fallback') return tr('ref.progress.fallback', { what });
+  if (p.progress != null && p.file) return tr('ref.progress.download', { what, file: p.file.split('/').pop() ?? '', pct: Math.round(p.progress) });
+  return tr('ref.progress.loading', { what });
 }
 
 function kelvinCss(k: number) {
@@ -1250,11 +1250,7 @@ function useThumbs(photos: ReferencePhoto[]) {
 
 type PanelTab = 'bind' | 'ai' | 'export';
 /** the right panel's tabs, along its bottom edge */
-const PANEL_TABS: { id: PanelTab; label: string; title: string }[] = [
-  { id: 'bind', label: '材质与光照', title: '选区绑定、绑定列表、增强强度与自然光' },
-  { id: 'ai', label: 'AI 识别', title: '浏览器端 AI 分割、自动绑定、自动添加缺少的家具' },
-  { id: 'export', label: '导出', title: '导出控制图与 ComfyUI 工作流' },
-];
+const PANEL_TABS: PanelTab[] = ['bind', 'ai', 'export'];
 
 /** pieces added from the studio, kept while the page is open so 移除 still works after reopening it */
 let addedThisSession: AddedPiece[] = [];

@@ -1,6 +1,8 @@
 import { applianceDef } from '../../lib/appliances';
 import type { FurnitureItem } from '../../types/scene';
 import type { BindingTarget, RegionLabel } from './types';
+import { t } from '../../i18n';
+import { itemName } from '../../lib/appliances';
 
 /**
  * Which parts of the scene a photo region can stand for: the floor, the
@@ -43,8 +45,8 @@ export function itemText(f: FurnitureItem) {
  * Kinds of "other furniture" a model class can name, and the scene items
  * each one fits. A class with no entry here (a TV, a fridge…) is not bound.
  */
-const FURNITURE_KINDS: { cls: RegExp; name: string; items: RegExp }[] = [
-  { cls: /shelf|bookcase/, name: '书架', items: /bookcase|bookshelf|shelving|shelf|书架|置物架/ },
+const FURNITURE_KINDS: { key: string; cls: RegExp; name: string; items: RegExp }[] = [
+  { key: 'shelf', cls: /shelf|bookcase/, get name() { return t('ref.kind.shelf'); }, items: /bookcase|bookshelf|shelving|shelf|书架|置物架/ },
 ];
 
 /** the "other furniture" kind a model class names, e.g. shelf → 书架 */
@@ -98,10 +100,10 @@ export function targetKey(t: BindingTarget) {
   return t.kind === 'furniture' ? `f:${t.id}` : t.kind;
 }
 
-export function targetName(t: BindingTarget, furniture: FurnitureItem[]) {
-  if (t.kind === 'floor') return '地板';
-  if (t.kind === 'walls') return '墙体（全部）';
-  const f = furniture.find((x) => x.id === t.id);
-  const part = t.slots === 'top' ? ' · 台面' : Array.isArray(t.slots) ? ` · 部件 ${t.slots.map((s) => s + 1).join(',')}` : '';
-  return f ? `${f.name}${part}` : `（已删除的家具）${part}`;
+export function targetName(target: BindingTarget, furniture: FurnitureItem[]) {
+  if (target.kind === 'floor') return t('ref.floor');
+  if (target.kind === 'walls') return t('ref.allWalls');
+  const f = furniture.find((x) => x.id === target.id);
+  const part = target.slots === 'top' ? t('ref.topSuffix') : Array.isArray(target.slots) ? t('ref.partsSuffix', { list: target.slots.map((s) => s + 1).join(',') }) : '';
+  return f ? `${itemName(f)}${part}` : `${t('ref.deletedItem')}${part}`;
 }

@@ -1,15 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { EN, ZH } from './messages';
-import * as app from './messages/app';
-import * as lib from './messages/lib';
-import * as library from './messages/library';
-import * as props from './messages/props';
-import * as ui from './messages/ui';
+import { EN, NAMESPACES, ZH } from './messages';
 import { currentLang, pick, t, translate } from '.';
 import { usePrefs } from '../store/prefsStore';
 import { APPLIANCES, applianceName, itemName } from '../lib/appliances';
-
-const NAMESPACES = { app, lib, library, props, ui };
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

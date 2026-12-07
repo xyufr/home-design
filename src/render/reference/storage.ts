@@ -4,6 +4,7 @@ import type { Pixels } from './features';
 import type { Mask } from './regions';
 import { maskToPng, pngToMask } from './regions';
 import type { ReferencePhoto } from './types';
+import { t } from '../../i18n';
 
 /**
  * IndexedDB storage of the Photo Reference Studio (no upload anywhere):
@@ -41,7 +42,7 @@ export function photoPixels(p: ReferencePhoto): Promise<Pixels> {
   if (!hit) {
     hit = (async () => {
       const blob = await photoBlob(p.id);
-      if (!blob) throw new Error(`参考照片已不在本机：${p.name}`);
+      if (!blob) throw new Error(t('ref.err.photoMissing', { name: p.name }));
       const { width, height } = analysisSize(p);
       const bmp = await createImageBitmap(blob, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' });
       const c = new OffscreenCanvas(width, height);

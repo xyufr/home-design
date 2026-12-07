@@ -1,6 +1,7 @@
 import type { MaterialClass } from '../materials/types';
 import type { Pixels } from './features';
 import type { RegionLabel } from './types';
+import { t } from '../../i18n';
 
 /**
  * Main-thread side of the browser AI (segment.worker.ts): furniture and
@@ -17,8 +18,8 @@ export interface SegModel {
 }
 
 export const SEG_MODELS: SegModel[] = [
-  { id: 'Xenova/detr-resnet-50-panoptic', label: 'DETR ResNet-50 全景分割', licence: 'Apache-2.0', data: 'COCO Panoptic（沙发、桌椅、地板、墙、橱柜、台面、窗）', inputSize: 800 },
-  { id: 'Xenova/segformer-b0-finetuned-ade-512-512', label: 'SegFormer-B0 室内语义分割', licence: 'NVIDIA SegFormer 许可（仅非商用）', data: 'ADE20K（150 类，含 countertop、cabinet、glass）', inputSize: 512 },
+  { id: 'Xenova/detr-resnet-50-panoptic', get label() { return t('ref.seg.detr'); }, licence: 'Apache-2.0', get data() { return t('ref.seg.detrData'); }, inputSize: 800 },
+  { id: 'Xenova/segformer-b0-finetuned-ade-512-512', get label() { return t('ref.seg.segformer'); }, get licence() { return t('ref.seg.segformerLicence'); }, get data() { return t('ref.seg.segformerData'); }, inputSize: 512 },
 ];
 
 export interface Segment {
@@ -99,7 +100,7 @@ function getWorker() {
       }
     };
     worker.onerror = (e) => {
-      for (const w of waiting.values()) w.reject(new Error(e.message || 'AI 模块载入失败'));
+      for (const w of waiting.values()) w.reject(new Error(e.message || t('ref.err.aiModule')));
       waiting.clear();
       worker = null;
     };
@@ -130,7 +131,7 @@ async function call<T>(msg: Record<string, unknown>, transfer: Transferable[], o
     wasmOnly = true;
     worker?.terminate();
     worker = null;
-    for (const w of waiting.values()) w.reject(new Error('WebGPU 设备丢失，请重试'));
+    for (const w of waiting.values()) w.reject(new Error(t('ref.err.gpuLost')));
     waiting.clear();
     onProgress?.({ status: 'fallback', file: '', progress: null });
     return send<T>(again, [], onProgress);

@@ -1,5 +1,6 @@
 import type { Pixels } from './features';
 import { emptyMask, type Mask } from './regions';
+import { t } from '../../i18n';
 
 /**
  * OpenCV.js (Apache-2.0), loaded on first use from the official docs build,
@@ -36,7 +37,7 @@ export function loadOpenCv(): Promise<CV> {
       const s = document.createElement('script');
       s.src = OPENCV_URL;
       s.async = true;
-      const timer = setTimeout(() => reject(new Error('OpenCV.js 载入超时')), 90_000);
+      const timer = setTimeout(() => reject(new Error(t('ref.err.opencvTimeout'))), 90_000);
       s.onload = () => {
         const cv = w.cv as unknown as (CV & { onRuntimeInitialized?: () => void }) | Promise<CV>;
         const done = (c: CV) => {
@@ -50,7 +51,7 @@ export function loadOpenCv(): Promise<CV> {
       };
       s.onerror = () => {
         clearTimeout(timer);
-        reject(new Error('OpenCV.js 下载失败（需要联网，或改用魔棒 / 多边形）'));
+        reject(new Error(t('ref.err.opencvDownload')));
       };
       document.head.appendChild(s);
     });

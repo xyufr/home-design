@@ -14,9 +14,9 @@ const furn = (type: string, name = 'X'): FurnitureItem =>
 
 describe('missing furniture', () => {
   it('maps recognised classes to kinds to add', () => {
-    expect(addKindOf('couch', 'sofa')?.name).toBe('沙发');
+    expect(addKindOf('couch', 'sofa')?.key).toBe('sofa');
     expect(addKindOf('potted plant', null)).toBeNull();
-    expect(addKindOf('shelf', 'furniture')?.name).toBe('书架');
+    expect(addKindOf('shelf', 'furniture')?.key).toBe('shelf');
     expect(addKindOf('tv', 'furniture')).toBeNull();
     expect(addKindOf('wall-other-merged', 'wall')).toBeNull();
     expect(addKindOf('window', 'glass')).toBeNull();
@@ -87,7 +87,7 @@ describe('bar stools', () => {
     expect(suggestTargets('chair', [stool, desk], 'bar stool').map((t) => (t.kind === 'furniture' ? t.id : ''))).toEqual([stool.id]);
     expect(suggestTargets('chair', [stool, desk], 'chair').map((t) => (t.kind === 'furniture' ? t.id : ''))).toEqual([desk.id]);
     expect(sceneHas('chair', 'bar stool', [desk])).toBe(false);
-    expect(addKindOf('bar stool', 'chair')?.name).toBe('吧台凳');
+    expect(addKindOf('bar stool', 'chair')?.key).toBe('barStool');
   });
 });
 

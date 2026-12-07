@@ -2,6 +2,7 @@ import { isDesignItem, type CatalogItem } from '../../lib/catalog';
 import type { FurnitureItem } from '../../types/scene';
 import type { RegionLabel } from './types';
 import { BAR_STOOL, furnitureKind, suggestTargets } from './targets';
+import { t } from '../../i18n';
 
 /**
  * Objects a photo shows that the scene has nothing for (a sofa, shelves,
@@ -16,21 +17,21 @@ export interface AddKind {
 }
 
 const KINDS: Record<string, AddKind> = {
-  sofa: { key: 'sofa', name: '沙发', types: /^(?!cover)(?!.*(sofa-bed|frame|module|section)).*(sofa|loveseat)/ },
-  bed: { key: 'bed', name: '床', types: /^(bed frame|day-bed|bed with storage)/ },
-  table: { key: 'table', name: '桌子', types: /^(coffee table|side table|table|dining table)$/ },
-  chair: { key: 'chair', name: '椅子', types: /^(chair|armchair|stool|bench)$/ },
-  barStool: { key: 'barStool', name: '吧台凳', types: /^(bar stool|bar stool with backrest|bar stool with backrest, foldable)$/ },
-  rug: { key: 'rug', name: '地毯', types: /^rug\b/ },
-  cabinet: { key: 'cabinet', name: '柜子', types: /^(sideboard|cabinet|cabinet with doors|chest of \d+ drawers|storage combination|tv bench|tv bench with doors|tv bench with drawers)$/ },
-  shelf: { key: 'shelf', name: '书架', types: /^(bookcase|shelving unit|open shelving unit|shelving unit with underframe)$/ },
+  sofa: { key: 'sofa', get name() { return t('ref.kind.sofa'); }, types: /^(?!cover)(?!.*(sofa-bed|frame|module|section)).*(sofa|loveseat)/ },
+  bed: { key: 'bed', get name() { return t('ref.kind.bed'); }, types: /^(bed frame|day-bed|bed with storage)/ },
+  table: { key: 'table', get name() { return t('ref.kind.table'); }, types: /^(coffee table|side table|table|dining table)$/ },
+  chair: { key: 'chair', get name() { return t('ref.kind.chair'); }, types: /^(chair|armchair|stool|bench)$/ },
+  barStool: { key: 'barStool', get name() { return t('ref.kind.barStool'); }, types: /^(bar stool|bar stool with backrest|bar stool with backrest, foldable)$/ },
+  rug: { key: 'rug', get name() { return t('ref.kind.rug'); }, types: /^rug\b/ },
+  cabinet: { key: 'cabinet', get name() { return t('ref.kind.cabinet'); }, types: /^(sideboard|cabinet|cabinet with doors|chest of \d+ drawers|storage combination|tv bench|tv bench with doors|tv bench with drawers)$/ },
+  shelf: { key: 'shelf', get name() { return t('ref.kind.shelf'); }, types: /^(bookcase|shelving unit|open shelving unit|shelving unit with underframe)$/ },
 };
 
 /** the kind a recognised class asks for, or none (walls, floors, windows, a TV…) */
 export function addKindOf(label: string, region: RegionLabel | null): AddKind | null {
   const l = label.toLowerCase();
   if (!region) return null;
-  if (region === 'furniture') return furnitureKind(l)?.name === '书架' ? KINDS.shelf : null;
+  if (region === 'furniture') return furnitureKind(l)?.key === 'shelf' ? KINDS.shelf : null;
   if (region === 'chair' && BAR_STOOL.test(l)) return KINDS.barStool;
   return KINDS[region] ?? null;
 }

@@ -1,4 +1,5 @@
 import type { MaterialClass } from '../materials/types';
+import { t } from '../../i18n';
 
 /**
  * Photo Reference Studio: shared types.
@@ -12,19 +13,13 @@ import type { MaterialClass } from '../materials/types';
 /** what a photo region shows */
 export type RegionLabel = 'sofa' | 'floor' | 'wall' | 'cabinet' | 'countertop' | 'glass' | 'table' | 'chair' | 'bed' | 'rug' | 'furniture';
 
-export const LABEL_TEXT: Record<RegionLabel, string> = {
-  sofa: '沙发',
-  floor: '地板',
-  wall: '墙壁',
-  cabinet: '橱柜',
-  countertop: '台面',
-  glass: '玻璃',
-  table: '桌子',
-  chair: '椅子',
-  bed: '床',
-  rug: '地毯',
-  furniture: '其他家具',
-};
+const REGIONS: RegionLabel[] = ['sofa', 'floor', 'wall', 'cabinet', 'countertop', 'glass', 'table', 'chair', 'bed', 'rug', 'furniture'];
+
+/** region names in the UI language */
+export const LABEL_TEXT = Object.defineProperties(
+  {} as Record<RegionLabel, string>,
+  Object.fromEntries(REGIONS.map((r) => [r, { get: () => t(`ref.region.${r}`), enumerable: true }])),
+);
 
 /** overlay colour per label (sRGB hex) */
 export const LABEL_COLOR: Record<RegionLabel, string> = {

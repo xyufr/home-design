@@ -1,6 +1,7 @@
 import type { LibraryMaterial, MaterialClass } from '../materials/types';
 import { hsvOf } from './features';
 import type { MaterialCandidate, MaterialGuess, RegionFeatures, RegionLabel } from './types';
+import { t } from '../../i18n';
 
 /**
  * Material type of a photo region, and the CC0 library materials that fit it.
@@ -75,13 +76,15 @@ export function guessMaterial(f: RegionFeatures, label: RegionLabel, ai?: Partia
   const total = [...score.values()].reduce((a, b) => a + b, 0) || 1;
   const scores = CLASSES.map((cls) => ({ cls, score: Math.round((score.get(cls)! / total) * 1000) / 1000 })).sort((a, b) => b.score - a.score);
   const best = scores[0];
-  if (grain > 0.3) why.push(`纹理方向性 ${Math.round(grain * 100)}%`);
-  if (gloss > 0.25) why.push('高光明显');
-  else if (gloss < 0.05) why.push('哑光');
-  if (woodHue) why.push('木色');
-  if (f.metalness > 0.3) why.push('金属反射');
-  if (ai) why.push('AI 视觉识别');
-  return { cls: best.cls, confidence: best.score, scores, reason: `${label === 'furniture' ? '' : '区域类型 + '}${why.join('、') || '颜色与纹理'}` };
+  // saved with the binding as language-neutral tokens; guessReasonText() words them
+  if (label !== 'furniture') why.push('region');
+  if (grain > 0.3) why.push(`grain=${Math.round(grain * 100)}`);
+  if (gloss > 0.25) why.push('gloss');
+  else if (gloss < 0.05) why.push('matte');
+  if (woodHue) why.push('wood');
+  if (f.metalness > 0.3) why.push('metal');
+  if (ai) why.push('ai');
+  return { cls: best.cls, confidence: best.score, scores, reason: why.join(' ') };
 }
 
 /** colour and texture statistics of a library material, measured once from its colour map */
@@ -120,4 +123,17 @@ export function matchLibrary(f: RegionFeatures, guess: MaterialGuess, library: L
     out.push({ id: m.id, score: Math.round((0.6 * cs + 0.4 * cs * sim * 2) * 1000) / 1000 });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
+const GUESS_TOKENS = ['gloss', 'matte', 'wood', 'metal', 'ai'] as const;
+
+/** a guess's reason in the UI language (reasons saved before it was tokenised are shown as they are) */
+export function guessReasonText(reason: string): string {
+  const tokens = reason.split(' ').filter(Boolean);
+  if (!tokens.every((k) => k === 'region' || k.startsWith('grain=') || (GUESS_TOKENS as readonly string[]).includes(k))) return reason;
+  const parts = tokens.flatMap((k) =>
+    k === 'region' ? [] : k.startsWith('grain=') ? [t('ref.guess.grain', { n: k.slice(6) })] : [t(`ref.guess.${k as (typeof GUESS_TOKENS)[number]}`)],
+  );
+  const list = parts.length ? parts.reduce((a, b) => t('ref.list', { a, b })) : t('ref.guess.colour');
+  return `${tokens.includes('region') ? t('ref.guess.region') : ''}${list}`;
 }
