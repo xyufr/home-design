@@ -40,7 +40,7 @@ export function t(key: MessageKey, params?: Params): string {
 }
 
 /** Pick between two inline strings by language: for data that carries its own English name. */
-export function pick(en: string, zh: string): string {
+export function pick<T = string>(en: T, zh: T): T {
   return currentLang() === 'zh' ? zh : en;
 }
 

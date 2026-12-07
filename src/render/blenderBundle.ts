@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { pick } from '../i18n';
 
 /**
  * The Blender bundle: everything needed to re-render a Render Studio view in
@@ -206,7 +207,49 @@ function scaled(t: THREE.Texture, k: [number, number, number], srgb: boolean, ca
 }
 
 export function readme(json: BundleSceneJson): string {
-  return `# Blender 场景包 · Blender scene bundle
+  const en = `# Blender scene bundle
+
+Generated in the browser by the DIY Room Planner Render Studio, without any cloud service.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| scene.glb | The rendered scene: walls (as cut), doors and windows, floor, furniture with ${json.materials.mode === 'original' ? 'original' : 'enhanced'} materials, and the ceiling when shown |
+| scene.json | Camera, sun, ceiling lights, environment map, exposure and render settings (in both three.js and Blender coordinates) |
+| render.png | The image output by the Render Studio |
+| albedo.png | Albedo (unlit surface color, sRGB) |
+| normal.png | World-space normals in Blender coordinates (Z up), encoded as 0.5 + 0.5·n |
+| depth.hdr / depth.png | Camera depth (distance along the view direction, meters); the PNG is a preview, near white and far black |
+| ${json.environment.file ?? '(none)'} | Environment light (HDRI or generated sky) |
+| render_cycles.py | Builds this scene in Blender and renders it with Cycles |
+
+## Render with Blender Cycles
+
+Needs Blender 3.6 or newer (4.2+ recommended). In this folder, run:
+
+\`\`\`
+blender --background --python render_cycles.py
+\`\`\`
+
+The result is written to \`render_cycles.png\`. To open it in the Blender UI: Scripting workspace → open render_cycles.py → Run Script.
+Add \`-- --no-render\` to build the scene without rendering:
+
+\`\`\`
+blender --python render_cycles.py -- --no-render
+\`\`\`
+
+Other options: \`--samples N\`, \`--gpu\` (render on the GPU), \`--output path\`.
+
+## Notes
+
+- Coordinates: three.js is Y-up, Blender is Z-up; the glTF importer converts (x, y, z) → (x, −z, y).
+- Units: meters. Resolution ${json.resolution.width}×${json.resolution.height}.
+- Light intensity: sun strength = DirectionalLight intensity (W/m²); ceiling lights are disk area lights with power = π·L·A.
+- Tone mapping: Blender has no ACES, so AgX / Filmic is used and the image looks slightly different from the browser render.
+- Material textures come from Poly Haven and ambientCG (CC0); the original IKEA model files are not modified.
+`;
+  const zh = `# Blender 场景包 · Blender scene bundle
 
 由 DIY Room Planner 的渲染工作室在浏览器中生成，未经过任何云端服务。
 
@@ -248,6 +291,7 @@ blender --python render_cycles.py -- --no-render
 - 色调映射：Blender 没有 ACES 时使用 AgX / Filmic，画面会与浏览器中的渲染略有不同。
 - 材质贴图来自 Poly Haven 与 ambientCG（CC0），IKEA 模型原始文件未被修改。
 `;
+  return pick(en, zh);
 }
 
 /**

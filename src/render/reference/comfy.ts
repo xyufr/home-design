@@ -32,7 +32,7 @@ export interface ComfyOptions {
 
 export const PRESETS: Record<ComfyPreset, { label: string; ckpt: string; depth: string; canny: string; ipPreset: string; weightType: string; size: [number, number] }> = {
   sd15: {
-    label: 'SD 1.5（Colab 免费 T4 可用）',
+    get label() { return pick('SD 1.5 (works on a free Colab T4)', 'SD 1.5（Colab 免费 T4 可用）'); },
     ckpt: 'v1-5-pruned-emaonly.safetensors',
     depth: 'control_v11f1p_sd15_depth.pth',
     canny: 'control_v11p_sd15_canny.pth',
@@ -41,7 +41,7 @@ export const PRESETS: Record<ComfyPreset, { label: string; ckpt: string; depth: 
     size: [1024, 576],
   },
   sdxl: {
-    label: 'SDXL（需要 ≥ 12 GB 显存）',
+    get label() { return pick('SDXL (needs ≥ 12 GB VRAM)', 'SDXL（需要 ≥ 12 GB 显存）'); },
     ckpt: 'sd_xl_base_1.0.safetensors',
     depth: 'diffusers_xl_depth_full.safetensors',
     canny: 'diffusers_xl_canny_full.safetensors',
@@ -71,47 +71,47 @@ export function buildWorkflow(o: ComfyOptions, files = { rgb: 'rgb.png', depth: 
     wf[id] = { class_type, inputs, _meta: { title } };
     return id;
   };
-  const ckpt = add('CheckpointLoaderSimple', { ckpt_name: p.ckpt }, '模型');
-  const pos = add('CLIPTextEncode', { text: o.prompt, clip: [ckpt, 1] }, '正向提示词');
-  const neg = add('CLIPTextEncode', { text: o.negative, clip: [ckpt, 1] }, '反向提示词（禁止改动布局）');
+  const ckpt = add('CheckpointLoaderSimple', { ckpt_name: p.ckpt }, pick('Model', '模型'));
+  const pos = add('CLIPTextEncode', { text: o.prompt, clip: [ckpt, 1] }, pick('Positive prompt', '正向提示词'));
+  const neg = add('CLIPTextEncode', { text: o.negative, clip: [ckpt, 1] }, pick('Negative prompt (no layout changes)', '反向提示词（禁止改动布局）'));
   const rgb = add('LoadImage', { image: files.rgb }, 'Source Render（RGB）');
-  const scaled = add('ImageScale', { image: [rgb, 0], upscale_method: 'lanczos', width: o.width, height: o.height, crop: 'disabled' }, '缩放到模型尺寸');
+  const scaled = add('ImageScale', { image: [rgb, 0], upscale_method: 'lanczos', width: o.width, height: o.height, crop: 'disabled' }, pick('Scale to model size', '缩放到模型尺寸'));
   const depth = add('LoadImage', { image: files.depth }, 'Depth Map');
   const canny = add('LoadImage', { image: files.canny }, 'Canny Map');
   const cnDepth = add('ControlNetLoader', { control_net_name: p.depth }, 'ControlNet Depth');
   const cnCanny = add('ControlNetLoader', { control_net_name: p.canny }, 'ControlNet Canny');
-  const apply1 = add('ControlNetApplyAdvanced', { positive: [pos, 0], negative: [neg, 0], control_net: [cnDepth, 0], image: [depth, 0], strength: o.depthStrength, start_percent: 0, end_percent: 1 }, '锁定空间结构（Depth）');
-  const apply2 = add('ControlNetApplyAdvanced', { positive: [apply1, 0], negative: [apply1, 1], control_net: [cnCanny, 0], image: [canny, 0], strength: o.cannyStrength, start_percent: 0, end_percent: 0.85 }, '锁定家具轮廓（Canny）');
+  const apply1 = add('ControlNetApplyAdvanced', { positive: [pos, 0], negative: [neg, 0], control_net: [cnDepth, 0], image: [depth, 0], strength: o.depthStrength, start_percent: 0, end_percent: 1 }, pick('Lock room structure (Depth)', '锁定空间结构（Depth）'));
+  const apply2 = add('ControlNetApplyAdvanced', { positive: [apply1, 0], negative: [apply1, 1], control_net: [cnCanny, 0], image: [canny, 0], strength: o.cannyStrength, start_percent: 0, end_percent: 0.85 }, pick('Lock furniture outlines (Canny)', '锁定家具轮廓（Canny）'));
   let model: [string, number] = [ckpt, 0];
   if (o.references.length) {
-    let refImage: [string, number] = [add('LoadImage', { image: o.references[0] }, '参考照片 1'), 0];
+    let refImage: [string, number] = [add('LoadImage', { image: o.references[0] }, pick('Reference photo 1', '参考照片 1')), 0];
     o.references.slice(1, 4).forEach((r, i) => {
-      const img = add('LoadImage', { image: r }, `参考照片 ${i + 2}`);
-      refImage = [add('ImageBatch', { image1: refImage, image2: [img, 0] }, '合并参考照片'), 0];
+      const img = add('LoadImage', { image: r }, pick(`Reference photo ${i + 2}`, `参考照片 ${i + 2}`));
+      refImage = [add('ImageBatch', { image1: refImage, image2: [img, 0] }, pick('Merge reference photos', '合并参考照片')), 0];
     });
     const loader = add('IPAdapterUnifiedLoader', { model: [ckpt, 0], preset: p.ipPreset }, 'IP-Adapter（ComfyUI_IPAdapter_plus）');
     const ip = add(
       'IPAdapterAdvanced',
       { model: [loader, 0], ipadapter: [loader, 1], image: refImage, weight: o.ipAdapterWeight, weight_type: p.weightType, combine_embeds: 'average', start_at: 0, end_at: 0.9, embeds_scaling: 'V only' },
-      '参考照片材质与光照（IP-Adapter）',
+      pick('Reference materials and light (IP-Adapter)', '参考照片材质与光照（IP-Adapter）'),
     );
     model = [ip, 0];
   }
-  const latent = add('VAEEncode', { pixels: [scaled, 0], vae: [ckpt, 2] }, '从渲染图开始（img2img）');
+  const latent = add('VAEEncode', { pixels: [scaled, 0], vae: [ckpt, 2] }, pick('Start from the render (img2img)', '从渲染图开始（img2img）'));
   const sample = add(
     'KSampler',
     { model, seed: o.seed, steps: o.steps, cfg: o.cfg, sampler_name: 'dpmpp_2m', scheduler: 'karras', positive: [apply2, 0], negative: [apply2, 1], latent_image: [latent, 0], denoise: o.denoise },
-    '采样（低重绘强度，保持布局）',
+    pick('Sample (low denoise, keeps the layout)', '采样（低重绘强度，保持布局）'),
   );
-  const decode = add('VAEDecode', { samples: [sample, 0], vae: [ckpt, 2] }, '解码');
-  add('SaveImage', { images: [decode, 0], filename_prefix: 'ai_photoreal' }, '保存 AI 实拍化结果（独立文件）');
+  const decode = add('VAEDecode', { samples: [sample, 0], vae: [ckpt, 2] }, pick('Decode', '解码'));
+  add('SaveImage', { images: [decode, 0], filename_prefix: 'ai_photoreal' }, pick('Save the AI photo-real result (separate file)', '保存 AI 实拍化结果（独立文件）'));
   return wf;
 }
 
 /** what the export promises about the scene: read by comfy_run.py and kept for the record */
 export function constraints(o: ComfyOptions) {
   return {
-    note: 'AI 实拍化结果只是一张独立图片，不会写回 3D 场景；工作流默认不移动、删除、替换家具，也不改变房间布局。',
+    note: pick('The AI photo-real result is a separate image and is never written back to the 3D scene; by default the workflow does not move, remove or replace furniture or change the room layout.', 'AI 实拍化结果只是一张独立图片，不会写回 3D 场景；工作流默认不移动、删除、替换家具，也不改变房间布局。'),
     overwriteScene: false,
     allowMoveFurniture: false,
     allowRemoveFurniture: false,
@@ -221,6 +221,7 @@ def main():
 if __name__ == "__main__":
     main()
 `;
+import { pick } from '../../i18n';
 
 /** Colab notebook: installs ComfyUI + IPAdapter_plus, downloads the open models, runs the bundle */
 export function colabNotebook(preset: ComfyPreset): string {
@@ -231,7 +232,10 @@ export function colabNotebook(preset: ComfyPreset): string {
     nbformat_minor: 5,
     metadata: { accelerator: 'GPU', colab: { gpuType: 'T4' }, kernelspec: { name: 'python3', display_name: 'Python 3' } },
     cells: [
-      cell(['# AI 实拍化（ComfyUI on Colab）\n', '\n', '1. 运行时 → 更改运行时类型 → GPU（T4 免费）。\n', '2. 依次运行下面的单元。上传导出的 zip 后，结果保存为 ai_result_*.png，只是独立图片，不会改动 3D 场景。\n'], 'markdown'),
+      cell(pick(
+        ['# AI photo-real (ComfyUI on Colab)\n', '\n', '1. Runtime → Change runtime type → GPU (T4, free).\n', '2. Run the cells below in order. After you upload the exported zip, results are saved as ai_result_*.png: separate images that never change the 3D scene.\n'],
+        ['# AI 实拍化（ComfyUI on Colab）\n', '\n', '1. 运行时 → 更改运行时类型 → GPU（T4 免费）。\n', '2. 依次运行下面的单元。上传导出的 zip 后，结果保存为 ai_result_*.png，只是独立图片，不会改动 3D 场景。\n'],
+      ), 'markdown'),
       cell(['!git clone --depth 1 https://github.com/comfyanonymous/ComfyUI /content/ComfyUI\n', '!git clone --depth 1 https://github.com/cubiq/ComfyUI_IPAdapter_plus /content/ComfyUI/custom_nodes/ComfyUI_IPAdapter_plus\n', '%cd /content/ComfyUI\n', '!pip -q install -r requirements.txt\n']),
       cell(models.map((m) => `!mkdir -p models/${m.dir} && [ -f models/${m.dir}/${m.name} ] || wget -q -O models/${m.dir}/${m.name} "${m.url}"\n`)),
       cell(['import subprocess, time\n', "server = subprocess.Popen(['python', 'main.py', '--listen', '127.0.0.1', '--port', '8188'])\n", 'time.sleep(40)\n']),
@@ -245,7 +249,50 @@ export function colabNotebook(preset: ComfyPreset): string {
 export function comfyReadme(o: ComfyOptions, files: string[]): string {
   const p = PRESETS[o.preset];
   const models = MODEL_URLS[o.preset];
-  return `# ComfyUI AI 实拍化工作流
+  const en = `# ComfyUI AI photo-real workflow
+
+Exported by Photo Reference Studio. ComfyUI is an optional local / Colab render backend and does not depend on any paid cloud service.
+
+## Files
+
+${files.map((f) => `- \`${f}\``).join('\n')}
+
+| File | Contents |
+| --- | --- |
+| rgb.png | Render of the current view (Source Render) |
+| depth.png | Depth map (near white, far black, normalized disparity) for ControlNet Depth |
+| canny.png | Canny edge map for ControlNet Canny |
+| normal.png | Camera-space normals (OpenGL: x right, y up, z toward the camera) |
+| albedo.png | Albedo (unlit color) |
+| object_id.png / object_id.json | One flat color per furniture item, and the color → furniture table |
+| reference_*.jpg | Reference photos (style and material source for IP-Adapter) |
+| workflow_api.json | Workflow in ComfyUI API format |
+| constraints.json | Layout constraints (no moving / removing / replacing furniture, no layout changes) |
+| comfy_run.py | Uploads the images, runs the workflow, downloads the result and checks its structure |
+| colab.ipynb | One-click run on a free Google Colab GPU |
+
+## Run locally
+
+1. Install [ComfyUI](https://github.com/comfyanonymous/ComfyUI) and the custom node [ComfyUI_IPAdapter_plus](https://github.com/cubiq/ComfyUI_IPAdapter_plus).
+2. Download the models (${p.label}):
+${models.map((m) => `   - \`models/${m.dir}/${m.name}\` ← ${m.url}`).join('\n')}
+3. Start ComfyUI, then: \`python comfy_run.py --server http://127.0.0.1:8188\`
+   Or, in the ComfyUI web page, "Load" → pick workflow_api.json and put the images in \`ComfyUI/input/\`.
+4. To send straight from Photo Reference Studio, start ComfyUI with \`python main.py --enable-cors-header '*'\`.
+
+## Layout protection
+
+- img2img starts from the render, denoise ${o.denoise} (at most 0.6).
+- ControlNet Depth ${o.depthStrength} + Canny ${o.cannyStrength} lock the walls, doors, windows and furniture outlines.
+- The negative prompt forbids adding, removing or moving furniture or changing the room.
+- comfy_run.py compares the result's edges with canny.png and warns below ${constraints(o).edgeRecallWarning}.
+- The result is a separate image \`ai_result_*.png\` and is never written back to the 3D scene.
+
+## Model licenses
+
+All are freely downloadable open models: Stable Diffusion (CreativeML OpenRAIL-M / OpenRAIL++-M), ControlNet 1.1 and sd_control_collection, IP-Adapter (Apache-2.0), OpenCLIP ViT-H (MIT). Read each model's license before use.
+`;
+  const zh = `# ComfyUI AI 实拍化工作流
 
 由 Photo Reference Studio 导出。ComfyUI 是可选的本地 / Colab 渲染后端，不依赖任何付费云服务。
 
@@ -288,6 +335,7 @@ ${models.map((m) => `   - \`models/${m.dir}/${m.name}\` ← ${m.url}`).join('\n'
 
 均为可免费下载的开放模型：Stable Diffusion（CreativeML OpenRAIL-M / OpenRAIL++-M）、ControlNet 1.1 与 sd_control_collection、IP-Adapter（Apache-2.0）、OpenCLIP ViT-H（MIT）。使用前请阅读各模型许可。
 `;
+  return pick(en, zh);
 }
 
 /**
@@ -300,27 +348,29 @@ export async function runOnComfy(server: string, files: Record<string, Blob>, wo
     if (node.class_type !== 'LoadImage') continue;
     const name = node.inputs.image as string;
     const blob = files[name];
-    if (!blob) throw new Error(`缺少图片 ${name}`);
-    onStatus(`上传 ${name}`);
+    if (!blob) throw new Error(pick(`Missing image ${name}`, `缺少图片 ${name}`));
+    onStatus(pick(`Uploading ${name}`, `上传 ${name}`));
     const form = new FormData();
     form.append('image', blob, name);
     form.append('overwrite', 'true');
     const r = await fetch(`${base}/upload/image`, { method: 'POST', body: form, signal });
-    if (!r.ok) throw new Error(`上传失败 ${r.status}`);
+    if (!r.ok) throw new Error(pick(`Upload failed ${r.status}`, `上传失败 ${r.status}`));
   }
-  onStatus('排队中');
+  onStatus(pick('Queued', '排队中'));
   const res = await fetch(`${base}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: workflow, client_id: crypto.randomUUID() }), signal });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`ComfyUI 拒绝了工作流：${JSON.stringify(body.error ?? body).slice(0, 300)}`);
+  const detail = JSON.stringify(body.error ?? body).slice(0, 300);
+  if (!res.ok) throw new Error(pick(`ComfyUI rejected the workflow: ${detail}`, `ComfyUI 拒绝了工作流：${detail}`));
   const id = body.prompt_id as string;
   const t0 = performance.now();
   for (;;) {
     await new Promise((r) => setTimeout(r, 1500));
-    if (signal.aborted) throw new DOMException('已取消', 'AbortError');
-    onStatus(`生成中 ${Math.round((performance.now() - t0) / 1000)} s`);
+    if (signal.aborted) throw new DOMException(pick('Cancelled', '已取消'), 'AbortError');
+    const secs = Math.round((performance.now() - t0) / 1000);
+    onStatus(pick(`Generating ${secs} s`, `生成中 ${secs} s`));
     const h = await (await fetch(`${base}/history/${id}`, { signal })).json();
     const entry = h[id];
-    if (entry?.status?.status_str === 'error') throw new Error('ComfyUI 运行出错（查看 ComfyUI 控制台）');
+    if (entry?.status?.status_str === 'error') throw new Error(pick('ComfyUI run failed (see the ComfyUI console)', 'ComfyUI 运行出错（查看 ComfyUI 控制台）'));
     const outputs = entry?.outputs as Record<string, { images?: { filename: string; subfolder: string; type: string }[] }> | undefined;
     const img = outputs && Object.values(outputs).flatMap((o) => o.images ?? [])[0];
     if (img) {
