@@ -3,6 +3,7 @@ import { roomIndexAt, sceneRooms } from './rooms';
 import { useScene } from '../store/sceneStore';
 import { demoScene } from './demoScene';
 import type { Scene, Wall } from '../types/scene';
+import { usePrefs } from '../store/prefsStore';
 
 const w = (id: string, ax: number, ay: number, bx: number, by: number): Wall => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.1 });
 /** 6 × 4 m box split by a wall at x = 4: a 4 × 4 room and a 2 × 4 room */
@@ -24,7 +25,17 @@ describe('rooms', () => {
     expect(roomIndexAt(map, { x: 2, y: 2 })).toBe(0);
     expect(roomIndexAt(map, { x: 5, y: 2 })).toBe(1);
     expect(roomIndexAt(map, { x: 8, y: 2 })).toBe(-1);
-    expect(map.rooms.map((r) => r.name)).toEqual(['房间 1', '房间 2']);
+    expect(map.rooms.map((r) => r.name)).toEqual(['Room 1', 'Room 2']);
+  });
+
+  it('names unnamed rooms in the UI language, following a switch', () => {
+    try {
+      usePrefs.getState().setLang('zh');
+      expect(sceneRooms({ walls })!.rooms.map((r) => r.name)).toEqual(['房间 1', '房间 2']);
+    } finally {
+      usePrefs.getState().setLang('en');
+    }
+    expect(sceneRooms({ walls })!.rooms.map((r) => r.name)).toEqual(['Room 1', 'Room 2']);
   });
 
   it('keeps a name and lock with the room through its anchor', () => {

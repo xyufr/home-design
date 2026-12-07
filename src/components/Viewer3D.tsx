@@ -25,6 +25,7 @@ import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingSt
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
 import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
+import { useT } from '../i18n';
 
 const GROUND_COLOR = '#e3e0d8';
 const EYE_HEIGHT = 1.6;
@@ -48,6 +49,7 @@ export const Viewer3D = memo(function Viewer3D() {
   const viewMode = useScene((s) => s.viewMode);
   const select = useScene((s) => s.select);
   const [locked, setLocked] = useState(false);
+  const t = useT();
   const three = useRef<ThreeHandles | null>(null);
   const [ghost, setGhost] = useState<Opening | null>(null);
   const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
@@ -173,7 +175,7 @@ export const Viewer3D = memo(function Viewer3D() {
         <Cameras mode={viewMode} onLockChange={setLocked} />
       </Canvas>
       {viewMode === 'walk' && (
-        <div className="walk-hint">{locked ? 'WASD 移动 · 鼠标环视 · Esc 退出' : '点击画面进入第一人称漫游'}</div>
+        <div className="walk-hint">{locked ? t('walk.hintLocked') : t('walk.hintClick')}</div>
       )}
       {viewMode === 'walk' && !locked && (
         <WalkEntryPicker />
@@ -836,6 +838,7 @@ function rotateBadgeTexture(active: boolean): THREE.CanvasTexture {
  * floating action bar.
  */
 function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boolean }) {
+  const t = useT();
   // size the handles to what is drawn: a loaded model may be larger than the
   // catalogue size (estimated sizes are often too small)
   const mesh = useRuntime((s) => s.meshSizes[item.id]);
@@ -944,17 +947,17 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
               {Math.round(item.dims.width * 100)} × {Math.round(item.dims.depth * 100)} × {Math.round(item.dims.height * 100)} cm
             </span>
           )}
-          {item.elevation > 0.005 && <span className="dims">离地 {Math.round(item.elevation * 100)} cm</span>}
-          <button title="逆时针旋转 90°" aria-label="逆时针旋转 90°" onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>
+          {item.elevation > 0.005 && <span className="dims">{t('item.aboveFloor', { cm: Math.round(item.elevation * 100) })}</span>}
+          <button title={t('item.rotateCcw')} aria-label={t('item.rotateCcw')} onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>
             <RotateCcwIcon />
           </button>
-          <button title="顺时针旋转 90° (R)" aria-label="顺时针旋转 90°" onClick={() => st.rotateFurniture(item.id, Math.PI / 2)}>
+          <button title={t('item.rotateCwKey')} aria-label={t('item.rotateCw')} onClick={() => st.rotateFurniture(item.id, Math.PI / 2)}>
             <RotateCwIcon />
           </button>
-          <button title="复制 Ctrl+D" aria-label="复制" onClick={() => st.duplicateSelection()}>
+          <button title={t('item.duplicateKey')} aria-label={t('item.duplicate')} onClick={() => st.duplicateSelection()}>
             <DuplicateIcon />
           </button>
-          <button title="删除 Del" aria-label="删除" className="danger" onClick={() => st.deleteSelection()}>
+          <button title={t('item.deleteKey')} aria-label={t('item.delete')} className="danger" onClick={() => st.deleteSelection()}>
             <TrashIcon />
           </button>
         </div>
@@ -1191,13 +1194,14 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
 
 /** Lets the user choose which door first-person walking starts from. */
 function WalkEntryPicker() {
+  const t = useT();
   const openings = useScene((s) => s.scene.openings);
   const entry = useScene((s) => s.scene.settings.walkEntry);
   const doors = useMemo(() => openings.filter((o) => o.type === 'door'), [openings]);
   const value = entry === WALK_ENTRY_CENTRE || doors.some((d) => d.id === entry) ? entry! : '';
   return (
     <label className="walk-entry" onPointerDown={(e) => e.stopPropagation()}>
-      <span>入口</span>
+      <span>{t('walk.entry')}</span>
       <select
         value={value}
         onChange={(e) => {
@@ -1205,11 +1209,11 @@ function WalkEntryPicker() {
           e.target.blur();
         }}
       >
-        <option value="">自动（第一扇门）</option>
+        <option value="">{t('walk.entryAuto')}</option>
         {doors.map((d, i) => (
           <option key={d.id} value={d.id}>{doorLabel(d, i)}</option>
         ))}
-        <option value={WALK_ENTRY_CENTRE}>房间中心</option>
+        <option value={WALK_ENTRY_CENTRE}>{t('walk.entryCentre')}</option>
       </select>
     </label>
   );

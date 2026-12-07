@@ -1,5 +1,6 @@
 import type { FurnitureItem, RoomMeta, Scene, Vec2, Wall } from '../types/scene';
 import { floorMask, maskAt, type FloorMask } from './floorMask';
+import { currentLang, t, type Lang } from '../i18n';
 
 /**
  * Rooms are the separate floor areas the walls enclose: connected cells of
@@ -123,25 +124,26 @@ export function roomIndexAt(map: Pick<RoomMap, 'mask' | 'labels'>, p: Vec2): num
   return -1;
 }
 
-const sceneRoomsCache = new WeakMap<Wall[], { meta: RoomMeta[] | undefined; map: RoomMap | null }>();
+const sceneRoomsCache = new WeakMap<Wall[], { meta: RoomMeta[] | undefined; lang: Lang; map: RoomMap | null }>();
 
 /** the scene's rooms with the user's names and locks attached */
 export function sceneRooms(scene: Pick<Scene, 'walls' | 'rooms'>): RoomMap | null {
   const cached = sceneRoomsCache.get(scene.walls);
-  if (cached && cached.meta === scene.rooms) return cached.map;
+  const lang = currentLang();
+  if (cached && cached.meta === scene.rooms && cached.lang === lang) return cached.map;
   const d = detect(scene.walls);
   if (!d) {
-    sceneRoomsCache.set(scene.walls, { meta: scene.rooms, map: null });
+    sceneRoomsCache.set(scene.walls, { meta: scene.rooms, lang, map: null });
     return null;
   }
   const used = new Set<string>();
   const rooms: Room[] = d.rooms.map((r) => {
     const meta = (scene.rooms ?? []).find((m) => !used.has(m.id) && roomIndexAt(d, m.anchor) === r.index);
     if (meta) used.add(meta.id);
-    return { ...r, meta, name: meta?.name?.trim() || `房间 ${r.index + 1}`, locked: !!meta?.locked };
+    return { ...r, meta, name: meta?.name?.trim() || t('room.default', { n: r.index + 1 }), locked: !!meta?.locked };
   });
   const map: RoomMap = { mask: d.mask, labels: d.labels, rooms };
-  sceneRoomsCache.set(scene.walls, { meta: scene.rooms, map });
+  sceneRoomsCache.set(scene.walls, { meta: scene.rooms, lang, map });
   return map;
 }
 

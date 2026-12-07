@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '../i18n';
 
 export type PanelSide = 'left' | 'right';
 
@@ -40,12 +41,13 @@ function Pin({ pinned }: { pinned: boolean }) {
   );
 }
 
-const NAME: Record<PanelSide, string> = { left: '家具库', right: '属性面板' };
 
 /** the pin at the end of a side panel's tab bar */
 export function CollapseButton({ side, onClick }: { side: PanelSide; onClick: () => void }) {
+  const t = useT();
+  const label = t('panel.collapse', { name: t(side === 'left' ? 'panel.left' : 'panel.right') });
   return (
-    <button className="panel-toggle" onClick={onClick} title={`取消固定，收起${NAME[side]}`} aria-label={`取消固定，收起${NAME[side]}`}>
+    <button className="panel-toggle" onClick={onClick} title={label} aria-label={label}>
       <Pin pinned />
     </button>
   );
@@ -53,8 +55,10 @@ export function CollapseButton({ side, onClick }: { side: PanelSide; onClick: ()
 
 /** the thin strip a folded panel leaves behind */
 export function PanelRail({ side, label, onExpand }: { side: PanelSide; label: string; onExpand: () => void }) {
+  const t = useT();
+  const title = t('panel.expand', { name: t(side === 'left' ? 'panel.left' : 'panel.right') });
   return (
-    <button className={`panel-rail ${side}`} onClick={onExpand} title={`固定并展开${NAME[side]}`} aria-label={`固定并展开${NAME[side]}`}>
+    <button className={`panel-rail ${side}`} onClick={onExpand} title={title} aria-label={title}>
       <Pin pinned={false} />
       <span>{label}</span>
     </button>

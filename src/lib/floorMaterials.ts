@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { t } from '../i18n';
 
 /**
  * Floor finishes, drawn procedurally on a canvas (no image assets, nothing to
@@ -20,25 +21,25 @@ export interface FloorMaterialDef {
 }
 
 export const FLOOR_MATERIALS: FloorMaterialDef[] = [
-  { id: 'oak', label: '自然橡木', kind: 'planks', color: '#a8805d', size: 2.4, roughness: 0.7 },
-  { id: 'oak-honey', label: '蜂蜜橡木', kind: 'planks', color: '#c98d3e', size: 2.4, roughness: 0.65 },
-  { id: 'oak-grey', label: '灰橡木', kind: 'planks', color: '#8f8b85', size: 2.4, roughness: 0.75 },
-  { id: 'walnut', label: '胡桃木', kind: 'planks', color: '#5c3b27', size: 2.4, roughness: 0.6 },
-  { id: 'cherry', label: '樱桃木', kind: 'planks', color: '#7b301f', size: 2.4, roughness: 0.55 },
-  { id: 'wenge', label: '深色木', kind: 'planks', color: '#2e2320', size: 2.4, roughness: 0.55 },
-  { id: 'herringbone', label: '人字拼橡木', kind: 'herringbone', color: '#c99a5e', size: 0.72, roughness: 0.65 },
-  { id: 'teak', label: '柚木', kind: 'planks', color: '#a05d1c', size: 2.4, roughness: 0.6 },
-  { id: 'stone-beige', label: '米色石材', kind: 'speckle', color: '#d5c9bb', size: 1.5, roughness: 0.8 },
-  { id: 'taupe', label: '灰褐色', kind: 'speckle', color: '#b3a594', size: 1.5, roughness: 0.85 },
-  { id: 'vinyl-grey', label: '灰色地胶', kind: 'speckle', color: '#9a9ba3', size: 1.5, roughness: 0.6 },
-  { id: 'linoleum', label: '芥末黄', kind: 'speckle', color: '#d4ab55', size: 1.5, roughness: 0.6 },
-  { id: 'marble', label: '白色大理石', kind: 'marble', color: '#eeebe4', color2: '#c9c6c0', size: 2, roughness: 0.25 },
-  { id: 'tile-grey', label: '灰色方砖', kind: 'tiles', color: '#cfd1d4', color2: '#a9acb0', size: 1.2, roughness: 0.4 },
-  { id: 'tile-small', label: '白色小方砖', kind: 'tiles', color: '#eff1f1', color2: '#c5c9cb', size: 0.5, roughness: 0.35 },
-  { id: 'cream', label: '奶油色', kind: 'speckle', color: '#f4efdb', size: 1.5, roughness: 0.6 },
-  { id: 'checker', label: '米色棋盘格', kind: 'checker', color: '#e7c7a0', color2: '#f4dfc4', size: 1.2, roughness: 0.4 },
-  { id: 'concrete', label: '水泥', kind: 'speckle', color: '#a09b91', size: 2, roughness: 0.9 },
-  { id: 'terrazzo', label: '水磨石', kind: 'speckle', color: '#b5ac99', color2: '#7d7466', size: 1.2, roughness: 0.5 },
+  { id: 'oak', get label() { return t('floor.oak'); }, kind: 'planks', color: '#a8805d', size: 2.4, roughness: 0.7 },
+  { id: 'oak-honey', get label() { return t('floor.oak-honey'); }, kind: 'planks', color: '#c98d3e', size: 2.4, roughness: 0.65 },
+  { id: 'oak-grey', get label() { return t('floor.oak-grey'); }, kind: 'planks', color: '#8f8b85', size: 2.4, roughness: 0.75 },
+  { id: 'walnut', get label() { return t('floor.walnut'); }, kind: 'planks', color: '#5c3b27', size: 2.4, roughness: 0.6 },
+  { id: 'cherry', get label() { return t('floor.cherry'); }, kind: 'planks', color: '#7b301f', size: 2.4, roughness: 0.55 },
+  { id: 'wenge', get label() { return t('floor.wenge'); }, kind: 'planks', color: '#2e2320', size: 2.4, roughness: 0.55 },
+  { id: 'herringbone', get label() { return t('floor.herringbone'); }, kind: 'herringbone', color: '#c99a5e', size: 0.72, roughness: 0.65 },
+  { id: 'teak', get label() { return t('floor.teak'); }, kind: 'planks', color: '#a05d1c', size: 2.4, roughness: 0.6 },
+  { id: 'stone-beige', get label() { return t('floor.stone-beige'); }, kind: 'speckle', color: '#d5c9bb', size: 1.5, roughness: 0.8 },
+  { id: 'taupe', get label() { return t('floor.taupe'); }, kind: 'speckle', color: '#b3a594', size: 1.5, roughness: 0.85 },
+  { id: 'vinyl-grey', get label() { return t('floor.vinyl-grey'); }, kind: 'speckle', color: '#9a9ba3', size: 1.5, roughness: 0.6 },
+  { id: 'linoleum', get label() { return t('floor.linoleum'); }, kind: 'speckle', color: '#d4ab55', size: 1.5, roughness: 0.6 },
+  { id: 'marble', get label() { return t('floor.marble'); }, kind: 'marble', color: '#eeebe4', color2: '#c9c6c0', size: 2, roughness: 0.25 },
+  { id: 'tile-grey', get label() { return t('floor.tile-grey'); }, kind: 'tiles', color: '#cfd1d4', color2: '#a9acb0', size: 1.2, roughness: 0.4 },
+  { id: 'tile-small', get label() { return t('floor.tile-small'); }, kind: 'tiles', color: '#eff1f1', color2: '#c5c9cb', size: 0.5, roughness: 0.35 },
+  { id: 'cream', get label() { return t('floor.cream'); }, kind: 'speckle', color: '#f4efdb', size: 1.5, roughness: 0.6 },
+  { id: 'checker', get label() { return t('floor.checker'); }, kind: 'checker', color: '#e7c7a0', color2: '#f4dfc4', size: 1.2, roughness: 0.4 },
+  { id: 'concrete', get label() { return t('floor.concrete'); }, kind: 'speckle', color: '#a09b91', size: 2, roughness: 0.9 },
+  { id: 'terrazzo', get label() { return t('floor.terrazzo'); }, kind: 'speckle', color: '#b5ac99', color2: '#7d7466', size: 1.2, roughness: 0.5 },
 ];
 
 export const DEFAULT_FLOOR = 'oak';

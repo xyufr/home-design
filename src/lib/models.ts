@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { assetsDb, cacheDb } from './db';
 import { downloadUrl, loadLocalIndex } from './catalog';
+import { t } from '../i18n';
 
 /**
  * On-demand GLB loading. Each model is fetched individually the first time
@@ -18,13 +19,13 @@ const parsed = new Map<string, Promise<THREE.Group>>();
 async function getBytes(url: string): Promise<ArrayBuffer> {
   if (url.startsWith('asset:')) {
     const rec = await assetsDb.get(url.slice(6));
-    if (!rec) throw new Error('本地模型不存在');
+    if (!rec) throw new Error(t('model.localMissing'));
     return rec.blob.arrayBuffer();
   }
   const cached = await cacheDb.get(url).catch(() => undefined);
   if (cached && cached.data instanceof ArrayBuffer) return cached.data;
   const res = await fetch(downloadUrl(url, await loadLocalIndex()));
-  if (!res.ok) throw new Error(`模型下载失败 ${res.status}`);
+  if (!res.ok) throw new Error(t('model.downloadFailed', { status: res.status }));
   const buf = await res.arrayBuffer();
   cacheDb.put(url, buf).catch(() => undefined);
   return buf;

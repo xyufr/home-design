@@ -1,6 +1,8 @@
 import type { Scene } from '../types/scene';
 import { createEmptyScene } from '../store/sceneStore';
+import { t as tr, translate } from '../i18n';
 
+/** the starter room's name before it was translated: still how old saves are recognised */
 const DEMO_NAME = '示例房间';
 
 /**
@@ -8,12 +10,12 @@ const DEMO_NAME = '示例房间';
  * `demo` flag existed are recognised by name and the demo's fixed wall ids.
  */
 export function isDemoScene(s: Scene) {
-  return s.demo === true || (s.name === DEMO_NAME && s.walls.some((w) => w.id === 'w0'));
+  return s.demo === true || ((s.name === DEMO_NAME || s.name === translate('en', 'project.demo')) && s.walls.some((w) => w.id === 'w0'));
 }
 
 /** A 5 × 4 m starter room so a first visit shows something in 3D. */
 export function demoScene(): Scene {
-  const s = createEmptyScene(DEMO_NAME);
+  const s = createEmptyScene(tr('project.demo'));
   s.demo = true;
   const t = s.settings.defaultWallThickness;
   const P = [

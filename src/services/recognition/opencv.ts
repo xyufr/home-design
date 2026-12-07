@@ -1,4 +1,5 @@
 import type { FloorplanRecognizer, RecognitionResult } from './types';
+import { t } from '../../i18n';
 
 /**
  * OpenCV.js recognizer — RESERVED, not implemented in phase 1.
@@ -12,9 +13,11 @@ import type { FloorplanRecognizer, RecognitionResult } from './types';
  */
 export const opencvRecognizer: FloorplanRecognizer = {
   id: 'opencv',
-  label: 'OpenCV 本地识别',
+  get label() {
+    return t('recog.opencv');
+  },
   available: () => false,
   async recognize(): Promise<RecognitionResult> {
-    throw new Error('OpenCV 户型识别将在第二阶段实现');
+    throw new Error(t('recog.opencvLater'));
   },
 };

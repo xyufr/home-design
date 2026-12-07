@@ -1,5 +1,6 @@
 import type { FloorplanRecognizer, RecognitionResult } from '../types';
 import { detectWalls } from './detectWalls';
+import { t } from '../../../i18n';
 
 /** Longest side processed; larger plans are downscaled first (speed). */
 const MAX_WORK_SIZE = 2000;
@@ -35,10 +36,12 @@ async function loadGray(image: Blob | string, maxSize: number) {
  */
 export const localRecognizer: FloorplanRecognizer = {
   id: 'local',
-  label: '本地识别（横竖墙体）',
+  get label() {
+    return t('recog.local');
+  },
   available: () => true,
   async recognize(input): Promise<RecognitionResult> {
-    if (!input.metersPerPixel) throw new Error('需要先校准比例');
+    if (!input.metersPerPixel) throw new Error(t('recog.needCalibration'));
     const { gray, w, h, scale } = await loadGray(input.image, MAX_WORK_SIZE);
     // yield once so the UI can paint a "working" state before the CPU work
     await new Promise((r) => setTimeout(r, 0));

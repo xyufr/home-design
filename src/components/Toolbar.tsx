@@ -7,27 +7,19 @@ import { useRuntime } from '../store/runtimeStore';
 import { projectsDb } from '../lib/db';
 import { recognizers } from '../services/recognition';
 import { isDemoScene } from '../lib/demoScene';
+import { HTML_LANG, LANGS, useLang, useT } from '../i18n';
 
 // `hidden` tools have no toolbar button but keep their keyboard shortcut
-const tools: { id: Tool; label: string; key: string; icon: string; hidden?: boolean }[] = [
-  { id: 'select', label: '选择', key: 'V', icon: '↖' },
-  { id: 'pan', label: '平移', key: 'H', icon: '✋' },
-  { id: 'wall', label: '墙', key: 'W', icon: '▭', hidden: true },
-  { id: 'door', label: '门', key: 'D', icon: '⌒', hidden: true },
-  { id: 'window', label: '窗', key: 'N', icon: '⊟', hidden: true },
-  { id: 'calibrate', label: '校准', key: 'C', icon: '⇔' },
+const tools: { id: Tool; key: string; icon: string; hidden?: boolean }[] = [
+  { id: 'select', key: 'V', icon: '↖' },
+  { id: 'pan', key: 'H', icon: '✋' },
+  { id: 'wall', key: 'W', icon: '▭', hidden: true },
+  { id: 'door', key: 'D', icon: '⌒', hidden: true },
+  { id: 'window', key: 'N', icon: '⊟', hidden: true },
+  { id: 'calibrate', key: 'C', icon: '⇔' },
 ];
-const views: { id: ViewMode; label: string }[] = [
-  { id: 'top', label: '俯视' },
-  { id: 'iso', label: '等距' },
-  { id: 'perspective', label: '透视' },
-  { id: 'walk', label: '漫游' },
-];
-const layouts: { id: Layout; label: string }[] = [
-  { id: '2d', label: '2D' },
-  { id: 'split', label: '分屏' },
-  { id: '3d', label: '3D' },
-];
+const views: ViewMode[] = ['top', 'iso', 'perspective', 'walk'];
+const layouts: Layout[] = ['2d', 'split', '3d'];
 
 export const TOOL_KEYS = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(), t.id])) as Record<string, Tool>;
 
@@ -39,6 +31,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
   const canUndo = useScene((s) => s.past.length > 0);
   const canRedo = useScene((s) => s.future.length > 0);
   const { setTool, setViewMode, setLayout, undo, redo } = useScene.getState();
+  const t = useT();
   const [menu, setMenu] = useState<null | 'project' | 'settings'>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<HTMLInputElement>(null);
@@ -54,11 +47,11 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
     const st = useScene.getState();
     await saveProject(st.scene);
     st.markSaved();
-    onSaved('已保存到浏览器 (IndexedDB)');
+    onSaved(t('toast.savedIdb'));
   };
 
   const onPlanFile = (file: File) => {
-    if (!/^image\/(png|jpe?g)$/.test(file.type)) return onSaved('仅支持 PNG / JPG');
+    if (!/^image\/(png|jpe?g)$/.test(file.type)) return onSaved(t('toast.planPngJpg'));
     const reader = new FileReader();
     reader.onload = () => {
       const src = reader.result as string;
@@ -68,13 +61,13 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         // walls and furniture don't cover the plan. The demo stays saved.
         const st = useScene.getState();
         if (isDemoScene(st.scene)) {
-          st.loadScene(createEmptyScene(file.name.replace(/\.(png|jpe?g)$/i, '') || '新项目'));
+          st.loadScene(createEmptyScene(file.name.replace(/\.(png|jpe?g)$/i, '') || t('project.newName')));
         }
         // assume 1 px = 1 cm until calibrated
         useScene.getState().setBackground({ src, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, x: 0, y: 0, metersPerPixel: 0.01, opacity: 0.6, visible: true, locked: true });
         useScene.getState().setTool('calibrate');
         window.dispatchEvent(new Event('irp:fit'));
-        onSaved('户型图已加载：请点击两点并输入实际距离进行校准');
+        onSaved(t('toast.planLoaded'));
       };
       img.src = src;
     };
@@ -89,7 +82,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       </div>
 
       <div className="menu-wrap">
-        <button onClick={() => setMenu(menu === 'project' ? null : 'project')}>项目 ▾</button>
+        <button onClick={() => setMenu(menu === 'project' ? null : 'project')}>{t('toolbar.project')}</button>
         {menu === 'project' && (
           <ProjectMenu
             onClose={() => setMenu(null)}
@@ -97,18 +90,18 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
             onImport={() => importRef.current?.click()}
             onExport={() => exportSceneJson(useScene.getState().scene)}
             onExportGlb={() => {
-              if (!canExportGlb()) return onSaved('导出 GLB 需要 3D 视图：请切换到「分屏」或「3D」');
-              onSaved('正在导出 GLB…');
+              if (!canExportGlb()) return onSaved(t('toast.glbNeeds3d'));
+              onSaved(t('toast.glbExporting'));
               exportSceneGlb(useScene.getState().scene.name).then(
-                () => onSaved('已导出 GLB'),
-                (err) => onSaved(`导出 GLB 失败：${(err as Error).message}`),
+                () => onSaved(t('toast.glbExported')),
+                (err) => onSaved(t('toast.glbFailed', { msg: (err as Error).message })),
               );
             }}
           />
         )}
       </div>
-      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S">{dirty ? '保存 •' : '已保存'}</button>
-      <button onClick={() => planRef.current?.click()}>上传户型图</button>
+      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S">{dirty ? t('toolbar.save') : t('toolbar.saved')}</button>
+      <button onClick={() => planRef.current?.click()}>{t('toolbar.uploadPlan')}</button>
       <input ref={planRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { if (e.target.files?.[0]) onPlanFile(e.target.files[0]); e.target.value = ''; }} />
       <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
         const f = e.target.files?.[0];
@@ -117,45 +110,45 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         try {
           useScene.getState().loadScene(parseSceneJson(await f.text()));
           window.dispatchEvent(new Event('irp:fit'));
-          onSaved('已导入 JSON');
+          onSaved(t('toast.jsonImported'));
         } catch (err) {
-          onSaved(`导入失败：${(err as Error).message}`);
+          onSaved(t('toast.importFailed', { msg: (err as Error).message }));
         }
       }} />
 
       <div className="sep" />
       <div className="seg">
-        {tools.filter((t) => !t.hidden).map((t) => (
-          <button key={t.id} className={tool === t.id ? 'active' : ''} onClick={() => setTool(t.id)} title={`${t.label} (${t.key})`}>
-            <span className="ico">{t.icon}</span>{t.label}
+        {tools.filter((b) => !b.hidden).map((b) => (
+          <button key={b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`}>
+            <span className="ico">{b.icon}</span>{t(`tool.${b.id}`)}
           </button>
         ))}
       </div>
       <div className="seg">
-        <button disabled={!canUndo} onClick={undo} title="撤销 Ctrl+Z">↶</button>
-        <button disabled={!canRedo} onClick={redo} title="重做 Ctrl+Shift+Z">↷</button>
+        <button disabled={!canUndo} onClick={undo} title={t('toolbar.undo')}>↶</button>
+        <button disabled={!canRedo} onClick={redo} title={t('toolbar.redo')}>↷</button>
       </div>
 
       <div className="spacer" />
       <div className="seg">
         {layouts.map((l) => (
-          <button key={l.id} className={layout === l.id ? 'active' : ''} onClick={() => setLayout(l.id)}>{l.label}</button>
+          <button key={l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)}>{t(`layout.${l}`)}</button>
         ))}
       </div>
       <div className="seg">
         {views.map((v) => (
-          <button key={v.id} className={viewMode === v.id ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v.id)}>{v.label}</button>
+          <button key={v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)}>{t(`view.${v}`)}</button>
         ))}
       </div>
       <button
         className="render-btn"
-        onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true) : onSaved('渲染需要 3D 视图：请切换到「分屏」或「3D」'))}
-        title="Render Studio：实时 / Enhanced / Photorealistic，导出 1080p–8K 图片与 GLB"
+        onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true) : onSaved(t('toast.renderNeeds3d')))}
+        title={t('toolbar.renderTitle')}
       >
-        渲染
+        {t('toolbar.render')}
       </button>
       <div className="menu-wrap">
-        <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>设置 ▾</button>
+        <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>{t('toolbar.settings')}</button>
         {menu === 'settings' && <SettingsMenu />}
       </div>
       <SignOutButton />
@@ -166,6 +159,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
 /** Shown only when the diyhome site Worker reports a session (not in `vite dev`). */
 function SignOutButton() {
   const [signedIn, setSignedIn] = useState(false);
+  const t = useT();
   useEffect(() => {
     fetch('/api/session')
       .then((r) => r.json())
@@ -174,16 +168,17 @@ function SignOutButton() {
   }, []);
   if (!signedIn) return null;
   const signOut = async () => {
-    if (useScene.getState().dirty && !confirm('当前项目有未保存的修改，确定退出登录？')) return;
+    if (useScene.getState().dirty && !confirm(t('toolbar.confirmSignOut'))) return;
     await fetch('/api/session', { method: 'DELETE' });
     location.reload();
   };
-  return <button onClick={signOut} title="退出登录">退出</button>;
+  return <button onClick={signOut} title={t('toolbar.signOutTitle')}>{t('toolbar.signOut')}</button>;
 }
 
 function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
   const [list, setList] = useState<{ id: string; name: string; updatedAt: number }[] | null>(null);
   const currentId = useScene((s) => s.scene.id);
+  const t = useT();
   useEffect(() => {
     projectsDb.list().then(setList);
   }, []);
@@ -194,16 +189,16 @@ function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onC
   return (
     <div className="menu">
       <button onClick={act(() => {
-        if (useScene.getState().dirty && !confirm('当前项目有未保存的修改，确定新建？')) return;
+        if (useScene.getState().dirty && !confirm(t('menu.confirmNew'))) return;
         useScene.getState().loadScene(createEmptyScene());
-      })}>新建项目</button>
-      <button onClick={act(onSave)}>保存 <kbd>Ctrl S</kbd></button>
-      <button onClick={act(onImport)}>导入 JSON…</button>
-      <button onClick={act(onExport)}>导出 JSON</button>
-      <button onClick={act(onExportGlb)} title="导出 3D 场景（墙体、门窗、家具）为 .glb 文件">导出 GLB</button>
+      })}>{t('menu.new')}</button>
+      <button onClick={act(onSave)}>{t('menu.save')} <kbd>Ctrl S</kbd></button>
+      <button onClick={act(onImport)}>{t('menu.importJson')}</button>
+      <button onClick={act(onExport)}>{t('menu.exportJson')}</button>
+      <button onClick={act(onExportGlb)} title={t('menu.exportGlbTitle')}>{t('menu.exportGlb')}</button>
       <hr />
-      <div className="menu-label">最近项目</div>
-      {list?.length === 0 && <div className="muted small pad">暂无</div>}
+      <div className="menu-label">{t('menu.recent')}</div>
+      {list?.length === 0 && <div className="muted small pad">{t('menu.none')}</div>}
       {list?.map((p) => (
         <div key={p.id} className={`menu-item ${p.id === currentId ? 'current' : ''}`}>
           <button onClick={act(async () => {
@@ -216,8 +211,8 @@ function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onC
             {p.name}
             <small>{new Date(p.updatedAt).toLocaleString()}</small>
           </button>
-          <button className="icon-btn" title="删除" onClick={async () => {
-            if (!confirm(`删除项目「${p.name}」？此操作无法撤销。`)) return;
+          <button className="icon-btn" title={t('menu.delete')} onClick={async () => {
+            if (!confirm(t('menu.confirmDelete', { name: p.name }))) return;
             await projectsDb.remove(p.id);
             setList(await projectsDb.list());
           }}>✕</button>
@@ -228,21 +223,32 @@ function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onC
 }
 
 function SettingsMenu() {
-  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity } = usePrefs();
+  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang } = usePrefs();
+  const lang = useLang();
+  const t = useT();
   return (
     <div className="menu right wide">
-      <label className="check"><input type="checkbox" checked={showDimensions} onChange={(e) => setShowDimensions(e.target.checked)} /> 显示尺寸标注</label>
       <div className="menu-field">
-        <span>3D 中挡住视线的墙</span>
+        <span>{t('settings.language')}</span>
+        <div className="seg" role="group" aria-label={t('settings.language')}>
+          {LANGS.map((l) => (
+            <button key={l.id} lang={HTML_LANG[l.id]} className={lang === l.id ? 'active' : ''} onClick={() => setLang(l.id)}>{l.label}</button>
+          ))}
+        </div>
+      </div>
+      <hr />
+      <label className="check"><input type="checkbox" checked={showDimensions} onChange={(e) => setShowDimensions(e.target.checked)} /> {t('settings.showDims')}</label>
+      <div className="menu-field">
+        <span>{t('settings.frontWalls')}</span>
         <div className="seg">
-          {([['transparent', '透明'], ['lowered', '降低'], ['solid', '实体']] as const).map(([v, label]) => (
-            <button key={v} className={frontWalls === v ? 'active' : ''} onClick={() => setFrontWalls(v)}>{label}</button>
+          {(['transparent', 'lowered', 'solid'] as const).map((v) => (
+            <button key={v} className={frontWalls === v ? 'active' : ''} onClick={() => setFrontWalls(v)}>{t(`settings.frontWalls.${v}`)}</button>
           ))}
         </div>
       </div>
       {frontWalls === 'transparent' && (
         <label className="menu-field">
-          <span>墙体透明度</span>
+          <span>{t('settings.wallTransparency')}</span>
           <input
             type="range"
             min={0}
@@ -250,7 +256,7 @@ function SettingsMenu() {
             step={5}
             value={Math.round((1 - frontWallOpacity) * 100)}
             onChange={(e) => setFrontWallOpacity(1 - Number(e.target.value) / 100)}
-            aria-label="透明墙透明度"
+            aria-label={t('settings.wallTransparencyAria')}
           />
           <b className="mono">{Math.round((1 - frontWallOpacity) * 100)}%</b>
         </label>
@@ -258,17 +264,15 @@ function SettingsMenu() {
       <hr />
       <label className="check">
         <input type="checkbox" checked={remoteIkeaAssets} onChange={(e) => setRemoteIkeaAssets(e.target.checked)} />
-        按需加载 IKEA 3D 模型与商品图片
+        {t('settings.remoteIkea')}
       </label>
       <p className="muted small pad">
-        模型和图片来自 Hugging Face 数据集 T-K-233/ikea-furniture，版权归 IKEA 所有；该数据集声明<b>不授予</b>任何新的许可。
-        启用即表示你确认自己有权以个人、非商业方式预览这些素材。每个模型仅在放置时单独下载并缓存，不会批量下载。
-        关闭时使用按商品尺寸生成的占位方块。
+        {t('settings.remoteIkeaNote1')}<b>{t('settings.remoteIkeaNote2')}</b>{t('settings.remoteIkeaNote3')}
       </p>
       <hr />
-      <div className="menu-label">户型自动识别（预留）</div>
+      <div className="menu-label">{t('settings.recognition')}</div>
       {recognizers.map((r) => (
-        <div key={r.id} className="muted small pad">{r.label} — {r.available() ? '可用' : '未配置'}</div>
+        <div key={r.id} className="muted small pad">{r.label} — {r.available() ? t('settings.available') : t('settings.notConfigured')}</div>
       ))}
     </div>
   );

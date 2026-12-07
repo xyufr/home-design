@@ -11,6 +11,7 @@ import { demoScene } from './lib/demoScene';
 import { studioTheme } from './render/theme';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
+import { HTML_LANG, t as translateNow, useLang, useT } from './i18n';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
 const RenderStudio = lazy(() => import('./render/RenderStudio'));
@@ -26,6 +27,11 @@ export default function App() {
   const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left');
   const [rightCollapsed, setRightCollapsed] = usePanelCollapsed('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
+  const t = useT();
+  const lang = useLang();
+  useEffect(() => {
+    document.documentElement.lang = HTML_LANG[lang];
+  }, [lang]);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(0);
   const notify = useCallback((msg: string) => {
@@ -91,7 +97,7 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), st.redo());
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        return saveProject(st.scene).then(() => (st.markSaved(), notify('已保存')));
+        return saveProject(st.scene).then(() => (st.markSaved(), notify(translateNow('toast.saved'))));
       }
       if (mod && e.key.toLowerCase() === 'd') return (e.preventDefault(), st.duplicateSelection());
       if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), st.deleteSelection());
@@ -111,12 +117,12 @@ export default function App() {
     <div className="app">
       <Toolbar onSaved={notify} />
       <main className={`workspace layout-${layout}${leftCollapsed ? ' left-collapsed' : ''}${rightCollapsed ? ' right-collapsed' : ''}`}>
-        {leftCollapsed && <PanelRail side="left" label="家具库" onExpand={expandLeft} />}
+        {leftCollapsed && <PanelRail side="left" label={t('panel.library')} onExpand={expandLeft} />}
         <LibraryPanel collapsed={leftCollapsed} onCollapse={collapseLeft} />
         <section className="editors">
           {layout !== '3d' && (
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
-              <span className="pane-label">2D 平面</span>
+              <span className="pane-label">{t('app.pane2d')}</span>
               <Editor2D />
             </div>
           )}
@@ -124,10 +130,10 @@ export default function App() {
           {layout !== '2d' && <div className="pane pane-3d"><span className="pane-label">3D</span><Viewer3D /></div>}
         </section>
         <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
-        {rightCollapsed && <PanelRail side="right" label="属性" onExpand={expandRight} />}
+        {rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}
       </main>
       {studioOpen && (
-        <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>正在载入 Render Studio…</div>}>
+        <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>{t('app.loadingStudio')}</div>}>
           <RenderStudio onClose={closeStudio} />
         </Suspense>
       )}

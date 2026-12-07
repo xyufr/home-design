@@ -1,4 +1,5 @@
 import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
+import { pick, t } from '../i18n';
 
 /**
  * Common household appliances. Not catalogue products: generic models drawn
@@ -17,7 +18,10 @@ export interface ApplianceDef {
   id: string;
   kind: ApplianceKind;
   group: ApplianceGroup;
+  /** Chinese name: the name placed items store (scenes keep it as saved) */
   name: string;
+  /** English name shown when the UI is in English */
+  nameEn: string;
   /** short English type, kept for search and the plan label */
   type: string;
   dims: Dimensions;
@@ -47,18 +51,16 @@ export function cabinetDoors(def: ApplianceDef | null, doors: number | undefined
   return Math.max(1, Math.min(MAX_DOORS, Math.round(doors ?? def.doors)));
 }
 
-export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = [
-  { id: 'living', label: '影音' },
-  { id: 'kitchen', label: '厨房' },
-  { id: 'laundry', label: '洗衣' },
-  { id: 'climate', label: '空调暖通' },
-];
+const group = (id: ApplianceGroup) => ({
+  id,
+  get label() {
+    return t(`appGroup.${id}`);
+  },
+});
 
-export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = [
-  { id: 'other', label: '固定装置' },
-  { id: 'furniture', label: '家具' },
-  { id: 'wallDecor', label: '墙上装饰' },
-];
+export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'kitchen', 'laundry', 'climate'] as const).map(group);
+
+export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = (['other', 'furniture', 'wallDecor'] as const).map(group);
 
 /** whether an item belongs in the 其他 tab rather than 家电 */
 export function isOtherGroup(def: ApplianceDef | null): boolean {
@@ -72,42 +74,42 @@ const BLACK = '#25272b';
 const d = (w: number, dp: number, h: number): Dimensions => ({ width: w / 100, depth: dp / 100, height: h / 100 });
 
 export const APPLIANCES: ApplianceDef[] = [
-  { id: 'tv-55', kind: 'tv', group: 'living', name: '电视 55"', type: 'TV on stand', dims: d(123, 25, 77), elevation: 0.5, color: BLACK },
-  { id: 'tv-65', kind: 'tv', group: 'living', name: '电视 65"', type: 'TV on stand', dims: d(145, 28, 90), elevation: 0.5, color: BLACK },
-  { id: 'tv-wall-75', kind: 'tvWall', group: 'living', name: '壁挂电视 75"', type: 'Wall-mounted TV', dims: d(168, 6, 96), elevation: 0.85, color: BLACK },
-  { id: 'robot', kind: 'robot', group: 'living', name: '扫地机器人', type: 'Robot vacuum', dims: d(35, 35, 10), elevation: 0, color: '#3a3d42' },
+  { id: 'tv-55', kind: 'tv', group: 'living', name: '电视 55"', nameEn: 'TV 55"', type: 'TV on stand', dims: d(123, 25, 77), elevation: 0.5, color: BLACK },
+  { id: 'tv-65', kind: 'tv', group: 'living', name: '电视 65"', nameEn: 'TV 65"', type: 'TV on stand', dims: d(145, 28, 90), elevation: 0.5, color: BLACK },
+  { id: 'tv-wall-75', kind: 'tvWall', group: 'living', name: '壁挂电视 75"', nameEn: 'Wall-mounted TV 75"', type: 'Wall-mounted TV', dims: d(168, 6, 96), elevation: 0.85, color: BLACK },
+  { id: 'robot', kind: 'robot', group: 'living', name: '扫地机器人', nameEn: 'Robot vacuum', type: 'Robot vacuum', dims: d(35, 35, 10), elevation: 0, color: '#3a3d42' },
 
-  { id: 'fridge', kind: 'fridge', group: 'kitchen', name: '冰箱 (上下门)', type: 'Fridge-freezer', dims: d(60, 66, 186), elevation: 0, color: WHITE },
-  { id: 'fridge-sxs', kind: 'fridgeSxs', group: 'kitchen', name: '对开门冰箱', type: 'Side-by-side fridge', dims: d(91, 72, 178), elevation: 0, color: STEEL },
-  { id: 'dishwasher', kind: 'dishwasher', group: 'kitchen', name: '洗碗机', type: 'Dishwasher', dims: d(60, 60, 85), elevation: 0, color: WHITE },
-  { id: 'oven', kind: 'oven', group: 'kitchen', name: '烤箱 (立式灶)', type: 'Cooker with oven', dims: d(60, 60, 85), elevation: 0, color: STEEL },
-  { id: 'cooktop', kind: 'cooktop', group: 'kitchen', name: '电磁炉', type: 'Induction hob', dims: d(59, 52, 5), elevation: 0.9, color: BLACK },
-  { id: 'microwave', kind: 'microwave', group: 'kitchen', name: '微波炉', type: 'Microwave', dims: d(46, 36, 26), elevation: 0.9, color: STEEL },
-  { id: 'hood', kind: 'hood', group: 'kitchen', name: '抽油烟机', type: 'Extractor hood', dims: d(90, 50, 70), elevation: 1.55, color: STEEL },
+  { id: 'fridge', kind: 'fridge', group: 'kitchen', name: '冰箱 (上下门)', nameEn: 'Fridge (top/bottom doors)', type: 'Fridge-freezer', dims: d(60, 66, 186), elevation: 0, color: WHITE },
+  { id: 'fridge-sxs', kind: 'fridgeSxs', group: 'kitchen', name: '对开门冰箱', nameEn: 'Side-by-side fridge', type: 'Side-by-side fridge', dims: d(91, 72, 178), elevation: 0, color: STEEL },
+  { id: 'dishwasher', kind: 'dishwasher', group: 'kitchen', name: '洗碗机', nameEn: 'Dishwasher', type: 'Dishwasher', dims: d(60, 60, 85), elevation: 0, color: WHITE },
+  { id: 'oven', kind: 'oven', group: 'kitchen', name: '烤箱 (立式灶)', nameEn: 'Oven (freestanding cooker)', type: 'Cooker with oven', dims: d(60, 60, 85), elevation: 0, color: STEEL },
+  { id: 'cooktop', kind: 'cooktop', group: 'kitchen', name: '电磁炉', nameEn: 'Induction hob', type: 'Induction hob', dims: d(59, 52, 5), elevation: 0.9, color: BLACK },
+  { id: 'microwave', kind: 'microwave', group: 'kitchen', name: '微波炉', nameEn: 'Microwave', type: 'Microwave', dims: d(46, 36, 26), elevation: 0.9, color: STEEL },
+  { id: 'hood', kind: 'hood', group: 'kitchen', name: '抽油烟机', nameEn: 'Extractor hood', type: 'Extractor hood', dims: d(90, 50, 70), elevation: 1.55, color: STEEL },
 
-  { id: 'washer', kind: 'washer', group: 'laundry', name: '滚筒洗衣机', type: 'Washing machine', dims: d(60, 60, 85), elevation: 0, color: WHITE },
-  { id: 'dryer', kind: 'dryer', group: 'laundry', name: '烘干机', type: 'Tumble dryer', dims: d(60, 64, 85), elevation: 0, color: WHITE },
-  { id: 'water-heater', kind: 'waterHeater', group: 'laundry', name: '热水器 200 L', type: 'Water heater', dims: d(57, 57, 160), elevation: 0, color: WHITE },
+  { id: 'washer', kind: 'washer', group: 'laundry', name: '滚筒洗衣机', nameEn: 'Front-load washer', type: 'Washing machine', dims: d(60, 60, 85), elevation: 0, color: WHITE },
+  { id: 'dryer', kind: 'dryer', group: 'laundry', name: '烘干机', nameEn: 'Tumble dryer', type: 'Tumble dryer', dims: d(60, 64, 85), elevation: 0, color: WHITE },
+  { id: 'water-heater', kind: 'waterHeater', group: 'laundry', name: '热水器 200 L', nameEn: 'Water heater 200 L', type: 'Water heater', dims: d(57, 57, 160), elevation: 0, color: WHITE },
 
-  { id: 'ac', kind: 'ac', group: 'climate', name: '壁挂空调', type: 'Wall AC unit', dims: d(85, 22, 29), elevation: 2.05, color: WHITE },
-  { id: 'ac-tower', kind: 'acTower', group: 'climate', name: '立式空调', type: 'Floor AC unit', dims: d(50, 35, 180), elevation: 0, color: WHITE },
-  { id: 'bar-counter', kind: 'barCounter', group: 'other', name: '吧台', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
-  { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'other', name: '上柜 (磨砂玻璃门)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
-  { id: 'base-cabinet', kind: 'baseCabinet', group: 'other', name: '底柜 (抽屉+门)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
-  { id: 'wall-shelves', kind: 'wallShelves', group: 'other', name: '墙面层架', type: 'Wall-mounted shelving on rails', dims: d(80, 38, 180), elevation: 0, color: '#f4f3ef', shelves: 4 },
-  { id: 'sliding-wardrobe', kind: 'slidingWardrobe', group: 'other', name: '墙柜 (推拉门)', type: 'Built-in wardrobe, floral sliding doors', dims: d(240, 65, 248), elevation: 0, color: '#f6f5f2', doors: 3 },
-  { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'furniture', name: '折叠桌柜 (双翻板)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
-  { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'furniture', name: '四门储物柜 (白色)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
-  { id: 'hall-tree', kind: 'hallTree', group: 'furniture', name: '鞋凳衣帽架 (带镜)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
-  { id: 'bathtub', kind: 'bathtub', group: 'other', name: '浴缸 (嵌入式，瓷砖面板)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
-  { id: 'vanity', kind: 'vanity', group: 'other', name: '洗漱台 (台盆+双抽屉)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
-  { id: 'picture-frame', kind: 'pictureFrame', group: 'wallDecor', name: '画框 (油画布)', type: 'Wall art, stretched canvas print, garden painting', dims: d(60, 3, 90), elevation: 1.05, color: '#2a2722' },
-  { id: 'wall-mirror', kind: 'wallMirror', group: 'wallDecor', name: '墙面镜 (无框拼接)', type: 'Frameless wall mirror, 2 stacked tiles', dims: d(50, 2.5, 100), elevation: 0.75, color: '#ffffff' },
-  { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
-  { id: 'wall-plant', kind: 'wallPlant', group: 'wallDecor', name: '壁挂绿植 (垂吊)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
-  { id: 'wall-lamp', kind: 'wallLamp', group: 'wallDecor', name: '壁灯 (布艺灯罩)', type: 'Wall lamp, brass arm, fabric shade', dims: d(22, 25, 30), elevation: 1.5, color: '#efe4cf' },
-  { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
-  { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
+  { id: 'ac', kind: 'ac', group: 'climate', name: '壁挂空调', nameEn: 'Wall AC unit', type: 'Wall AC unit', dims: d(85, 22, 29), elevation: 2.05, color: WHITE },
+  { id: 'ac-tower', kind: 'acTower', group: 'climate', name: '立式空调', nameEn: 'Floor AC unit', type: 'Floor AC unit', dims: d(50, 35, 180), elevation: 0, color: WHITE },
+  { id: 'bar-counter', kind: 'barCounter', group: 'other', name: '吧台', nameEn: 'Bar counter', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
+  { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'other', name: '上柜 (磨砂玻璃门)', nameEn: 'Wall cabinet (frosted glass doors)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
+  { id: 'base-cabinet', kind: 'baseCabinet', group: 'other', name: '底柜 (抽屉+门)', nameEn: 'Base cabinet (drawer + door)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
+  { id: 'wall-shelves', kind: 'wallShelves', group: 'other', name: '墙面层架', nameEn: 'Wall shelving', type: 'Wall-mounted shelving on rails', dims: d(80, 38, 180), elevation: 0, color: '#f4f3ef', shelves: 4 },
+  { id: 'sliding-wardrobe', kind: 'slidingWardrobe', group: 'other', name: '墙柜 (推拉门)', nameEn: 'Built-in wardrobe (sliding doors)', type: 'Built-in wardrobe, floral sliding doors', dims: d(240, 65, 248), elevation: 0, color: '#f6f5f2', doors: 3 },
+  { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'furniture', name: '折叠桌柜 (双翻板)', nameEn: 'Gateleg table cabinet (2 drop leaves)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
+  { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'furniture', name: '四门储物柜 (白色)', nameEn: '4-door storage cabinet (white)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
+  { id: 'hall-tree', kind: 'hallTree', group: 'furniture', name: '鞋凳衣帽架 (带镜)', nameEn: 'Hall tree (with mirror)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
+  { id: 'bathtub', kind: 'bathtub', group: 'other', name: '浴缸 (嵌入式，瓷砖面板)', nameEn: 'Bathtub (built-in, tiled panel)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
+  { id: 'vanity', kind: 'vanity', group: 'other', name: '洗漱台 (台盆+双抽屉)', nameEn: 'Vanity (basin + 2 drawers)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
+  { id: 'picture-frame', kind: 'pictureFrame', group: 'wallDecor', name: '画框 (油画布)', nameEn: 'Picture frame (canvas)', type: 'Wall art, stretched canvas print, garden painting', dims: d(60, 3, 90), elevation: 1.05, color: '#2a2722' },
+  { id: 'wall-mirror', kind: 'wallMirror', group: 'wallDecor', name: '墙面镜 (无框拼接)', nameEn: 'Wall mirror (frameless, tiled)', type: 'Frameless wall mirror, 2 stacked tiles', dims: d(50, 2.5, 100), elevation: 0.75, color: '#ffffff' },
+  { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', nameEn: 'Wall clock (round)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
+  { id: 'wall-plant', kind: 'wallPlant', group: 'wallDecor', name: '壁挂绿植 (垂吊)', nameEn: 'Wall planter (trailing)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
+  { id: 'wall-lamp', kind: 'wallLamp', group: 'wallDecor', name: '壁灯 (布艺灯罩)', nameEn: 'Wall lamp (fabric shade)', type: 'Wall lamp, brass arm, fabric shade', dims: d(22, 25, 30), elevation: 1.5, color: '#efe4cf' },
+  { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
+  { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', nameEn: 'Radiator', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];
 
 export const APPLIANCE_PREFIX = 'appliance:';
@@ -115,6 +117,22 @@ export const APPLIANCE_PREFIX = 'appliance:';
 export function applianceDef(catalogId: string): ApplianceDef | null {
   const id = catalogId.startsWith(APPLIANCE_PREFIX) ? catalogId.slice(APPLIANCE_PREFIX.length) : catalogId;
   return APPLIANCES.find((a) => a.id === id) ?? null;
+}
+
+/** an appliance's name in the current UI language */
+export function applianceName(a: ApplianceDef): string {
+  return pick(a.nameEn, a.name);
+}
+
+/**
+ * The name to show for a placed item. Built-in appliances store their Chinese
+ * name (as scenes always have), so while that name is unchanged it is shown
+ * in the current language; any other name is the user's or IKEA's and is shown as is.
+ */
+export function itemName(f: Pick<FurnitureItem, 'name' | 'catalogId' | 'source'>): string {
+  if (f.source !== 'appliance') return f.name;
+  const def = applianceDef(f.catalogId);
+  return def && (f.name === def.name || f.name === def.nameEn) ? applianceName(def) : f.name;
 }
 
 export function furnitureFromAppliance(a: ApplianceDef, position: Vec2): Omit<FurnitureItem, 'id'> {

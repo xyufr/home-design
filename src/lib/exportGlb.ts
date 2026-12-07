@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { t } from '../i18n';
 
 /**
  * Export of the 3D view as a binary glTF (.glb): walls, floors, openings and
@@ -93,7 +94,7 @@ export function exportableCopy(scene: THREE.Object3D, opts: CopyOptions = {}): T
 }
 
 export async function exportSceneGlb(name: string): Promise<void> {
-  if (!liveScene) throw new Error('请先打开 3D 视图');
+  if (!liveScene) throw new Error(t('glb.open3d'));
   const root = exportableCopy(liveScene);
   // WebP textures (IKEA models) are written as PNG, so Blender and other tools
   // without EXT_texture_webp import them; restored afterwards

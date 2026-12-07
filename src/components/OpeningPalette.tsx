@@ -4,6 +4,7 @@ import { wallLength } from '../lib/geometry';
 import { toast } from '../lib/autoDetect';
 import type { OpeningStyle } from '../types/scene';
 import { endOpeningDrag, startOpeningDrag } from './dragData';
+import { useT } from '../i18n';
 
 /**
  * Door & window styles. Drag one onto a wall (2D or 3D); clicking swaps the
@@ -12,6 +13,7 @@ import { endOpeningDrag, startOpeningDrag } from './dragData';
 export function OpeningPalette() {
   const selected = useScene((s) => (s.selection?.kind === 'opening' ? s.scene.openings.find((o) => o.id === s.selection!.id) ?? null : null));
   const current = selected ? openingStyle(selected) : null;
+  const t = useT();
 
   const onPick = (def: OpeningStyleDef) => {
     const st = useScene.getState();
@@ -22,12 +24,12 @@ export function OpeningPalette() {
     }
     const wall = sel?.kind === 'wall' ? st.scene.walls.find((w) => w.id === sel.id) : null;
     if (!wall) {
-      toast('把门窗拖到墙上，或先选中一面墙再点击');
+      toast(t('openings.needWall'));
       return;
     }
     const o = openingFromStyle(def.style, wall, wallLength(wall) / 2, wallOpenings(st.scene, wall.id));
     if (!o) {
-      toast('这面墙上已没有足够空间');
+      toast(t('openings.noRoom'));
       return;
     }
     st.select({ kind: 'opening', id: st.addOpening(o) });
@@ -45,7 +47,7 @@ export function OpeningPalette() {
             onDragStart={(e) => startOpeningDrag(e, d.style)}
             onDragEnd={endOpeningDrag}
             onClick={() => onPick(d)}
-            title={`${d.label} · ${Math.round(d.width * 100)}×${Math.round(d.height * 100)} cm — 拖到墙上放置`}
+            title={t('openings.tileTitle', { label: d.label, w: Math.round(d.width * 100), h: Math.round(d.height * 100) })}
           >
             <OpeningThumb style={d.style} />
             <span>{d.label}</span>
@@ -59,10 +61,10 @@ export function OpeningPalette() {
   return (
     <div className="opening-palette">
       <p className="muted small">
-        拖到 2D 或 3D 视图中的墙上放置；在 3D 中可沿墙拖动。{selected ? '点击样式即可替换所选门窗。' : '选中墙后点击样式，会放在墙的中间。'}
+        {t('openings.dragHint')}{selected ? t('openings.clickReplace') : t('openings.clickCentre')}
       </p>
-      {group('door', '门')}
-      {group('window', '窗')}
+      {group('door', t('openings.doors'))}
+      {group('window', t('openings.windows'))}
     </div>
   );
 }

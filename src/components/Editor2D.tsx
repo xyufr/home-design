@@ -23,6 +23,8 @@ import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromSty
 import { walkStart, WALK_RADIUS } from '../lib/walkStart';
 import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
+import { useLang, useT } from '../i18n';
+import { itemName } from '../lib/appliances';
 
 const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
 const fmt = (m: number) => (m >= 1 ? `${m.toFixed(2)} m` : `${Math.round(m * 100)} cm`);
@@ -81,6 +83,8 @@ export const Editor2D = memo(function Editor2D() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const cursorHudRef = useRef<HTMLSpanElement>(null);
+  const t = useT();
+  const lang = useLang();
   const wheelPending = useRef<{ deltaY: number; x: number; y: number } | null>(null);
   const wheelRaf = useRef(0);
   const cursorPending = useRef<Vec2 | null>(null);
@@ -109,7 +113,9 @@ export const Editor2D = memo(function Editor2D() {
   const tool = useScene((s) => s.tool);
   const selection = useScene((s) => s.selection);
   const collisions = useScene((s) => s.collisions);
-  const rooms = useMemo(() => sceneRooms({ walls, rooms: roomMeta }), [walls, roomMeta]);
+  // lang: default room names are in the UI language
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rooms = useMemo(() => sceneRooms({ walls, rooms: roomMeta }), [walls, roomMeta, lang]);
   const wallById = useMemo(() => new Map(walls.map((w) => [w.id, w])), [walls]);
   const lockedFurniture = useMemo(() => {
     if (!rooms || !rooms.rooms.some((r) => r.locked)) return EMPTY_LOCKED;
@@ -473,7 +479,7 @@ export const Editor2D = memo(function Editor2D() {
       <div className="editor2d-hud">
         <span ref={cursorHudRef} />
         <span>{Math.round(view.scale)} px/m</span>
-        <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>适应窗口</button>
+        <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>{t('e2d.fit')}</button>
       </div>
       <ToolHint tool={tool} drawing={!!wallStart} calibCount={calib.length} hasBackground={!!background} />
 
@@ -486,18 +492,18 @@ export const Editor2D = memo(function Editor2D() {
               applyCalibration();
             }}
           >
-            <h3>校准比例</h3>
+            <h3>{t('e2d.calibTitle')}</h3>
             <p className="muted">
-              当前测得 {dist(calib[0], calib[1]).toFixed(3)} m。输入这两点的实际距离：
+              {t('e2d.calibMeasured', { m: dist(calib[0], calib[1]).toFixed(3) })}
             </p>
             <label className="field">
-              <span>实际距离 (m)</span>
-              <input autoFocus value={calibInput} onChange={(e) => setCalibInput(e.target.value)} placeholder="例如 3.60" inputMode="decimal" />
+              <span>{t('e2d.calibDistance')}</span>
+              <input autoFocus value={calibInput} onChange={(e) => setCalibInput(e.target.value)} placeholder={t('e2d.calibPlaceholder')} inputMode="decimal" />
             </label>
-            {!background && <p className="warn">尚未上传户型图，校准不会改变任何内容。</p>}
+            {!background && <p className="warn">{t('e2d.calibNoPlan')}</p>}
             <div className="row end">
-              <button type="button" onClick={() => setCalib([])}>取消</button>
-              <button type="submit" className="primary">应用</button>
+              <button type="button" onClick={() => setCalib([])}>{t('e2d.cancel')}</button>
+              <button type="submit" className="primary">{t('e2d.apply')}</button>
             </div>
           </form>
         </div>
@@ -508,6 +514,7 @@ export const Editor2D = memo(function Editor2D() {
 
 /** Room name label centred on its room; caches text width at 11px to avoid measureText on zoom. */
 const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: RoomMap['rooms'][number]; px: number; highlighted: boolean }) {
+  const t = useT();
   const label = `${r.locked ? '🔒 ' : ''}${r.name}`;
   const fontSize = 11 * px;
   const offsetX = (measureRoomLabel(label) / 2) * px;
@@ -521,7 +528,7 @@ const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: 
       }}
       onDblClick={(e) => {
         e.cancelBubble = true;
-        const name = window.prompt('房间名称（留空恢复默认）', r.name);
+        const name = window.prompt(t('e2d.roomPrompt'), r.name);
         if (name == null) return;
         const v = name.trim();
         if (v !== r.name) useScene.getState().updateRoom(r.index, { name: v || undefined });
@@ -543,6 +550,7 @@ const ENTRY_COLOR = '#1a8a52';
 
 /** Shows where first-person walking starts: the entry door and an arrow into the room. */
 const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
+  const t = useT();
   const walls = useScene((s) => s.scene.walls);
   const openings = useScene((s) => s.scene.openings);
   const furniture = useScene((s) => s.scene.furniture);
@@ -557,7 +565,7 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
   const door = openings.find((o) => o.id === doorId);
   const wall = door && walls.find((w) => w.id === door.wallId);
   const L = 0.55; // arrow length, metres
-  const labelText = door ? '漫游入口' : '漫游起点';
+  const labelText = door ? t('e2d.walkEntrance') : t('e2d.walkStart');
   return (
     <Group>
       {door && wall && (() => {
@@ -593,13 +601,14 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
 });
 
 function ToolHint({ tool, drawing, calibCount, hasBackground }: { tool: string; drawing: boolean; calibCount: number; hasBackground: boolean }) {
+  const t = useT();
   const text: Record<string, string> = {
-    select: '拖动空白处平移 · 滚轮缩放 · 选中后 Delete 删除、R 旋转、Ctrl+D 复制',
-    pan: '拖动平移视图',
-    wall: drawing ? '继续点击添加墙段 · 双击 / 右键 / Esc 结束 · 按住 Alt 关闭吸附' : '点击设置墙体起点',
-    door: '点击墙体放置门',
-    window: '点击墙体放置窗',
-    calibrate: !hasBackground ? '请先上传户型图' : calibCount === 0 ? '点击参考线段的第一个点' : '点击第二个点',
+    select: t('hint.select'),
+    pan: t('hint.pan'),
+    wall: drawing ? t('hint.wallDrawing') : t('hint.wall'),
+    door: t('hint.door'),
+    window: t('hint.window'),
+    calibrate: !hasBackground ? t('hint.calibNoPlan') : calibCount === 0 ? t('hint.calibFirst') : t('hint.calibSecond'),
   };
   return <div className="tool-hint">{text[tool]}</div>;
 }
@@ -864,6 +873,8 @@ const RoomHighlight = memo(function RoomHighlight({ map, index }: { map: RoomMap
 
 const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, colliding, interactive, locked, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; locked: boolean; showDims: boolean }) {
   const { select, dragFurniture, checkpoint, updateFurniture } = useScene.getState();
+  useLang(); // re-render the name on a language switch
+  const name = itemName(f);
   const { width: w, depth: d } = f.dims;
   const stroke = colliding ? '#e4572e' : selected ? '#0058a3' : '#5b6270';
   const fontSize = Math.min(12 * px, w / 6, d / 2.5);
@@ -920,7 +931,7 @@ const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, col
         height={d}
         align="center"
         verticalAlign="middle"
-        text={showDims ? `${f.name}\n${Math.round(w * 100)}×${Math.round(d * 100)}` : f.name}
+        text={showDims ? `${name}\n${Math.round(w * 100)}×${Math.round(d * 100)}` : name}
         fontSize={fontSize}
         fill="#1b1e23"
         listening={false}

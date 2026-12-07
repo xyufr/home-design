@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
-import { applianceDef, isOtherGroup } from '../lib/appliances';
+import { applianceDef, isOtherGroup, itemName } from '../lib/appliances';
 import { formatArticle } from '../lib/catalog';
 import type { FurnitureItem } from '../types/scene';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
 import { useRuntime } from '../store/runtimeStore';
 import { ApplianceIcon } from './ApplianceLibrary';
 import { iconKind, ProductIcon } from './ProductIcon';
+import { useLang, useT } from '../i18n';
 
 type Group = { id: string; label: string; items: FurnitureItem[]; room?: { index: number; area: number; locked: boolean; named: boolean } };
 
@@ -18,11 +19,7 @@ function groupOf(f: FurnitureItem): string {
 const ORDER: Record<string, number> = { furniture: 0, appliance: 1, other: 2 };
 const byKind = (a: FurnitureItem, b: FurnitureItem) => ORDER[groupOf(a)] - ORDER[groupOf(b)];
 
-const GROUPS: { id: string; label: string }[] = [
-  { id: 'furniture', label: '家具' },
-  { id: 'appliance', label: '家电' },
-  { id: 'other', label: '其他' },
-];
+const GROUPS = ['furniture', 'appliance', 'other'] as const;
 
 /**
  * Everything placed in the scene, grouped by the room it stands in (rooms are
@@ -36,6 +33,8 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const selection = useScene((s) => s.selection);
   const collisions = useScene((s) => s.collisions);
   const [editing, setEditing] = useState<number | null>(null);
+  const t = useT();
+  const lang = useLang();
   const highlight = useRuntime((s) => s.highlightRoom);
   const collapsed = useRuntime((s) => s.collapsedGroups);
   const toggleHighlight = (i: number) => useRuntime.getState().setHighlightRoom(highlight === i ? null : i);
@@ -43,7 +42,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const groups: Group[] = useMemo(() => {
     const map = sceneRooms({ walls, rooms: roomMeta });
     if (!map || !map.rooms.length) {
-      return GROUPS.map((g) => ({ ...g, items: furniture.filter((f) => groupOf(f) === g.id) })).filter((g) => g.items.length);
+      return GROUPS.map((id) => ({ id, label: t(`placed.group.${id}`), items: furniture.filter((f) => groupOf(f) === id) })).filter((g) => g.items.length);
     }
     const per = new Map<number, FurnitureItem[]>();
     for (const f of furniture) {
@@ -59,10 +58,11 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
       room: { index: r.index, area: r.area, locked: r.locked, named: !!r.meta?.name },
     }));
     const outside = per.get(-1);
-    if (outside?.length) out.push({ id: 'outside', label: '房间外', items: outside.sort(byKind) });
+    if (outside?.length) out.push({ id: 'outside', label: t('placed.outside'), items: outside.sort(byKind) });
     // empty rooms stay listed only when the user has named or locked them
     return out.filter((g) => g.items.length || g.room?.locked || g.room?.named);
-  }, [furniture, walls, roomMeta]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [furniture, walls, roomMeta, lang]);
 
   const select = (f: FurnitureItem) => useScene.getState().select({ kind: 'furniture', id: f.id });
   const remove = (f: FurnitureItem) => {
@@ -72,7 +72,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   };
 
   if (!furniture.length) {
-    return <div className="placed-empty muted small">还没有添加家具。从左侧拖到 2D 或 3D 视图中即可放置。</div>;
+    return <div className="placed-empty muted small">{t('placed.empty')}</div>;
   }
 
   return (
@@ -83,7 +83,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
             <button
               className="icon-btn group-fold"
               aria-expanded={!collapsed[g.id]}
-              title={collapsed[g.id] ? '展开' : '折叠'}
+              title={collapsed[g.id] ? t('placed.expand') : t('placed.collapse')}
               onClick={() => useRuntime.getState().toggleGroup(g.id)}
             >
               {collapsed[g.id] ? '▸' : '▾'}
@@ -94,7 +94,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                 autoFocus
                 defaultValue={g.label}
                 onFocus={(e) => e.target.select()}
-                placeholder={`房间 ${g.room.index + 1}`}
+                placeholder={t('room.default', { n: g.room.index + 1 })}
                 onBlur={(e) => {
                   const v = e.target.value.trim();
                   if (v !== g.label) useScene.getState().updateRoom(g.room!.index, { name: v || undefined });
@@ -111,7 +111,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
             ) : (
               <span
                 className={g.room ? 'room-label' : undefined}
-                title={g.room ? '单击在图中加亮，双击重命名' : undefined}
+                title={g.room ? t('placed.roomLabelTitle') : undefined}
                 onClick={() => g.room && toggleHighlight(g.room.index)}
                 onDoubleClick={() => g.room && setEditing(g.room.index)}
               >
@@ -123,7 +123,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
               {g.room ? ` · ${g.room.area.toFixed(1)} m²` : ''}
             </span>
             {g.room && editing !== g.room.index && (
-              <button className="icon-btn room-edit" title="重命名房间" onClick={() => setEditing(g.room!.index)}>
+              <button className="icon-btn room-edit" title={t('placed.rename')} onClick={() => setEditing(g.room!.index)}>
                 ✎
               </button>
             )}
@@ -131,7 +131,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
               <button
                 className={`icon-btn room-lock${g.room.locked ? ' on' : ''}`}
                 aria-pressed={g.room.locked}
-                title={g.room.locked ? '已锁定：房间内家具不能选中、移动或旋转，也不能移入。点击解锁' : '锁定房间：房间内家具不能选中或移动'}
+                title={g.room.locked ? t('placed.lockedTitle') : t('placed.lockTitle')}
                 onClick={() => useScene.getState().updateRoom(g.room!.index, { locked: !g.room!.locked })}
               >
                 <LockIcon open={!g.room.locked} />
@@ -157,24 +157,24 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                           onEdit();
                         }
                   }
-                  title={locked ? '房间已锁定，解锁后可选中编辑' : '单击选中，双击编辑属性'}
+                  title={locked ? t('placed.rowLocked') : t('placed.rowTitle')}
                 >
                   <span className="placed-icon" style={def ? undefined : { color: f.color }}>
                     {def ? <ApplianceIcon kind={def.kind} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
                   </span>
                   <span className="placed-text">
-                    <b>{f.name}</b>
+                    <b>{itemName(f)}</b>
                     <small>
                       {f.source === 'ikea' ? `${formatArticle(f.catalogId)} · ` : ''}
                       {Math.round(d.width * 100)}×{Math.round(d.depth * 100)}×{Math.round(d.height * 100)} cm
-                      {collisions[f.id] ? <em className="placed-warn"> · 碰撞</em> : null}
+                      {collisions[f.id] ? <em className="placed-warn">{t('placed.collision')}</em> : null}
                     </small>
                   </span>
                   {!locked && (
                     <span className="placed-actions">
                       <button
                         className="icon-btn"
-                        title="编辑属性"
+                        title={t('placed.edit')}
                         onClick={(e) => {
                           e.stopPropagation();
                           select(f);
@@ -185,7 +185,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                       </button>
                       <button
                         className="icon-btn danger"
-                        title="删除"
+                        title={t('placed.delete')}
                         onClick={(e) => {
                           e.stopPropagation();
                           remove(f);

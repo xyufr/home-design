@@ -1,4 +1,5 @@
 import type { RecognitionResult, RecognizedOpening, RecognizedWall } from '../types';
+import { t } from '../../../i18n';
 
 /**
  * Dependency-free wall detector for typical architectural floor plans:
@@ -374,6 +375,6 @@ export function detectWalls(gray: Uint8Array, w: number, h: number, opts: Detect
       outOpenings.push({ type: g.type, wallIndex: outWalls.length - 1, offset: (g.s0 + g.s1) / 2 - wl.s0, width: g.s1 - g.s0 });
     }
   }
-  if (!outWalls.length) warnings.push('未识别到墙体：请确认已正确校准比例，且户型图中墙体为深色粗线');
+  if (!outWalls.length) warnings.push(t('detect.noWallsHint'));
   return { walls: outWalls, openings: outOpenings, warnings };
 }

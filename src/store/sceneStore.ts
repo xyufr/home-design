@@ -14,6 +14,7 @@ import {
 } from '../types/scene';
 import { inLockedRoom, isIndoors, sceneRooms } from '../lib/rooms';
 import { clampOpeningOffset, computeAllCollisions, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallLength } from '../lib/geometry';
+import { t } from '../i18n';
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
 export type ViewMode = 'top' | 'iso' | 'perspective' | 'walk';
@@ -30,7 +31,7 @@ export const defaultSettings: SceneSettings = {
   keepInsideWalls: true,
 };
 
-export function createEmptyScene(name = '未命名项目'): Scene {
+export function createEmptyScene(name = t('project.untitled')): Scene {
   const now = Date.now();
   return {
     version: SCENE_VERSION,

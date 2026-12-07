@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { findPaint, PAINT_FAMILIES } from '../lib/wallColors';
+import { useT } from '../i18n';
 
 /**
  * Paint swatches by family plus a custom colour input. Used for the project's
@@ -22,12 +23,13 @@ export function PaintPicker({
   /** shown as a link next to the custom input, when given */
   reset?: { label: string; onReset: () => void };
 }) {
+  const t = useT();
   const paint = findPaint(value);
   const [familyId, setFamilyId] = useState(paint?.family.id ?? PAINT_FAMILIES[0].id);
   const family = PAINT_FAMILIES.find((f) => f.id === familyId)!;
   return (
     <>
-      <div className="muted small current">{paint ? paint.color.name : `自定义 ${value}`}</div>
+      <div className="muted small current">{paint ? paint.color.name : t('paint.custom', { hex: value })}</div>
       <div className="family-tabs" role="tablist">
         {PAINT_FAMILIES.map((f) => (
           <button
@@ -55,7 +57,7 @@ export function PaintPicker({
       </div>
       <label className="custom-color">
         <input type="color" value={value} onPointerDown={onCustomStart} onKeyDown={onCustomStart} onChange={(e) => onCustom(e.target.value)} />
-        <span>自定义颜色</span>
+        <span>{t('paint.customColor')}</span>
         {reset && (
           <button className="link" onClick={(e) => { e.preventDefault(); reset.onReset(); }}>{reset.label}</button>
         )}

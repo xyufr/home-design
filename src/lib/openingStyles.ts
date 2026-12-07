@@ -1,5 +1,6 @@
 import type { Opening, OpeningStyle, OpeningType, Scene, Vec2, Wall } from '../types/scene';
 import { clampOpeningOffset, projectOnSegment, wallLength } from './geometry';
+import { t } from '../i18n';
 
 export interface OpeningStyleDef {
   style: OpeningStyle;
@@ -13,14 +14,14 @@ export interface OpeningStyleDef {
 
 /** Door and window styles offered in the library, with sensible default sizes. */
 export const OPENING_STYLES: OpeningStyleDef[] = [
-  { style: 'single', type: 'door', label: '单开门', width: 0.9, height: 2.1, sill: 0 },
-  { style: 'glazed', type: 'door', label: '玻璃门', width: 0.9, height: 2.1, sill: 0 },
-  { style: 'french', type: 'door', label: '双开落地玻璃门', width: 1.4, height: 2.15, sill: 0 },
-  { style: 'double', type: 'door', label: '双开门', width: 1.4, height: 2.1, sill: 0 },
-  { style: 'bifold', type: 'door', label: '折叠门', width: 1.6, height: 2.1, sill: 0 },
-  { style: 'sliding', type: 'door', label: '玻璃推拉门', width: 1.8, height: 2.15, sill: 0 },
-  { style: 'sash', type: 'window', label: '单扇窗', width: 0.8, height: 1.3, sill: 0.9 },
-  { style: 'casement2', type: 'window', label: '双扇窗', width: 1.2, height: 1.3, sill: 0.9 },
+  { style: 'single', type: 'door', get label() { return t('opening.single'); }, width: 0.9, height: 2.1, sill: 0 },
+  { style: 'glazed', type: 'door', get label() { return t('opening.glazed'); }, width: 0.9, height: 2.1, sill: 0 },
+  { style: 'french', type: 'door', get label() { return t('opening.french'); }, width: 1.4, height: 2.15, sill: 0 },
+  { style: 'double', type: 'door', get label() { return t('opening.double'); }, width: 1.4, height: 2.1, sill: 0 },
+  { style: 'bifold', type: 'door', get label() { return t('opening.bifold'); }, width: 1.6, height: 2.1, sill: 0 },
+  { style: 'sliding', type: 'door', get label() { return t('opening.sliding'); }, width: 1.8, height: 2.15, sill: 0 },
+  { style: 'sash', type: 'window', get label() { return t('opening.sash'); }, width: 0.8, height: 1.3, sill: 0.9 },
+  { style: 'casement2', type: 'window', get label() { return t('opening.casement2'); }, width: 1.2, height: 1.3, sill: 0.9 },
 ];
 
 export const DEFAULT_STYLE: Record<OpeningType, OpeningStyle> = { door: 'single', window: 'casement2' };

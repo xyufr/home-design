@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { sceneBounds } from '../lib/geometry';
-import { APPLIANCE_GROUPS, APPLIANCES, furnitureFromAppliance, type ApplianceDef, type ApplianceGroup, type ApplianceKind } from '../lib/appliances';
+import { APPLIANCE_GROUPS, APPLIANCES, applianceName, furnitureFromAppliance, type ApplianceDef, type ApplianceGroup, type ApplianceKind } from '../lib/appliances';
 import { startFurnitureDrag } from './dragData';
+import { useLang, useT } from '../i18n';
 
 function placementPoint() {
   const { walls, furniture } = useScene.getState().scene;
@@ -14,24 +15,27 @@ function placementPoint() {
  * Generic models at typical sizes, dragged in like furniture: the 家电 tab
  * (appliances) and the 其他 tab (fittings such as a bar counter).
  */
-export function ApplianceLibrary({ title = '家电', groups = APPLIANCE_GROUPS }: { title?: string; groups?: { id: ApplianceGroup; label: string }[] }) {
+export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS }: { title?: string; groups?: { id: ApplianceGroup; label: string }[] }) {
+  const t = useT();
+  const lang = useLang();
+  const title = titleProp ?? t('appl.title');
   const [text, setText] = useState('');
   const all = useMemo(() => APPLIANCES.filter((a) => groups.some((g) => g.id === a.group)), [groups]);
   const list = useMemo(() => {
     const q = text.trim().toLowerCase();
-    return q ? all.filter((a) => `${a.name} ${a.type}`.toLowerCase().includes(q)) : all;
+    return q ? all.filter((a) => `${a.name} ${a.nameEn} ${a.type}`.toLowerCase().includes(q)) : all;
   }, [text, all]);
 
   return (
     <>
       <div className="panel-head">
         <h2>{title}</h2>
-        <span className="muted small">{all.length} 种</span>
+        <span className="muted small">{t('appl.count', { n: all.length })}</span>
       </div>
       <div className="library-filters">
-        <input className="search" type="search" placeholder={`搜索${title}…`} value={text} onChange={(e) => setText(e.target.value)} />
+        <input className="search" type="search" placeholder={t('appl.search', { title: lang === 'en' ? title.toLowerCase() : title })} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
-      <p className="muted small appliance-note">通用示意模型，常见规格尺寸；放置后可在右侧修改尺寸。</p>
+      <p className="muted small appliance-note">{t('appl.note')}</p>
       <div className="library-list">
         {groups.map((g) => {
           const items = list.filter((a) => a.group === g.id);
@@ -45,7 +49,7 @@ export function ApplianceLibrary({ title = '家电', groups = APPLIANCE_GROUPS }
             </section>
           );
         })}
-        {!list.length && <div className="muted small appliance-note">没有匹配的{title}</div>}
+        {!list.length && <div className="muted small appliance-note">{t('appl.noMatch', { title: lang === 'en' ? title.toLowerCase() : title })}</div>}
       </div>
     </>
   );
@@ -53,6 +57,7 @@ export function ApplianceLibrary({ title = '家电', groups = APPLIANCE_GROUPS }
 
 function ApplianceCard({ a }: { a: ApplianceDef }) {
   const add = () => useScene.getState().addFurniture(furnitureFromAppliance(a, placementPoint()));
+  const t = useT();
   const d = a.dims;
   return (
     <div
@@ -60,14 +65,14 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
       draggable
       onDragStart={(e) => startFurnitureDrag(e, a.id, (p) => furnitureFromAppliance(a, p))}
       onDoubleClick={add}
-      title="拖到 2D 或 3D 视图，或双击添加"
+      title={t('appl.cardTitle')}
     >
       <div className="product-img appliance-img">
         <ApplianceIcon kind={a.kind} />
-        <button className="icon-btn add" onClick={add} title="添加到场景">＋</button>
+        <button className="icon-btn add" onClick={add} title={t('appl.add')}>＋</button>
       </div>
-      <div className="product-name">{a.name}</div>
-      <div className="product-desc">{a.type}{a.elevation > 0 ? ` · 离地 ${Math.round(a.elevation * 100)} cm` : ''}</div>
+      <div className="product-name">{applianceName(a)}</div>
+      <div className="product-desc">{a.type}{a.elevation > 0 ? ` · ${t('item.aboveFloor', { cm: Math.round(a.elevation * 100) })}` : ''}</div>
       <div className="product-size">{Math.round(d.width * 100)}×{Math.round(d.depth * 100)}×{Math.round(d.height * 100)} cm</div>
     </div>
   );

@@ -1,3 +1,5 @@
+import { t as tr, type MessageKey } from '../i18n';
+
 /** Wall paint palettes: four families of 30 swatches (5 depths × 6 tones). */
 
 export interface PaintColor {
@@ -13,6 +15,8 @@ export interface PaintFamily {
   colors: PaintColor[];
 }
 
+type Tone = MessageKey extends `paint.tone.${infer T}` ? T : never;
+
 function hsl(h: number, s: number, l: number) {
   s /= 100;
   l /= 100;
@@ -23,72 +27,77 @@ function hsl(h: number, s: number, l: number) {
   return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
 }
 
-const DEPTHS = ['极浅', '浅', '中', '深', '极深'];
-
 /** rows = depth (light → dark), columns = tones of the family */
-function family(id: string, label: string, tones: { name: string; h: number; s: number }[], lights: number[]): PaintFamily {
+function family(id: string, tones: { tone: string; h: number; s: number }[], lights: number[]): PaintFamily {
   const colors: PaintColor[] = [];
   lights.forEach((l, row) => {
     for (const t of tones) {
       // greys/neutrals keep low saturation; colours lose some as they darken
       const s = Math.max(0, t.s - row * (t.s > 20 ? 6 : 0));
-      colors.push({ hex: hsl(t.h, s, l), name: `${DEPTHS[row]}${t.name}` });
+      const tone = t.tone as Tone;
+      colors.push({
+        hex: hsl(t.h, s, l),
+        get name() {
+          return tr('paint.name', { depth: tr(`paint.depth.${row as 0 | 1 | 2 | 3 | 4}`), tone: tr(`paint.tone.${tone}`) });
+        },
+      });
     }
   });
   const mid = colors.slice(6, 12).map((c) => c.hex);
-  return { id, label, preview: `linear-gradient(90deg, ${mid.join(', ')})`, colors };
+  return {
+    id,
+    get label() {
+      return tr(`paint.family.${id as 'neutral' | 'warm' | 'rose' | 'cool'}`);
+    },
+    preview: `linear-gradient(90deg, ${mid.join(', ')})`, colors };
 }
 
 export const PAINT_FAMILIES: PaintFamily[] = [
   family(
     'neutral',
-    '中性色',
     [
-      { name: '暖白', h: 40, s: 18 },
-      { name: '冷灰', h: 205, s: 8 },
-      { name: '灰', h: 0, s: 0 },
-      { name: '石灰', h: 60, s: 6 },
-      { name: '灰褐', h: 28, s: 10 },
-      { name: '米色', h: 45, s: 28 },
+      { tone: 'warmWhite', h: 40, s: 18 },
+      { tone: 'coolGrey', h: 205, s: 8 },
+      { tone: 'grey', h: 0, s: 0 },
+      { tone: 'stone', h: 60, s: 6 },
+      { tone: 'greige', h: 28, s: 10 },
+      { tone: 'beige', h: 45, s: 28 },
     ],
     [94, 82, 64, 42, 18],
   ),
   family(
     'warm',
-    '暖色',
     [
-      { name: '奶黄', h: 48, s: 85 },
-      { name: '杏', h: 32, s: 85 },
-      { name: '珊瑚', h: 14, s: 75 },
-      { name: '砖红', h: 4, s: 62 },
-      { name: '赭', h: 24, s: 55 },
-      { name: '芥末', h: 44, s: 60 },
+      { tone: 'cream', h: 48, s: 85 },
+      { tone: 'apricot', h: 32, s: 85 },
+      { tone: 'coral', h: 14, s: 75 },
+      { tone: 'brick', h: 4, s: 62 },
+      { tone: 'ochre', h: 24, s: 55 },
+      { tone: 'mustard', h: 44, s: 60 },
     ],
     [90, 78, 64, 48, 32],
   ),
   family(
     'rose',
-    '粉紫',
     [
-      { name: '粉', h: 345, s: 60 },
-      { name: '玫瑰', h: 332, s: 45 },
-      { name: '藕', h: 300, s: 18 },
-      { name: '薰衣草', h: 268, s: 35 },
-      { name: '紫', h: 250, s: 30 },
-      { name: '雾蓝', h: 225, s: 35 },
+      { tone: 'pink', h: 345, s: 60 },
+      { tone: 'rose', h: 332, s: 45 },
+      { tone: 'mauve', h: 300, s: 18 },
+      { tone: 'lavender', h: 268, s: 35 },
+      { tone: 'purple', h: 250, s: 30 },
+      { tone: 'mistBlue', h: 225, s: 35 },
     ],
     [90, 78, 64, 48, 32],
   ),
   family(
     'cool',
-    '蓝绿',
     [
-      { name: '天蓝', h: 200, s: 50 },
-      { name: '湖蓝', h: 188, s: 40 },
-      { name: '青', h: 170, s: 32 },
-      { name: '鼠尾草', h: 130, s: 16 },
-      { name: '橄榄', h: 85, s: 24 },
-      { name: '森林', h: 145, s: 30 },
+      { tone: 'sky', h: 200, s: 50 },
+      { tone: 'lake', h: 188, s: 40 },
+      { tone: 'teal', h: 170, s: 32 },
+      { tone: 'sage', h: 130, s: 16 },
+      { tone: 'olive', h: 85, s: 24 },
+      { tone: 'forest', h: 145, s: 30 },
     ],
     [90, 78, 64, 48, 32],
   ),

@@ -1,6 +1,7 @@
 import type { FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
 import { add, mul, perp, sceneBounds, wallDir } from './geometry';
 import { furnitureBlockers, resolveWalkPosition, walkBlockers, type Blocker } from './walkCollision';
+import { t } from '../i18n';
 
 export interface WalkStart {
   position: Vec2;
@@ -18,7 +19,7 @@ export const WALK_ENTRY_CENTRE = 'centre';
 
 /** Display name of a door, numbered in the order doors were added. */
 export function doorLabel(door: Opening, index: number) {
-  return `门 ${index + 1} · 宽 ${Math.round(door.width * 100)} cm`;
+  return t('walk.doorLabel', { n: index + 1, w: Math.round(door.width * 100) });
 }
 
 /** a view this open straight ahead is kept; otherwise turn to look down the longest clear line */

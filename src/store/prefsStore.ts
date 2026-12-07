@@ -2,9 +2,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type FrontWalls = 'transparent' | 'lowered' | 'solid';
+/** UI language: English (default) or Simplified Chinese */
+export type Lang = 'en' | 'zh';
 
 /** User preferences, persisted in localStorage (separate from the Scene JSON). */
 interface PrefsState {
+  lang: Lang;
+  setLang: (v: Lang) => void;
   /**
    * Fetch IKEA GLB models and product photos from the Hugging Face dataset
    * (on by default; the dataset grants no licence to IKEA's assets, so it can
@@ -29,6 +33,8 @@ interface PrefsState {
 export const usePrefs = create<PrefsState>()(
   persist(
     (set) => ({
+      lang: 'en',
+      setLang: (lang) => set({ lang }),
       remoteIkeaAssets: true,
       showDimensions: true,
       frontWalls: 'transparent',

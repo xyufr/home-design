@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useT } from '../i18n';
 
 const KEY = 'split-ratio';
 const MIN = 0.15;
@@ -27,6 +28,7 @@ function save(r: number) {
 /** Drag left / right to share the width between the 2D and 3D panes; double-click for 50 / 50. */
 export function SplitDivider({ ratio, onChange }: { ratio: number; onChange: (r: number) => void }) {
   const drag = useRef<{ left: number; width: number; latest: number } | null>(null);
+  const t = useT();
   const set = (r: number, persist: boolean) => {
     const v = clamp(r);
     onChange(v);
@@ -41,8 +43,8 @@ export function SplitDivider({ ratio, onChange }: { ratio: number; onChange: (r:
       aria-valuemin={MIN * 100}
       aria-valuemax={MAX * 100}
       aria-valuenow={Math.round(ratio * 100)}
-      aria-label="拖动调整 2D / 3D 宽度"
-      title="拖动调整 2D / 3D 宽度，双击恢复一半一半"
+      aria-label={t('split.aria')}
+      title={t('split.title')}
       tabIndex={0}
       onPointerDown={(e) => {
         const box = e.currentTarget.parentElement!.getBoundingClientRect();

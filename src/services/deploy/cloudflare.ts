@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 /**
  * Cloudflare deployment hooks (phase 2).
  *
@@ -25,12 +26,12 @@ export function cloudProjectStore(): CloudProjectStore | null {
   return {
     async save(id, json) {
       const res = await fetch(`${base}/api/projects/${encodeURIComponent(id)}`, { method: 'PUT', body: json, headers: { 'content-type': 'application/json' } });
-      if (!res.ok) throw new Error(`云端保存失败 ${res.status}`);
+      if (!res.ok) throw new Error(t('cloud.saveFailed', { status: res.status }));
     },
     async load(id) {
       const res = await fetch(`${base}/api/projects/${encodeURIComponent(id)}`);
       if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`云端读取失败 ${res.status}`);
+      if (!res.ok) throw new Error(t('cloud.loadFailed', { status: res.status }));
       return res.text();
     },
   };
