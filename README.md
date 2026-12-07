@@ -136,7 +136,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 - **AI 识别 (optional, in the browser)**: Transformers.js 4.3 in a Web Worker, loaded from jsDelivr (the ONNX Runtime WASM is over the 25 MiB Cloudflare asset limit). WebGPU first, then WASM.
   - `Xenova/detr-resnet-50-panoptic` (Apache-2.0, default) or `Xenova/segformer-b0-finetuned-ade-512-512` (NVIDIA licence, non-commercial use only) finds sofas, floor, walls, cabinets, countertops, glass and other furniture.
   - `Xenova/clip-vit-base-patch32` (MIT) checks the material type (AI 复核材质).
-  - AI suggestions are only bound after you tick them.
+  - 识别后自动绑定整张照片的家具 (on by default): every recognised region (sofa, floor, walls, cabinets…) is bound to the scene items that fit it, in one undo step. Targets the photo is already bound to are left as they are. Turn it off to tick suggestions by hand. Only materials change: no item is moved, deleted or replaced.
 - **Undo**: 撤销 / 重做 (Ctrl+Z / Ctrl+Shift+Z) covers bindings, strength, channels and light. Settings are saved with the project, outside the editor's undo history.
 - **导出 RGB / Depth / Canny / Normal / Albedo / Object ID**: one zip from the same camera, plus `object_id.json` (colour → item).
 - **ComfyUI 工作流包**: `workflow_api.json` (ControlNet Depth + Canny, IP-Adapter from the reference photo, img2img with denoise ≤ 0.6), the control maps, `constraints.json`, `comfy_run.py`, a Colab notebook (`colab.ipynb`, free T4) and a README. SD 1.5 and SDXL presets.
@@ -171,7 +171,12 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
    - **部件**：主体、台面或某个材质槽。
 3. 点 **提取特征并绑定**。系统会识别材质类型（布艺、实木…），并推荐最接近的 CC0 PBR 材质，可以在下拉框里换。
 
-也可以点 **识别沙发、地板、墙壁、橱柜…**，让 AI 自动分割照片。第一次使用要下载模型，会慢一些。AI 给出的建议要勾选确认后才会绑定。
+也可以点 **识别沙发、地板、墙壁、橱柜…**，让 AI 自动分割照片。第一次使用要下载模型，会慢一些。
+
+- 勾选 **识别后自动绑定整张照片的家具**（默认勾选）时，识别完成后会把照片里识别出的沙发、地板、墙壁、橱柜等，一次全部绑定到场景中对应的家具。点一次 **撤销** 就能全部取消。
+- 已经绑定过的目标保持不变，所以手动做的绑定不会被覆盖，重复识别也不会重复绑定。
+- 只调整材质，不会移动、删除或替换家具。
+- 不勾选时，识别结果只作为建议列出，勾选后点 **绑定所选** 才会绑定。
 
 **4. 调整效果**
 

@@ -31,6 +31,23 @@ export interface Segment {
 }
 
 /** the model's class name → our region label (COCO panoptic and ADE20K names) */
+/**
+ * COCO panoptic "merged" stuff classes the DETR model config leaves unnamed
+ * (it reports them as LABEL_<id>): the walls alone are often a third of a photo.
+ */
+const COCO_MERGED: Record<number, string> = {
+  184: 'tree-merged', 185: 'fence-merged', 186: 'ceiling-merged', 187: 'sky-other-merged', 188: 'cabinet-merged',
+  189: 'table-merged', 190: 'floor-other-merged', 191: 'pavement-merged', 192: 'mountain-merged', 193: 'grass-merged',
+  194: 'dirt-merged', 195: 'paper-merged', 196: 'food-other-merged', 197: 'building-other-merged', 198: 'rock-merged',
+  199: 'wall-other-merged', 200: 'rug-merged',
+};
+
+/** the class name, with unnamed COCO panoptic ids filled in */
+export function className(label: string): string {
+  const m = /^LABEL_(\d+)$/.exec(label);
+  return (m && COCO_MERGED[Number(m[1])]) || label;
+}
+
 export function regionOfLabel(label: string): RegionLabel | null {
   const l = label.toLowerCase();
   if (/^(ceiling|sky|person|potted plant|plant|flower|tree|light|lamp|chandelier|sconce|book\b|bottle|cup|vase|clock|painting|picture|poster|curtain|blind|towel|food|paper|banner|cardboard|net\b|stairs|stairway|railing|door)/.test(l) || /blind|curtain/.test(l)) return null;
@@ -130,7 +147,8 @@ export async function segmentPhoto(img: Pixels, model: SegModel, onProgress?: (p
       }
     }
     if (area < img.width * img.height * 0.002) continue;
-    segments.push({ label: s.label, region: regionOfLabel(s.label), score: s.score, mask, area });
+    const label = className(s.label);
+    segments.push({ label, region: regionOfLabel(label), score: s.score, mask, area });
   }
   return { segments: segments.sort((a, b) => b.area - a.area), device: res.device, ms: res.ms };
 }

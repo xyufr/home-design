@@ -12,10 +12,11 @@ const PATTERNS: Partial<Record<RegionLabel, RegExp>> = {
   cabinet: /cabinet|kitchen|sideboard|wardrobe|chest of drawers|tv bench|tv unit|storage|drawer|cupboard|base unit|wall unit|high cabinet|橱柜|柜/,
   countertop: /worktop|countertop|kitchen island|island|bar counter|counter|台面|吧台|岛台/,
   table: /table|desk|桌/,
-  chair: /(?<!arm)chair|stool|bench|椅|凳/,
+  chair: /(?<!arm)chair|stool|(?<!tv |storage |shoe )bench|椅|凳/,
   bed: /\bbed\b|bed frame|daybed|床(?!垫)/,
   rug: /rug|carpet|地毯/,
-  glass: /glass|vitrine|display|玻璃/,
+  // by type only: a lamp or a table with a glass part is not a glass item
+  glass: /glass-door|glass door|glass cabinet|glass (display )?shel(f|ves)|vitrine|display cabinet|玻璃柜/,
 };
 
 const KIND: Partial<Record<RegionLabel, RegExp>> = {
@@ -41,7 +42,8 @@ export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[]): 
   const out: BindingTarget[] = [];
   for (const f of furniture) {
     const { text, kind } = itemText(f);
-    if ((re && re.test(text)) || (kre && kind && kre.test(kind))) out.push({ kind: 'furniture', id: f.id, slots: label === 'countertop' ? 'top' : 'main' });
+    const hay = label === 'glass' ? f.type.toLowerCase() : text;
+    if ((re && re.test(hay)) || (kre && kind && kre.test(kind))) out.push({ kind: 'furniture', id: f.id, slots: label === 'countertop' ? 'top' : 'main' });
   }
   return out;
 }

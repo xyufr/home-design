@@ -5,7 +5,7 @@ import { estimateIlluminant, extractFeatures, linearOfHex, photoKey, type Pixels
 import { guessMaterial, matchLibrary } from './guess';
 import { cctOf, estimateLight, lightPatch, withLightPoint } from './lighting';
 import { emptyMask, fillPolygon, fillRect, magicWand, maskArea } from './regions';
-import { regionOfLabel } from './segment';
+import { className, regionOfLabel } from './segment';
 import { labelOfTarget, suggestTargets } from './targets';
 import { restoreReference, emptyReference } from './types';
 import type { LibraryMaterial } from '../materials/types';
@@ -244,6 +244,17 @@ describe('targets and labels', () => {
     expect(of('m')).toBe('glass');
     expect(labelOfTarget({ kind: 'floor' }, all)).toBe('floor');
     expect(labelOfTarget({ kind: 'walls' }, all)).toBe('wall');
+  });
+
+  it('names unnamed COCO classes and skips TV benches and glass-trimmed items', () => {
+    expect(className('LABEL_199')).toBe('wall-other-merged');
+    expect(regionOfLabel(className('LABEL_199'))).toBe('wall');
+    expect(regionOfLabel(className('LABEL_188'))).toBe('cabinet');
+    expect(className('LABEL_5')).toBe('LABEL_5');
+    const more = [...items, f('t', 'TV bench', 'BESTÅ'), f('s', 'Storage bench', 'HEMNES'), f('b2', 'Bench', 'TÄRNÖ'), { ...f('l', 'Floor lamp', 'SIMRISHAMN'), variant: 'chrome-plated/opal white glass' }, f('v', 'Glass-door cabinet', 'HAVSTA')];
+    const ids = (l: 'chair' | 'glass') => suggestTargets(l, more).map((t) => (t.kind === 'furniture' ? t.id : ''));
+    expect(ids('chair')).toEqual(['d', 'b2']);
+    expect(ids('glass')).toEqual(['v']);
   });
 
   it('maps model classes to regions', () => {

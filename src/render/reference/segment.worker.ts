@@ -15,7 +15,7 @@ import type * as Transformers from '@huggingface/transformers';
  * file in dist/, over Cloudflare's 25 MiB per-asset limit. The npm package
  * is only used for its types.
  */
-const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js';
+const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 
 let lib: Promise<typeof Transformers> | null = null;
 function transformers(): Promise<typeof Transformers> {

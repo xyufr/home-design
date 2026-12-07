@@ -33,6 +33,12 @@ import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPa
  * models keep their geometry, size and position.
  */
 type Tool = 'rect' | 'polygon' | 'brush' | 'wand' | 'grabcut' | 'light' | 'pick';
+
+/** an AI-recognised region and the scene items it fits */
+type Suggestion = { region: RegionLabel; mask: Mask; targets: BindingTarget[]; on: boolean };
+
+/** a target down to its part: the same item's body and top are bound separately */
+const slotKey = (t: BindingTarget) => `${targetKey(t)}|${t.kind === 'furniture' ? JSON.stringify(t.slots) : ''}`;
 const TOOLS: { id: Tool; label: string; hint: string }[] = [
   { id: 'rect', label: '矩形', hint: '拖出一个矩形区域' },
   { id: 'polygon', label: '多边形', hint: '逐点单击，双击或回到起点闭合' },
@@ -93,7 +99,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [segModel, setSegModel] = useState(SEG_MODELS[0].id);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [showSegments, setShowSegments] = useState(true);
-  const [suggest, setSuggest] = useState<{ region: RegionLabel; mask: Mask; targets: BindingTarget[]; on: boolean }[]>([]);
+  const [suggest, setSuggest] = useState<Suggestion[]>([]);
+  const [autoBind, setAutoBind] = useState(() => localStorage.getItem('ref-auto-bind') !== '0');
+  const [autoNote, setAutoNote] = useState<string | null>(null);
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
   const [exportSize, setExportSize] = useState(EXPORT_SIZES[0].id);
@@ -484,7 +492,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         for (let j = 0; j < map.length; j++) if (s.mask[j] && !map[j]) map[j] = i + 1;
       });
       await saveSegmentation(photo.id, model.id, map, pixels.width, pixels.height, res.segments.slice(0, 254).map((s, i) => ({ label: s.label, region: s.region, score: s.score, index: i + 1, area: s.area })));
-      buildSuggestions(res.segments);
+      const list = buildSuggestions(res.segments);
+      setAutoNote(null);
+      if (autoBind) await bindSuggestions(list.map((x) => ({ ...x, on: true })), true);
     } catch (e) {
       onError(`AI 识别失败：${(e as Error).message}`);
     } finally {
@@ -492,11 +502,13 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
   };
 
-  const buildSuggestions = (segs: Segment[]) => {
-    if (!pixels) return;
+  const buildSuggestions = (segs: Segment[]): Suggestion[] => {
+    if (!pixels) return [];
     const byRegion = new Map<RegionLabel, Mask>();
     for (const s of segs) {
       if (!s.region) continue;
+      // the photo's windows and mirrors: the scene's own window glass stays as it is
+      if (/window|mirror/.test(s.label)) continue;
       const m = byRegion.get(s.region) ?? emptyMask(pixels.width, pixels.height);
       for (let i = 0; i < s.mask.length; i++) if (s.mask[i]) m.data[i] = 255;
       byRegion.set(s.region, m);
@@ -507,25 +519,47 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       out.push({ region, mask, targets, on: targets.length > 0 && !ref.bindings.some((b) => b.photoId === photo?.id && b.label === region) });
     }
     setSuggest(out);
+    return out;
   };
 
-  const bindSuggestions = async () => {
+  /**
+   * Binds the ticked suggestions: every scene item that fits each recognised
+   * region. A target this photo already has a binding for (made by hand or by
+   * an earlier run) is left as it is. Only materials change; one undo step.
+   */
+  const bindSuggestions = async (list: Suggestion[] = suggest, auto = false) => {
     if (!photo || !pixels) return;
     setBusy('按 AI 识别结果绑定…');
     try {
       const made: Binding[] = [];
-      for (const s of suggest) {
-        if (!s.on || !s.targets.length) continue;
+      const taken = new Set(ref.bindings.filter((b) => b.photoId === photo.id).map((b) => slotKey(b.target)));
+      const missing: string[] = [];
+      for (const s of list) {
+        if (!s.on) continue;
+        if (!s.targets.length) {
+          missing.push(LABEL_TEXT[s.region]);
+          continue;
+        }
+        const todo = s.targets.filter((t) => !taken.has(slotKey(t)));
+        if (!todo.length) continue;
         const key = await saveMask(s.mask);
-        for (const t of s.targets) {
+        for (const t of todo) {
           const b = await makeBinding(photo, pixels, s.mask, s.region, t, 'ai', key);
-          if (b) made.push(b);
+          if (b) {
+            made.push(b);
+            taken.add(slotKey(t));
+          }
         }
         setMasks((m) => new Map(m).set(key, s.mask));
       }
       // one undo step for all of them
       if (made.length) change((st) => ({ ...st, bindings: [...st.bindings, ...made] }));
       setSuggest([]);
+      if (auto) {
+        const parts = [made.length ? `已自动绑定 ${made.length} 项，撤销可一次取消` : '没有新的绑定（照片中的对象都已绑定）'];
+        if (missing.length) parts.push(`场景中没有对应对象：${missing.join('、')}`);
+        setAutoNote(parts.join('；'));
+      }
     } catch (e) {
       onError(`绑定失败：${(e as Error).message}`);
     } finally {
@@ -722,17 +756,22 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                   ))}
                 </div>
               )}
-              {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>生成自动绑定建议</button>}
+              <label className="check small" title="识别完成后，把照片中识别出的沙发、地板、墙壁、橱柜等全部绑定到场景中对应的家具；只调整材质，不移动、删除或替换家具">
+                <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
+                识别后自动绑定整张照片的家具
+              </label>
+              {autoNote && <div className="muted small">{autoNote}</div>}
+              {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? '重新生成绑定建议' : '生成自动绑定建议'}</button>}
               {suggest.length > 0 && (
                 <div className="refstudio-list">
-                  <div className="muted small">勾选后才会绑定（AI 不会自动修改场景）：</div>
+                  <div className="muted small">勾选后才会绑定（只调整材质，不移动、删除或替换家具）：</div>
                   {suggest.map((s, i) => (
                     <label key={s.region} className="check small">
                       <input type="checkbox" checked={s.on} disabled={!s.targets.length} onChange={(e) => setSuggest(suggest.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
                       {LABEL_TEXT[s.region]} → {s.targets.length ? s.targets.map((t) => targetName(t, scene.furniture)).join('、') : '场景中没有对应对象'}
                     </label>
                   ))}
-                  <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={bindSuggestions}>绑定所选</button>
+                  <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>绑定所选</button>
                 </div>
               )}
             </section>
