@@ -18,7 +18,7 @@ import { recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segmen
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
 import { labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
-import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type RegionLabel } from './types';
+import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 
 /**
  * Photo Reference Studio: real interior photos guide Render Studio's
@@ -36,6 +36,9 @@ type Tool = 'rect' | 'polygon' | 'brush' | 'wand' | 'grabcut' | 'light' | 'pick'
 
 /** an AI-recognised region and the scene items it fits */
 type Suggestion = { region: RegionLabel; mask: Mask; targets: BindingTarget[]; on: boolean };
+
+/** the photo's light, to fold into the same undo step as the AI bindings */
+type PhotoLight = { apply: (s: ReferenceState) => ReferenceState; note: string };
 
 /** a target down to its part: the same item's body and top are bound separately */
 const slotKey = (t: BindingTarget) => `${targetKey(t)}|${t.kind === 'furniture' ? JSON.stringify(t.slots) : ''}`;
@@ -102,6 +105,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [suggest, setSuggest] = useState<Suggestion[]>([]);
   const [autoBind, setAutoBind] = useState(() => localStorage.getItem('ref-auto-bind') !== '0');
   const [autoNote, setAutoNote] = useState<string | null>(null);
+  const [autoLight, setAutoLight] = useState(() => localStorage.getItem('ref-auto-light') !== '0');
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
   const [exportSize, setExportSize] = useState(EXPORT_SIZES[0].id);
@@ -494,7 +498,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       await saveSegmentation(photo.id, model.id, map, pixels.width, pixels.height, res.segments.slice(0, 254).map((s, i) => ({ label: s.label, region: s.region, score: s.score, index: i + 1, area: s.area })));
       const list = buildSuggestions(res.segments);
       setAutoNote(null);
-      if (autoBind) await bindSuggestions(list.map((x) => ({ ...x, on: true })), true);
+      const light = autoLight ? await photoLight() : null;
+      if (autoBind) await bindSuggestions(list.map((x) => ({ ...x, on: true })), true, light);
+      else if (light) {
+        change(light.apply);
+        setAutoNote(light.note);
+      }
     } catch (e) {
       onError(`AI 识别失败：${(e as Error).message}`);
     } finally {
@@ -527,7 +536,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
    * region. A target this photo already has a binding for (made by hand or by
    * an earlier run) is left as it is. Only materials change; one undo step.
    */
-  const bindSuggestions = async (list: Suggestion[] = suggest, auto = false) => {
+  const bindSuggestions = async (list: Suggestion[] = suggest, auto = false, light: PhotoLight | null = null) => {
     if (!photo || !pixels) return;
     setBusy('按 AI 识别结果绑定…');
     try {
@@ -552,11 +561,16 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         }
         setMasks((m) => new Map(m).set(key, s.mask));
       }
-      // one undo step for all of them
-      if (made.length) change((st) => ({ ...st, bindings: [...st.bindings, ...made] }));
+      // one undo step for all of them, with the photo's light when it comes along
+      if (made.length || light) change((st) => {
+        const next = made.length ? { ...st, bindings: [...st.bindings, ...made] } : st;
+        return light ? light.apply(next) : next;
+      });
       setSuggest([]);
       if (auto) {
-        const parts = [made.length ? `已自动绑定 ${made.length} 项，撤销可一次取消` : '没有新的绑定（照片中的对象都已绑定）'];
+        const parts = [made.length ? `已自动绑定 ${made.length} 项` : '没有新的绑定（照片中的对象都已绑定）'];
+        if (light) parts.push(light.note);
+        if (made.length || light) parts.push('撤销可一次取消');
         if (missing.length) parts.push(`场景中没有对应对象：${missing.join('、')}`);
         setAutoNote(parts.join('；'));
       }
@@ -572,12 +586,27 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (!photo || !pixels) return;
     change((s) => ({ ...s, light: estimateLight(pixels, photo.id) }));
   };
-  const applyLight = async () => {
-    if (!ref.light || !engine) return;
+  /** the render light for an estimate: sun toward the nearest window, neutral sky */
+  const patchFor = async (est: NonNullable<ReferenceState['light']>) => {
     const current = getLight();
     const neutral = (await loadLibrary()).hdri.find((h) => h.id === 'overcast' && !h.sunInImage)?.id ?? null;
-    const patch = lightPatch(ref.light, engine.cameraAzimuth, engine.windowAzimuths().map((azimuth) => ({ azimuth })), current, neutral);
+    const patch = lightPatch(est, engine!.cameraAzimuth, engine!.windowAzimuths().map((azimuth) => ({ azimuth })), current, neutral);
+    return { patch, current };
+  };
+  const applyLight = async () => {
+    if (!ref.light || !engine) return;
+    const { patch, current } = await patchFor(ref.light);
     change((s) => ({ ...s, lightApplied: { patch, before: s.lightApplied?.before ?? current } }));
+  };
+  /** after AI recognition: estimate the current photo's light, ready to apply (the original light is kept for 恢复原始光照) */
+  const photoLight = async (): Promise<PhotoLight | null> => {
+    if (!photo || !pixels || !engine) return null;
+    const est = estimateLight(pixels, photo.id);
+    const { patch, current } = await patchFor(est);
+    return {
+      apply: (s) => ({ ...s, light: est, lightApplied: { patch, before: s.lightApplied?.before ?? current } }),
+      note: `已应用照片光照（太阳方位 ${patch.sunAzimuth}° · 高度 ${patch.sunElevation}° · ${patch.whiteBalance} K）`,
+    };
   };
 
   // ------------------------------------------------------------------ export (phase 3)
@@ -759,6 +788,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <label className="check small" title="识别完成后，把照片中识别出的沙发、地板、墙壁、橱柜等全部绑定到场景中对应的家具；只调整材质，不移动、删除或替换家具">
                 <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
                 识别后自动绑定整张照片的家具
+              </label>
+              <label className="check small" title="识别完成后，从这张照片估计太阳方向、色温、曝光与阴影，并应用到渲染；「恢复原始光照」可还原">
+                <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
+                识别后自动应用照片光照
               </label>
               {autoNote && <div className="muted small">{autoNote}</div>}
               {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? '重新生成绑定建议' : '生成自动绑定建议'}</button>}
