@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useScene } from './store/sceneStore';
 import { useRuntime } from './store/runtimeStore';
 import { Toolbar, TOOL_KEYS } from './components/Toolbar';
@@ -11,6 +11,7 @@ import { demoScene } from './lib/demoScene';
 import { studioTheme } from './render/theme';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
+import { PanelResizer, usePanelWidth } from './components/PanelResizer';
 import { HTML_LANG, t as translateNow, useLang, useT } from './i18n';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
@@ -26,6 +27,8 @@ export default function App() {
   const [split, setSplit] = useState(savedSplitRatio);
   const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left');
   const [rightCollapsed, setRightCollapsed] = usePanelCollapsed('right');
+  const [leftW, setLeftW] = usePanelWidth('left');
+  const [rightW, setRightW] = usePanelWidth('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
   const t = useT();
   const lang = useLang();
@@ -116,7 +119,10 @@ export default function App() {
   return (
     <div className="app">
       <Toolbar onSaved={notify} />
-      <main className={`workspace layout-${layout}${leftCollapsed ? ' left-collapsed' : ''}${rightCollapsed ? ' right-collapsed' : ''}`}>
+      <main
+        className={`workspace layout-${layout}${leftCollapsed ? ' left-collapsed' : ''}${rightCollapsed ? ' right-collapsed' : ''}`}
+        style={{ ...(!leftCollapsed && leftW ? { '--left-w': `${leftW}px` } : {}), ...(!rightCollapsed && rightW ? { '--right-w': `${rightW}px` } : {}) } as CSSProperties}
+      >
         {leftCollapsed && <PanelRail side="left" label={t('panel.library')} onExpand={expandLeft} />}
         <LibraryPanel collapsed={leftCollapsed} onCollapse={collapseLeft} />
         <section className="editors">
@@ -131,6 +137,8 @@ export default function App() {
         </section>
         <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
         {rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}
+        {!leftCollapsed && <PanelResizer side="left" width={leftW} onChange={setLeftW} />}
+        {!rightCollapsed && <PanelResizer side="right" width={rightW} onChange={setRightW} />}
       </main>
       {studioOpen && (
         <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>{t('app.loadingStudio')}</div>}>

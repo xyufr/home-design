@@ -76,6 +76,8 @@ export const en = {
   'panel.expand': 'Pin and expand the {name}',
   'split.aria': 'Drag to resize 2D / 3D',
   'split.title': 'Drag to resize 2D / 3D, double-click to split evenly',
+  'panelResize.aria': 'Drag to resize the panel',
+  'panelResize.title': 'Drag to change the panel width, double-click to reset',
 };
 
 export const zh: Record<keyof typeof en, string> = {
@@ -155,4 +157,6 @@ export const zh: Record<keyof typeof en, string> = {
   'panel.expand': '固定并展开{name}',
   'split.aria': '拖动调整 2D / 3D 宽度',
   'split.title': '拖动调整 2D / 3D 宽度，双击恢复一半一半',
+  'panelResize.aria': '拖动调整面板宽度',
+  'panelResize.title': '拖动调整面板宽度，双击恢复默认',
 };
