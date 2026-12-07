@@ -8,7 +8,7 @@ import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant';
 
 /** 'other', 'furniture' and 'wallDecor' items (fittings, furniture, wall art) live in the 其他 tab */
 export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'wallDecor';
@@ -104,6 +104,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'picture-frame', kind: 'pictureFrame', group: 'wallDecor', name: '画框 (油画布)', type: 'Wall art, stretched canvas print, garden painting', dims: d(60, 3, 90), elevation: 1.05, color: '#2a2722' },
   { id: 'wall-mirror', kind: 'wallMirror', group: 'wallDecor', name: '墙面镜 (无框拼接)', type: 'Frameless wall mirror, 2 stacked tiles', dims: d(50, 2.5, 100), elevation: 0.75, color: '#ffffff' },
   { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
+  { id: 'wall-plant', kind: 'wallPlant', group: 'wallDecor', name: '壁挂绿植 (垂吊)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
   { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
   { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];

@@ -350,6 +350,19 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         {glare('M30 60l14-18M36 62l12-15')}
       </>
     ),
+    wallPlant: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <path className="ai-l" d="M30 28c-2 10 2 18-1 28M38 30c1 12-3 20 0 32M48 29c2 9-1 15 2 24" />
+        {[[29, 38], [31, 47], [28, 55], [38, 41], [37, 51], [39, 60], [49, 38], [48, 46], [51, 52]].map(([x, y], i) => (
+          <ellipse key={i} className="ai-a-soft" cx={x + (i % 2 ? 3 : -3)} cy={y} rx="3.4" ry="2" transform={`rotate(${i % 2 ? 30 : -30} ${x + (i % 2 ? 3 : -3)} ${y})`} />
+        ))}
+        <path className="ai-o" d="M24 18h32v4c0 6-7 10-16 10s-16-4-16-10z" />
+        {[[30, 14], [36, 11], [42, 10], [48, 12], [53, 15], [26, 16]].map(([x, y], i) => (
+          <ellipse key={`m${i}`} className="ai-a-soft" cx={x} cy={y} rx="4" ry="2.4" transform={`rotate(${(i - 3) * 14} ${x} ${y})`} />
+        ))}
+      </>
+    ),
     wallClock: (
       <>
         <path className="ai-fd" d="M6 4v64" />

@@ -510,6 +510,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'wallPlant':
+      return <WallPlant w={w} d={d} h={h} color={color} />;
     case 'wallClock':
       return <WallClock w={w} d={d} h={h} color={color} />;
     case 'toilet':
@@ -920,6 +922,104 @@ function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y:
         </mesh>
       ))}
       <Box s={[w * 0.8, h * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
+    </group>
+  );
+}
+
+const LEAF_GREENS = ['#3f7a3a', '#4f8f43', '#2f6630', '#6aa451', '#86b85f'];
+
+function seeded(seed: number) {
+  let x = seed >>> 0 || 1;
+  return () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return (x >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Wall planter with a trailing plant (original, fixed seed so it looks the
+ * same every time): a half-round ceramic pot fixed to the wall near the top,
+ * a mound of leaves over it and vines with leaves hanging down to the bottom
+ * of the item. Everything stays inside w × d × h; back against the wall at -d/2.
+ */
+function WallPlant({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const parts = useMemo(() => {
+    const r = seeded(20261207);
+    const mound = Math.min(0.12, h * 0.18);
+    const potH = Math.min(0.15, h * 0.22);
+    const potTop = h - mound;
+    const potW = Math.min(w * 0.7, 0.3);
+    const potD = d * 0.9;
+    const back = -d / 2;
+    type Leaf = { p: [number, number, number]; rot: [number, number, number]; s: number; c: number };
+    const leaves: Leaf[] = [];
+    const leaf = (x: number, y: number, z: number, s: number) =>
+      leaves.push({ p: [x, y, z], rot: [(r() - 0.5) * 1.6, r() * Math.PI * 2, (r() - 0.5) * 1.6], s, c: Math.floor(r() * LEAF_GREENS.length) });
+    // mound: leaves on a half-dome over the pot
+    for (let i = 0; i < 46; i++) {
+      const a = r() * Math.PI;
+      const rr = Math.sqrt(r());
+      const x = Math.cos(a) * rr * (potW / 2) * 1.15;
+      const z = back + Math.sin(a) * rr * potD * 1.05;
+      const y = potTop + (1 - rr * rr) * mound * 0.75 + r() * mound * 0.2;
+      leaf(Math.max(-w / 2 + 0.03, Math.min(w / 2 - 0.03, x)), Math.min(h - 0.02, y), Math.min(d / 2 - 0.02, z), 0.9 + r() * 0.4);
+    }
+    // vines: from the pot's front rim down towards the floor of the item
+    const vines: THREE.CatmullRomCurve3[] = [];
+    const nVines = 6;
+    for (let i = 0; i < nVines; i++) {
+      const t = (i + 0.5) / nVines;
+      const a = Math.PI * (0.12 + t * 0.76);
+      const x0 = Math.cos(a) * potW * 0.45;
+      const z0 = back + Math.sin(a) * potD * 0.95;
+      const len = (potTop - potH * 0.3) * (0.45 + r() * 0.55);
+      const sway = (r() - 0.5) * w * 0.35;
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 6; k++) {
+        const f = k / 6;
+        const x = Math.max(-w / 2 + 0.02, Math.min(w / 2 - 0.02, x0 * (1 + f * 0.3) + sway * f * f + Math.sin(f * 5 + i) * 0.015));
+        const z = Math.max(back + 0.02, Math.min(d / 2 - 0.02, z0 + 0.02 * Math.sin(f * 3 + i) - f * 0.02));
+        pts.push(new THREE.Vector3(x, potTop - potH * 0.3 - f * len, z));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      vines.push(curve);
+      const nl = Math.round(len / 0.045);
+      for (let k = 1; k <= nl; k++) {
+        const p = curve.getPoint(k / nl);
+        const side = k % 2 === 0 ? 1 : -1;
+        leaf(p.x + side * 0.018, p.y, Math.min(d / 2 - 0.015, p.z + 0.01), 0.85 - (k / nl) * 0.35 + r() * 0.15);
+      }
+    }
+    return { leaves, vines, potH, potTop, potW, potD, back };
+  }, [w, d, h]);
+  const stems = useMemo(() => parts.vines.map((c) => new THREE.TubeGeometry(c, 24, 0.0025, 5, false)), [parts]);
+  useEffect(() => () => stems.forEach((g) => g.dispose()), [stems]);
+  const { leaves, potH, potTop, potW, potD, back } = parts;
+  const potMat = stdMaterial(color, 0.45, 0, { side: THREE.DoubleSide });
+  const stemMat = stdMaterial('#4d6b33', 0.7);
+  return (
+    <group>
+      {/* wall plate and half-round pot */}
+      <Box s={[potW * 0.6, potH * 0.9, 0.008]} p={[0, potTop - potH / 2, back + 0.004]} c={color} rough={0.5} />
+      <mesh position={[0, potTop - potH / 2, back]} scale={[potW / 2, 1, potD]} castShadow receiveShadow material={potMat}>
+        <cylinderGeometry args={[1, 0.8, potH, 32, 1, true, -Math.PI / 2, Math.PI]} />
+      </mesh>
+      <mesh position={[0, potTop - 0.012, back]} rotation-x={-Math.PI / 2} scale={[potW / 2 - 0.006, potD - 0.006, 1]} material={stdMaterial('#3b2d22', 0.95)}>
+        <circleGeometry args={[1, 32, Math.PI, Math.PI]} />
+      </mesh>
+      <mesh position={[0, potTop - potH, back]} rotation-x={Math.PI / 2} scale={[(potW / 2) * 0.8, potD * 0.8, 1]} material={potMat}>
+        <circleGeometry args={[1, 32, 0, Math.PI]} />
+      </mesh>
+      {stems.map((g, i) => (
+        <mesh key={i} geometry={g} material={stemMat} castShadow />
+      ))}
+      {leaves.map((l, i) => (
+        <mesh key={i} position={l.p} rotation={l.rot} scale={[0.026 * l.s, 0.006 * l.s, 0.04 * l.s]} castShadow material={stdMaterial(LEAF_GREENS[l.c], 0.55)}>
+          <sphereGeometry args={[1, 10, 6]} />
+        </mesh>
+      ))}
     </group>
   );
 }

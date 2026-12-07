@@ -60,4 +60,10 @@ describe('appliances', () => {
     expect(c!.dims.width).toBe(c!.dims.height);
     expect(isOtherGroup(c)).toBe(true);
   });
+
+  it('offers a hanging wall planter in 墙上装饰', () => {
+    const p = applianceDef('wall-plant');
+    expect(p).toMatchObject({ kind: 'wallPlant', group: 'wallDecor' });
+    expect(p!.elevation).toBeGreaterThan(0.5);
+  });
 });
