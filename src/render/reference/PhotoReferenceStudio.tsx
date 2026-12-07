@@ -102,6 +102,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [segModel, setSegModel] = useState(SEG_MODELS[0].id);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [showSegments, setShowSegments] = useState(true);
+  const [showBindings, setShowBindings] = useState(() => localStorage.getItem('ref-show-bindings') !== '0');
   const [suggest, setSuggest] = useState<Suggestion[]>([]);
   const [autoBind, setAutoBind] = useState(() => localStorage.getItem('ref-auto-bind') !== '0');
   const [autoNote, setAutoNote] = useState<string | null>(null);
@@ -227,7 +228,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (view?.kind === 'photo' && photo) {
       if (showSegments)
         for (const s of segments) paintMask(ctx, { data: s.mask, width: pixels.width, height: pixels.height }, s.region ? LABEL_COLOR[s.region] : '#888888', 0.28, false);
-      for (const b of ref.bindings) {
+      for (const b of showBindings ? ref.bindings : []) {
         if (b.photoId !== photo.id) continue;
         const m = masks.get(b.maskKey);
         if (m) paintMask(ctx, m, LABEL_COLOR[b.label], b.enabled ? 0.38 : 0.12);
@@ -266,7 +267,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       for (const [x, y] of poly) ctx.fillRect(x - 3, y - 3, 6, 6);
     }
     ctx.restore();
-  }, [bitmap, pixels, segments, showSegments, ref.bindings, ref.light, masks, draft, drag, poly, view, photo]);
+  }, [bitmap, pixels, segments, showSegments, showBindings, ref.bindings, ref.light, masks, draft, drag, poly, view, photo]);
 
   const at = (e: React.PointerEvent | React.MouseEvent): [number, number] => {
     const c = canvasRef.current!;
@@ -723,6 +724,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               {poly.length >= 3 && <button className="small-btn" onClick={closePolygon}>闭合多边形</button>}
               {(draft || poly.length > 0) && <button className="small-btn" onClick={() => { setDraft(null); setPoly([]); }}>清除选区</button>}
               <label className="check small"><input type="checkbox" checked={showSegments} onChange={(e) => setShowSegments(e.target.checked)} />显示 AI 分割</label>
+              <label className="check small" title="在照片上显示已绑定的区域；隐藏只影响显示，绑定和渲染效果不变">
+                <input type="checkbox" checked={showBindings} onChange={(e) => { setShowBindings(e.target.checked); localStorage.setItem('ref-show-bindings', e.target.checked ? '1' : '0'); }} />
+                显示已绑定区域
+              </label>
             </div>
           )}
           {view?.kind === 'source' && <div className="refstudio-tools muted small">单击 Source Render 上的家具、地板或墙体，把它设为绑定目标{picked ? `（已选：${picked}）` : ''}</div>}
