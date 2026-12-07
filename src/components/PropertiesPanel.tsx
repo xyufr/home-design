@@ -48,7 +48,7 @@ export const PropertiesPanel = memo(function PropertiesPanel({ collapsed, onColl
     : s.selection?.kind === 'opening' ? s.scene.openings.find((o) => o.id === s.selection!.id)
     : undefined,
   );
-  const count = useScene((s) => s.scene.furniture.length);
+  const count = useScene((s) => s.scene.furniture.length + s.scene.openings.length);
 
   const [tab, setTab] = useState<'props' | 'placed'>('props');
   const t = useT();

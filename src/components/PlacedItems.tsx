@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { applianceDef, isOtherGroup, itemName } from '../lib/appliances';
 import { formatArticle } from '../lib/catalog';
-import type { FurnitureItem } from '../types/scene';
+import type { FurnitureItem, Opening } from '../types/scene';
+import { openingStyle, styleDef } from '../lib/openingStyles';
+import { OpeningThumb } from './OpeningPalette';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
 import { useRuntime } from '../store/runtimeStore';
 import { ApplianceIcon } from './ApplianceLibrary';
@@ -28,6 +30,8 @@ const GROUPS = ['furniture', 'appliance', 'other'] as const;
  */
 export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const furniture = useScene((s) => s.scene.furniture);
+  const openings = useScene((s) => s.scene.openings);
+  const hasWalls = useScene((s) => s.scene.walls.length > 0);
   const walls = useScene((s) => s.scene.walls);
   const roomMeta = useScene((s) => s.scene.rooms);
   const selection = useScene((s) => s.selection);
@@ -71,12 +75,13 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
     st.deleteSelection();
   };
 
-  if (!furniture.length) {
+  if (!furniture.length && !openings.length && !hasWalls) {
     return <div className="placed-empty muted small">{t('placed.empty')}</div>;
   }
 
   return (
     <div className="placed">
+      {!furniture.length && <div className="placed-empty muted small">{t('placed.empty')}</div>}
       {groups.map((g) => (
         <section key={g.id} className={`placed-group${g.room?.locked ? ' locked' : ''}${g.room && highlight === g.room.index ? ' highlighted' : ''}`}>
           <h3>
@@ -118,8 +123,8 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                 {g.label}
               </span>
             )}{' '}
-            <span className="muted">
-              {g.items.length}
+            <span className="muted placed-stats">
+              : {g.items.length}
               {g.room ? ` · ${g.room.area.toFixed(1)} m²` : ''}
             </span>
             {g.room && editing !== g.room.index && (
@@ -201,7 +206,112 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
           </ul>}
         </section>
       ))}
+      {(openings.length > 0 || hasWalls) && <OpeningGroup openings={openings} onEdit={onEdit} />}
     </div>
+  );
+}
+
+const OPENINGS_GROUP = 'openings';
+
+/**
+ * The 墙体 group: every door and window in the walls, doors first. Its lock
+ * (锁定墙体) freezes the walls, doors and windows.
+ */
+function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () => void }) {
+  const t = useT();
+  useLang(); // style labels follow the UI language
+  const selection = useScene((s) => s.selection);
+  const folded = useRuntime((s) => !!s.collapsedGroups[OPENINGS_GROUP]);
+  const locked = useScene((s) => !!s.scene.settings.lockWalls);
+  const sorted = useMemo(
+    () => [...openings].sort((a, b) => (a.type === b.type ? 0 : a.type === 'door' ? -1 : 1)),
+    [openings],
+  );
+  const select = (o: Opening) => useScene.getState().select({ kind: 'opening', id: o.id });
+  const doors = openings.filter((o) => o.type === 'door').length;
+  const cm = (m: number) => Math.round(m * 100);
+
+  return (
+    <section className={`placed-group${locked ? ' locked' : ''}`}>
+      <h3>
+        <button
+          className="icon-btn group-fold"
+          aria-expanded={!folded}
+          title={folded ? t('placed.expand') : t('placed.collapse')}
+          onClick={() => useRuntime.getState().toggleGroup(OPENINGS_GROUP)}
+        >
+          {folded ? '▸' : '▾'}
+        </button>
+        <span>{t('placed.group.walls')}</span>{' '}
+        <span className="muted placed-stats">: {t('placed.openingsCount', { doors, windows: openings.length - doors })}</span>
+        <button
+          className={`icon-btn room-lock${locked ? ' on' : ''}`}
+          aria-pressed={locked}
+          title={locked ? t('placed.wallsLockedTitle') : t('placed.wallsLockTitle')}
+          onClick={() => useScene.getState().updateSettings({ lockWalls: !locked })}
+        >
+          <LockIcon open={!locked} />
+        </button>
+      </h3>
+      {!folded && (
+        <ul>
+          {sorted.map((o) => {
+            const active = !locked && selection?.kind === 'opening' && selection.id === o.id;
+            return (
+              <li
+                key={o.id}
+                className={`placed-row${active ? ' active' : ''}`}
+                onClick={locked ? undefined : () => select(o)}
+                onDoubleClick={
+                  locked
+                    ? undefined
+                    : () => {
+                        select(o);
+                        onEdit();
+                      }
+                }
+                title={locked ? t('placed.wallsRowLocked') : t('placed.rowTitle')}
+              >
+                <span className="placed-icon">
+                  <OpeningThumb style={openingStyle(o)} />
+                </span>
+                <span className="placed-text">
+                  <b>{styleDef(openingStyle(o)).label}</b>
+                  <small>
+                    {cm(o.width)}×{cm(o.height)} cm
+                    {o.type === 'window' ? ` · ${t('placed.sill', { n: cm(o.sill) })}` : ''}
+                  </small>
+                </span>
+                {!locked && <span className="placed-actions">
+                  <button
+                    className="icon-btn"
+                    title={t('placed.edit')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      select(o);
+                      onEdit();
+                    }}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    className="icon-btn danger"
+                    title={t('placed.delete')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      select(o);
+                      useScene.getState().deleteSelection();
+                    }}
+                  >
+                    🗑
+                  </button>
+                </span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

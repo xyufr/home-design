@@ -147,6 +147,10 @@ export const useScene = create<SceneState>((set, get) => {
     }));
   };
 
+  /** 锁定墙体 is on: structure edits are refused */
+  const wallsLocked = () => !!get().scene.settings.lockWalls;
+  const isStructure = (sel: Selection) => sel?.kind === 'wall' || sel?.kind === 'opening';
+
   return {
     scene: createEmptyScene(),
     selection: null,
@@ -167,6 +171,7 @@ export const useScene = create<SceneState>((set, get) => {
         const f = scene.furniture.find((x) => x.id === selection.id);
         if (f && inLockedRoom(scene, f.position)) return;
       }
+      if (isStructure(selection) && wallsLocked()) return;
       set({ selection });
     },
     loadScene: (scene) =>
@@ -194,7 +199,10 @@ export const useScene = create<SceneState>((set, get) => {
       set({ scene: next, past: [...past, scene], future: future.slice(1), dirty: true, collisions: computeCollisions(next) });
     },
 
-    updateSettings: (p) => commit((s) => ({ ...s, settings: { ...s.settings, ...p } })),
+    updateSettings: (p) => {
+      commit((s) => ({ ...s, settings: { ...s.settings, ...p } }));
+      if (p.lockWalls && isStructure(get().selection)) set({ selection: null });
+    },
     setRenderSettings: (studio) => commit((s) => ({ ...s, render: { ...s.render, studio } }), false),
     setReferenceSettings: (reference) => commit((s) => ({ ...s, render: { ...s.render, reference } }), false),
     rename: (name) => commit((s) => ({ ...s, name })),
@@ -203,12 +211,15 @@ export const useScene = create<SceneState>((set, get) => {
       commit((s) => (s.background ? { ...s, background: { ...s.background, ...p } } : s)),
 
     addWall: (a, b) => {
+      if (wallsLocked()) return '';
       const id = nanoid(8);
       commit((s) => ({ ...s, walls: [...s.walls, { id, a, b, thickness: s.settings.defaultWallThickness }] }));
       return id;
     },
     updateWall: (id, p, opts) =>
-      commit(
+      wallsLocked()
+        ? undefined
+        : commit(
         (s) => ({
           ...s,
           walls: s.walls.map((w) => (w.id === id ? { ...w, ...p } : w)),
@@ -221,7 +232,9 @@ export const useScene = create<SceneState>((set, get) => {
         opts?.history ?? true,
       ),
     moveWallEndpoint: (id, end, p) =>
-      commit((s) => {
+      wallsLocked()
+        ? undefined
+        : commit((s) => {
         const w = s.walls.find((x) => x.id === id);
         if (!w) return s;
         const old = w[end];
@@ -236,6 +249,7 @@ export const useScene = create<SceneState>((set, get) => {
       }, false),
 
     setStructure: (walls, openings) => {
+      if (wallsLocked()) return;
       commit((s) => ({
         ...s,
         walls,
@@ -246,12 +260,15 @@ export const useScene = create<SceneState>((set, get) => {
       set({ selection: null });
     },
     addOpening: (o) => {
+      if (wallsLocked()) return '';
       const id = nanoid(8);
       commit((s) => ({ ...s, openings: [...s.openings, { ...o, id }] }));
       return id;
     },
     updateOpening: (id, p, opts) =>
-      commit(
+      wallsLocked()
+        ? undefined
+        : commit(
         (s) => ({
           ...s,
           openings: s.openings.map((o) => {
@@ -348,7 +365,7 @@ export const useScene = create<SceneState>((set, get) => {
     },
     deleteSelection: () => {
       const { selection } = get();
-      if (!selection) return;
+      if (!selection || (isStructure(selection) && wallsLocked())) return;
       commit((s) => {
         if (selection.kind === 'furniture') return { ...s, furniture: s.furniture.filter((f) => f.id !== selection.id) };
         if (selection.kind === 'opening') return { ...s, openings: s.openings.filter((o) => o.id !== selection.id) };

@@ -129,6 +129,8 @@ export interface SceneSettings {
   preventCollisions: boolean;
   /** if true, collisions are neither shown (no red outlines or warnings) nor blocked; undefined = off */
   ignoreCollisions?: boolean;
+  /** 锁定墙体: walls, doors and windows can't be selected, moved, added or changed; undefined = off */
+  lockWalls?: boolean;
   /** furniture may not cut into walls or leave the indoors; undefined = on */
   keepInsideWalls?: boolean;
   /**

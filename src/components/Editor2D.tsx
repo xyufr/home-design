@@ -112,6 +112,7 @@ export const Editor2D = memo(function Editor2D() {
   const defaultWallThickness = useScene((s) => s.scene.settings.defaultWallThickness);
   const tool = useScene((s) => s.tool);
   const selection = useScene((s) => s.selection);
+  const wallsLocked = useScene((s) => !!s.scene.settings.lockWalls);
   const collisions = useScene((s) => s.collisions);
   // lang: default room names are in the UI language
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -418,7 +419,7 @@ export const Editor2D = memo(function Editor2D() {
           ))}
           {openings.map((o) => {
             const w = wallById.get(o.wallId);
-            return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select'} /> : null;
+            return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select' && !wallsLocked} /> : null;
           })}
           {furniture.map((f) => (
             <FurnitureShape

@@ -233,9 +233,9 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
   }, [wall]);
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (ghost || e.button !== 0) return;
-    e.stopPropagation();
     const st = useScene.getState();
+    if (ghost || e.button !== 0 || st.scene.settings.lockWalls) return;
+    e.stopPropagation();
     st.select({ kind: 'opening', id: o.id });
     if (st.viewMode === 'walk' || st.tool !== 'select') return;
     st.checkpoint();

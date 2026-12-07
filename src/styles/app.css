@@ -360,6 +360,7 @@ body.split-dragging .pane { pointer-events: none; }
 .placed-group.highlighted h3 .room-label { background: #dcebf8; color: var(--blue); }
 .placed-group h3 .room-label { cursor: pointer; padding: 1px 4px; margin-left: -4px; border-radius: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .placed-group h3 .room-name { font: inherit; font-weight: 700; padding: 1px 4px; width: 9em; }
+.placed-group h3 .placed-stats { text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .placed-group h3 .group-fold { width: 18px; height: 22px; padding: 0; margin-left: -6px; color: var(--muted); font-size: 11px; }
 .placed-group h3 .room-edit { width: 22px; height: 22px; padding: 0; opacity: .35; font-size: 12px; }
 .placed-group h3:hover .room-edit { opacity: .8; }
@@ -374,6 +375,7 @@ body.split-dragging .pane { pointer-events: none; }
 .placed-row.active { background: #eaf1f8; border-left-color: var(--blue); }
 .placed-icon { flex: none; width: 34px; height: 34px; border-radius: 4px; background: #f5f5f3; display: grid; place-items: center; color: #4a6a8a; }
 .placed-icon .product-icon { width: 80%; filter: none; }
+.placed-icon .opening-thumb { width: 84%; height: 84%; }
 .placed-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .placed-text b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .placed-text small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
