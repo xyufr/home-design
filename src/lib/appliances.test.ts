@@ -53,4 +53,11 @@ describe('appliances', () => {
     expect(m!.type).toMatch(/mirror/i);
     expect(m!.dims.depth).toBeLessThan(0.03);
   });
+
+  it('offers a round wall clock in 墙上装饰', () => {
+    const c = applianceDef('wall-clock');
+    expect(c).toMatchObject({ kind: 'wallClock', group: 'wallDecor' });
+    expect(c!.dims.width).toBe(c!.dims.height);
+    expect(isOtherGroup(c)).toBe(true);
+  });
 });

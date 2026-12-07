@@ -350,6 +350,20 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         {glare('M30 60l14-18M36 62l12-15')}
       </>
     ),
+    wallClock: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <circle className="ai-o" cx="42" cy="36" r="25" />
+        <circle className="ai-p" cx="42" cy="36" r="20" />
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * Math.PI * 2;
+          const r0 = i % 3 === 0 ? 14.5 : 16.5;
+          return <path key={i} className="ai-l" d={`M${42 + Math.sin(a) * r0} ${36 - Math.cos(a) * r0}L${42 + Math.sin(a) * 18.5} ${36 - Math.cos(a) * 18.5}`} />;
+        })}
+        <path className="ai-k" d="M42 36l-8-6M42 36l9-11" />
+        <circle className="ai-a" cx="42" cy="36" r="1.8" />
+      </>
+    ),
     bathtub: (
       <>
         {shadow(34, 64)}

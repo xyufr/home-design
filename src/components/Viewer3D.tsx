@@ -16,6 +16,7 @@ import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
 import { applianceDef, cabinetDoors, shelfCount } from '../lib/appliances';
+import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
@@ -583,21 +584,44 @@ const Wall3D = memo(function Wall3D({
   );
 });
 
-/** generic white mattress resting on a bed deck (see lib/bedMattress) */
+/** generic quilted mattress resting on a bed deck (see lib/bedMattress) */
 function Mattress({ deck, id }: { deck: { x: number; z: number; width: number; depth: number; y: number }; id: string }) {
   const t = MATTRESS_THICKNESS;
   const band = 0.035;
-  const bodyMat = stdMaterial('#f4f2ed', 0.95);
+  const { width: w, depth: d } = deck;
+  // box faces map UVs 0–1 each: one texture per face size keeps the pattern
+  // at its real scale (order: +x, -x, +y, -y, +z, -z)
+  const faces = useMemo(() => {
+    const make = (u: number, v: number, top: boolean) => {
+      const map = mattressTexture().clone();
+      map.repeat.set(u / MATTRESS_TILE, v / MATTRESS_TILE);
+      map.needsUpdate = true;
+      return new THREE.MeshStandardMaterial({ map, roughness: 0.95, color: top ? '#ffffff' : '#f3f1ec' });
+    };
+    const side = make(d, t, false);
+    const end = make(w, t, false);
+    const top = make(w, d, true);
+    return [side, side, top, top, end, end];
+  }, [w, d, t]);
+  useEffect(
+    () => () => {
+      for (const m of new Set(faces)) {
+        m.map?.dispose();
+        m.dispose();
+      }
+    },
+    [faces],
+  );
   const pipeMat = stdMaterial('#dcd8cf', 0.9);
   return (
     <group position={[deck.x, deck.y, deck.z]} userData={{ furnitureId: id }}>
-      <mesh position={[0, t / 2, 0]} castShadow receiveShadow material={bodyMat}>
-        <boxGeometry args={[deck.width, t, deck.depth]} />
+      <mesh position={[0, t / 2, 0]} castShadow receiveShadow material={faces}>
+        <boxGeometry args={[w, t, d]} />
       </mesh>
       {/* piped edges top and bottom */}
       {[band / 2, t - band / 2].map((y) => (
         <mesh key={y} position={[0, y, 0]} material={pipeMat}>
-          <boxGeometry args={[deck.width + 0.006, 0.008, deck.depth + 0.006]} />
+          <boxGeometry args={[w + 0.006, 0.008, d + 0.006]} />
         </mesh>
       ))}
     </group>

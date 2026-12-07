@@ -5,6 +5,7 @@ import { floralTexture, TILE_H, TILE_W } from '../lib/floralTexture';
 import { BIRCH_TILE, birchTexture } from '../lib/birchTexture';
 import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import { paintingTexture } from '../lib/paintingTexture';
+import { mirrorTexture } from '../lib/mirrorTexture';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import type { ApplianceKind } from '../lib/appliances';
 import type { Dimensions } from '../types/scene';
@@ -496,28 +497,21 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     case 'pictureFrame':
       return <Painting w={w} d={d} h={h} color={color} />;
     case 'wallMirror': {
-      // frameless mirror tiles stacked flush, a hairline gap between them,
-      // 6 mm glass held off the wall by a dark mounting pad; a plain silver
-      // face with no reflected content (low metalness: the live view has no
-      // environment map, the photoreal renderer reads 'mirror' as chrome)
+      // frameless mirror tiles stacked flush with a hairline gap, each held
+      // off the wall by a dark mounting pad (see MirrorTile)
       const n = Math.max(1, Math.round(h / w));
       const gap = 0.003;
       const th = (h - gap * (n - 1)) / n;
-      const glassT = Math.min(0.006, d / 2);
-      const glass = stdMaterial(color, 0.08, 0.35, { emissive: '#c3cbcf', emissiveIntensity: 0.22 });
       return (
         <group>
           {Array.from({ length: n }, (_, i) => (
-            <group key={i} position={[0, th / 2 + i * (th + gap), 0]}>
-              <mesh position={[0, 0, d / 2 - glassT / 2]} castShadow receiveShadow material={glass}>
-                <boxGeometry args={[w, th, glassT]} />
-              </mesh>
-              <Box s={[w * 0.8, th * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
-            </group>
+            <MirrorTile key={i} w={w} h={th} d={d} y={th / 2 + i * (th + gap)} color={color} />
           ))}
         </group>
       );
     }
+    case 'wallClock':
+      return <WallClock w={w} d={d} h={h} color={color} />;
     case 'toilet':
       return <Toilet w={w} d={d} h={h} color={color} />;
     case 'vanity':
@@ -837,6 +831,95 @@ function Painting({ w, d, h, color }: { w: number; d: number; h: number; color: 
         {/* faint self-light keeps the colours from going muddy on a wall in shade */}
         <meshStandardMaterial map={map} roughness={0.8} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.1} />
       </mesh>
+    </group>
+  );
+}
+
+/**
+ * Round wall clock: a rim in the item colour round a white face with hour
+ * marks and hands at ten past ten. Width and height set the two diameters
+ * (equal for a round clock); depth is its thickness off the wall.
+ */
+function WallClock({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const r = 0.5;
+  const rimT = 0.045;
+  const faceZ = d / 2 + 0.001;
+  const ink = basicMaterial('#26282b');
+  const hand = (len: number, wid: number, angle: number, z: number, c = '#26282b') => (
+    <mesh position={[(Math.sin(angle) * len * w) / 2, (Math.cos(angle) * len * h) / 2, z]} rotation-z={-angle} material={basicMaterial(c)}>
+      <boxGeometry args={[wid * w, len * h, 0.002]} />
+    </mesh>
+  );
+  return (
+    <group position={[0, h / 2, 0]}>
+      <group scale={[w, h, 1]}>
+        {/* rim, axis turned to face +z */}
+        <mesh rotation-x={Math.PI / 2} castShadow receiveShadow material={stdMaterial(color, 0.4, 0.3)}>
+          <cylinderGeometry args={[r, r, d, 64]} />
+        </mesh>
+        <mesh position={[0, 0, faceZ]} material={stdMaterial('#f7f6f2', 0.6, 0, { emissive: '#ffffff', emissiveIntensity: 0.08 })}>
+          <circleGeometry args={[r - rimT, 64]} />
+        </mesh>
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * Math.PI * 2;
+          const big = i % 3 === 0;
+          const len = big ? 0.09 : 0.05;
+          const rr = r - rimT - 0.03 - len / 2;
+          return (
+            <mesh key={i} position={[Math.sin(a) * rr, Math.cos(a) * rr, faceZ + 0.001]} rotation-z={-a} material={ink}>
+              <planeGeometry args={[big ? 0.024 : 0.012, len]} />
+            </mesh>
+          );
+        })}
+      </group>
+      {/* hands at 10:10 (hour, minute) and a red second hand */}
+      {hand(0.42, 0.03, (-55 / 360) * Math.PI * 2, faceZ + 0.003)}
+      {hand(0.66, 0.022, (60 / 360) * Math.PI * 2, faceZ + 0.005)}
+      {hand(0.72, 0.008, (200 / 360) * Math.PI * 2, faceZ + 0.007, '#c0392b')}
+      <mesh position={[0, 0, faceZ + 0.009]} rotation-x={Math.PI / 2} material={basicMaterial('#26282b')}>
+        <cylinderGeometry args={[Math.min(w, h) * 0.025, Math.min(w, h) * 0.025, 0.004, 20]} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * One mirror tile: 6 mm glass with a polished bevel round its face (a thin
+ * light rim and the faint green of the glass edge), its face a silver sheen
+ * with soft glare and no reflected content. Low metalness and a little
+ * self-light, as the live view has no environment map to reflect; the
+ * photoreal renderer reads the item's 'mirror' type as chrome.
+ */
+function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y: number; color: string }) {
+  const map = mirrorTexture();
+  const glassT = Math.min(0.006, d / 2);
+  const bevel = Math.min(0.012, w * 0.03, h * 0.03);
+  const z = d / 2 - glassT / 2;
+  const edge = stdMaterial('#b9d0c6', 0.15, 0.1);
+  const rim = stdMaterial('#f4f8f9', 0.12, 0.2, { emissive: '#ffffff', emissiveIntensity: 0.12 });
+  return (
+    <group position={[0, y, 0]}>
+      {/* glass body: its sides show the green glass edge */}
+      <mesh position={[0, 0, z]} castShadow receiveShadow material={edge}>
+        <boxGeometry args={[w, h, glassT]} />
+      </mesh>
+      {/* silvered face */}
+      <mesh position={[0, 0, d / 2 + 0.0006]}>
+        <planeGeometry args={[w - bevel * 2, h - bevel * 2]} />
+        <meshStandardMaterial map={map} color={color} roughness={0.06} metalness={0.3} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.28} />
+      </mesh>
+      {/* polished bevel: four light strips round the face */}
+      {[-1, 1].map((sy) => (
+        <mesh key={`h${sy}`} position={[0, sy * (h / 2 - bevel / 2), d / 2 + 0.0004]} material={rim}>
+          <planeGeometry args={[w, bevel]} />
+        </mesh>
+      ))}
+      {[-1, 1].map((sx) => (
+        <mesh key={`v${sx}`} position={[sx * (w / 2 - bevel / 2), 0, d / 2 + 0.0004]} material={rim}>
+          <planeGeometry args={[bevel, h - bevel * 2]} />
+        </mesh>
+      ))}
+      <Box s={[w * 0.8, h * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
     </group>
   );
 }
