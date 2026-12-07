@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
+import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdlib';
 import { fitInsideWalls, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
@@ -1105,6 +1106,9 @@ function fitDimsToModel(id: string, m: { width: number; depth: number; height: n
   );
 }
 
+/** Chrome blocks re-locking the pointer for ~1 s after the user presses Esc. */
+const RELOCK_COOLDOWN_MS = 1300;
+
 function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) {
   const keys = useRef<Record<string, boolean>>({});
   const camRef = useRef<THREE.PerspectiveCamera>(null);
@@ -1141,6 +1145,44 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
     };
   }, [invalidate]);
   useEffect(() => () => onLockChange(false), [onLockChange]);
+
+  // Click the view to look around. After Esc, Chrome refuses a new lock for
+  // about a second; asking anyway logs an error and rejects the promise
+  // uncaught, so clicks in that window are skipped and any refusal is caught.
+  const ctlRef = useRef<PointerLockControlsImpl>(null);
+  const canvas = useThree((s) => s.gl.domElement);
+  // drei rebuilds its controls when the default camera changes (our walk camera
+  // mounting), so re-run with it to reach the current instance
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    // the element drei locks (r3f's event target, which wraps the canvas)
+    const ctl = ctlRef.current;
+    const target = ctl?.domElement ?? canvas;
+    // three-stdlib logs every refusal as an error; a refused lock just leaves
+    // the "click to look" hint up, so drop that listener
+    if (ctl) document.removeEventListener('pointerlockerror', (ctl as unknown as { onPointerlockError: () => void }).onPointerlockError);
+    let unlockedAt = -Infinity;
+    const onChange = () => {
+      if (!document.pointerLockElement) unlockedAt = performance.now();
+    };
+    const onClick = () => {
+      const el = ctlRef.current?.domElement;
+      if (!el || document.pointerLockElement === el) return;
+      if (performance.now() - unlockedAt < RELOCK_COOLDOWN_MS) return;
+      try {
+        const req = el.requestPointerLock() as unknown as Promise<void> | undefined;
+        req?.catch?.(() => {});
+      } catch {
+        /* refused: the hint still says to click, so the next click retries */
+      }
+    };
+    document.addEventListener('pointerlockchange', onChange);
+    target.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('pointerlockchange', onChange);
+      target.removeEventListener('click', onClick);
+    };
+  }, [canvas, camera]);
 
   // wall pieces and furniture that block walking; doors leave a gap, window sills block
   const walls = useScene((s) => s.scene.walls);
@@ -1187,7 +1229,15 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
   return (
     <>
       <PerspectiveCamera key="walk" ref={camRef} makeDefault fov={70} near={0.05} far={200} />
-      <PointerLockControls onLock={() => onLockChange(true)} onUnlock={() => onLockChange(false)} onChange={() => invalidate()} />
+      {/* no selector match: drei's own document-wide click → lock() is off; the
+          canvas click below locks instead, safely */}
+      <PointerLockControls
+        ref={ctlRef}
+        selector="#walk-no-auto-lock"
+        onLock={() => onLockChange(true)}
+        onUnlock={() => onLockChange(false)}
+        onChange={() => invalidate()}
+      />
     </>
   );
 }
