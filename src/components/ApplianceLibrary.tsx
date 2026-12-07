@@ -73,237 +73,309 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
   );
 }
 
-/** front-view line art of each appliance (original drawings) */
+/**
+ * Front-view icons of each appliance and fitting (original drawings).
+ * One style for the 家电 and 其他 tabs: a 2.4 outline and 1.6 detail stroke on
+ * an 80×72 grid, white bodies, a pale blue panel tint, glass, one blue accent
+ * and a warm accent for heat, plus a soft floor shadow for free-standing items.
+ * Colours live in app.css (.appliance-icon) so the palette stays in one place.
+ */
 export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
-  const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
-  const thin = { ...p, strokeWidth: 1.6 };
+  const shadow = (rx: number, cy = 67) => <ellipse className="ai-sh" cx="40" cy={cy} rx={rx} ry="2.6" />;
+  const glare = (d: string) => <path className="ai-hl" d={d} />;
   const shapes: Record<ApplianceKind, React.ReactNode> = {
     tv: (
       <>
-        <rect x="8" y="12" width="64" height="38" rx="2" {...p} />
-        <rect x="12" y="16" width="56" height="30" {...thin} />
-        <path d="M22 50l-4 8M58 50l4 8" {...p} />
+        {shadow(18, 65)}
+        <rect className="ai-p" x="37" y="50" width="6" height="8" />
+        <rect className="ai-o" x="25" y="58" width="30" height="4" rx="2" />
+        <rect className="ai-o" x="7" y="10" width="66" height="41" rx="3" />
+        <rect className="ai-g" x="11" y="14" width="58" height="32" rx="1" />
+        {glare('M18 40l12-20M24 40l8-13')}
       </>
     ),
     tvWall: (
       <>
-        <path d="M6 8v56" {...thin} strokeDasharray="3 3" />
-        <rect x="12" y="14" width="62" height="38" rx="1.5" {...p} />
-        <rect x="16" y="18" width="54" height="30" {...thin} />
+        <path className="ai-fd" d="M6 4v64" />
+        <rect className="ai-o" x="12" y="13" width="62" height="41" rx="3" />
+        <rect className="ai-g" x="16" y="17" width="54" height="32" rx="1" />
+        {glare('M23 43l12-20M29 43l8-13')}
+        <circle className="ai-a" cx="43" cy="51.5" r="1.2" />
       </>
     ),
     robot: (
       <>
-        <ellipse cx="40" cy="42" rx="26" ry="12" {...p} />
-        <path d="M14 42v6c0 6.6 11.6 12 26 12s26-5.4 26-12v-6" {...p} />
-        <ellipse cx="40" cy="38" rx="6" ry="3" {...thin} />
+        {shadow(28, 58)}
+        <path className="ai-p" d="M12 38v7c0 6 12.5 11 28 11s28-5 28-11v-7" />
+        <ellipse className="ai-o" cx="40" cy="38" rx="28" ry="11" />
+        <ellipse className="ai-g" cx="40" cy="34.5" rx="8" ry="3.4" />
+        <path className="ai-la" d="M22 44c5 3 11 4 18 4s13-1 18-4" />
+        <circle className="ai-a" cx="40" cy="42" r="1.6" />
       </>
     ),
     fridge: (
       <>
-        <rect x="24" y="6" width="32" height="60" rx="2" {...p} />
-        <path d="M24 30h32M50 14v10M50 36v12" {...p} />
+        {shadow(20)}
+        <rect className="ai-o" x="23" y="5" width="34" height="61" rx="3" />
+        <path className="ai-k" d="M23 26h34M50 11v9M50 32v16" />
+        <rect className="ai-g" x="28" y="10" width="9" height="5" rx="1" />
+        <path className="ai-l" d="M23 60h34" />
       </>
     ),
     fridgeSxs: (
       <>
-        <rect x="18" y="6" width="44" height="60" rx="2" {...p} />
-        <path d="M40 6v60M36 22v22M44 22v22" {...p} />
-        <rect x="23" y="14" width="9" height="8" {...thin} />
+        {shadow(27)}
+        <rect className="ai-o" x="15" y="5" width="50" height="61" rx="3" />
+        <path className="ai-k" d="M40 5v61M35 22v20M45 22v20" />
+        <rect className="ai-g" x="20" y="14" width="10" height="13" rx="1.5" />
+        <path className="ai-l" d="M15 60h50" />
       </>
     ),
     washer: (
       <>
-        <rect x="18" y="8" width="44" height="58" rx="2" {...p} />
-        <path d="M18 18h44M44 13h12" {...p} />
-        <circle cx="24" cy="13" r="1.8" fill="currentColor" />
-        <circle cx="40" cy="42" r="14" {...p} />
-        <circle cx="40" cy="42" r="9" {...thin} />
+        {shadow(25)}
+        <rect className="ai-o" x="17" y="7" width="46" height="59" rx="3" />
+        <path className="ai-k" d="M17 19h46" />
+        <circle className="ai-a" cx="25" cy="13" r="2.4" />
+        <rect className="ai-g" x="40" y="10.5" width="16" height="5" rx="1" />
+        <circle className="ai-p" cx="40" cy="42" r="15" />
+        <circle className="ai-g" cx="40" cy="42" r="10" />
+        {glare('M34 38a8 8 0 0 1 6-5')}
       </>
     ),
     dryer: (
       <>
-        <rect x="18" y="8" width="44" height="58" rx="2" {...p} />
-        <path d="M18 18h44M44 13h12M30 61h20" {...p} />
-        <circle cx="40" cy="40" r="13" {...p} />
-        <path d="M34 38c2-3 4 3 6 0s4 3 6 0" {...thin} />
+        {shadow(25)}
+        <rect className="ai-o" x="17" y="7" width="46" height="59" rx="3" />
+        <path className="ai-k" d="M17 19h46" />
+        <circle className="ai-a" cx="25" cy="13" r="2.4" />
+        <rect className="ai-g" x="40" y="10.5" width="16" height="5" rx="1" />
+        <circle className="ai-p" cx="40" cy="42" r="15" />
+        <circle className="ai-o" cx="40" cy="42" r="10" />
+        <path className="ai-w" d="M33 42c2.3-3.5 4.7 3.5 7 0s4.7 3.5 7 0" />
       </>
     ),
     dishwasher: (
       <>
-        <rect x="18" y="8" width="44" height="58" rx="2" {...p} />
-        <path d="M18 18h44M30 24h20M18 58h44" {...p} />
-        <path d="M44 13h12" {...thin} />
+        {shadow(25)}
+        <rect className="ai-o" x="17" y="7" width="46" height="59" rx="3" />
+        <path className="ai-k" d="M17 19h46M30 25h20" />
+        <circle className="ai-a" cx="25" cy="13" r="2.4" />
+        <rect className="ai-g" x="40" y="10.5" width="16" height="5" rx="1" />
+        <rect className="ai-p" x="17" y="58" width="46" height="8" rx="2" />
+        <path className="ai-l" d="M26 34h28M26 41h28M26 48h28" />
       </>
     ),
     oven: (
       <>
-        <rect x="18" y="12" width="44" height="54" rx="2" {...p} />
-        <path d="M18 22h44M28 28h24" {...p} />
-        <rect x="24" y="32" width="32" height="26" rx="1.5" {...thin} />
-        <path d="M24 17h0M33 17h0M47 17h0M56 17h0" {...p} strokeWidth={4} />
-        <path d="M20 12l4-4h32l4 4" {...thin} />
+        {shadow(25)}
+        <path className="ai-p" d="M17 12l4-5h38l4 5z" />
+        <rect className="ai-o" x="17" y="12" width="46" height="54" rx="2" />
+        <path className="ai-k" d="M17 22h46M27 27h26" />
+        {[25, 33, 47, 55].map((x) => <circle key={x} className="ai-d" cx={x} cy="17" r="1.9" />)}
+        <circle className="ai-w-fill" cx="40" cy="17" r="1.6" />
+        <rect className="ai-g" x="23" y="31" width="34" height="27" rx="2" />
+        {glare('M28 53l10-17M34 53l6-10')}
       </>
     ),
     cooktop: (
       <>
-        <path d="M8 46l10-18h44l10 18z" {...p} />
-        <ellipse cx="30" cy="33" rx="6" ry="2.6" {...thin} />
-        <ellipse cx="50" cy="33" rx="6" ry="2.6" {...thin} />
-        <ellipse cx="27" cy="41" rx="7" ry="3" {...thin} />
-        <ellipse cx="53" cy="41" rx="7" ry="3" {...thin} />
-        <path d="M8 46v4h64v-4" {...p} />
+        <path className="ai-p" d="M7 46v5h66v-5" />
+        <path className="ai-o" d="M7 46l11-19h44l11 19z" />
+        <ellipse className="ai-w" cx="29" cy="32" rx="6" ry="2.4" />
+        <ellipse className="ai-l" cx="51" cy="32" rx="6" ry="2.4" />
+        <ellipse className="ai-l" cx="26" cy="40" rx="7.5" ry="3" />
+        <ellipse className="ai-l" cx="54" cy="40" rx="7.5" ry="3" />
+        <circle className="ai-a" cx="40" cy="43" r="1.4" />
       </>
     ),
     microwave: (
       <>
-        <rect x="10" y="18" width="60" height="38" rx="2" {...p} />
-        <rect x="15" y="23" width="38" height="28" rx="1.5" {...thin} />
-        <path d="M58 24v26M62 28h4M62 34h4" {...p} />
+        {shadow(30, 61)}
+        <rect className="ai-o" x="9" y="16" width="62" height="41" rx="3" />
+        <rect className="ai-g" x="14" y="21" width="38" height="31" rx="2" />
+        {glare('M19 47l10-20M25 47l6-12')}
+        <path className="ai-l" d="M57 21v31" />
+        <rect className="ai-g" x="60" y="22" width="7" height="4" rx="1" />
+        {[61.5, 65.5].flatMap((x) => [31, 36].map((y) => <circle key={`${x}-${y}`} className="ai-d" cx={x} cy={y} r="1.1" />))}
+        <circle className="ai-l" cx="63.5" cy="45" r="3" />
       </>
     ),
     hood: (
       <>
-        <path d="M32 6h16v26H32z" {...p} />
-        <path d="M32 32H14l-6 12h64l-6-12H48" {...p} />
-        <path d="M8 44v4h64v-4" {...p} />
+        <rect className="ai-p" x="32" y="4" width="16" height="27" />
+        <path className="ai-o" d="M14 31h52l8 13H6z" />
+        <rect className="ai-p" x="6" y="44" width="68" height="5" rx="1.5" />
+        <circle className="ai-w-fill" cx="22" cy="46.5" r="1.3" />
+        <circle className="ai-w-fill" cx="58" cy="46.5" r="1.3" />
+        <path className="ai-l" d="M35 38h10" />
       </>
     ),
     ac: (
       <>
-        <rect x="8" y="22" width="64" height="24" rx="6" {...p} />
-        <path d="M14 40h52" {...p} />
-        <path d="M24 52l-3 6M40 52v6M56 52l3 6" {...thin} />
-        <circle cx="62" cy="30" r="1.6" fill="currentColor" />
+        <rect className="ai-o" x="7" y="19" width="66" height="27" rx="8" />
+        <rect className="ai-p" x="13" y="37" width="54" height="5" rx="2.5" />
+        <circle className="ai-a" cx="62" cy="28" r="1.8" />
+        <path className="ai-l" d="M16 27h22" />
+        <path className="ai-la" d="M24 51c-1 3-3 5-5 8M40 51v8M56 51c1 3 3 5 5 8" />
       </>
     ),
     acTower: (
       <>
-        <rect x="27" y="6" width="26" height="60" rx="4" {...p} />
-        <path d="M31 12h18M31 17h18M31 22h18M31 27h18" {...thin} />
-        <rect x="35" y="34" width="10" height="5" {...thin} />
+        {shadow(16)}
+        <rect className="ai-o" x="27" y="5" width="26" height="61" rx="6" />
+        <rect className="ai-p" x="31" y="11" width="18" height="23" rx="3" />
+        <path className="ai-l" d="M34 16h12M34 21h12M34 26h12M34 30h12" />
+        <rect className="ai-g" x="35" y="40" width="10" height="6" rx="1" />
+        <circle className="ai-a" cx="40" cy="52" r="1.6" />
+        <path className="ai-l" d="M27 60h26" />
       </>
     ),
     waterHeater: (
       <>
-        <path d="M26 12v48a14 5 0 0 0 28 0V12" {...p} />
-        <ellipse cx="40" cy="12" rx="14" ry="5" {...p} />
-        <rect x="35" y="44" width="10" height="6" {...thin} />
-        <path d="M34 64v4M46 64v4" {...p} />
+        {shadow(17)}
+        <path className="ai-o" d="M25 11v47a15 5 0 0 0 30 0V11" />
+        <ellipse className="ai-p" cx="40" cy="11" rx="15" ry="5" />
+        <rect className="ai-g" x="34" y="34" width="12" height="9" rx="1.5" />
+        <circle className="ai-w-fill" cx="40" cy="49" r="1.8" />
+        <path className="ai-w" d="M34 62v6" />
+        <path className="ai-la" d="M46 62v6" />
       </>
     ),
     barCounter: (
       <>
-        <path d="M6 22h68v5H6z" {...p} />
-        <path d="M9 27v31h62V27" {...p} />
-        <path d="M9 52h62" {...thin} />
-        <path d="M11 27v25" {...thin} />
+        {shadow(31)}
+        <rect className="ai-o" x="9" y="26" width="62" height="40" />
+        <rect className="ai-p" x="5" y="20" width="70" height="6" rx="1.5" />
+        <path className="ai-l" d="M9 59h62" />
+        <path className="ai-f" d="M30 30v25M50 30v25" />
       </>
     ),
     wallCabinet: (
       <>
-        <rect x="14" y="10" width="52" height="40" {...p} />
-        <path d="M40 10v40" {...p} />
-        <rect x="18" y="14" width="18" height="32" {...thin} strokeDasharray="2 2" />
-        <rect x="44" y="14" width="18" height="32" {...thin} strokeDasharray="2 2" />
-        <path d="M37 26v6M43 26v6" {...p} />
-        <path d="M8 62h64" {...thin} />
+        <rect className="ai-o" x="13" y="8" width="54" height="42" rx="2" />
+        <rect className="ai-g" x="17" y="12" width="20" height="34" rx="1" />
+        <rect className="ai-g" x="43" y="12" width="20" height="34" rx="1" />
+        {glare('M20 40l12-22M46 40l12-22')}
+        <path className="ai-k" d="M34 25v7M46 25v7" />
+        <path className="ai-fd" d="M8 63h64" />
       </>
     ),
     baseCabinet: (
       <>
-        <path d="M14 14h52v5H14z" {...p} />
-        <rect x="17" y="19" width="46" height="11" {...p} />
-        <rect x="17" y="31" width="46" height="27" {...p} />
-        <path d="M33 24.5h14M56 36v10" {...p} />
-        <path d="M20 58v5h40v-5" {...thin} />
+        {shadow(25)}
+        <rect className="ai-p" x="17" y="58" width="46" height="6" />
+        <rect className="ai-o" x="15" y="18" width="50" height="40" />
+        <path className="ai-k" d="M15 30h50M33 24h14M57 36v12" />
+        <rect className="ai-p" x="12" y="12" width="56" height="6" rx="1.5" />
       </>
     ),
     wallShelves: (
       <>
-        <path d="M24 6v60M56 6v60" {...thin} />
-        {[18, 34, 50, 64].map((y) => <path key={y} d={`M10 ${y}h60`} {...p} />)}
-        {[18, 34, 50, 64].map((y) => <path key={`b${y}`} d={`M24 ${y + 1}v4M56 ${y + 1}v4`} {...thin} />)}
+        <path className="ai-k" d="M24 3v65M56 3v65" />
+        <rect className="ai-p" x="15" y="9" width="5" height="9" rx="0.8" />
+        <rect className="ai-g" x="21" y="11" width="4" height="7" rx="0.8" />
+        <rect className="ai-a-soft" x="26" y="8" width="4" height="10" rx="0.8" />
+        <rect className="ai-o" x="46" y="25" width="13" height="9" rx="1" />
+        <ellipse className="ai-g" cx="31" cy="47" rx="5" ry="3" />
+        {[18, 34, 50, 64].map((y) => <rect key={y} className="ai-p" x="9" y={y} width="62" height="4" rx="1" />)}
       </>
     ),
     slidingWardrobe: (
       <>
-        <rect x="8" y="6" width="64" height="60" {...p} />
-        <path d="M29 9v54M51 9v54" {...p} />
-        <path d="M8 9h64M8 63h64" {...thin} />
-        <path d="M16 54c2-10 0-18 3-28M19 34l-5-3M18 44l5-3M38 56c-1-9 2-16 1-26M39 40l-5-3M39 48l5-2M60 52c2-8 0-14 2-22M61 38l4-3M61 46l-5-2" {...thin} />
-        <circle cx="19" cy="25" r="1.6" fill="currentColor" />
-        <circle cx="39" cy="29" r="1.6" fill="currentColor" />
-        <circle cx="62" cy="29" r="1.6" fill="currentColor" />
+        {shadow(33)}
+        <rect className="ai-o" x="7" y="5" width="66" height="61" rx="2" />
+        <rect className="ai-p" x="11" y="9" width="19" height="53" />
+        <rect className="ai-p" x="31" y="9" width="19" height="53" />
+        <rect className="ai-p" x="50" y="9" width="19" height="53" />
+        <path className="ai-l" d="M19 56c2-10 0-18 2-28M21 37l-4-3M20 46l4-3M40 56c-1-9 2-16 1-25M41 41l-4-3M41 49l4-2M60 56c2-8 0-14 2-22M61 42l4-3M61 49l-4-2" />
+        <circle className="ai-w-fill" cx="21" cy="26" r="2" />
+        <circle className="ai-w-fill" cx="41" cy="29" r="2" />
+        <circle className="ai-w-fill" cx="62" cy="32" r="2" />
       </>
     ),
     gatelegCabinet: (
       <>
-        <path d="M10 16h60v4H10z" {...p} />
-        <rect x="12" y="21" width="56" height="35" {...p} />
-        <path d="M12 28h20M36 28h32M12 35h28M44 35h24M12 42h16M32 42h36M12 49h34M50 49h18" {...thin} />
-        <path d="M15 56v7M20 56v7M60 56v7M65 56v7" {...p} />
+        {shadow(28)}
+        <path className="ai-k" d="M16 55v9M22 55v9M58 55v9M64 55v9" />
+        <rect className="ai-o" x="12" y="19" width="56" height="36" />
+        <path className="ai-f" d="M12 27h22M38 27h30M12 35h30M46 35h22M12 43h18M34 43h34M12 50h36M52 50h16" />
+        <rect className="ai-p" x="9" y="14" width="62" height="5" rx="1.5" />
       </>
     ),
     shakerCabinet: (
       <>
-        <path d="M18 6h44v3H18z" {...p} />
-        <rect x="20" y="9" width="40" height="55" {...p} />
-        <path d="M20 37h40M40 11v24M40 39v23" {...p} />
-        <rect x="24" y="14" width="12" height="17" {...thin} />
-        <rect x="44" y="14" width="12" height="17" {...thin} />
-        <rect x="24" y="43" width="12" height="15" {...thin} />
-        <rect x="44" y="43" width="12" height="15" {...thin} />
-        <path d="M37.5 27v3M42.5 27v3M37.5 42v3M42.5 42v3" {...p} />
-        <path d="M21 64v4M59 64v4" {...p} />
+        {shadow(22)}
+        <path className="ai-k" d="M22 64v4M58 64v4" />
+        <rect className="ai-o" x="19" y="9" width="42" height="55" />
+        <path className="ai-k" d="M19 37h42M40 9v55" />
+        <rect className="ai-p" x="23" y="13" width="13" height="20" rx="1" />
+        <rect className="ai-p" x="44" y="13" width="13" height="20" rx="1" />
+        <rect className="ai-p" x="23" y="41" width="13" height="19" rx="1" />
+        <rect className="ai-p" x="44" y="41" width="13" height="19" rx="1" />
+        {[27, 45].flatMap((y) => [37.5, 42.5].map((x) => <circle key={`${x}-${y}`} className="ai-d" cx={x} cy={y} r="1.1" />))}
+        <rect className="ai-p" x="17" y="5" width="46" height="4" rx="1" />
       </>
     ),
     hallTree: (
       <>
-        <path d="M12 72V6h56v66M34 6v42" {...p} />
-        <rect x="15" y="10" width="16" height="26" {...thin} />
-        <path d="M38 18h28M42 18v5M50 18v5M58 18v5" {...thin} />
-        <path d="M8 48h64v3H8z" {...p} />
-        <path d="M10 51v21M70 51v21M10 61h60M10 70h60" {...thin} />
+        {shadow(31, 69)}
+        <rect className="ai-o" x="12" y="5" width="56" height="43" />
+        <rect className="ai-g" x="15" y="9" width="17" height="35" rx="1" />
+        {glare('M18 38l10-20M22 40l8-14')}
+        <path className="ai-k" d="M35 5v43M38 16h27" />
+        <path className="ai-l" d="M44 16v5a2 2 0 0 0 4 0M53 16v5a2 2 0 0 0 4 0" />
+        <rect className="ai-p" x="8" y="48" width="64" height="4" rx="1" />
+        <path className="ai-k" d="M11 52v16M69 52v16M11 68h58" />
+        <path className="ai-l" d="M11 60h58" />
       </>
     ),
     bathtub: (
       <>
-        <rect x="6" y="22" width="68" height="36" rx="3" {...p} />
-        <rect x="14" y="27" width="52" height="26" rx="10" {...thin} />
-        <circle cx="21" cy="40" r="2" {...thin} />
-        <path d="M6 64h68M10 58v6M70 58v6" {...thin} />
+        {shadow(34, 64)}
+        <path className="ai-k" d="M18 23v-9h8v3" />
+        <rect className="ai-o" x="6" y="28" width="68" height="33" rx="1.5" />
+        <path className="ai-f" d="M23 28v33M40 28v33M57 28v33M6 44.5h68" />
+        <rect className="ai-p" x="3" y="22" width="74" height="7" rx="3" />
+        <path className="ai-la" d="M26 19v2" />
       </>
     ),
     vanity: (
       <>
-        <path d="M14 18h52v5H14z" {...p} />
-        <path d="M30 20h20" {...thin} />
-        <path d="M40 18v-7h5" {...thin} />
-        <rect x="16" y="23" width="48" height="16" {...p} />
-        <rect x="16" y="40" width="48" height="16" {...p} />
-        <path d="M22 27h36M22 44h36" {...p} />
-        <path d="M40 56v8h8" {...thin} />
+        {shadow(26)}
+        <path className="ai-k" d="M19 58v7M61 58v7" />
+        <rect className="ai-o" x="15" y="24" width="50" height="17" />
+        <rect className="ai-o" x="15" y="41" width="50" height="17" />
+        <path className="ai-k" d="M32 32.5h16M32 49.5h16" />
+        <path className="ai-k" d="M40 18v-8h6v3" />
+        <rect className="ai-p" x="11" y="18" width="58" height="6" rx="2" />
+        <path className="ai-g" d="M28 18h24a12 3 0 0 1-24 0z" />
       </>
     ),
     toilet: (
       <>
-        <rect x="24" y="6" width="32" height="24" rx="3" {...p} />
-        <path d="M37 6v-2h6v2" {...thin} />
-        <path d="M32 30v4h16v-4" {...thin} />
-        <path d="M18 38c0-3 4-4 22-4s22 1 22 4v4c0 6-8 10-22 10s-22-4-22-10z" {...p} />
-        <path d="M30 52l2 14h16l2-14" {...p} />
+        {shadow(18)}
+        <path className="ai-o" d="M30 50l2 15h16l2-15" />
+        <rect className="ai-p" x="33" y="27" width="14" height="6" />
+        <rect className="ai-o" x="24" y="5" width="32" height="23" rx="3" />
+        <rect className="ai-a" x="36" y="2" width="8" height="3" rx="1.5" />
+        <path className="ai-o" d="M16 37c0-3 6-4.5 24-4.5s24 1.5 24 4.5v3c0 7-9 12-24 12S16 47 16 40z" />
+        <path className="ai-l" d="M17 39c5 2 13 3 23 3s18-1 23-3" />
       </>
     ),
     radiator: (
       <>
-        {[12, 21, 30, 39, 48, 57, 66].map((x) => <rect key={x} x={x - 3} y="18" width="6" height="40" rx="3" {...thin} />)}
-        <path d="M8 24h64M8 52h64" {...p} />
+        {shadow(30, 66)}
+        <path className="ai-w" d="M30 14c-2-2.5 2-4.5 0-7M40 14c-2-2.5 2-4.5 0-7M50 14c-2-2.5 2-4.5 0-7" />
+        <path className="ai-k" d="M15 58v6M65 58v6" />
+        {[11, 20, 29, 38, 47, 56, 65].map((x) => <rect key={x} className="ai-o" x={x - 3.5} y="18" width="7" height="40" rx="3.5" />)}
+        <path className="ai-l" d="M8 24h64M8 52h64" />
+        <rect className="ai-w-fill" x="71" y="53" width="4" height="4" rx="1" />
       </>
     ),
   };
   return (
-    <svg className="product-icon" viewBox="0 0 80 72" aria-hidden>
+    <svg className="product-icon appliance-icon" viewBox="0 0 80 72" aria-hidden>
       {shapes[kind]}
     </svg>
   );

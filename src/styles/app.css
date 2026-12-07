@@ -287,6 +287,27 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 .appliance-group h3 { margin: 6px 12px 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
 .appliance-img { color: #4a6a8a; }
 .appliance-img .product-icon { filter: none; }
+.appliance-img .appliance-icon { width: 68%; }
+/* one palette and two stroke weights for every 家电 / 其他 icon */
+.appliance-icon {
+  --ai-ink: #2b4763; --ai-body: #fff; --ai-tint: #e2ebf4; --ai-glass: #c6daee; --ai-accent: var(--blue); --ai-warm: #f0a23a;
+  overflow: visible; stroke-linejoin: round; stroke-linecap: round;
+}
+.appliance-icon .ai-o { fill: var(--ai-body); stroke: var(--ai-ink); stroke-width: 2.4; }
+.appliance-icon .ai-p { fill: var(--ai-tint); stroke: var(--ai-ink); stroke-width: 2.4; }
+.appliance-icon .ai-g { fill: var(--ai-glass); stroke: var(--ai-ink); stroke-width: 1.6; }
+.appliance-icon .ai-k { fill: none; stroke: var(--ai-ink); stroke-width: 2.4; }
+.appliance-icon .ai-l { fill: none; stroke: var(--ai-ink); stroke-width: 1.6; }
+.appliance-icon .ai-f { fill: none; stroke: var(--ai-ink); stroke-width: 1.6; opacity: .35; }
+.appliance-icon .ai-fd { fill: none; stroke: var(--ai-ink); stroke-width: 1.6; opacity: .35; stroke-dasharray: 3 3; }
+.appliance-icon .ai-la { fill: none; stroke: var(--ai-accent); stroke-width: 1.6; }
+.appliance-icon .ai-w { fill: none; stroke: var(--ai-warm); stroke-width: 1.6; }
+.appliance-icon .ai-a { fill: var(--ai-accent); }
+.appliance-icon .ai-a-soft { fill: var(--ai-accent); opacity: .55; stroke: var(--ai-ink); stroke-width: 1.6; }
+.appliance-icon .ai-w-fill { fill: var(--ai-warm); }
+.appliance-icon .ai-d { fill: var(--ai-ink); }
+.appliance-icon .ai-hl { fill: none; stroke: #fff; stroke-width: 2; opacity: .75; }
+.appliance-icon .ai-sh { fill: rgba(27, 30, 35, .08); }
 
 /* right panel: placed items */
 .tab-count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; background: #e9e8e4; font-size: 11px; color: var(--muted); }
