@@ -274,6 +274,8 @@ export class RenderEngine {
   onCameraSettled: (() => void) | null = null;
   /** called with what the material engine did, after each run */
   onMaterials: ((r: EnhanceReport) => void) | null = null;
+  /** the GPU device is gone (a driver timeout, a reset): the engine stops drawing and must be replaced */
+  onDeviceLost: ((message: string) => void) | null = null;
   private enhancer: MaterialEnhancer;
   private furniture = new Map<string, FurnitureMeta>();
   private enhanceTimer = 0;
@@ -314,6 +316,11 @@ export class RenderEngine {
 
   async init() {
     this.renderer = new THREE.WebGPURenderer({ canvas: this.canvas, antialias: true, forceWebGL: !this.device.webgpu });
+    // three.js only logs a lost device: stop drawing and let the studio start a new engine
+    this.renderer.onDeviceLost = (info: { message?: string; reason?: string | null }) => {
+      this.renderer.setAnimationLoop(null);
+      this.onDeviceLost?.([info.message, info.reason].filter(Boolean).join(' · '));
+    };
     await this.renderer.init();
     this.renderer.toneMapping = TONE_MAPPING[this.settings.toneMapping];
     this.renderer.shadowMap.enabled = true;

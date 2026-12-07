@@ -122,6 +122,9 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<StudioStatus>({ stage: 'idle', samples: 0, target: 0, progress: null });
   const [stats, setStats] = useState<StudioStats>(EMPTY_STATS);
   const [ready, setReady] = useState(false);
+  /** engines started so far: each lost GPU device starts the next one */
+  const [generation, setGeneration] = useState(0);
+  const lostRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<ViewKind>('current');
   const [roomIndex, setRoomIndex] = useState(0);
@@ -182,15 +185,33 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     updateCutaway();
   };
 
-  // engine lifetime
+  // engine lifetime: a new engine (on a new canvas) each time the GPU device is lost
   useEffect(() => {
     let engine: RenderEngine | null = null;
     let alive = true;
+    const lost = lostRef.current;
     (async () => {
-      const dev = await detectDevice();
+      let dev = await detectDevice();
+      // lost twice: WebGL 2 keeps the studio going on this GPU, without path tracing
+      if (lost >= 2 && dev.webgpu) dev = { ...dev, webgpu: false, limits: { ...dev.limits, pathTracing: false } };
       if (!alive) return;
       setDevice(dev);
       engine = new RenderEngine(canvasRef.current!, dev, setStatus, setStats);
+      engine.onDeviceLost = (message) => {
+        if (!alive) return;
+        lostRef.current++;
+        const again = lostRef.current >= 2;
+        console.warn('Render Studio: GPU device lost', message);
+        setError(
+          again
+            ? `显卡再次超时、GPU 设备丢失（${message || '原因未知'}）。已改用 WebGL 2 重新启动渲染器：可继续预览与 Enhanced，Photorealistic 路径追踪不可用。`
+            : `显卡超时、GPU 设备丢失（${message || '原因未知'}）。已自动重新启动渲染器并切回实时模式。若在 Photorealistic 时发生，可降低采样数或分辨率；若在 AI 识别时发生，可先切到实时再识别。`,
+        );
+        setReady(false);
+        setSettings((x) => ({ ...x, mode: 'realtime' }));
+        settingsRef.current = { ...settingsRef.current, mode: 'realtime' };
+        setGeneration((g) => g + 1);
+      };
       engineRef.current = engine;
       // for checking from the browser console while developing
       if (import.meta.env.DEV) (window as unknown as { __studio: RenderEngine }).__studio = engine;
@@ -209,7 +230,8 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         await engine.update({ mode: start.mode === 'photo' && !dev.limits.pathTracing ? 'enhanced' : start.mode });
       }
     })().catch((e) => setError(`渲染器初始化失败：${(e as Error).message}`));
-    useReference.getState().load();
+    // once: a restarted engine keeps the reference undo history
+    if (!lost) useReference.getState().load();
     const libReady = loadLibrary().then(
       (l) => {
         if (alive) setHdris(l.hdri);
@@ -248,11 +270,15 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       clearTimeout(refTimer);
       clearInterval(firstSync);
       abortRef.current?.abort();
-      engine?.dispose();
+      try {
+        engine?.dispose();
+      } catch {
+        // a lost device can fail to release its resources: they went with it
+      }
       engineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [generation]);
 
   // keep the canvas 16:9 inside the available area
   useEffect(() => {
@@ -549,7 +575,8 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
 
       <div className="studio-body">
         <div className="studio-view" ref={frameRef}>
-          <canvas ref={canvasRef} />
+          {/* a fresh canvas per engine: one that held a lost WebGPU context cannot switch to WebGL */}
+          <canvas key={generation} ref={canvasRef} />
           {photo && compare !== null && canvasRef.current && (
             <div className="studio-compare" style={{ left: canvasRef.current.offsetLeft, top: canvasRef.current.offsetTop, width: canvasRef.current.offsetWidth, height: canvasRef.current.offsetHeight }}>
               <span className="tag left">降噪前</span>
