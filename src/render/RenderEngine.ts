@@ -4,6 +4,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RectAreaLightTexturesLib } from 'three/examples/jsm/lights/RectAreaLightTexturesLib.js';
 import { OIDNDenoiser, WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 import { initUNetFromURL } from 'oidn-webgpu';
 import type { FloorMask } from '../lib/floorMask';
@@ -26,6 +27,15 @@ import { t } from '../i18n';
 
 /** passes renderPasses can make: linear albedo, world / view normals, view depth (metres), object ids */
 export type AovKind = 'albedo' | 'normal' | 'normalView' | 'depth' | 'id';
+
+
+let ltcReady = false;
+/** load the area-light BRDF tables once per page (shared by every engine) */
+function ensureRectAreaLtc() {
+  if (ltcReady) return;
+  THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
+  ltcReady = true;
+}
 
 /**
  * Render Studio engine. Everything runs on the visitor's GPU:
@@ -323,6 +333,10 @@ export class RenderEngine {
   }
 
   async init() {
+    // RectAreaLights (sun disc, window portals, ceiling panels) need the LTC
+    // lookup textures; without them the raster pass fails to build its
+    // shaders ("Cannot read properties of null (reading 'LTC_FLOAT_1')")
+    ensureRectAreaLtc();
     this.renderer = new THREE.WebGPURenderer({ canvas: this.canvas, antialias: true, forceWebGL: !this.device.webgpu });
     // three.js only logs a lost device: stop drawing and let the studio start a new engine
     this.renderer.onDeviceLost = (info: { message?: string; reason?: string | null }) => {
