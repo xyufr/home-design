@@ -10,6 +10,7 @@ import { loadLastProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 import { studioTheme } from './render/theme';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
+import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
 const RenderStudio = lazy(() => import('./render/RenderStudio'));
@@ -22,6 +23,8 @@ const isTyping = (e: KeyboardEvent) => {
 export default function App() {
   const layout = useScene((s) => s.layout);
   const [split, setSplit] = useState(savedSplitRatio);
+  const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left');
+  const [rightCollapsed, setRightCollapsed] = usePanelCollapsed('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(0);
@@ -102,8 +105,9 @@ export default function App() {
   return (
     <div className="app">
       <Toolbar onSaved={notify} />
-      <main className={`workspace layout-${layout}`}>
-        <LibraryPanel />
+      <main className={`workspace layout-${layout}${leftCollapsed ? ' left-collapsed' : ''}${rightCollapsed ? ' right-collapsed' : ''}`}>
+        {leftCollapsed && <PanelRail side="left" label="家具库" onExpand={() => setLeftCollapsed(false)} />}
+        <LibraryPanel collapsed={leftCollapsed} onCollapse={() => setLeftCollapsed(true)} />
         <section className="editors">
           {layout !== '3d' && (
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
@@ -114,7 +118,8 @@ export default function App() {
           {layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
           {layout !== '2d' && <div className="pane pane-3d"><span className="pane-label">3D</span><Viewer3D /></div>}
         </section>
-        <PropertiesPanel />
+        <PropertiesPanel collapsed={rightCollapsed} onCollapse={() => setRightCollapsed(true)} />
+        {rightCollapsed && <PanelRail side="right" label="属性" onExpand={() => setRightCollapsed(false)} />}
       </main>
       {studioOpen && (
         <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>正在载入 Render Studio…</div>}>

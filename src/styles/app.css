@@ -94,7 +94,18 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 .menu-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 8px; }
 .pad { padding: 4px 8px; margin: 0; }
 
-.workspace { flex: 1; display: grid; grid-template-columns: 300px 1fr 280px; min-height: 0; }
+.workspace { --left-w: 300px; --right-w: 280px; flex: 1; display: grid; grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w); min-height: 0; }
+.workspace.left-collapsed { --left-w: 32px; }
+.workspace.right-collapsed { --right-w: 32px; }
+.panel[hidden] { display: none; }
+.panel-rail {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px; padding: 12px 0;
+  border: 0; border-radius: 0; background: var(--panel); color: var(--muted); font-weight: 600; font-size: 12px; min-height: 0;
+}
+.panel-rail.left { border-right: 1px solid var(--line); }
+.panel-rail.right { border-left: 1px solid var(--line); }
+.panel-rail span { writing-mode: vertical-rl; letter-spacing: .12em; }
+.panel-rail:hover:not(:disabled) { background: var(--blue-soft); color: var(--blue); }
 .panel { background: var(--panel); min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .panel.library { border-right: 1px solid var(--line); overflow: hidden; }
 .panel.props { border-left: 1px solid var(--line); }
@@ -186,7 +197,9 @@ body.split-dragging .pane { pointer-events: none; }
 }
 
 @media (max-width: 1100px) {
-  .workspace { grid-template-columns: 250px 1fr 240px; }
+  .workspace { --left-w: 250px; --right-w: 240px; }
+  .workspace.left-collapsed { --left-w: 32px; }
+  .workspace.right-collapsed { --right-w: 32px; }
 }
 
 /* library tabs + door / window palette */
@@ -196,6 +209,8 @@ body.split-dragging .pane { pointer-events: none; }
   border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
 }
 .library-tabs button.active { color: var(--text, #111); border-bottom-color: var(--blue); }
+.library-tabs .panel-toggle { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; margin: 0 -4px 1px 2px; border: 0; border-radius: 6px; color: var(--muted); }
+.library-tabs .panel-toggle:hover:not(:disabled) { background: #f2f1ed; color: var(--text); }
 .opening-palette { overflow: auto; padding: 10px 12px 16px; display: flex; flex-direction: column; gap: 14px; }
 .opening-palette > p { margin: 0; line-height: 1.5; }
 .opening-group h3 { font-size: 12.5px; margin: 0 0 8px; }

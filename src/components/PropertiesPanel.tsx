@@ -12,6 +12,7 @@ import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
 import { PlacedItems } from './PlacedItems';
+import { CollapseButton } from './PanelToggle';
 import { PaintPicker } from './PaintPicker';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 
@@ -37,7 +38,7 @@ function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCo
   );
 }
 
-export function PropertiesPanel() {
+export function PropertiesPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   const selection = useScene((s) => s.selection);
   const item = useScene((s) =>
     s.selection?.kind === 'furniture' ? s.scene.furniture.find((f) => f.id === s.selection!.id)
@@ -52,12 +53,13 @@ export function PropertiesPanel() {
     selection?.kind === 'furniture' && item ? '属性' : selection?.kind === 'wall' && item ? '墙体' : selection?.kind === 'opening' && item ? '门窗' : '项目';
 
   return (
-    <aside className="panel props">
+    <aside className="panel props" hidden={collapsed}>
       <div className="library-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'props'} className={tab === 'props' ? 'active' : ''} onClick={() => setTab('props')}>{propsLabel}</button>
         <button role="tab" aria-selected={tab === 'placed'} className={tab === 'placed' ? 'active' : ''} onClick={() => setTab('placed')}>
           已添加 <span className="tab-count">{count}</span>
         </button>
+        <CollapseButton side="right" onClick={onCollapse} />
       </div>
       {tab === 'placed' ? <PlacedItems onEdit={() => setTab('props')} />
         : selection?.kind === 'furniture' && item ? <FurnitureProps f={item as FurnitureItem} />

@@ -11,6 +11,7 @@ import { loadModel, measure } from '../lib/models';
 import { startCatalogDrag } from './dragData';
 import { iconKind, ProductIcon } from './ProductIcon';
 import { OpeningPalette } from './OpeningPalette';
+import { CollapseButton } from './PanelToggle';
 import { StylePanel } from './StylePanel';
 import { ApplianceLibrary } from './ApplianceLibrary';
 import { OTHER_GROUPS } from '../lib/appliances';
@@ -23,16 +24,17 @@ function placementPoint() {
   return { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
 }
 
-export function LibraryPanel() {
+export function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   const [tab, setTab] = useState<'furniture' | 'appliances' | 'other' | 'openings' | 'style'>('furniture');
   return (
-    <aside className="panel library">
+    <aside className="panel library" hidden={collapsed}>
       <div className="library-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'furniture'} className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>IKEA 家具</button>
         <button role="tab" aria-selected={tab === 'appliances'} className={tab === 'appliances' ? 'active' : ''} onClick={() => setTab('appliances')}>家电</button>
         <button role="tab" aria-selected={tab === 'other'} className={tab === 'other' ? 'active' : ''} onClick={() => setTab('other')}>其他</button>
         <button role="tab" aria-selected={tab === 'openings'} className={tab === 'openings' ? 'active' : ''} onClick={() => setTab('openings')}>门窗</button>
         <button role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>墙地</button>
+        <CollapseButton side="left" onClick={onCollapse} />
       </div>
       {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'other' ? <ApplianceLibrary key="other" title="其他" groups={OTHER_GROUPS} /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
     </aside>
