@@ -72,4 +72,13 @@ describe('appliances', () => {
     expect(l).toMatchObject({ kind: 'wallLamp', group: 'wallDecor' });
     expect(l!.elevation).toBeGreaterThan(1);
   });
+
+  it('offers more wall decor in 墙上装饰, each with an English name', () => {
+    for (const id of ['gallery-frames', 'decor-shelf', 'macrame', 'wall-baskets']) {
+      const a = applianceDef(id);
+      expect(a?.group).toBe('wallDecor');
+      expect(a!.nameEn.length).toBeGreaterThan(3);
+      expect(a!.elevation).toBeGreaterThan(1);
+    }
+  });
 });

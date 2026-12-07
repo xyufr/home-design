@@ -9,7 +9,7 @@ import { pick, t } from '../i18n';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
 /** 'other', 'furniture' and 'wallDecor' items (fittings, furniture, wall art) live in the 其他 tab */
 export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'wallDecor';
@@ -108,6 +108,10 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', nameEn: 'Wall clock (round)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
   { id: 'wall-plant', kind: 'wallPlant', group: 'wallDecor', name: '壁挂绿植 (垂吊)', nameEn: 'Wall planter (trailing)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
   { id: 'wall-lamp', kind: 'wallLamp', group: 'wallDecor', name: '壁灯 (布艺灯罩)', nameEn: 'Wall lamp (fabric shade)', type: 'Wall lamp, brass arm, fabric shade', dims: d(22, 25, 30), elevation: 1.5, color: '#efe4cf' },
+  { id: 'gallery-frames', kind: 'galleryFrames', group: 'wallDecor', name: '照片墙 (三联相框)', nameEn: 'Gallery wall (3 frames)', type: 'Wall art, set of 3 framed prints', dims: d(120, 3, 50), elevation: 1.3, color: '#1f1f21' },
+  { id: 'decor-shelf', kind: 'decorShelf', group: 'wallDecor', name: '装饰搁板 (带摆件)', nameEn: 'Decor shelf (with ornaments)', type: 'Floating wall shelf with books, vase and plant', dims: d(80, 20, 32), elevation: 1.4, color: '#b98a5a' },
+  { id: 'macrame', kind: 'macrame', group: 'wallDecor', name: '编织挂毯 (流苏)', nameEn: 'Macrame wall hanging', type: 'Macrame wall hanging on a wooden rod', dims: d(50, 3, 80), elevation: 1.2, color: '#a97c50' },
+  { id: 'wall-baskets', kind: 'wallBaskets', group: 'wallDecor', name: '藤编挂盘 (三件套)', nameEn: 'Rattan wall baskets (set of 3)', type: 'Wall decor, 3 round woven rattan baskets', dims: d(90, 5, 60), elevation: 1.3, color: '#c79d63' },
   { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
   { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', nameEn: 'Radiator', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];

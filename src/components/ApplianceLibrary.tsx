@@ -379,6 +379,51 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <circle className="ai-w-fill" cx="44" cy="37" r="3" />
       </>
     ),
+    galleryFrames: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <rect className="ai-o" x="12" y="24" width="17" height="24" />
+        <rect className="ai-o" x="32" y="18" width="22" height="36" />
+        <rect className="ai-o" x="57" y="24" width="17" height="24" />
+        <path className="ai-l" d="M16 42v-7a4.5 4.5 0 0 1 9 0v7M43 48c0-12 2-18 0-24M43 30c5 1 6 5 7 8M43 36c-5 1-6 4-7 7" />
+        <circle className="ai-w-fill" cx="65.5" cy="33" r="3.2" />
+        <path className="ai-l" d="M60 43c3-3 7-3 11 0" />
+      </>
+    ),
+    decorShelf: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <rect className="ai-p" x="9" y="48" width="64" height="5" rx="1" />
+        <rect className="ai-o" x="14" y="26" width="5" height="22" />
+        <rect className="ai-o" x="19" y="30" width="5" height="18" />
+        <rect className="ai-o" x="24" y="24" width="5" height="24" />
+        <path className="ai-o" d="M41 48c-4 0-6-3-6-7s3-7 4-9v-6h4v6c1 2 4 5 4 9s-2 7-6 7z" />
+        <path className="ai-o" d="M56 48l-2-11h12l-2 11z" />
+        {[[56, 33], [60, 30], [64, 33], [60, 35]].map(([x, y], i) => <ellipse key={i} className="ai-a-soft" cx={x} cy={y} rx="3.2" ry="1.8" />)}
+      </>
+    ),
+    macrame: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <path className="ai-l" d="M24 14L40 5l16 9" />
+        <rect className="ai-p" x="18" y="13" width="44" height="4" rx="2" />
+        <path className="ai-o" d="M22 17h36v22L40 54 22 39z" />
+        <path className="ai-l" d="M26 22l6 6 6-6 6 6 6-6 6 6M29 32l6 6 5-5 5 5 6-6M34 43l6 5 6-5" />
+        <path className="ai-l" d="M28 44v12M34 49v14M40 54v12M46 49v14M52 44v12" />
+      </>
+    ),
+    wallBaskets: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <circle className="ai-o" cx="30" cy="36" r="17" />
+        <circle className="ai-l" cx="30" cy="36" r="11" />
+        <circle className="ai-l" cx="30" cy="36" r="5" />
+        <circle className="ai-o" cx="61" cy="22" r="10" />
+        <circle className="ai-l" cx="61" cy="22" r="5" />
+        <circle className="ai-o" cx="59" cy="52" r="8" />
+        <circle className="ai-l" cx="59" cy="52" r="3.5" />
+      </>
+    ),
     wallClock: (
       <>
         <path className="ai-fd" d="M6 4v64" />

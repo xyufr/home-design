@@ -6,6 +6,7 @@ import { BIRCH_TILE, birchTexture } from '../lib/birchTexture';
 import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import { paintingTexture } from '../lib/paintingTexture';
 import { mirrorTexture } from '../lib/mirrorTexture';
+import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTextures';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import type { ApplianceKind } from '../lib/appliances';
 import { NO_EXPORT } from '../lib/exportGlb';
@@ -515,6 +516,14 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <WallPlant w={w} d={d} h={h} color={color} />;
     case 'wallLamp':
       return <WallLamp w={w} d={d} h={h} color={color} />;
+    case 'galleryFrames':
+      return <GalleryFrames w={w} d={d} h={h} color={color} />;
+    case 'decorShelf':
+      return <DecorShelf w={w} d={d} h={h} color={color} />;
+    case 'macrame':
+      return <Macrame w={w} d={d} h={h} color={color} />;
+    case 'wallBaskets':
+      return <WallBaskets w={w} d={d} h={h} color={color} />;
     case 'wallClock':
       return <WallClock w={w} d={d} h={h} color={color} />;
     case 'toilet':
@@ -1111,6 +1120,179 @@ function WallLamp({ w, d, h, color }: { w: number; d: number; h: number; color: 
         <planeGeometry args={[haloS, haloS * 1.3]} />
         <meshBasicMaterial map={halo} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
+    </group>
+  );
+}
+
+/** a thin frame (item colour) with a white mat round a print; centred at p, back on the wall */
+function FramedPrint({ fw, fh, d, p, print, color }: { fw: number; fh: number; d: number; p: [number, number, number]; print: number; color: string }) {
+  const bar = Math.min(0.02, fw * 0.08);
+  const mat = Math.min(0.05, fw * 0.14);
+  const frameMat = stdMaterial(color, 0.5, 0.1);
+  const z = d / 2;
+  return (
+    <group position={p}>
+      <Box s={[fw, fh, d * 0.6]} p={[0, 0, -d * 0.2]} c="#f6f4ef" rough={0.9} />
+      {[-1, 1].map((s) => (
+        <mesh key={`h${s}`} position={[0, s * (fh / 2 - bar / 2), 0]} castShadow material={frameMat}>
+          <boxGeometry args={[fw, bar, d]} />
+        </mesh>
+      ))}
+      {[-1, 1].map((s) => (
+        <mesh key={`v${s}`} position={[s * (fw / 2 - bar / 2), 0, 0]} castShadow material={frameMat}>
+          <boxGeometry args={[bar, fh - bar * 2, d]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0, z * 0.2 + 0.001]}>
+        <planeGeometry args={[fw - (bar + mat) * 2, fh - (bar + mat) * 2]} />
+        <meshStandardMaterial map={galleryPrint(print)} roughness={0.85} emissive="#ffffff" emissiveMap={galleryPrint(print)} emissiveIntensity={0.1} />
+      </mesh>
+    </group>
+  );
+}
+
+/** three framed prints in a row, the middle one larger, all centred on one line */
+function GalleryFrames({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const gap = Math.min(0.06, w * 0.05);
+  const inner = w - gap * 2;
+  const side = inner * 0.3;
+  const mid = inner * 0.4;
+  const sideH = h * 0.74;
+  return (
+    <group>
+      <FramedPrint fw={side} fh={sideH} d={d} p={[-w / 2 + side / 2, h / 2, 0]} print={0} color={color} />
+      <FramedPrint fw={mid} fh={h} d={d} p={[0, h / 2, 0]} print={1} color={color} />
+      <FramedPrint fw={side} fh={sideH} d={d} p={[w / 2 - side / 2, h / 2, 0]} print={2} color={color} />
+    </group>
+  );
+}
+
+/**
+ * Floating wooden shelf (item colour) with ornaments standing on it: a row
+ * of books with one leaning, a white vase, a small potted plant and a framed
+ * photo leaning on the wall. Back against the wall at -d/2.
+ */
+function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const t = Math.min(0.03, h * 0.12);
+  const room = h - t;
+  const back = -d / 2;
+  const books = [
+    { c: '#3e5c76', hh: 0.85, ww: 0.03 },
+    { c: '#c9b79c', hh: 0.75, ww: 0.025 },
+    { c: '#8a4f3d', hh: 0.92, ww: 0.035 },
+    { c: '#e8e2d6', hh: 0.7, ww: 0.028 },
+  ];
+  const bookD = Math.min(0.15, d * 0.75);
+  let x = -w / 2 + 0.04;
+  const vaseR = Math.min(0.045, d * 0.25);
+  const potR = Math.min(0.05, d * 0.25);
+  const r = seeded(77);
+  const leaves = Array.from({ length: 14 }, () => ({
+    p: [(r() - 0.5) * potR * 2.2, room * 0.45 + r() * room * 0.25, (r() - 0.5) * potR * 1.6] as [number, number, number],
+    rot: [(r() - 0.5) * 1.5, r() * Math.PI * 2, (r() - 0.5) * 1.5] as [number, number, number],
+  }));
+  return (
+    <group>
+      <mesh position={[0, t / 2, 0]} castShadow receiveShadow material={stdMaterial(color, 0.6)}>
+        <boxGeometry args={[w, t, d]} />
+      </mesh>
+      {books.map((b, i) => {
+        const bh = Math.min(0.24, room) * b.hh;
+        const bx = x + b.ww / 2;
+        x += b.ww + 0.002;
+        return <Box key={i} s={[b.ww, bh, bookD]} p={[bx, t + bh / 2, back + bookD / 2 + 0.01]} c={b.c} rough={0.7} />;
+      })}
+      {/* a book leaning on the row */}
+      <group position={[x + 0.035, t, back + bookD / 2 + 0.01]} rotation-z={-0.38}>
+        <Box s={[0.028, Math.min(0.22, room) * 0.85, bookD]} p={[0.014, (Math.min(0.22, room) * 0.85) / 2, 0]} c="#6f7f5b" rough={0.7} />
+      </group>
+      {/* vase */}
+      <group position={[w * 0.08, t, 0]}>
+        <mesh position={[0, room * 0.28, 0]} castShadow material={stdMaterial('#f2efe8', 0.3)}>
+          <sphereGeometry args={[vaseR, 24, 16]} />
+        </mesh>
+        <mesh position={[0, room * 0.28 + vaseR * 0.9 + room * 0.12, 0]} castShadow material={stdMaterial('#f2efe8', 0.3)}>
+          <cylinderGeometry args={[vaseR * 0.32, vaseR * 0.42, room * 0.24, 20]} />
+        </mesh>
+        <mesh position={[0, room * 0.06, 0]} material={stdMaterial('#f2efe8', 0.3)}>
+          <cylinderGeometry args={[vaseR * 0.7, vaseR * 0.6, room * 0.12, 20]} />
+        </mesh>
+      </group>
+      {/* potted plant */}
+      <group position={[w * 0.28, t, d * 0.05]}>
+        <mesh position={[0, room * 0.17, 0]} castShadow material={stdMaterial('#c96f4a', 0.75)}>
+          <cylinderGeometry args={[potR, potR * 0.78, room * 0.34, 20]} />
+        </mesh>
+        {leaves.map((l, i) => (
+          <mesh key={i} position={l.p} rotation={l.rot} scale={[0.02, 0.005, 0.035]} castShadow material={stdMaterial(LEAF_GREENS[i % LEAF_GREENS.length], 0.55)}>
+            <sphereGeometry args={[1, 10, 6]} />
+          </mesh>
+        ))}
+      </group>
+      {/* small framed photo leaning on the wall */}
+      <group position={[w / 2 - 0.09, t, back + 0.03]} rotation-x={-0.12}>
+        <FramedPrint fw={0.13} fh={Math.min(0.17, room * 0.9)} d={0.012} p={[0, Math.min(0.17, room * 0.9) / 2, 0]} print={2} color="#d8c3a0" />
+      </group>
+    </group>
+  );
+}
+
+/** macramé hanging: a wooden rod (item colour) and a cut-out cord texture below it */
+function Macrame({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const map = macrameTexture();
+  const rodR = Math.min(0.012, d * 0.4);
+  const rodY = h - rodR * 2;
+  const clothW = w * 0.82;
+  const clothH = rodY - 0.005;
+  return (
+    <group>
+      <mesh position={[0, rodY, 0]} rotation-z={Math.PI / 2} castShadow material={stdMaterial(color, 0.6)}>
+        <cylinderGeometry args={[rodR, rodR, w, 16]} />
+      </mesh>
+      {/* string the rod hangs from */}
+      <mesh position={[0, rodY + rodR, -d / 4]} rotation-z={Math.PI / 2} material={stdMaterial('#e8dfcc', 0.9)}>
+        <torusGeometry args={[Math.min(w * 0.3, h - rodY), 0.0015, 4, 24, Math.PI]} />
+      </mesh>
+      <mesh position={[0, rodY - clothH / 2, 0.004]} castShadow>
+        <planeGeometry args={[clothW, clothH]} />
+        <meshStandardMaterial map={map} alphaTest={0.4} transparent={false} side={THREE.DoubleSide} roughness={0.95} />
+      </mesh>
+    </group>
+  );
+}
+
+/** three round woven rattan baskets of different sizes hung flat on the wall */
+function WallBaskets({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const map = rattanTexture();
+  const r1 = Math.min(h / 2, w * 0.28);
+  const r2 = r1 * 0.62;
+  const r3 = r1 * 0.45;
+  const discs: [number, number, number][] = [
+    [-w / 2 + r1, h / 2, r1],
+    [w / 2 - r2, h - r2, r2],
+    [w / 2 - r2 - (r3 * 0.2), r3, r3],
+  ];
+  const depth = d * 0.8;
+  const wall = stdMaterial(color, 0.85, 0, { side: THREE.DoubleSide });
+  return (
+    <group>
+      {discs.map(([x, y, r], i) => (
+        <group key={i} position={[x, y, -d / 2]}>
+          {/* woven base against the wall */}
+          <mesh position={[0, 0, 0.003]} receiveShadow>
+            <circleGeometry args={[r * 0.86, 40]} />
+            <meshStandardMaterial map={map} roughness={0.9} />
+          </mesh>
+          {/* shallow flared side */}
+          <mesh position={[0, 0, depth / 2]} rotation-x={Math.PI / 2} castShadow material={wall}>
+            <cylinderGeometry args={[r, r * 0.86, depth, 40, 1, true]} />
+          </mesh>
+          {/* rolled rim */}
+          <mesh position={[0, 0, depth]} material={stdMaterial('#a97c46', 0.8)}>
+            <torusGeometry args={[r, Math.min(0.008, r * 0.06), 8, 48]} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
