@@ -228,3 +228,40 @@ export async function recogniseMaterial(img: Pixels, mask: Uint8Array, box: [num
   }
   return out;
 }
+
+/** the name a chair gets once the photo shows it at a counter */
+export const BAR_STOOL_CLASS = 'bar stool';
+
+const bbox = (mask: Uint8Array, width: number) => {
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const x = i % width, y = (i - x) / width;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+};
+
+/**
+ * The models have one "chair" class. A chair standing at a counter in the
+ * photo (mostly in front of it, its top near the worktop) is a bar stool:
+ * it is bound to the scene's bar stools only, and suggested as one.
+ */
+export function markBarStools<S extends { label: string; region: RegionLabel | null; mask: Uint8Array }>(segs: S[], width: number): S[] {
+  const counters = segs.filter((s) => s.region === 'countertop').map((s) => bbox(s.mask, width)).filter((b) => b !== null);
+  if (!counters.length) return segs;
+  return segs.map((s) => {
+    if (s.region !== 'chair' || s.label === BAR_STOOL_CLASS) return s;
+    const b = bbox(s.mask, width);
+    if (!b) return s;
+    const w = b.x1 - b.x0 + 1, h = b.y1 - b.y0 + 1;
+    const atCounter = counters.some((c) => {
+      const overlap = Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) + 1;
+      return overlap >= 0.5 * w && b.y0 < c.y1 && b.y1 > c.y0 && b.y0 <= c.y0 + 0.35 * h;
+    });
+    return atCounter ? { ...s, label: BAR_STOOL_CLASS } : s;
+  });
+}

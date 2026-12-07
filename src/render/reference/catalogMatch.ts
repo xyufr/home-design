@@ -1,7 +1,7 @@
 import { isDesignItem, type CatalogItem } from '../../lib/catalog';
 import type { FurnitureItem } from '../../types/scene';
 import type { RegionLabel } from './types';
-import { furnitureKind, suggestTargets } from './targets';
+import { BAR_STOOL, furnitureKind, suggestTargets } from './targets';
 
 /**
  * Objects a photo shows that the scene has nothing for (a sofa, shelves,
@@ -19,7 +19,8 @@ const KINDS: Record<string, AddKind> = {
   sofa: { key: 'sofa', name: '沙发', types: /^(?!cover)(?!.*(sofa-bed|frame|module|section)).*(sofa|loveseat)/ },
   bed: { key: 'bed', name: '床', types: /^(bed frame|day-bed|bed with storage)/ },
   table: { key: 'table', name: '桌子', types: /^(coffee table|side table|table|dining table)$/ },
-  chair: { key: 'chair', name: '椅子', types: /^(chair|armchair|stool|bar stool|bar stool with backrest|bench)$/ },
+  chair: { key: 'chair', name: '椅子', types: /^(chair|armchair|stool|bench)$/ },
+  barStool: { key: 'barStool', name: '吧台凳', types: /^(bar stool|bar stool with backrest|bar stool with backrest, foldable)$/ },
   rug: { key: 'rug', name: '地毯', types: /^rug\b/ },
   cabinet: { key: 'cabinet', name: '柜子', types: /^(sideboard|cabinet|cabinet with doors|chest of \d+ drawers|storage combination|tv bench|tv bench with doors|tv bench with drawers)$/ },
   shelf: { key: 'shelf', name: '书架', types: /^(bookcase|shelving unit|open shelving unit|shelving unit with underframe)$/ },
@@ -30,6 +31,7 @@ export function addKindOf(label: string, region: RegionLabel | null): AddKind | 
   const l = label.toLowerCase();
   if (!region) return null;
   if (region === 'furniture') return furnitureKind(l)?.name === '书架' ? KINDS.shelf : null;
+  if (region === 'chair' && BAR_STOOL.test(l)) return KINDS.barStool;
   return KINDS[region] ?? null;
 }
 

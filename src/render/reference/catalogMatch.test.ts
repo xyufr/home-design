@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CatalogItem } from '../../lib/catalog';
 import type { FurnitureItem } from '../../types/scene';
 import { addKindOf, catalogMatches, colourWords, sceneHas } from './catalogMatch';
+import { markBarStools } from './segment';
+import { suggestTargets } from './targets';
 
 const item = (id: string, name: string, type: string, variant: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({
   id, name, type, variant, categoryPath: ['fu001'], imagePath: '/t.jpg', bytes: 1, hash: '', rawDimensions: {},
@@ -61,5 +63,30 @@ describe('missing furniture colours', () => {
   it('reads washed-out warm colours as beige, not orange', () => {
     expect(colourWords([185, 168, 140])).toContain('beige');
     expect(colourWords([185, 168, 140])).not.toContain('orange');
+  });
+});
+
+describe('bar stools', () => {
+  const rect = (w: number, h: number, x0: number, y0: number, x1: number, y1: number) => {
+    const m = new Uint8Array(w * h);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m[y * w + x] = 1;
+    return m;
+  };
+  it('reads a chair at a counter as a bar stool, and leaves other chairs alone', () => {
+    const W = 100;
+    const segs = markBarStools([
+      { label: 'counter', region: 'countertop' as const, mask: rect(W, 100, 30, 40, 90, 70) },
+      { label: 'chair', region: 'chair' as const, mask: rect(W, 100, 40, 42, 55, 95) },
+      { label: 'chair', region: 'chair' as const, mask: rect(W, 100, 2, 60, 20, 95) },
+    ], W);
+    expect(segs.map((s) => s.label)).toEqual(['counter', 'bar stool', 'chair']);
+  });
+  it('binds bar stools and chairs to their own scene items', () => {
+    const stool = furn('Bar stool with backrest');
+    const desk = furn('Swivel chair');
+    expect(suggestTargets('chair', [stool, desk], 'bar stool').map((t) => (t.kind === 'furniture' ? t.id : ''))).toEqual([stool.id]);
+    expect(suggestTargets('chair', [stool, desk], 'chair').map((t) => (t.kind === 'furniture' ? t.id : ''))).toEqual([desk.id]);
+    expect(sceneHas('chair', 'bar stool', [desk])).toBe(false);
+    expect(addKindOf('bar stool', 'chair')?.name).toBe('吧台凳');
   });
 });

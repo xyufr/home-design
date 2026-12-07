@@ -14,7 +14,7 @@ import { libraryStats } from './libraryStats';
 import { estimateLight, lightPatch, withLightPoint } from './lighting';
 import { grabCut } from './opencv';
 import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, dimOutside, strokeLine, addMask, type Mask } from './regions';
-import { recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
+import { BAR_STOOL_CLASS, markBarStools, recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
 import { MissingFurniture } from './MissingFurniture';
@@ -177,7 +177,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setPixels(px);
         setBitmap(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)));
         const seg = await loadSegmentation(photo.id, segModel);
-        if (alive && seg) setSegments(segmentsFromMap(seg.labelMap, seg.segments));
+        if (alive && seg) setSegments(markBarStools(segmentsFromMap(seg.labelMap, seg.segments), seg.width));
       } else if (view?.kind === 'source' && source) {
         const blob = await (await fetch(source.url)).blob();
         const px = await blobPixels(blob);
@@ -531,7 +531,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           ? { ok: true, text: `识别到 ${usable.length} 个区域：${kinds.join('、')}（${how}）${kinds.includes(LABEL_TEXT.sofa) ? '' : '。没有识别到沙发：可用矩形或智能抠图手动选出'}` }
           : { ok: false, text: `没有识别到沙发、地板、墙壁等可用区域（${how}）。可换「SegFormer」模型重试，或用左侧工具手动选区` },
       );
-      setSegments(res.segments);
+      const segs = markBarStools(res.segments, pixels.width);
+      setSegments(segs);
       setShowSegments(true);
       // cached as a label map: the biggest segments win where they overlap
       const map = new Uint8Array(pixels.width * pixels.height);
@@ -539,7 +540,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         for (let j = 0; j < map.length; j++) if (s.mask[j] && !map[j]) map[j] = i + 1;
       });
       await saveSegmentation(photo.id, model.id, map, pixels.width, pixels.height, res.segments.slice(0, 254).map((s, i) => ({ label: s.label, region: s.region, score: s.score, index: i + 1, area: s.area })));
-      const list = buildSuggestions(res.segments);
+      const list = buildSuggestions(segs);
       setAutoNote(null);
       const light = autoLight ? await photoLight() : null;
       if (autoBind) await bindSuggestions(list.map((x) => ({ ...x, on: true })), true, light);
@@ -566,15 +567,18 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       // the photo's windows and mirrors: the scene's own window glass stays as it is
       if (/window|mirror/.test(s.label)) continue;
       const kind = s.region === 'furniture' ? furnitureKind(s.label) : undefined;
-      const key = s.region === 'furniture' ? `furniture:${kind?.name ?? s.label}` : s.region;
-      const g = groups.get(key) ?? { region: s.region, name: kind?.name ?? LABEL_TEXT[s.region], cls: s.label, mask: emptyMask(pixels.width, pixels.height) };
+      // bar stools apart from other chairs: they bind to different scene items
+      const bar = s.region === 'chair' && s.label === BAR_STOOL_CLASS;
+      const key = s.region === 'furniture' ? `furniture:${kind?.name ?? s.label}` : bar ? 'chair:bar' : s.region;
+      const g = groups.get(key) ?? { region: s.region, name: kind?.name ?? (bar ? '吧台凳' : LABEL_TEXT[s.region]), cls: s.label, mask: emptyMask(pixels.width, pixels.height) };
       for (let i = 0; i < s.mask.length; i++) if (s.mask[i]) g.mask.data[i] = 255;
       groups.set(key, g);
     }
     const out: typeof suggest = [];
+    const taken = new Set(ref.bindings.filter((b) => b.photoId === photo?.id).map((b) => slotKey(b.target)));
     for (const { region, name, cls, mask } of groups.values()) {
       const targets = suggestTargets(region, scene.furniture, cls);
-      out.push({ region, name, mask, targets, on: targets.length > 0 && !ref.bindings.some((b) => b.photoId === photo?.id && b.label === region) });
+      out.push({ region, name, mask, targets, on: targets.some((t) => !taken.has(slotKey(t))) });
     }
     setSuggest(out);
     return out;

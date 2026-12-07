@@ -139,6 +139,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
   - 识别后自动绑定整张照片的家具 (on by default): every recognised region (sofa, floor, walls, cabinets…) is bound to the scene items that fit it, in one undo step. Targets the photo is already bound to are left as they are. Turn it off to tick suggestions by hand. Only materials change: no item is moved, deleted or replaced.
   - 识别后自动应用照片光照 (on by default): the same run estimates the photo's light and applies it, in the same undo step. 恢复原始光照 still brings back the light from before.
   - 照片里有、场景里没有: recognised sofas, beds, tables, chairs, rugs, cabinets and shelves that no scene item stands for, each with up to four products from the planner's IKEA library, ranked by the photo's colour. Nothing is added until the user clicks ＋ 加入; the item goes to the middle of the plan as one editor undo step, and 移除 takes it out again.
+  - Bar stools: the models have one chair class, so a chair standing at a recognised counter in the photo is taken as a bar stool. It binds to the scene's bar stools only (never a desk or dining chair), and 照片里有、场景里没有 suggests bar stools for it.
 - **Undo**: 撤销 / 重做 (Ctrl+Z / Ctrl+Shift+Z) covers bindings, strength, channels and light. Settings are saved with the project, outside the editor's undo history.
 - **导出 RGB / Depth / Canny / Normal / Albedo / Object ID**: one zip from the same camera, plus `object_id.json` (colour → item).
 - **ComfyUI 工作流包**: `workflow_api.json` (ControlNet Depth + Canny, IP-Adapter from the reference photo, img2img with denoise ≤ 0.6), the control maps, `constraints.json`, `comfy_run.py`, a Colab notebook (`colab.ipynb`, free T4) and a README. SD 1.5 and SDXL presets.
@@ -181,6 +182,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 - 不勾选时，识别结果只作为建议列出，勾选后点 **绑定所选** 才会绑定。
 - 勾选 **识别后自动应用照片光照**（默认勾选）时，同一次识别还会估计这张照片的光照并应用到渲染，相当于自动完成第 5 步。它和自动绑定是同一步撤销；**恢复原始光照** 仍可回到之前的光照。
 - 照片里有、但场景里没有对应家具的对象（沙发、床、桌子、椅子、地毯、柜子、书架），会列在 **照片里有、场景里没有** 下面，每类附上家具库里颜色相近的 IKEA 商品。点 **＋ 加入** 才会放进场景中央（可撤销，或点 **移除**）。之后在 2D 平面图里摆好位置，点 **刷新场景**，再点 **重新生成绑定建议**，新家具就会用上照片的材质。
+- 照片里站在台面 / 吧台前的椅子会当作 **吧台凳**：只绑定场景里的吧台凳，不会把材质套到书桌椅或餐椅上；场景里没有吧台凳时，会在 **照片里有、场景里没有** 中推荐吧台凳。
 
 **4. 调整效果**
 

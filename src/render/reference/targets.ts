@@ -28,6 +28,9 @@ const KIND: Partial<Record<RegionLabel, RegExp>> = {
   sofa: /sofa/i,
 };
 
+/** scene items that are bar stools: a chair at a counter in the photo binds to these only */
+export const BAR_STOOL = /bar stool|bar chair|counter stool|barstool|吧台凳|吧椅|高脚凳/;
+
 export function itemText(f: FurnitureItem) {
   const kind = f.source === 'appliance' ? applianceDef(f.catalogId)?.kind ?? '' : '';
   return { text: `${f.type} ${f.name} ${f.variant ?? ''}`.toLowerCase(), kind };
@@ -57,9 +60,12 @@ export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[], c
   const kre = KIND[label];
   if (!re && !kre) return [];
   const out: BindingTarget[] = [];
+  // the photo told a bar stool from a chair: keep the two apart
+  const bar = label === 'chair' && cls ? BAR_STOOL.test(cls.toLowerCase()) : null;
   for (const f of furniture) {
     const { text, kind } = itemText(f);
     const hay = label === 'glass' ? f.type.toLowerCase() : text;
+    if (bar !== null && BAR_STOOL.test(`${text} ${kind.toLowerCase()}`) !== bar) continue;
     if ((re && re.test(hay)) || (kre && kind && kre.test(kind))) out.push({ kind: 'furniture', id: f.id, slots: label === 'countertop' ? 'top' : 'main' });
   }
   return out;
