@@ -128,6 +128,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     return () => clearInterval(t);
   }, [aiRun]);
   const [autoLight, setAutoLight] = useState(() => localStorage.getItem('ref-auto-light') !== '0');
+  const [panelTab, setPanelTab] = useState<PanelTab>(() => (PANEL_TABS.find((t) => t.id === localStorage.getItem('ref-panel-tab'))?.id ?? 'bind'));
+  const choosePanelTab = (t: PanelTab) => {
+    setPanelTab(t);
+    localStorage.setItem('ref-panel-tab', t);
+  };
   const [autoAdd, setAutoAdd] = useState(() => localStorage.getItem('ref-auto-add') !== '0');
   /** pieces added to the scene from this studio (by hand or after recognition), for 移除 */
   const [added, setAddedState] = useState<AddedPiece[]>(() => addedThisSession);
@@ -889,226 +894,246 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         </main>
 
         <aside className="studio-panel refstudio-panel">
-          {view?.kind === 'photo' && (
-            <section>
-              <h3>选区 → 绑定</h3>
-              <div className="muted small">{draft ? `选区 ${draftArea.toLocaleString()} 像素（${Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100)}%）` : '用左侧工具在照片上选出一个区域'}</div>
-              <label className="studio-field">
-                <span>区域类型</span>
-                <select value={label} onChange={(e) => chooseLabel(e.target.value as RegionLabel)}>
-                  {LABELS.map((l) => <option key={l} value={l}>{LABEL_TEXT[l]}</option>)}
-                </select>
-              </label>
-              <TargetPicker target={target} onChange={chooseTarget} report={report} />
-              {picked && <div className="muted small">已在 Source Render 上点选：{picked}</div>}
-              <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>提取特征并绑定</button>
-            </section>
-          )}
-
-          {view?.kind === 'photo' && (
-            <section>
-              <h3>AI 识别（浏览器端）</h3>
-              <label className="studio-field">
-                <span>分割模型</span>
-                <select value={segModel} onChange={(e) => setSegModel(e.target.value)}>
-                  {SEG_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.licence}</option>)}
-                </select>
-              </label>
-              <div className="muted small">{SEG_MODELS.find((m) => m.id === segModel)?.data}。Transformers.js + ONNX Runtime Web（WebGPU / WASM），首次运行下载模型并缓存。</div>
-              <button onClick={runSegmentation} disabled={!pixels || !!busy}>{aiRun ? '识别中…' : segments.length ? '重新识别' : '识别沙发、地板、墙壁、橱柜…'}</button>
-              {aiRun && (
-                <div className="refstudio-ai-status">
-                  <span className="spinner" />
-                  {aiRun.step} · 已用 {Math.round((performance.now() - aiRun.started) / 1000)} 秒
-                  {/WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">在 WASM（CPU）上识别较慢，可能需要 1–2 分钟，请稍候</div> : null}
-                </div>
+          <div className="refstudio-tabbody">
+            {panelTab === 'bind' && (
+              <>
+              {view?.kind === 'photo' && (
+                <section>
+                  <h3>选区 → 绑定</h3>
+                  <div className="muted small">{draft ? `选区 ${draftArea.toLocaleString()} 像素（${Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100)}%）` : '用左侧工具在照片上选出一个区域'}</div>
+                  <label className="studio-field">
+                    <span>区域类型</span>
+                    <select value={label} onChange={(e) => chooseLabel(e.target.value as RegionLabel)}>
+                      {LABELS.map((l) => <option key={l} value={l}>{LABEL_TEXT[l]}</option>)}
+                    </select>
+                  </label>
+                  <TargetPicker target={target} onChange={chooseTarget} report={report} />
+                  {picked && <div className="muted small">已在 Source Render 上点选：{picked}</div>}
+                  <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>提取特征并绑定</button>
+                </section>
               )}
-              {!aiRun && aiResult && <div className={`refstudio-ai-status ${aiResult.ok ? 'ok' : 'fail'}`}>{aiResult.text}</div>}
-              {segments.length > 0 && (
-                <div className="refstudio-list">
-                  {segments.slice(0, 14).map((s, i) => (
-                    <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) chooseLabel(s.region); }} title="设为选区">
-                      <i style={{ background: s.region ? LABEL_COLOR[s.region] : '#888' }} />
-                      <span>{s.region ? LABEL_TEXT[s.region] : '—'}</span>
-                      <span className="muted">{s.label} · {Math.round((s.area / (pixels ? pixels.width * pixels.height : 1)) * 100)}%</span>
+
+              <section>
+                <h3>绑定（{photoBindings.length}）</h3>
+                {!photoBindings.length && <div className="muted small">还没有绑定。选区绑定后，渲染中对应家具的颜色、Normal、Roughness、Metalness、Sheen、Clearcoat 会向照片靠拢；几何、尺寸与位置不变。</div>}
+                <div className="refstudio-bindings">
+                  {photoBindings.map((b) => (
+                    <div key={b.id} className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
+                      <div className="row1">
+                        <i className="sw" style={{ background: b.features.observedHex }} title={`照片中观察到的颜色 ${b.features.observedHex}`} />
+                        <i className="sw" style={{ background: b.features.albedoHex }} title={`白平衡与曝光校正后的反照率 ${b.features.albedoHex}`} />
+                        <b>{LABEL_TEXT[b.label]}</b>
+                        <span className="muted" title={targetName(b.target, scene.furniture)}>→ {targetName(b.target, scene.furniture)}</span>
+                      </div>
+                      <div className="muted small">
+                        {CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}% · {b.guess.reason}
+                        <br />
+                        粗糙度 {b.features.roughness.toFixed(2)} · 金属 {b.features.metalness.toFixed(2)} · 纹理方向 {Math.round(b.features.directionality * 100)}% · 对比 {b.features.fineContrast.toFixed(2)}
+                        {b.features.palette.length > 1 && (
+                          <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
+                        )}
+                      </div>
+                      <label className="studio-field">
+                        <span>CC0 PBR 材质 <b className="muted">{b.manual ? '手动' : `匹配 ${Math.round((b.candidates[0]?.score ?? 0) * 100)}`}</b></span>
+                        <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
+                          {b.candidates.length > 0 && (
+                            <optgroup label="最佳匹配">
+                              {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
+                            </optgroup>
+                          )}
+                          {[...groups].map(([cls, list]) => (
+                            <optgroup key={cls} label={CLASS_LABEL[cls]}>
+                              {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                            </optgroup>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="studio-row">
+                        <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />启用</label>
+                        <label className="check small" title="关闭则保留 IKEA 原有颜色，只增强纹理与光泽"><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />迁移颜色</label>
+                      </div>
+                      <div className="studio-row">
+                        <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title="在照片上单独高亮这个区域（其余部分变暗）">{focusId === b.id ? '取消查看' : '查看'}</button>
+                        <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title="用 CLIP 零样本分类复核材质类型（浏览器端）">AI 复核材质</button>
+                        <button className="small-btn" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title="删除绑定（可撤销），恢复该家具原始材质">删除</button>
+                      </div>
                     </div>
                   ))}
                 </div>
-              )}
-              <label className="check small" title="识别完成后，把照片中识别出的沙发、地板、墙壁、橱柜等全部绑定到场景中对应的家具；只调整材质，不移动、删除或替换家具">
-                <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
-                识别后自动绑定整张照片的家具
-              </label>
-              <label className="check small" title="识别完成后，从这张照片估计太阳方向、色温、曝光与阴影，并应用到渲染；「恢复原始光照」可还原">
-                <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
-                识别后自动应用照片光照
-              </label>
-              <label className="check small" title="照片里有、场景里没有的家具（如吧台凳、地毯），自动从 IKEA 家具库挑颜色相近的商品放进场景：吧台凳放在吧台前，椅子放在桌边，其余放在照片所在房间的空位。编辑器里一步撤销，或逐个「移除」">
-                <input type="checkbox" checked={autoAdd} onChange={(e) => { setAutoAdd(e.target.checked); localStorage.setItem('ref-auto-add', e.target.checked ? '1' : '0'); }} />
-                识别后自动添加场景里没有的家具
-              </label>
-              {autoNote && <div className="muted small">{autoNote}</div>}
-              {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? '重新生成绑定建议' : '生成自动绑定建议'}</button>}
-              {suggest.length > 0 && (
-                <div className="refstudio-list">
-                  <div className="muted small">勾选后才会绑定（只调整材质，不移动、删除或替换家具）：</div>
-                  {suggest.map((s, i) => (
-                    <label key={i} className="check small">
-                      <input type="checkbox" checked={s.on} disabled={!s.targets.length} onChange={(e) => setSuggest(suggest.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
-                      {s.name} → {s.targets.length ? s.targets.map((t) => targetName(t, scene.furniture)).join('、') : '场景中没有对应对象'}
+              </section>
+
+              <section>
+                <h3>增强</h3>
+                <label className="studio-field">
+                  <span>增强强度 <b className="mono">{ref.strength.toFixed(2)}</b></span>
+                  <input type="range" min={0} max={1} step={0.05} value={ref.strength} onChange={(e) => change((s) => ({ ...s, strength: +e.target.value }), { merge: 'strength' })} />
+                </label>
+                <div className="refstudio-channels">
+                  {(['color', 'normal', 'roughness', 'metalness', 'sheen', 'clearcoat'] as const).map((k) => (
+                    <label key={k} className="check small">
+                      <input type="checkbox" checked={ref.channels[k]} onChange={(e) => change((s) => ({ ...s, channels: { ...s.channels, [k]: e.target.checked } }))} />
+                      {{ color: '颜色', normal: 'Normal', roughness: 'Roughness', metalness: 'Metalness', sheen: 'Sheen', clearcoat: 'Clearcoat' }[k]}
                     </label>
                   ))}
-                  <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>绑定所选</button>
                 </div>
-              )}
-            </section>
-          )}
+                <button onClick={resetAll} disabled={!ref.bindings.length && !ref.lightApplied} title="删除全部绑定并恢复原始光照（可撤销）">恢复原始材质与光照</button>
+              </section>
 
-          {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={(a) => setAdded((l) => [...l, ...a])} onReloadScene={onReloadScene} />}
-
-          <section>
-            <h3>绑定（{photoBindings.length}）</h3>
-            {!photoBindings.length && <div className="muted small">还没有绑定。选区绑定后，渲染中对应家具的颜色、Normal、Roughness、Metalness、Sheen、Clearcoat 会向照片靠拢；几何、尺寸与位置不变。</div>}
-            <div className="refstudio-bindings">
-              {photoBindings.map((b) => (
-                <div key={b.id} className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
-                  <div className="row1">
-                    <i className="sw" style={{ background: b.features.observedHex }} title={`照片中观察到的颜色 ${b.features.observedHex}`} />
-                    <i className="sw" style={{ background: b.features.albedoHex }} title={`白平衡与曝光校正后的反照率 ${b.features.albedoHex}`} />
-                    <b>{LABEL_TEXT[b.label]}</b>
-                    <span className="muted" title={targetName(b.target, scene.furniture)}>→ {targetName(b.target, scene.furniture)}</span>
-                  </div>
+              <section>
+                <h3>自然光估计</h3>
+                <div className="studio-row">
+                  <button onClick={estimate} disabled={!photo || !pixels} title="从当前照片估计光源方向、色温、曝光与阴影">估计光照</button>
+                  <button onClick={() => setTool('light')} disabled={!photo} title="在照片中单击窗户或光源">点选光源</button>
+                </div>
+                {light && (
+                  <dl className="refstudio-light">
+                    <dt>来源</dt><dd>{ref.photos.find((p) => p.id === light.photoId)?.name ?? '—'}{light.manual ? '（手动光源点）' : ''}</dd>
+                    <dt>方向</dt><dd>{light.imageAzimuth > 0 ? `右 ${light.imageAzimuth}°` : light.imageAzimuth < 0 ? `左 ${-light.imageAzimuth}°` : '正前方'} · 高度 {light.elevation}°</dd>
+                    <dt>色温</dt><dd><i className="sw" style={{ background: kelvinCss(light.kelvin) }} /> {light.kelvin} K · 色调 {light.tint > 0 ? '偏绿' : light.tint < 0 ? '偏品红' : '中性'}</dd>
+                    <dt>曝光</dt><dd>{light.exposureEV > 0 ? '+' : ''}{light.exposureEV} EV</dd>
+                    <dt>阴影</dt><dd>{light.softness > 0.6 ? '柔和（阴天 / 漫射）' : light.softness > 0.3 ? '中等' : '硬朗（直射阳光）'} · 对比 {light.contrast}:1 · 光斑 {(light.sunPatches * 100).toFixed(1)}%</dd>
+                    <dt>置信度</dt><dd>{Math.round(light.confidence * 100)}%</dd>
+                  </dl>
+                )}
+                <div className="studio-row">
+                  <button className="primary" onClick={applyLight} disabled={!light || !engine}>应用到渲染</button>
+                  <button onClick={() => { change((s) => ({ ...s, lightApplied: null })); setLightNote('已恢复原始光照（撤销可再次应用）'); }} disabled={!ref.lightApplied}>恢复原始光照</button>
+                </div>
+                {lightNote && <div className="refstudio-ai-status ok" role="status">{lightNote}</div>}
+                {ref.lightApplied && (
                   <div className="muted small">
-                    {CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}% · {b.guess.reason}
-                    <br />
-                    粗糙度 {b.features.roughness.toFixed(2)} · 金属 {b.features.metalness.toFixed(2)} · 纹理方向 {Math.round(b.features.directionality * 100)}% · 对比 {b.features.fineContrast.toFixed(2)}
-                    {b.features.palette.length > 1 && (
-                      <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
-                    )}
+                    已应用：太阳方位 {ref.lightApplied.patch.sunAzimuth}° · 高度 {ref.lightApplied.patch.sunElevation}° · 强度 {ref.lightApplied.patch.sunIntensity} · 白平衡 {ref.lightApplied.patch.whiteBalance} K · 曝光补偿 {ref.lightApplied.patch.exposureComp} EV · 阴影柔和度 {ref.lightApplied.patch.sunSoftness}°{engine && engine.windowAzimuths().length ? '（已对准最近的窗户）' : ''}
                   </div>
+                )}
+              </section>
+              </>
+            )}
+            {panelTab === 'ai' && (
+              <>
+              {view?.kind === 'photo' && (
+                <section>
+                  <h3>AI 识别（浏览器端）</h3>
                   <label className="studio-field">
-                    <span>CC0 PBR 材质 <b className="muted">{b.manual ? '手动' : `匹配 ${Math.round((b.candidates[0]?.score ?? 0) * 100)}`}</b></span>
-                    <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
-                      {b.candidates.length > 0 && (
-                        <optgroup label="最佳匹配">
-                          {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
-                        </optgroup>
-                      )}
-                      {[...groups].map(([cls, list]) => (
-                        <optgroup key={cls} label={CLASS_LABEL[cls]}>
-                          {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                        </optgroup>
-                      ))}
+                    <span>分割模型</span>
+                    <select value={segModel} onChange={(e) => setSegModel(e.target.value)}>
+                      {SEG_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.licence}</option>)}
                     </select>
                   </label>
-                  <div className="studio-row">
-                    <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />启用</label>
-                    <label className="check small" title="关闭则保留 IKEA 原有颜色，只增强纹理与光泽"><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />迁移颜色</label>
-                  </div>
-                  <div className="studio-row">
-                    <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title="在照片上单独高亮这个区域（其余部分变暗）">{focusId === b.id ? '取消查看' : '查看'}</button>
-                    <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title="用 CLIP 零样本分类复核材质类型（浏览器端）">AI 复核材质</button>
-                    <button className="small-btn" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title="删除绑定（可撤销），恢复该家具原始材质">删除</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+                  <div className="muted small">{SEG_MODELS.find((m) => m.id === segModel)?.data}。Transformers.js + ONNX Runtime Web（WebGPU / WASM），首次运行下载模型并缓存。</div>
+                  <button onClick={runSegmentation} disabled={!pixels || !!busy}>{aiRun ? '识别中…' : segments.length ? '重新识别' : '识别沙发、地板、墙壁、橱柜…'}</button>
+                  {aiRun && (
+                    <div className="refstudio-ai-status">
+                      <span className="spinner" />
+                      {aiRun.step} · 已用 {Math.round((performance.now() - aiRun.started) / 1000)} 秒
+                      {/WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">在 WASM（CPU）上识别较慢，可能需要 1–2 分钟，请稍候</div> : null}
+                    </div>
+                  )}
+                  {!aiRun && aiResult && <div className={`refstudio-ai-status ${aiResult.ok ? 'ok' : 'fail'}`}>{aiResult.text}</div>}
+                  {segments.length > 0 && (
+                    <div className="refstudio-list">
+                      {segments.slice(0, 14).map((s, i) => (
+                        <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) chooseLabel(s.region); }} title="设为选区">
+                          <i style={{ background: s.region ? LABEL_COLOR[s.region] : '#888' }} />
+                          <span>{s.region ? LABEL_TEXT[s.region] : '—'}</span>
+                          <span className="muted">{s.label} · {Math.round((s.area / (pixels ? pixels.width * pixels.height : 1)) * 100)}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <label className="check small" title="识别完成后，把照片中识别出的沙发、地板、墙壁、橱柜等全部绑定到场景中对应的家具；只调整材质，不移动、删除或替换家具">
+                    <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
+                    识别后自动绑定整张照片的家具
+                  </label>
+                  <label className="check small" title="识别完成后，从这张照片估计太阳方向、色温、曝光与阴影，并应用到渲染；「恢复原始光照」可还原">
+                    <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
+                    识别后自动应用照片光照
+                  </label>
+                  <label className="check small" title="照片里有、场景里没有的家具（如吧台凳、地毯），自动从 IKEA 家具库挑颜色相近的商品放进场景：吧台凳放在吧台前，椅子放在桌边，其余放在照片所在房间的空位。编辑器里一步撤销，或逐个「移除」">
+                    <input type="checkbox" checked={autoAdd} onChange={(e) => { setAutoAdd(e.target.checked); localStorage.setItem('ref-auto-add', e.target.checked ? '1' : '0'); }} />
+                    识别后自动添加场景里没有的家具
+                  </label>
+                  {autoNote && <div className="muted small">{autoNote}</div>}
+                  {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? '重新生成绑定建议' : '生成自动绑定建议'}</button>}
+                  {suggest.length > 0 && (
+                    <div className="refstudio-list">
+                      <div className="muted small">勾选后才会绑定（只调整材质，不移动、删除或替换家具）：</div>
+                      {suggest.map((s, i) => (
+                        <label key={i} className="check small">
+                          <input type="checkbox" checked={s.on} disabled={!s.targets.length} onChange={(e) => setSuggest(suggest.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
+                          {s.name} → {s.targets.length ? s.targets.map((t) => targetName(t, scene.furniture)).join('、') : '场景中没有对应对象'}
+                        </label>
+                      ))}
+                      <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>绑定所选</button>
+                    </div>
+                  )}
+                </section>
+              )}
 
-          <section>
-            <h3>增强</h3>
-            <label className="studio-field">
-              <span>增强强度 <b className="mono">{ref.strength.toFixed(2)}</b></span>
-              <input type="range" min={0} max={1} step={0.05} value={ref.strength} onChange={(e) => change((s) => ({ ...s, strength: +e.target.value }), { merge: 'strength' })} />
-            </label>
-            <div className="refstudio-channels">
-              {(['color', 'normal', 'roughness', 'metalness', 'sheen', 'clearcoat'] as const).map((k) => (
-                <label key={k} className="check small">
-                  <input type="checkbox" checked={ref.channels[k]} onChange={(e) => change((s) => ({ ...s, channels: { ...s.channels, [k]: e.target.checked } }))} />
-                  {{ color: '颜色', normal: 'Normal', roughness: 'Roughness', metalness: 'Metalness', sheen: 'Sheen', clearcoat: 'Clearcoat' }[k]}
+              {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={(a) => setAdded((l) => [...l, ...a])} onReloadScene={onReloadScene} />}
+                {view?.kind !== 'photo' && <div className="muted small">先在左侧选择一张参考照片，再进行 AI 识别。</div>}
+              </>
+            )}
+            {panelTab === 'export' && (
+              <>
+              <section>
+                <h3>导出控制图</h3>
+                <label className="studio-field">
+                  <span>尺寸</span>
+                  <select value={exportSize} onChange={(e) => { setExportSize(e.target.value); const s = EXPORT_SIZES.find((x) => x.id === e.target.value)!; setComfy((c) => ({ ...c, width: s.w, height: s.h })); }}>
+                    {EXPORT_SIZES.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
+                  </select>
                 </label>
-              ))}
-            </div>
-            <button onClick={resetAll} disabled={!ref.bindings.length && !ref.lightApplied} title="删除全部绑定并恢复原始光照（可撤销）">恢复原始材质与光照</button>
-          </section>
+                <button onClick={() => runExport('maps')} disabled={!engine || !!busy} title="RGB、Depth Map、Canny Map、Normal Map、Albedo Map、Object ID Mask（同一相机），zip">导出 RGB / Depth / Canny / Normal / Albedo / Object ID</button>
+              </section>
 
-          <section>
-            <h3>自然光估计</h3>
-            <div className="studio-row">
-              <button onClick={estimate} disabled={!photo || !pixels} title="从当前照片估计光源方向、色温、曝光与阴影">估计光照</button>
-              <button onClick={() => setTool('light')} disabled={!photo} title="在照片中单击窗户或光源">点选光源</button>
-            </div>
-            {light && (
-              <dl className="refstudio-light">
-                <dt>来源</dt><dd>{ref.photos.find((p) => p.id === light.photoId)?.name ?? '—'}{light.manual ? '（手动光源点）' : ''}</dd>
-                <dt>方向</dt><dd>{light.imageAzimuth > 0 ? `右 ${light.imageAzimuth}°` : light.imageAzimuth < 0 ? `左 ${-light.imageAzimuth}°` : '正前方'} · 高度 {light.elevation}°</dd>
-                <dt>色温</dt><dd><i className="sw" style={{ background: kelvinCss(light.kelvin) }} /> {light.kelvin} K · 色调 {light.tint > 0 ? '偏绿' : light.tint < 0 ? '偏品红' : '中性'}</dd>
-                <dt>曝光</dt><dd>{light.exposureEV > 0 ? '+' : ''}{light.exposureEV} EV</dd>
-                <dt>阴影</dt><dd>{light.softness > 0.6 ? '柔和（阴天 / 漫射）' : light.softness > 0.3 ? '中等' : '硬朗（直射阳光）'} · 对比 {light.contrast}:1 · 光斑 {(light.sunPatches * 100).toFixed(1)}%</dd>
-                <dt>置信度</dt><dd>{Math.round(light.confidence * 100)}%</dd>
-              </dl>
+              <section>
+                <h3>ComfyUI AI 实拍化（可选）</h3>
+                <div className="muted small">ControlNet Depth + Canny 锁定结构，IP-Adapter 读取参考照片的材质与光照。在本机或 Colab 免费 GPU 上运行；结果只作对比，不会覆盖 3D 场景，也不会移动、删除或替换家具。</div>
+                <label className="studio-field">
+                  <span>模型</span>
+                  <select value={comfy.preset} onChange={(e) => { const p = e.target.value as ComfyPreset; setComfy((c) => ({ ...c, preset: p })); }}>
+                    {(Object.keys(PRESETS) as ComfyPreset[]).map((p) => <option key={p} value={p}>{PRESETS[p].label}</option>)}
+                  </select>
+                </label>
+                <label className="studio-field">
+                  <span>重绘强度（越低越忠于渲染）<b className="mono">{comfy.denoise.toFixed(2)}</b></span>
+                  <input type="range" min={0.15} max={0.6} step={0.01} value={comfy.denoise} onChange={(e) => setComfy({ ...comfy, denoise: +e.target.value })} />
+                </label>
+                <label className="studio-field">
+                  <span>Depth / Canny 强度 <b className="mono">{comfy.depthStrength.toFixed(2)} / {comfy.cannyStrength.toFixed(2)}</b></span>
+                  <input type="range" min={0.6} max={1.2} step={0.05} value={comfy.depthStrength} onChange={(e) => setComfy({ ...comfy, depthStrength: +e.target.value })} />
+                  <input type="range" min={0.4} max={1.2} step={0.05} value={comfy.cannyStrength} onChange={(e) => setComfy({ ...comfy, cannyStrength: +e.target.value })} />
+                </label>
+                <label className="studio-field">
+                  <span>IP-Adapter 参考权重 <b className="mono">{comfy.ipAdapterWeight.toFixed(2)}</b></span>
+                  <input type="range" min={0} max={1.2} step={0.05} value={comfy.ipAdapterWeight} onChange={(e) => setComfy({ ...comfy, ipAdapterWeight: +e.target.value })} />
+                </label>
+                <label className="studio-field">
+                  <span>提示词</span>
+                  <textarea rows={3} value={comfy.prompt} onChange={(e) => setComfy({ ...comfy, prompt: e.target.value })} />
+                </label>
+                <button className="primary" onClick={() => runExport('comfy')} disabled={!engine || !!busy}>导出 ComfyUI 工作流包（含 Colab 笔记本）</button>
+                <label className="studio-field">
+                  <span>本地 ComfyUI 地址</span>
+                  <input className="refstudio-input" value={server} onChange={(e) => setServer(e.target.value)} />
+                </label>
+                <button onClick={() => runExport('send')} disabled={!engine || !!busy} title="需用 --enable-cors-header 启动 ComfyUI">发送到本地 ComfyUI 并对比结果</button>
+                {comfyStatus && <div className="muted small">{comfyStatus}</div>}
+                <label className="btn studio-file">
+                  载入 AI 结果对比（仅预览）…
+                  <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onAiResult(f, 'AI 实拍化（仅预览）'); }} />
+                </label>
+              </section>
+              </>
             )}
-            <div className="studio-row">
-              <button className="primary" onClick={applyLight} disabled={!light || !engine}>应用到渲染</button>
-              <button onClick={() => { change((s) => ({ ...s, lightApplied: null })); setLightNote('已恢复原始光照（撤销可再次应用）'); }} disabled={!ref.lightApplied}>恢复原始光照</button>
-            </div>
-            {lightNote && <div className="refstudio-ai-status ok" role="status">{lightNote}</div>}
-            {ref.lightApplied && (
-              <div className="muted small">
-                已应用：太阳方位 {ref.lightApplied.patch.sunAzimuth}° · 高度 {ref.lightApplied.patch.sunElevation}° · 强度 {ref.lightApplied.patch.sunIntensity} · 白平衡 {ref.lightApplied.patch.whiteBalance} K · 曝光补偿 {ref.lightApplied.patch.exposureComp} EV · 阴影柔和度 {ref.lightApplied.patch.sunSoftness}°{engine && engine.windowAzimuths().length ? '（已对准最近的窗户）' : ''}
-              </div>
-            )}
-          </section>
-
-          <section>
-            <h3>导出控制图</h3>
-            <label className="studio-field">
-              <span>尺寸</span>
-              <select value={exportSize} onChange={(e) => { setExportSize(e.target.value); const s = EXPORT_SIZES.find((x) => x.id === e.target.value)!; setComfy((c) => ({ ...c, width: s.w, height: s.h })); }}>
-                {EXPORT_SIZES.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
-              </select>
-            </label>
-            <button onClick={() => runExport('maps')} disabled={!engine || !!busy} title="RGB、Depth Map、Canny Map、Normal Map、Albedo Map、Object ID Mask（同一相机），zip">导出 RGB / Depth / Canny / Normal / Albedo / Object ID</button>
-          </section>
-
-          <section>
-            <h3>ComfyUI AI 实拍化（可选）</h3>
-            <div className="muted small">ControlNet Depth + Canny 锁定结构，IP-Adapter 读取参考照片的材质与光照。在本机或 Colab 免费 GPU 上运行；结果只作对比，不会覆盖 3D 场景，也不会移动、删除或替换家具。</div>
-            <label className="studio-field">
-              <span>模型</span>
-              <select value={comfy.preset} onChange={(e) => { const p = e.target.value as ComfyPreset; setComfy((c) => ({ ...c, preset: p })); }}>
-                {(Object.keys(PRESETS) as ComfyPreset[]).map((p) => <option key={p} value={p}>{PRESETS[p].label}</option>)}
-              </select>
-            </label>
-            <label className="studio-field">
-              <span>重绘强度（越低越忠于渲染）<b className="mono">{comfy.denoise.toFixed(2)}</b></span>
-              <input type="range" min={0.15} max={0.6} step={0.01} value={comfy.denoise} onChange={(e) => setComfy({ ...comfy, denoise: +e.target.value })} />
-            </label>
-            <label className="studio-field">
-              <span>Depth / Canny 强度 <b className="mono">{comfy.depthStrength.toFixed(2)} / {comfy.cannyStrength.toFixed(2)}</b></span>
-              <input type="range" min={0.6} max={1.2} step={0.05} value={comfy.depthStrength} onChange={(e) => setComfy({ ...comfy, depthStrength: +e.target.value })} />
-              <input type="range" min={0.4} max={1.2} step={0.05} value={comfy.cannyStrength} onChange={(e) => setComfy({ ...comfy, cannyStrength: +e.target.value })} />
-            </label>
-            <label className="studio-field">
-              <span>IP-Adapter 参考权重 <b className="mono">{comfy.ipAdapterWeight.toFixed(2)}</b></span>
-              <input type="range" min={0} max={1.2} step={0.05} value={comfy.ipAdapterWeight} onChange={(e) => setComfy({ ...comfy, ipAdapterWeight: +e.target.value })} />
-            </label>
-            <label className="studio-field">
-              <span>提示词</span>
-              <textarea rows={3} value={comfy.prompt} onChange={(e) => setComfy({ ...comfy, prompt: e.target.value })} />
-            </label>
-            <button className="primary" onClick={() => runExport('comfy')} disabled={!engine || !!busy}>导出 ComfyUI 工作流包（含 Colab 笔记本）</button>
-            <label className="studio-field">
-              <span>本地 ComfyUI 地址</span>
-              <input className="refstudio-input" value={server} onChange={(e) => setServer(e.target.value)} />
-            </label>
-            <button onClick={() => runExport('send')} disabled={!engine || !!busy} title="需用 --enable-cors-header 启动 ComfyUI">发送到本地 ComfyUI 并对比结果</button>
-            {comfyStatus && <div className="muted small">{comfyStatus}</div>}
-            <label className="btn studio-file">
-              载入 AI 结果对比（仅预览）…
-              <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onAiResult(f, 'AI 实拍化（仅预览）'); }} />
-            </label>
-          </section>
+          </div>
+          <div className="refstudio-tabs" role="tablist">
+            {PANEL_TABS.map((t) => (
+              <button key={t.id} role="tab" aria-selected={panelTab === t.id} className={panelTab === t.id ? 'active' : ''} onClick={() => choosePanelTab(t.id)} title={t.title}>
+                {t.label}
+              </button>
+            ))}
+          </div>
         </aside>
       </div>
     </div>
@@ -1211,6 +1236,14 @@ function useThumbs(photos: ReferencePhoto[]) {
   }, [photos]);
   return urls;
 }
+
+type PanelTab = 'bind' | 'ai' | 'export';
+/** the right panel's tabs, along its bottom edge */
+const PANEL_TABS: { id: PanelTab; label: string; title: string }[] = [
+  { id: 'bind', label: '材质与光照', title: '选区绑定、绑定列表、增强强度与自然光' },
+  { id: 'ai', label: 'AI 识别', title: '浏览器端 AI 分割、自动绑定、自动添加缺少的家具' },
+  { id: 'export', label: '导出', title: '导出控制图与 ComfyUI 工作流' },
+];
 
 /** pieces added from the studio, kept while the page is open so 移除 still works after reopening it */
 let addedThisSession: AddedPiece[] = [];

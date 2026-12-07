@@ -470,7 +470,13 @@ fieldset.plain:disabled { opacity: .55; }
 .refstudio-empty { color: var(--s-muted); text-align: center; font-size: 13px; }
 .refstudio-empty p { margin: 4px 0; }
 .refstudio-busy { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--s-overlay); color: var(--s-overlay-text); border-radius: 18px; padding: 6px 14px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
-.refstudio-panel { width: 320px; }
+.refstudio-panel { width: 320px; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.refstudio-tabbody { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 14px 16px; }
+/* tabs along the bottom edge, as in an IDE's tool windows */
+.refstudio-tabs { display: flex; gap: 2px; padding: 0 6px 3px; background: var(--s-accent); flex-shrink: 0; }
+.refstudio-panel .refstudio-tabs button { border: 0; border-radius: 0 0 3px 3px; background: transparent; color: rgba(255,255,255,.85); padding: 5px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.refstudio-panel .refstudio-tabs button:hover { background: rgba(255,255,255,.15); color: #fff; }
+.refstudio-panel .refstudio-tabs button.active { background: var(--s-panel); color: var(--s-text); font-weight: 600; }
 .refstudio-panel button { white-space: normal; line-height: 1.3; }
 .refstudio-ai-status { font-size: 12px; line-height: 1.45; padding: 6px 8px; border-radius: 6px; background: var(--s-control-hover); color: var(--s-text2); }
 .refstudio-ai-status.ok { background: rgba(46,160,67,.1); color: #1f7a33; }
