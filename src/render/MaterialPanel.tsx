@@ -4,6 +4,8 @@ import { clearLocalMaps, importLocalMaps, loadLibrary, localMaterialIds, type Ma
 import { CLASS_LABEL, type EnhanceSettings, type Library, type MaterialClass } from './materials/types';
 import type { DeviceProfile } from './device';
 import { useT } from '../i18n';
+import { useScene } from '../store/sceneStore';
+import { itemName } from '../lib/appliances';
 import { reasonText } from './materials/classify';
 
 /**
@@ -138,10 +140,12 @@ export function MaterialPanel({
 
 function ItemRow({ item, groups, label, onChoose }: { item: ItemReport; groups: Map<MaterialClass, { id: string; label: string }[]>; label: (id: string) => string; onChoose: (itemId: string, slot: number, choice: string | undefined) => void }) {
   const t = useT();
+  // built-in items keep their stored (Chinese) name for classification; show it in the UI language
+  const placed = useScene((s) => s.scene.furniture.find((f) => f.id === item.id));
   return (
     <div className="studio-item">
       <div className="studio-item-name" title={`${item.type}${item.variant ? ` · ${item.variant}` : ''}`}>
-        {item.name} <span className="muted">{item.type}{item.variant ? ` · ${item.variant}` : ''}</span>
+        {placed ? itemName(placed) : item.name} <span className="muted">{item.type}{item.variant ? ` · ${item.variant}` : ''}</span>
       </div>
       {item.slots.map((s) => (
         <label key={s.index} className="studio-field">
