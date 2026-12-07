@@ -144,6 +144,61 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
   - An AI result only opens in the comparison view. It never changes the 3D scene.
 - No Cloudflare service is used. Models, OpenCV and textures come from public CDNs, and ComfyUI runs on your own computer or in Colab.
 
+#### 使用说明
+
+用真实室内照片调整 3D 场景的材质和自然光。全部在浏览器里完成，不会移动、删除或替换家具。
+
+**1. 打开**
+
+1. 点顶部工具栏的 **渲染**，进入 Render Studio。
+2. 视角选 **单个房间**，房间选要渲染的那个，例如客厅或开放式厨房。
+3. 在右侧面板的 **Photo Reference Studio** 一栏，点 **打开 Photo Reference Studio**。
+
+**2. 上传参考照片**
+
+- 点左上角 **上传照片…**，可以一次选多张。照片只保存在本机浏览器（IndexedDB），不会上传。
+- 也可以点 **用当前 3D 视角生成**，把当前 3D 画面生成为 Source Render。在这张图上点某件家具，就能直接选中它。
+
+**3. 选区域并绑定材质**
+
+1. 用顶部工具在照片上选出一块区域：
+   - **矩形** / **多边形** / **画笔**：手动框选或涂抹。
+   - **魔棒**：点一下，自动选出颜色相近的一片，适合地板和墙面。
+   - **智能抠图**：先框住物体，自动抠出轮廓。第一次使用要加载 OpenCV。
+2. 在右侧设置：
+   - **区域类型**：沙发、地板、墙壁、橱柜…
+   - **绑定到**：场景里的哪件家具，或地板、墙面。
+   - **部件**：主体、台面或某个材质槽。
+3. 点 **提取特征并绑定**。系统会识别材质类型（布艺、实木…），并推荐最接近的 CC0 PBR 材质，可以在下拉框里换。
+
+也可以点 **识别沙发、地板、墙壁、橱柜…**，让 AI 自动分割照片。第一次使用要下载模型，会慢一些。AI 给出的建议要勾选确认后才会绑定。
+
+**4. 调整效果**
+
+- **增强强度**和各通道（颜色、粗糙度、法线等）都可以单独调。
+- 每个绑定都有 **启用** 和 **迁移颜色** 两个开关。关掉 **迁移颜色**，就只用照片的质感，不用照片的颜色。
+- 点 **原始 vs 增强对比**，拖动中间的分割线比较前后效果。
+
+**5. 自然光**
+
+1. 点 **估计光照**，从照片推算太阳方向、色温、曝光和阴影软硬。如果估得不准，可以用 **点选光源** 手动点出窗户或光斑的位置。
+2. 点 **应用到渲染**，会把太阳对准最近的窗户，并改用中性的阴天环境光。
+3. 点 **恢复原始光照** 可以撤回。
+
+**6. 撤销和恢复**
+
+- **撤销 / 重做**（Ctrl+Z / Ctrl+Shift+Z）对绑定、强度和光照都有效。
+- **恢复原始材质与光照** 会一键清除全部参考效果。
+- 3D 场景本身（家具位置、尺寸、几何）始终不会被改动。
+
+**7. 导出（可选，用于 AI 出图）**
+
+- **导出 RGB / Depth / Canny / Normal / Albedo / Object ID**：从同一个相机视角导出这一组控制图，打包成 zip。
+- **导出 ComfyUI 工作流包**：包含工作流（ControlNet Depth + Canny、IP-Adapter）、控制图、运行脚本和 Colab 笔记本。可以在 Google Colab 免费的 T4 上跑，也可以导入自己电脑上的 ComfyUI。
+- **发送到本地 ComfyUI**：本机的 ComfyUI 要带 `--enable-cors-header` 启动。生成的图只在对比视图里显示，不会改动 3D 场景。
+
+**建议**：照片的拍摄角度尽量接近 3D 视角，光线自然、没有太重的滤镜，提取出的颜色和光照会更准。
+
 ## Phase 2 hooks
 
 - `src/services/recognition/`: the `FloorplanRecognizer` interface. Recognizers return walls and openings in image pixels, and `applyRecognition()` converts them with the calibration.
