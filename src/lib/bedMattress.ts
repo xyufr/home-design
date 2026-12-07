@@ -80,18 +80,29 @@ function heightMap(model: THREE.Object3D, toModel: THREE.Matrix4, box: THREE.Box
       const ax = xs[a], az = zs[a], bx = xs[b], bz = zs[b], cx = xs[c], cz = zs[c];
       const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       if (Math.abs(det) < 1e-9) continue; // vertical face: no top surface
+      const invDet = 1 / det;
+      const bzcz = bz - cz;
+      const cxbx = cx - bx;
+      const czaz = cz - az;
+      const axcx = ax - cx;
+      const ya = ys[a], yb = ys[b], yc = ys[c];
       const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx)));
       const i1 = Math.min(nx - 1, Math.floor(Math.max(ax, bx, cx)));
       const j0 = Math.max(0, Math.ceil(Math.min(az, bz, cz)));
       const j1 = Math.min(nz - 1, Math.floor(Math.max(az, bz, cz)));
       for (let i = i0; i <= i1; i++) {
+        const dx = i - cx;
+        const l1x = bzcz * dx;
+        const l2x = czaz * dx;
+        const rowOff = i * nz;
         for (let j = j0; j <= j1; j++) {
-          const l1 = ((bz - cz) * (i - cx) + (cx - bx) * (j - cz)) / det;
-          const l2 = ((cz - az) * (i - cx) + (ax - cx) * (j - cz)) / det;
-          const l3 = 1 - l1 - l2;
-          if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-          const y = l1 * ys[a] + l2 * ys[b] + l3 * ys[c];
-          const k = i * nz + j;
+          const dz = j - cz;
+          const l1 = (l1x + cxbx * dz) * invDet;
+          if (l1 < -1e-6) continue;
+          const l2 = (l2x + axcx * dz) * invDet;
+          if (l2 < -1e-6 || l1 + l2 > 1 + 1e-6) continue;
+          const y = l1 * ya + l2 * yb + (1 - l1 - l2) * yc;
+          const k = rowOff + j;
           if (y > h[k]) h[k] = y;
         }
       }

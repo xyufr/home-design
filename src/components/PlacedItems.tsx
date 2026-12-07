@@ -131,7 +131,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
               <button
                 className={`icon-btn room-lock${g.room.locked ? ' on' : ''}`}
                 aria-pressed={g.room.locked}
-                title={g.room.locked ? '已锁定：房间内家具不能移动、旋转，也不能移入。点击解锁' : '锁定房间：房间内家具不能移动'}
+                title={g.room.locked ? '已锁定：房间内家具不能选中、移动或旋转，也不能移入。点击解锁' : '锁定房间：房间内家具不能选中或移动'}
                 onClick={() => useScene.getState().updateRoom(g.room!.index, { locked: !g.room!.locked })}
               >
                 <LockIcon open={!g.room.locked} />
@@ -141,18 +141,23 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
           {!collapsed[g.id] && <ul>
             {g.items.map((f) => {
               const def = f.source === 'appliance' ? applianceDef(f.catalogId) : null;
-              const active = selection?.kind === 'furniture' && selection.id === f.id;
+              const locked = !!g.room?.locked;
+              const active = !locked && selection?.kind === 'furniture' && selection.id === f.id;
               const d = f.dims;
               return (
                 <li
                   key={f.id}
                   className={`placed-row${active ? ' active' : ''}`}
-                  onClick={() => select(f)}
-                  onDoubleClick={() => {
-                    select(f);
-                    onEdit();
-                  }}
-                  title="单击选中，双击编辑属性"
+                  onClick={locked ? undefined : () => select(f)}
+                  onDoubleClick={
+                    locked
+                      ? undefined
+                      : () => {
+                          select(f);
+                          onEdit();
+                        }
+                  }
+                  title={locked ? '房间已锁定，解锁后可选中编辑' : '单击选中，双击编辑属性'}
                 >
                   <span className="placed-icon" style={def ? undefined : { color: f.color }}>
                     {def ? <ApplianceIcon kind={def.kind} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
@@ -165,29 +170,31 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                       {collisions[f.id] ? <em className="placed-warn"> · 碰撞</em> : null}
                     </small>
                   </span>
-                  <span className="placed-actions">
-                    <button
-                      className="icon-btn"
-                      title="编辑属性"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        select(f);
-                        onEdit();
-                      }}
-                    >
-                      ✎
-                    </button>
-                    <button
-                      className="icon-btn danger"
-                      title="删除"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        remove(f);
-                      }}
-                    >
-                      🗑
-                    </button>
-                  </span>
+                  {!locked && (
+                    <span className="placed-actions">
+                      <button
+                        className="icon-btn"
+                        title="编辑属性"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          select(f);
+                          onEdit();
+                        }}
+                      >
+                        ✎
+                      </button>
+                      <button
+                        className="icon-btn danger"
+                        title="删除"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          remove(f);
+                        }}
+                      >
+                        🗑
+                      </button>
+                    </span>
+                  )}
                 </li>
               );
             })}

@@ -65,11 +65,18 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+function shadeRgb(r: number, g: number, b: number, f: number) {
+  if (f >= 0) {
+    return `rgb(${Math.round(r + (255 - r) * f)},${Math.round(g + (255 - g) * f)},${Math.round(b + (255 - b) * f)})`;
+  }
+  const k = 1 + f;
+  return `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
+}
+
 /** colour shifted by `f` (−1 darker … +1 lighter) */
 function shade(hex: string, f: number) {
   const [r, g, b] = hexToRgb(hex);
-  const m = (v: number) => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f));
-  return `rgb(${m(r)},${m(g)},${m(b)})`;
+  return shadeRgb(r, g, b, f);
 }
 
 function seedOf(id: string) {
@@ -84,30 +91,39 @@ function grain(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
+  const [br, bg, bb] = hexToRgb(base);
   const across = along === 'x' ? h : w;
   const len = along === 'x' ? w : h;
   const n = Math.max(6, Math.round(across / 1.6));
+  const spacing = across / n;
   for (let i = 0; i < n; i++) {
-    const off = (i + rand()) * (across / n);
-    ctx.strokeStyle = shade(base, (rand() - 0.55) * 0.22);
+    const off = (i + rand()) * spacing;
+    ctx.strokeStyle = shadeRgb(br, bg, bb, (rand() - 0.55) * 0.22);
     ctx.globalAlpha = 0.25 + rand() * 0.35;
     ctx.lineWidth = 0.6 + rand() * 1.2;
     ctx.beginPath();
     const wob = 1 + rand() * 2.5;
     const freq = 0.01 + rand() * 0.03;
     const ph = rand() * 6;
-    for (let t = 0; t <= len; t += 6) {
-      const d = off + Math.sin(t * freq + ph) * wob;
-      const [px, py] = along === 'x' ? [x + t, y + d] : [x + d, y + t];
-      if (t === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    if (along === 'x') {
+      for (let t = 0; t <= len; t += 6) {
+        const py = y + off + Math.sin(t * freq + ph) * wob;
+        if (t === 0) ctx.moveTo(x, py);
+        else ctx.lineTo(x + t, py);
+      }
+    } else {
+      for (let t = 0; t <= len; t += 6) {
+        const px = x + off + Math.sin(t * freq + ph) * wob;
+        if (t === 0) ctx.moveTo(px, y);
+        else ctx.lineTo(px, y + t);
+      }
     }
     ctx.stroke();
   }
   // a knot now and then
   if (rand() < 0.25) {
     ctx.globalAlpha = 0.35;
-    ctx.fillStyle = shade(base, -0.3);
+    ctx.fillStyle = shadeRgb(br, bg, bb, -0.3);
     const kx = x + rand() * w;
     const ky = y + rand() * h;
     ctx.beginPath();
@@ -155,29 +171,36 @@ export function paintFloor(ctx: CanvasRenderingContext2D, S: number, def: FloorM
     case 'planks': {
       const rows = Math.round(def.size / 0.185);
       const ph = S / rows;
+      const seamCol = shade(def.color, -0.45);
       for (let r = 0; r < rows; r++) {
         // staggered boards covering one tile width from a random start; each is
-        // also drawn one tile to the left so the row wraps seamlessly
+        // also drawn one tile to the left when it crosses the right edge so the row wraps seamlessly
         const x0 = rand() * S;
         let x = x0;
+        const ry = r * ph;
         while (x < x0 + S) {
           const len = Math.min((1.1 + rand() * 1.1) * px, x0 + S - x);
           const col = shade(def.color, (rand() - 0.5) * 0.22);
-          for (const wrap of [0, -S]) {
+          if (x < S) {
             ctx.fillStyle = col;
-            ctx.fillRect(x + wrap, r * ph, len, ph);
-            grain(ctx, x + wrap, r * ph, len, ph, 'x', col, rand);
+            ctx.fillRect(x, ry, len, ph);
+            grain(ctx, x, ry, len, ph, 'x', col, rand);
           }
-          ctx.fillStyle = shade(def.color, -0.45);
+          if (x + len > S) {
+            ctx.fillStyle = col;
+            ctx.fillRect(x - S, ry, len, ph);
+            grain(ctx, x - S, ry, len, ph, 'x', col, rand);
+          }
+          ctx.fillStyle = seamCol;
           ctx.globalAlpha = 0.55;
-          ctx.fillRect(x, r * ph, 1.2, ph);
-          ctx.fillRect(x - S, r * ph, 1.2, ph);
+          if (x < S) ctx.fillRect(x, ry, 1.2, ph);
+          if (x >= S) ctx.fillRect(x - S, ry, 1.2, ph);
           ctx.globalAlpha = 1;
           x += len;
         }
-        ctx.fillStyle = shade(def.color, -0.45);
+        ctx.fillStyle = seamCol;
         ctx.globalAlpha = 0.6;
-        ctx.fillRect(0, r * ph, S, 1.2);
+        ctx.fillRect(0, ry, S, 1.2);
         ctx.globalAlpha = 1;
       }
       break;
@@ -267,11 +290,23 @@ export function paintFloor(ctx: CanvasRenderingContext2D, S: number, def: FloorM
     case 'speckle': {
       noise(ctx, S, def.color, 0.12, rand);
       if (def.color2) {
-        // terrazzo chips
-        for (let i = 0; i < 900; i++) {
-          ctx.fillStyle = rand() < 0.5 ? def.color2 : shade(def.color, 0.45);
+        // terrazzo chips (batched into 2 paths instead of 900 individual fills)
+        const chips = S < 1024 ? Math.max(80, Math.round(900 * (S / 1024) * (S / 1024))) : 900;
+        const light = shade(def.color, 0.45);
+        const darkList: number[] = [];
+        const lightList: number[] = [];
+        for (let i = 0; i < chips; i++) {
+          const dst = rand() < 0.5 ? darkList : lightList;
+          dst.push(rand() * S, rand() * S, 1 + rand() * 3.2);
+        }
+        for (const [color, list] of [[def.color2, darkList], [light, lightList]] as const) {
+          ctx.fillStyle = color;
           ctx.beginPath();
-          ctx.arc(rand() * S, rand() * S, 1 + rand() * 3.2, 0, Math.PI * 2);
+          for (let i = 0; i < list.length; i += 3) {
+            const cx = list[i], cy = list[i + 1], r = list[i + 2];
+            ctx.moveTo(cx + r, cy);
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          }
           ctx.fill();
         }
       }
@@ -324,6 +359,34 @@ export function floorSwatch(id: string, px = 96): string {
 
 // ---- detail maps (Render Studio) ----------------------------------------------
 
+function heightFieldToNormal(h: Float32Array, size: number, strength: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const yPrev = (y === 0 ? size - 1 : y - 1) * size;
+    const yCur = y * size;
+    const yNext = (y === size - 1 ? 0 : y + 1) * size;
+    for (let x = 0; x < size; x++) {
+      const xPrev = x === 0 ? size - 1 : x - 1;
+      const xNext = x === size - 1 ? 0 : x + 1;
+      // Sobel; canvas row 0 is the texture's top (v = 1), so +y on the canvas is −v
+      const tl = h[yPrev + xPrev], tc = h[yPrev + x], tr = h[yPrev + xNext];
+      const ml = h[yCur + xPrev], mr = h[yCur + xNext];
+      const bl = h[yNext + xPrev], bc = h[yNext + x], br = h[yNext + xNext];
+      const dx = tr + 2 * mr + br - tl - 2 * ml - bl;
+      const dy = bl + 2 * bc + br - tl - 2 * tc - tr;
+      const nx = -dx * strength;
+      const ny = dy * strength;
+      const invLen = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      const i = (yCur + x) * 4;
+      out[i] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+      out[i + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+      out[i + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
 /**
  * Tangent-space normal map from a height field (RGBA bytes, height = luminance),
  * wrapping at the edges like the repeating texture. Dark seams and grain lines
@@ -332,28 +395,7 @@ export function floorSwatch(id: string, px = 96): string {
 export function heightToNormal(rgba: Uint8ClampedArray, size: number, strength: number): Uint8ClampedArray {
   const h = new Float32Array(size * size);
   for (let i = 0; i < h.length; i++) h[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
-  const out = new Uint8ClampedArray(size * size * 4);
-  const at = (x: number, y: number) => h[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      // Sobel; canvas row 0 is the texture's top (v = 1), so +y on the canvas is −v
-      const dx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
-      const dy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
-      let nx = -dx * strength;
-      let ny = dy * strength;
-      let nz = 1;
-      const len = Math.hypot(nx, ny, nz);
-      nx /= len;
-      ny /= len;
-      nz /= len;
-      const i = (y * size + x) * 4;
-      out[i] = Math.round((nx * 0.5 + 0.5) * 255);
-      out[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      out[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      out[i + 3] = 255;
-    }
-  }
-  return out;
+  return heightFieldToNormal(h, size, strength);
 }
 
 /**
@@ -428,7 +470,28 @@ export function floorDetailMaps(id: string) {
     };
     // seams are ~1 px wide (2.3 mm): a gentle bevel, not a trench
     const strength = def.kind === 'planks' || def.kind === 'herringbone' ? 1.2 : def.kind === 'tiles' ? 1.5 : 0.6;
-    maps = { normalMap: make(heightToNormal(seamHeight(rgba, S), S, strength)), roughnessMap: make(heightToRoughness(rgba, S, def.roughness)) };
+    const n = S * S;
+    const lum = new Float32Array(n);
+    let mean = 0;
+    for (let i = 0; i < n; i++) {
+      const l = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+      lum[i] = l;
+      mean += l;
+    }
+    mean /= n;
+    const height = new Float32Array(n);
+    const roughOut = new Uint8ClampedArray(n * 4);
+    for (let i = 0; i < n; i++) {
+      const diff = mean - lum[i];
+      const depth = diff > 0.08 ? diff - 0.08 : 0;
+      height[i] = Math.round(255 * (1 - Math.min(1, depth * 3))) / 255;
+      const r = Math.min(1, Math.max(0.05, def.roughness + diff * 0.8));
+      const rv = Math.round(r * 255);
+      const o = i * 4;
+      roughOut[o] = roughOut[o + 1] = roughOut[o + 2] = rv;
+      roughOut[o + 3] = 255;
+    }
+    maps = { normalMap: make(heightFieldToNormal(height, S, strength)), roughnessMap: make(roughOut) };
     detailCache.set(def.id, maps);
   }
   return maps;

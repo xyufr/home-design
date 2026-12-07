@@ -4,14 +4,14 @@ import { RoundedBox } from '@react-three/drei';
 import { floralTexture, TILE_H, TILE_W } from '../lib/floralTexture';
 import { BIRCH_TILE, birchTexture } from '../lib/birchTexture';
 import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
+import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import type { ApplianceKind } from '../lib/appliances';
 import type { Dimensions } from '../types/scene';
 
 function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c: string; rough?: number; metal?: number }) {
   return (
-    <mesh position={p} castShadow receiveShadow>
+    <mesh position={p} castShadow receiveShadow material={stdMaterial(c, rough, metal)}>
       <boxGeometry args={s} />
-      <meshStandardMaterial color={c} roughness={rough} metalness={metal} />
     </mesh>
   );
 }
@@ -19,9 +19,8 @@ function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]
 /** flat dark panel on the front face */
 function Panel({ s, p, front, c = GLASS }: { s: [number, number]; p: [number, number]; front: number; c?: string }) {
   return (
-    <mesh position={[p[0], p[1], front]}>
+    <mesh position={[p[0], p[1], front]} material={stdMaterial(c, 0.15, 0.2)}>
       <planeGeometry args={s} />
-      <meshStandardMaterial color={c} roughness={0.15} metalness={0.2} />
     </mesh>
   );
 }
@@ -33,13 +32,11 @@ function Handle({ s, p, d }: { s: [number, number, number]; p: [number, number];
 function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
   return (
     <group position={[0, y, d / 2]} rotation-x={Math.PI / 2}>
-      <mesh position={[0, 0.012, 0]}>
+      <mesh position={[0, 0.012, 0]} material={stdMaterial('#d9dcde', 0.3, 0.5)}>
         <cylinderGeometry args={[r, r, 0.024, 40]} />
-        <meshStandardMaterial color="#d9dcde" roughness={0.3} metalness={0.5} />
       </mesh>
-      <mesh position={[0, 0.026, 0]}>
+      <mesh position={[0, 0.026, 0]} material={stdMaterial(GLASS, 0.1, 0.3)}>
         <cylinderGeometry args={[r * 0.74, r * 0.74, 0.006, 40]} />
-        <meshStandardMaterial color={GLASS} roughness={0.1} metalness={0.3} />
       </mesh>
     </group>
   );
@@ -63,9 +60,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return (
         <group>
           <Box s={[w, ph, pd]} p={[0, legs + ph / 2, 0]} c={BLACK} rough={0.4} />
-          <mesh position={[0, legs + ph / 2, pd / 2 + 0.002]}>
+          <mesh position={[0, legs + ph / 2, pd / 2 + 0.002]} material={stdMaterial('#0e1116', 0.08, 0.4)}>
             <planeGeometry args={[w - 0.02, ph - 0.02]} />
-            <meshStandardMaterial color="#0e1116" roughness={0.08} metalness={0.4} />
           </mesh>
           {kind === 'tv' &&
             [-1, 1].map((s) => <Box key={s} s={[0.05, legs, d * 0.9]} p={[s * w * 0.38, legs / 2, 0]} c={BLACK} rough={0.4} />)}
@@ -99,9 +95,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
           <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} />
           <Panel s={[w, 0.006]} p={[0, h - 0.13]} front={front} c={SEAM} />
           <Panel s={[w * 0.32, 0.06]} p={[w * 0.18, h - 0.065]} front={front} c="#3b4148" />
-          <mesh position={[-w * 0.3, h - 0.065, front + 0.01]} rotation-x={Math.PI / 2}>
+          <mesh position={[-w * 0.3, h - 0.065, front + 0.01]} rotation-x={Math.PI / 2} material={stdMaterial(STEEL, 0.3, 0.6)}>
             <cylinderGeometry args={[0.025, 0.025, 0.02, 24]} />
-            <meshStandardMaterial color={STEEL} roughness={0.3} metalness={0.6} />
           </mesh>
           <Porthole r={Math.min(w, h) * 0.3} y={h * 0.47} d={d} />
           {kind === 'dryer' && <Panel s={[w * 0.5, 0.05]} p={[0, 0.07]} front={front} c={SEAM} />}
@@ -126,9 +121,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
           <Panel s={[w * 0.8, h * 0.45]} p={[0, h * 0.4]} front={front} />
           <Handle s={[w * 0.7, 0.02, 0.03]} p={[0, h * 0.7]} d={d} />
           {[-0.3, -0.1, 0.1, 0.3].map((x) => (
-            <mesh key={x} position={[x * w, h - 0.07, front + 0.01]} rotation-x={Math.PI / 2}>
+            <mesh key={x} position={[x * w, h - 0.07, front + 0.01]} rotation-x={Math.PI / 2} material={stdMaterial(BLACK, 0.5)}>
               <cylinderGeometry args={[0.018, 0.018, 0.02, 20]} />
-              <meshStandardMaterial color={BLACK} roughness={0.5} />
             </mesh>
           ))}
         </group>
@@ -154,9 +148,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         <group>
           <Box s={[w, canopy, d]} p={[0, canopy / 2, 0]} c={color} rough={0.3} metal={0.6} />
           <Box s={[w * 0.32, h - canopy, d * 0.5]} p={[0, canopy + (h - canopy) / 2, -d * 0.25]} c={color} rough={0.3} metal={0.6} />
-          <mesh position={[0, -0.001, 0]} rotation-x={Math.PI / 2}>
+          <mesh position={[0, -0.001, 0]} rotation-x={Math.PI / 2} material={stdMaterial('#6b7076', 0.6, 0.4)}>
             <planeGeometry args={[w * 0.85, d * 0.8]} />
-            <meshStandardMaterial color="#6b7076" roughness={0.6} metalness={0.4} />
           </mesh>
         </group>
       );
@@ -181,13 +174,11 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const r = Math.min(w, d) / 2;
       return (
         <group>
-          <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+          <mesh position={[0, h / 2, 0]} castShadow receiveShadow material={stdMaterial(color, 0.5)}>
             <cylinderGeometry args={[r, r, h, 40]} />
-            <meshStandardMaterial color={color} roughness={0.5} />
           </mesh>
-          <mesh position={[0, h + 0.01, 0]}>
+          <mesh position={[0, h + 0.01, 0]} material={stdMaterial('#d9dadb', 0.5)}>
             <cylinderGeometry args={[r * 0.96, r, 0.02, 40]} />
-            <meshStandardMaterial color="#d9dadb" roughness={0.5} />
           </mesh>
           <Box s={[0.1, 0.06, 0.02]} p={[0, h * 0.25, r]} c="#3b4148" />
         </group>
@@ -250,9 +241,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
                 <Box s={[dw, f, fd]} p={[x, f / 2, z]} c={ALU} rough={0.45} metal={0.15} />
                 <Box s={[f, h - 2 * f, fd]} p={[x - dw / 2 + f / 2, h / 2, z]} c={ALU} rough={0.45} metal={0.15} />
                 <Box s={[f, h - 2 * f, fd]} p={[x + dw / 2 - f / 2, h / 2, z]} c={ALU} rough={0.45} metal={0.15} />
-                <mesh position={[x, h / 2, z]}>
+                <mesh position={[x, h / 2, z]} material={stdMaterial('#e6ecef', 0.9, 0, { transparent: true, opacity: 0.72, depthWrite: false })}>
                   <boxGeometry args={[dw - 2 * f, h - 2 * f, 0.005]} />
-                  <meshStandardMaterial color="#e6ecef" roughness={0.9} transparent opacity={0.72} depthWrite={false} />
                 </mesh>
                 <Box s={[0.012, Math.min(0.09, h * 0.2), 0.02]} p={[hx, h / 2, d / 2 + 0.012]} c={HANDLE} rough={0.35} metal={0.25} />
               </group>
@@ -475,18 +465,18 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
             </group>
           ))}
           {shelves.map((y) => (
-            <mesh key={y} position={[0, y + t * 0.4, 0]} receiveShadow>
+            <mesh key={y} position={[0, y + t * 0.4, 0]} receiveShadow material={stdMaterial('#303133', 0.6, 0.3, { transparent: true, opacity: 0.75 })}>
               <boxGeometry args={[w - t * 2, 0.004, d - t * 2]} />
-              <meshStandardMaterial color="#303133" roughness={0.6} metalness={0.3} transparent opacity={0.75} />
             </mesh>
           ))}
           <Box s={[w, seatT, d]} p={[0, seatY - seatT / 2, 0]} c={color} rough={0.65} />
           {/* mirror bay */}
           <Box s={[midX + w / 2 - t, t * 0.8, t]} p={[(-w / 2 + t + midX) / 2, mirrorBot - t / 2, backZ]} {...metal} />
-          <mesh position={[(-w / 2 + t + midX) / 2, (mirrorBot + mirrorTop) / 2, backZ + t / 2 + 0.002]}>
+          <mesh
+            position={[(-w / 2 + t + midX) / 2, (mirrorBot + mirrorTop) / 2, backZ + t / 2 + 0.002]}
+            material={stdMaterial('#d3dee3', 0.12, 0.15, { emissive: '#b8c6cc', emissiveIntensity: 0.25 })}
+          >
             <boxGeometry args={[midX + w / 2 - t - 0.01, mirrorTop - mirrorBot - 0.01, 0.004]} />
-            {/* no environment map to reflect: a pale, slightly glossy blue-grey reads as a mirror */}
-            <meshStandardMaterial color="#d3dee3" roughness={0.12} metalness={0.15} emissive="#b8c6cc" emissiveIntensity={0.25} />
           </mesh>
           {/* hook rail with hooks hanging forward */}
           <Box s={[right1 - right0, t * 0.8, t * 0.8]} p={[(right0 + right1) / 2, hookY, backZ]} {...metal} />
@@ -512,13 +502,11 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const r = Math.min(w, d) / 2;
       return (
         <group>
-          <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+          <mesh position={[0, h / 2, 0]} castShadow receiveShadow material={stdMaterial(color, 0.4)}>
             <cylinderGeometry args={[r, r, h, 40]} />
-            <meshStandardMaterial color={color} roughness={0.4} />
           </mesh>
-          <mesh position={[0, h + 0.008, -r * 0.2]}>
+          <mesh position={[0, h + 0.008, -r * 0.2]} material={stdMaterial('#5a5e64', 0.4)}>
             <cylinderGeometry args={[r * 0.25, r * 0.25, 0.016, 30]} />
-            <meshStandardMaterial color="#5a5e64" roughness={0.4} />
           </mesh>
         </group>
       );
@@ -579,41 +567,36 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
   useEffect(() => () => tiles.dispose(), [tiles]);
   const panelT = 0.015;
   const panelH = h - rimT;
-  const chrome = <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />;
+  const chrome = stdMaterial('#e3e6e9', 0.22, 0.35);
+  const enamel = stdMaterial(color, 0.25);
+  const enamelBack = stdMaterial(color, 0.25, 0, { side: THREE.BackSide });
+  const sideMat = stdMaterial('#e9e8e4', 0.6);
   const drainX = -bw / 2 + 0.13;
   return (
     <group>
       {/* rim: shape lies in x/y, turned flat so the extrusion goes up */}
-      <mesh geometry={geo.rim} rotation-x={-Math.PI / 2} position={[0, h - rimT, 0]} castShadow receiveShadow>
-        <meshStandardMaterial color={color} roughness={0.25} />
-      </mesh>
+      <mesh geometry={geo.rim} rotation-x={-Math.PI / 2} position={[0, h - rimT, 0]} castShadow receiveShadow material={enamel} />
       {/* basin, drawn from inside */}
-      <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow>
-        <meshStandardMaterial color={color} roughness={0.25} side={THREE.BackSide} />
-      </mesh>
+      <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow material={enamelBack} />
       {/* tiled front panel, plain back and ends */}
       <mesh position={[0, panelH / 2, d / 2 - panelT / 2]} castShadow receiveShadow>
         <boxGeometry args={[w, panelH, panelT]} />
         <meshStandardMaterial map={tiles} roughness={0.35} />
       </mesh>
-      <mesh position={[0, panelH / 2, -d / 2 + panelT / 2]}>
+      <mesh position={[0, panelH / 2, -d / 2 + panelT / 2]} material={sideMat}>
         <boxGeometry args={[w, panelH, panelT]} />
-        <meshStandardMaterial color="#e9e8e4" roughness={0.6} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (w / 2 - panelT / 2), panelH / 2, 0]}>
+        <mesh key={s} position={[s * (w / 2 - panelT / 2), panelH / 2, 0]} material={sideMat}>
           <boxGeometry args={[panelT, panelH, d - panelT * 2]} />
-          <meshStandardMaterial color="#e9e8e4" roughness={0.6} />
         </mesh>
       ))}
       {/* drain in the floor, overflow on the end wall */}
-      <mesh position={[drainX, h - basinD + 0.003, 0]}>
+      <mesh position={[drainX, h - basinD + 0.003, 0]} material={chrome}>
         <cylinderGeometry args={[0.035, 0.035, 0.006, 28]} />
-        {chrome}
       </mesh>
-      <mesh position={[-bw / 2 + 0.004, h - rimT - 0.08, 0]} rotation-z={Math.PI / 2}>
+      <mesh position={[-bw / 2 + 0.004, h - rimT - 0.08, 0]} rotation-z={Math.PI / 2} material={chrome}>
         <cylinderGeometry args={[0.03, 0.03, 0.008, 28]} />
-        {chrome}
       </mesh>
     </group>
   );
@@ -625,7 +608,8 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
  * seat and lid. Bowl and seat are scaled cylinders (elliptical in plan).
  */
 function Toilet({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
-  const china = <meshStandardMaterial color={color} roughness={0.22} />;
+  const china = stdMaterial(color, 0.22);
+  const lidMat = stdMaterial('#efe9df', 0.35);
   const tankD = Math.min(0.18, d * 0.27);
   const lidT = 0.025;
   const seatY = Math.min(0.42, h * 0.52);
@@ -638,28 +622,21 @@ function Toilet({ w, d, h, color }: { w: number; d: number; h: number; color: st
   const bowlH = 0.16;
   const footR = { x: w * 0.3, z: bowlR.z * 0.62 };
   const ellipse = (rx: number, rz: number, y: number, hgt: number, top = 1, bottom = 1, key?: string, mat = china) => (
-    <mesh key={key} position={[0, y, 0]} scale={[rx, 1, rz]} castShadow receiveShadow>
+    <mesh key={key} position={[0, y, 0]} scale={[rx, 1, rz]} castShadow receiveShadow material={mat}>
       <cylinderGeometry args={[top, bottom, hgt, 40]} />
-      {mat}
     </mesh>
   );
   return (
     <group>
       {/* cistern and its lid */}
-      <RoundedBox args={[w * 0.97, tankH, tankD]} radius={0.02} smoothness={3} position={[0, tankBot + tankH / 2, tankZ]} castShadow receiveShadow>
-        {china}
-      </RoundedBox>
-      <RoundedBox args={[w, lidT, tankD + 0.01]} radius={0.01} smoothness={3} position={[0, h - lidT / 2, tankZ + 0.003]} castShadow>
-        {china}
-      </RoundedBox>
-      <mesh position={[0, h + 0.004, tankZ]}>
+      <RoundedBox args={[w * 0.97, tankH, tankD]} radius={0.02} smoothness={3} position={[0, tankBot + tankH / 2, tankZ]} castShadow receiveShadow material={china} />
+      <RoundedBox args={[w, lidT, tankD + 0.01]} radius={0.01} smoothness={3} position={[0, h - lidT / 2, tankZ + 0.003]} castShadow material={china} />
+      <mesh position={[0, h + 0.004, tankZ]} material={stdMaterial('#e3e6e9', 0.22, 0.35)}>
         <cylinderGeometry args={[0.026, 0.026, 0.01, 28]} />
-        <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />
       </mesh>
       {/* neck joining cistern and bowl */}
-      <mesh position={[0, bowlTop - 0.01, -d / 2 + tankD + 0.035]} castShadow>
+      <mesh position={[0, bowlTop - 0.01, -d / 2 + tankD + 0.035]} castShadow material={china}>
         <boxGeometry args={[w * 0.5, 0.07, 0.08]} />
-        {china}
       </mesh>
       <group position={[0, 0, bowlZ]}>
         {/* pedestal flaring slightly at the floor, then the bowl */}
@@ -667,7 +644,7 @@ function Toilet({ w, d, h, color }: { w: number; d: number; h: number; color: st
         {ellipse(bowlR.x, bowlR.z, bowlTop - bowlH / 2, bowlH, 1, 0.62, 'bowl')}
         {/* seat ring and closed lid, the lid a shade warmer like plastic */}
         {ellipse(bowlR.x * 1.01, bowlR.z * 1.01, bowlTop + 0.008, 0.016, 1, 1, 'seat')}
-        {ellipse(bowlR.x * 0.98, bowlR.z * 0.99, bowlTop + 0.027, 0.022, 0.97, 1, 'lid', <meshStandardMaterial color="#efe9df" roughness={0.35} />)}
+        {ellipse(bowlR.x * 0.98, bowlR.z * 0.99, bowlTop + 0.027, 0.022, 0.97, 1, 'lid', lidMat)}
       </group>
     </group>
   );
@@ -705,9 +682,13 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
     },
     [geo],
   );
-  const gloss = <meshStandardMaterial color={color} roughness={0.18} />;
-  const ceramic = <meshStandardMaterial color="#fbfbf9" roughness={0.2} />;
-  const chrome = <meshStandardMaterial color="#e3e6e9" roughness={0.22} metalness={0.35} />;
+  const gloss = stdMaterial(color, 0.18);
+  const ceramic = stdMaterial('#fbfbf9', 0.2);
+  const ceramicBack = stdMaterial('#fbfbf9', 0.2, 0, { side: THREE.BackSide });
+  const chrome = stdMaterial('#e3e6e9', 0.22, 0.35);
+  const barMat = stdMaterial('#eeeeec', 0.3, 0.2);
+  const postMat = stdMaterial('#eeeeec', 0.3);
+  const pipeMat = stdMaterial('#e4e4e2', 0.5);
   const gap = 0.004;
   const fh = (bodyTop - bodyBot - gap) / 2;
   const fz = d / 2 - fd / 2;
@@ -716,75 +697,59 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
     <group>
       {/* carcass: sides full height, back, bottom, and a closed box only below the basin */}
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (w / 2 - side / 2), (bodyBot + bodyTop) / 2, -fd / 2]} castShadow receiveShadow>
+        <mesh key={s} position={[s * (w / 2 - side / 2), (bodyBot + bodyTop) / 2, -fd / 2]} castShadow receiveShadow material={gloss}>
           <boxGeometry args={[side, bodyTop - bodyBot, d - fd]} />
-          {gloss}
         </mesh>
       ))}
-      <mesh position={[0, (bodyBot + bodyTop) / 2, -d / 2 + side / 2]}>
+      <mesh position={[0, (bodyBot + bodyTop) / 2, -d / 2 + side / 2]} material={gloss}>
         <boxGeometry args={[w - side * 2, bodyTop - bodyBot, side]} />
-        {gloss}
       </mesh>
-      <mesh position={[0, (bodyBot + interiorTop) / 2, -fd / 2]} castShadow>
+      <mesh position={[0, (bodyBot + interiorTop) / 2, -fd / 2]} castShadow material={stdMaterial('#ecebe8', 0.6)}>
         <boxGeometry args={[w - side * 2, interiorTop - bodyBot, d - fd - side * 2]} />
-        <meshStandardMaterial color="#ecebe8" roughness={0.6} />
       </mesh>
       {/* two drawer fronts with long bar handles near their top edge */}
       {[0, 1].map((i) => {
         const y = bodyBot + fh / 2 + i * (fh + gap);
         return (
           <group key={i}>
-            <mesh position={[0, y, fz]} castShadow receiveShadow>
+            <mesh position={[0, y, fz]} castShadow receiveShadow material={gloss}>
               <boxGeometry args={[w - 0.004, fh, fd]} />
-              {gloss}
             </mesh>
-            <mesh position={[0, y + fh / 2 - 0.045, fz + fd / 2 + 0.012]}>
+            <mesh position={[0, y + fh / 2 - 0.045, fz + fd / 2 + 0.012]} material={barMat}>
               <boxGeometry args={[w * 0.8, 0.012, 0.012]} />
-              <meshStandardMaterial color="#eeeeec" roughness={0.3} metalness={0.2} />
             </mesh>
             {[-1, 1].map((s) => (
-              <mesh key={s} position={[s * (w * 0.4 - 0.01), y + fh / 2 - 0.045, fz + fd / 2 + 0.006]}>
+              <mesh key={s} position={[s * (w * 0.4 - 0.01), y + fh / 2 - 0.045, fz + fd / 2 + 0.006]} material={postMat}>
                 <boxGeometry args={[0.01, 0.01, 0.012]} />
-                <meshStandardMaterial color="#eeeeec" roughness={0.3} />
               </mesh>
             ))}
           </group>
         );
       })}
       {/* ceramic top and basin */}
-      <mesh geometry={geo.top} rotation-x={-Math.PI / 2} position={[0, h - topT, 0]} castShadow receiveShadow>
-        {ceramic}
-      </mesh>
-      <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow>
-        <meshStandardMaterial color="#fbfbf9" roughness={0.2} side={THREE.BackSide} />
-      </mesh>
-      <mesh position={[0, h - basinD + 0.003, bz]}>
+      <mesh geometry={geo.top} rotation-x={-Math.PI / 2} position={[0, h - topT, 0]} castShadow receiveShadow material={ceramic} />
+      <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow material={ceramicBack} />
+      <mesh position={[0, h - basinD + 0.003, bz]} material={chrome}>
         <cylinderGeometry args={[0.02, 0.02, 0.005, 24]} />
-        {chrome}
       </mesh>
       {/* mixer tap: body, spout reaching over the basin, lever */}
       <group position={[0, h, -d / 2 + 0.05]}>
-        <mesh position={[0, 0.07, 0]}>
+        <mesh position={[0, 0.07, 0]} material={chrome}>
           <cylinderGeometry args={[0.02, 0.022, 0.14, 24]} />
-          {chrome}
         </mesh>
-        <mesh position={[0, 0.125, 0.05]}>
+        <mesh position={[0, 0.125, 0.05]} material={chrome}>
           <boxGeometry args={[0.024, 0.018, 0.1]} />
-          {chrome}
         </mesh>
-        <mesh position={[0, 0.155, -0.02]} rotation-x={-0.4}>
+        <mesh position={[0, 0.155, -0.02]} rotation-x={-0.4} material={chrome}>
           <boxGeometry args={[0.012, 0.012, 0.07]} />
-          {chrome}
         </mesh>
       </group>
       {/* trap and wall pipes in the gap below */}
-      <mesh position={[0, (bodyBot + 0.06) / 2 + 0.03, -d / 2 + 0.12]}>
+      <mesh position={[0, (bodyBot + 0.06) / 2 + 0.03, -d / 2 + 0.12]} material={pipeMat}>
         <cylinderGeometry args={[0.018, 0.018, bodyBot - 0.03, 16]} />
-        <meshStandardMaterial color="#e4e4e2" roughness={0.5} />
       </mesh>
-      <mesh position={[0, 0.06, -d / 2 + 0.06]} rotation-x={Math.PI / 2}>
+      <mesh position={[0, 0.06, -d / 2 + 0.06]} rotation-x={Math.PI / 2} material={pipeMat}>
         <cylinderGeometry args={[0.018, 0.018, 0.12, 16]} />
-        <meshStandardMaterial color="#e4e4e2" roughness={0.5} />
       </mesh>
     </group>
   );
@@ -794,11 +759,10 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
 function ShakerDoor({ w, h, t, p, c }: { w: number; h: number; t: number; p: [number, number, number]; c: string }) {
   const f = Math.min(0.06, w * 0.16);
   const panelT = t * 0.45;
-  const mat = <meshStandardMaterial color={c} roughness={0.55} />;
+  const mat = stdMaterial(c, 0.55);
   const piece = (s: [number, number, number], q: [number, number, number], k: string) => (
-    <mesh key={k} position={q} castShadow receiveShadow>
+    <mesh key={k} position={q} castShadow receiveShadow material={mat}>
       <boxGeometry args={s} />
-      {mat}
     </mesh>
   );
   return (
@@ -851,9 +815,8 @@ function SlidingDoor({ w, h, x, y, z }: { w: number; h: number; x: number; y: nu
         <meshStandardMaterial map={map} roughness={0.75} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.14} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (w / 2 - edge / 2), 0, 0.002]} castShadow>
+        <mesh key={s} position={[s * (w / 2 - edge / 2), 0, 0.002]} castShadow material={stdMaterial(TRACK, 0.45, 0.1)}>
           <boxGeometry args={[edge, h, t + 0.008]} />
-          <meshStandardMaterial color={TRACK} roughness={0.45} metalness={0.1} />
         </mesh>
       ))}
     </group>
@@ -874,6 +837,7 @@ function handleSide(i: number, n: number): 1 | -1 {
 /** four rings on a hob surface at height y */
 function Hob({ w, d, y }: { w: number; d: number; y: number }) {
   const r = Math.min(w, d) * 0.15;
+  const mat = basicMaterial('#8d9196');
   return (
     <>
       {[
@@ -882,9 +846,8 @@ function Hob({ w, d, y }: { w: number; d: number; y: number }) {
         [-0.24, 0.2],
         [0.24, 0.2],
       ].map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x * w, y + 0.002, z * d]} rotation-x={-Math.PI / 2}>
+        <mesh key={`${x}${z}`} position={[x * w, y + 0.002, z * d]} rotation-x={-Math.PI / 2} material={mat}>
           <ringGeometry args={[r * 0.82, r, 36]} />
-          <meshBasicMaterial color="#8d9196" />
         </mesh>
       ))}
     </>

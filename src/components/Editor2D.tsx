@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import { fitInsideWalls, snapFurniture, useScene } from '../store/sceneStore';
@@ -28,13 +28,40 @@ const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
 const fmt = (m: number) => (m >= 1 ? `${m.toFixed(2)} m` : `${Math.round(m * 100)} cm`);
 const deg = (r: number) => (r * 180) / Math.PI;
 
+const EMPTY_LOCKED = new Set<string>();
+const labelWidthCache = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | null = null;
+function measureRoomLabel(text: string): number {
+  let w = labelWidthCache.get(text);
+  if (w === undefined) {
+    measureCtx ??= document.createElement('canvas').getContext('2d');
+    if (measureCtx) {
+      measureCtx.font = 'bold 11px Arial, sans-serif';
+      w = measureCtx.measureText(text).width;
+    } else {
+      w = text.length * 11;
+    }
+    labelWidthCache.set(text, w);
+  }
+  return w;
+}
+
 function useImage(src: string | undefined) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
-    if (!src) return setImg(null);
+    if (!src) {
+      setImg(null);
+      return;
+    }
+    let cancelled = false;
     const i = new window.Image();
-    i.onload = () => setImg(i);
+    i.onload = () => {
+      if (!cancelled) setImg(i);
+    };
     i.src = src;
+    return () => {
+      cancelled = true;
+    };
   }, [src]);
   return img;
 }
@@ -50,10 +77,14 @@ function useSize(ref: React.RefObject<HTMLDivElement | null>) {
   return size;
 }
 
-export function Editor2D() {
+export const Editor2D = memo(function Editor2D() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const cursorHudRef = useRef<HTMLSpanElement>(null);
+  const wheelPending = useRef<{ deltaY: number; x: number; y: number } | null>(null);
+  const wheelRaf = useRef(0);
+  const cursorPending = useRef<Vec2 | null>(null);
+  const cursorRaf = useRef(0);
   const size = useSize(containerRef);
   const [view, setView] = useState({ x: 0, y: 0, scale: 80 });
   /** only populated when the canvas needs a live pointer overlay (drawing wall / calibrating) */
@@ -66,18 +97,43 @@ export function Editor2D() {
   /** footprint of a catalogue item being dragged in */
   const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
 
-  const scene = useScene((s) => s.scene);
+  const sceneId = useScene((s) => s.scene.id);
+  const walls = useScene((s) => s.scene.walls);
+  const openings = useScene((s) => s.scene.openings);
+  const furniture = useScene((s) => s.scene.furniture);
+  const roomMeta = useScene((s) => s.scene.rooms);
+  const background = useScene((s) => s.scene.background);
+  const gridSize = useScene((s) => s.scene.settings.gridSize);
+  const snapToGrid = useScene((s) => s.scene.settings.snapToGrid);
+  const defaultWallThickness = useScene((s) => s.scene.settings.defaultWallThickness);
   const tool = useScene((s) => s.tool);
   const selection = useScene((s) => s.selection);
   const collisions = useScene((s) => s.collisions);
-  const rooms = useMemo(() => sceneRooms(scene), [scene.walls, scene.rooms]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wallById = useMemo(() => new Map(scene.walls.map((w) => [w.id, w])), [scene.walls]);
+  const rooms = useMemo(() => sceneRooms({ walls, rooms: roomMeta }), [walls, roomMeta]);
+  const wallById = useMemo(() => new Map(walls.map((w) => [w.id, w])), [walls]);
+  const lockedFurniture = useMemo(() => {
+    if (!rooms || !rooms.rooms.some((r) => r.locked)) return EMPTY_LOCKED;
+    const set = new Set<string>();
+    for (const f of furniture) {
+      const ri = roomIndexAt(rooms, f.position);
+      if (ri >= 0 && rooms.rooms[ri].locked) set.add(f.id);
+    }
+    return set;
+  }, [furniture, rooms]);
   const highlight = useRuntime((s) => s.highlightRoom);
   const showDims = usePrefs((s) => s.showDimensions);
   // the walk entry marker only matters while walking in the 3D pane
   const walkVisible = useScene((s) => s.viewMode === 'walk' && s.layout !== '2d');
-  const bgImg = useImage(scene.background?.src);
+  const bgImg = useImage(background?.src);
   const px = 1 / view.scale; // one screen pixel in metres
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(wheelRaf.current);
+      cancelAnimationFrame(cursorRaf.current);
+    },
+    [],
+  );
 
   const fitView = useCallback(() => {
     const st = useScene.getState().scene;
@@ -94,7 +150,6 @@ export function Editor2D() {
   }, [size.width, size.height]);
 
   // fit on explicit request and whenever another project is loaded
-  const sceneId = scene.id;
   useEffect(() => {
     if (size.width > 50) requestAnimationFrame(fitView);
   }, [sceneId, fitView, size.width > 50]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -128,21 +183,36 @@ export function Editor2D() {
   };
 
   const snapPoint = (p: Vec2, from: Vec2 | null, evt?: MouseEvent) =>
-    snapWallPoint(p, scene.walls, from, {
+    snapWallPoint(p, walls, from, {
       endpointRadius: 12 * px,
-      grid: scene.settings.snapToGrid && !evt?.altKey ? scene.settings.gridSize : null,
+      grid: snapToGrid && !evt?.altKey ? gridSize : null,
       angle: !evt?.altKey,
     });
 
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
     const stage = stageRef.current!;
-    const pointer = stage.getPointerPosition()!;
-    const factor = Math.exp(-e.evt.deltaY * 0.0015);
-    const scale = Math.max(5, Math.min(1000, view.scale * factor));
-    const wx = (pointer.x - view.x) / view.scale;
-    const wy = (pointer.y - view.y) / view.scale;
-    setView({ scale, x: pointer.x - wx * scale, y: pointer.y - wy * scale });
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return;
+    if (wheelPending.current) {
+      wheelPending.current.deltaY += e.evt.deltaY;
+      wheelPending.current.x = pointer.x;
+      wheelPending.current.y = pointer.y;
+    } else {
+      wheelPending.current = { deltaY: e.evt.deltaY, x: pointer.x, y: pointer.y };
+      wheelRaf.current = requestAnimationFrame(() => {
+        const pending = wheelPending.current;
+        wheelPending.current = null;
+        if (!pending) return;
+        const factor = Math.exp(-pending.deltaY * 0.0015);
+        setView((v) => {
+          const scale = Math.max(5, Math.min(1000, v.scale * factor));
+          const wx = (pending.x - v.x) / v.scale;
+          const wy = (pending.y - v.y) / v.scale;
+          return { scale, x: pending.x - wx * scale, y: pending.y - wy * scale };
+        });
+      });
+    }
   };
 
   const onStageClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
@@ -158,7 +228,7 @@ export function Editor2D() {
       return;
     }
     if (tool === 'door' || tool === 'window') {
-      const hit = nearestWallHit(p, scene.walls, 0.4);
+      const hit = nearestWallHit(p, walls, 0.4);
       if (!hit) return;
       const o = openingFromStyle(DEFAULT_STYLE[tool], hit.wall, hit.along, wallOpenings(st.scene, hit.wall.id));
       if (o) st.select({ kind: 'opening', id: st.addOpening(o) });
@@ -183,13 +253,19 @@ export function Editor2D() {
       cursorHudRef.current.textContent = p ? `x ${p.x.toFixed(2)} · y ${p.y.toFixed(2)} m` : '';
     }
     if (tool === 'wall' || (tool === 'calibrate' && calib.length === 1)) {
-      setCursor(p);
+      cursorPending.current = p;
+      if (!cursorRaf.current) {
+        cursorRaf.current = requestAnimationFrame(() => {
+          cursorRaf.current = 0;
+          setCursor(cursorPending.current);
+        });
+      }
     }
   };
 
   const applyCalibration = () => {
     const real = parseFloat(calibInput.replace(',', '.'));
-    const bg = scene.background;
+    const bg = background;
     if (calib.length === 2 && real > 0) {
       const measured = dist(calib[0], calib[1]);
       const factor = real / measured;
@@ -220,8 +296,9 @@ export function Editor2D() {
     const style = getDraggedOpeningStyle(e);
     const p = style && dropPoint(e);
     if (!style || !p) return null;
-    const hit = nearestWallHit(p, scene.walls, Math.max(0.6, 24 / view.scale));
-    const opening = hit && openingFromStyle(style, hit.wall, hit.along, wallOpenings(scene, hit.wall.id));
+    const sc = useScene.getState().scene;
+    const hit = nearestWallHit(p, sc.walls, Math.max(0.6, 24 / view.scale));
+    const opening = hit && openingFromStyle(style, hit.wall, hit.along, wallOpenings(sc, hit.wall.id));
     return hit && opening ? { wall: hit.wall, opening } : null;
   };
 
@@ -307,17 +384,17 @@ export function Editor2D() {
         }}
       >
         <Layer listening={false}>
-          {bgImg && scene.background?.visible && (
+          {bgImg && background?.visible && (
             <KImage
               image={bgImg}
-              x={scene.background.x}
-              y={scene.background.y}
-              scaleX={scene.background.metersPerPixel}
-              scaleY={scene.background.metersPerPixel}
-              opacity={scene.background.opacity}
+              x={background.x}
+              y={background.y}
+              scaleX={background.metersPerPixel}
+              scaleY={background.metersPerPixel}
+              opacity={background.opacity}
             />
           )}
-          <Grid view={view} size={size} step={scene.settings.gridSize} />
+          <Grid view={view} size={size} step={gridSize} />
         </Layer>
 
         <Layer listening={false}>
@@ -330,28 +407,25 @@ export function Editor2D() {
         </Layer>
 
         <Layer>
-          {scene.walls.map((w) => (
+          {walls.map((w) => (
             <WallShape key={w.id} wall={w} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
           ))}
-          {scene.openings.map((o) => {
+          {openings.map((o) => {
             const w = wallById.get(o.wallId);
             return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select'} /> : null;
           })}
-          {scene.furniture.map((f) => {
-            const ri = rooms ? roomIndexAt(rooms, f.position) : -1;
-            return (
-              <FurnitureShape
-                key={f.id}
-                item={f}
-                px={px}
-                selected={selection?.kind === 'furniture' && selection.id === f.id}
-                colliding={!!collisions[f.id]}
-                interactive={tool === 'select'}
-                locked={ri >= 0 && !!rooms?.rooms[ri].locked}
-                showDims={showDims}
-              />
-            );
-          })}
+          {furniture.map((f) => (
+            <FurnitureShape
+              key={f.id}
+              item={f}
+              px={px}
+              selected={selection?.kind === 'furniture' && selection.id === f.id}
+              colliding={!!collisions[f.id]}
+              interactive={tool === 'select'}
+              locked={lockedFurniture.has(f.id)}
+              showDims={showDims}
+            />
+          ))}
           {selection?.kind === 'wall' && tool === 'select' && (() => {
             const w = wallById.get(selection.id);
             return w ? <WallHandles wall={w} px={px} snap={(p) => snapPoint(p, null)} /> : null;
@@ -375,23 +449,24 @@ export function Editor2D() {
                 stroke="#0058a3"
                 strokeWidth={1.5 * px}
                 dash={[5 * px, 3 * px]}
+                perfectDrawEnabled={false}
               />
-              <Line points={[-0.06, furnitureGhost.dims.depth / 2 - 0.02, 0, furnitureGhost.dims.depth / 2 + 0.05, 0.06, furnitureGhost.dims.depth / 2 - 0.02]} stroke="#0058a3" strokeWidth={1.5 * px} />
+              <Line points={[-0.06, furnitureGhost.dims.depth / 2 - 0.02, 0, furnitureGhost.dims.depth / 2 + 0.05, 0.06, furnitureGhost.dims.depth / 2 - 0.02]} stroke="#0058a3" strokeWidth={1.5 * px} perfectDrawEnabled={false} />
             </Group>
           )}
           {walkVisible && <WalkEntryMarker px={px} />}
           {wallStart && preview && (
             <>
-              <Line points={flat([wallStart, preview])} stroke="#0058a3" strokeWidth={scene.settings.defaultWallThickness} opacity={0.5} />
-              <Text x={(wallStart.x + preview.x) / 2} y={(wallStart.y + preview.y) / 2 - 18 * px} text={fmt(dist(wallStart, preview))} fontSize={12 * px} fill="#0058a3" fontStyle="bold" />
+              <Line points={flat([wallStart, preview])} stroke="#0058a3" strokeWidth={defaultWallThickness} opacity={0.5} perfectDrawEnabled={false} />
+              <Text x={(wallStart.x + preview.x) / 2} y={(wallStart.y + preview.y) / 2 - 18 * px} text={fmt(dist(wallStart, preview))} fontSize={12 * px} fill="#0058a3" fontStyle="bold" perfectDrawEnabled={false} />
             </>
           )}
-          {tool === 'wall' && cursor && !wallStart && <Circle {...snapPoint(cursor, null)} radius={4 * px} fill="#0058a3" />}
+          {tool === 'wall' && cursor && !wallStart && <Circle {...snapPoint(cursor, null)} radius={4 * px} fill="#0058a3" perfectDrawEnabled={false} />}
           {calib.map((p, i) => (
-            <Circle key={i} x={p.x} y={p.y} radius={5 * px} fill="#e4572e" stroke="#fff" strokeWidth={1.5 * px} />
+            <Circle key={i} x={p.x} y={p.y} radius={5 * px} fill="#e4572e" stroke="#fff" strokeWidth={1.5 * px} perfectDrawEnabled={false} />
           ))}
-          {tool === 'calibrate' && calib.length === 1 && cursor && <Line points={flat([calib[0], cursor])} stroke="#e4572e" strokeWidth={2 * px} dash={[6 * px, 4 * px]} />}
-          {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} />}
+          {tool === 'calibrate' && calib.length === 1 && cursor && <Line points={flat([calib[0], cursor])} stroke="#e4572e" strokeWidth={2 * px} dash={[6 * px, 4 * px]} perfectDrawEnabled={false} />}
+          {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} perfectDrawEnabled={false} />}
         </Layer>
       </Stage>
 
@@ -400,7 +475,7 @@ export function Editor2D() {
         <span>{Math.round(view.scale)} px/m</span>
         <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>适应窗口</button>
       </div>
-      <ToolHint tool={tool} drawing={!!wallStart} calibCount={calib.length} hasBackground={!!scene.background} />
+      <ToolHint tool={tool} drawing={!!wallStart} calibCount={calib.length} hasBackground={!!background} />
 
       {calib.length === 2 && (
         <div className="modal-backdrop">
@@ -419,7 +494,7 @@ export function Editor2D() {
               <span>实际距离 (m)</span>
               <input autoFocus value={calibInput} onChange={(e) => setCalibInput(e.target.value)} placeholder="例如 3.60" inputMode="decimal" />
             </label>
-            {!scene.background && <p className="warn">尚未上传户型图，校准不会改变任何内容。</p>}
+            {!background && <p className="warn">尚未上传户型图，校准不会改变任何内容。</p>}
             <div className="row end">
               <button type="button" onClick={() => setCalib([])}>取消</button>
               <button type="submit" className="primary">应用</button>
@@ -429,20 +504,16 @@ export function Editor2D() {
       )}
     </div>
   );
-}
+});
 
-/** Room name label centred on its room; only re-measures when text or scale changes. */
+/** Room name label centred on its room; caches text width at 11px to avoid measureText on zoom. */
 const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: RoomMap['rooms'][number]; px: number; highlighted: boolean }) {
-  const ref = useRef<Konva.Text>(null);
   const label = `${r.locked ? '🔒 ' : ''}${r.name}`;
   const fontSize = 11 * px;
-  useLayoutEffect(() => {
-    const n = ref.current;
-    if (n) n.offsetX(n.width() / 2);
-  }, [label, fontSize]);
+  const offsetX = (measureRoomLabel(label) / 2) * px;
   return (
     <Text
-      ref={ref}
+      offsetX={offsetX}
       onClick={(e) => {
         e.cancelBubble = true;
         const st = useRuntime.getState();
@@ -682,7 +753,9 @@ const OpeningShape = memo(function OpeningShape({ opening: o, wall, px, selected
     >
       {/* cut the wall */}
       <Rect x={-o.width / 2} y={-t / 2 - 0.5 * px} width={o.width} height={t + px} fill="#fafaf7" perfectDrawEnabled={false} listening={false} />
-      <OpeningSymbol opening={o} t={t} px={px} color={color} />
+      <Group listening={false}>
+        <OpeningSymbol opening={o} t={t} px={px} color={color} />
+      </Group>
       {/* generous hit area */}
       <Rect x={-o.width / 2} y={-t / 2 - 4 * px} width={o.width} height={t + 8 * px} fill="transparent" perfectDrawEnabled={false} />
     </Group>
@@ -695,17 +768,17 @@ function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 't
   const style = openingStyle(o);
   const jambs = (
     <>
-      <Line points={[-w / 2, -t / 2, -w / 2, t / 2]} stroke={color} strokeWidth={1.5 * px} />
-      <Line points={[w / 2, -t / 2, w / 2, t / 2]} stroke={color} strokeWidth={1.5 * px} />
+      <Line points={[-w / 2, -t / 2, -w / 2, t / 2]} stroke={color} strokeWidth={1.5 * px} perfectDrawEnabled={false} />
+      <Line points={[w / 2, -t / 2, w / 2, t / 2]} stroke={color} strokeWidth={1.5 * px} perfectDrawEnabled={false} />
     </>
   );
   if (o.type === 'window') {
     return (
       <>
-        <Line points={[-w / 2, -t / 2, w / 2, -t / 2]} stroke={color} strokeWidth={1.2 * px} />
-        <Line points={[-w / 2, t / 2, w / 2, t / 2]} stroke={color} strokeWidth={1.2 * px} />
-        <Line points={[-w / 2, 0, w / 2, 0]} stroke="#4aa3df" strokeWidth={2 * px} />
-        {style === 'casement2' && <Line points={[0, -t / 2, 0, t / 2]} stroke={color} strokeWidth={1.2 * px} />}
+        <Line points={[-w / 2, -t / 2, w / 2, -t / 2]} stroke={color} strokeWidth={1.2 * px} perfectDrawEnabled={false} />
+        <Line points={[-w / 2, t / 2, w / 2, t / 2]} stroke={color} strokeWidth={1.2 * px} perfectDrawEnabled={false} />
+        <Line points={[-w / 2, 0, w / 2, 0]} stroke="#4aa3df" strokeWidth={2 * px} perfectDrawEnabled={false} />
+        {style === 'casement2' && <Line points={[0, -t / 2, 0, t / 2]} stroke={color} strokeWidth={1.2 * px} perfectDrawEnabled={false} />}
         {jambs}
       </>
     );
@@ -715,16 +788,16 @@ function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 't
     const q = t / 4;
     return (
       <>
-        <Line points={[-w / 2, -q, w * 0.06, -q]} stroke="#4aa3df" strokeWidth={2.5 * px} />
-        <Line points={[-w * 0.06, q, w / 2, q]} stroke="#4aa3df" strokeWidth={2.5 * px} />
+        <Line points={[-w / 2, -q, w * 0.06, -q]} stroke="#4aa3df" strokeWidth={2.5 * px} perfectDrawEnabled={false} />
+        <Line points={[-w * 0.06, q, w / 2, q]} stroke="#4aa3df" strokeWidth={2.5 * px} perfectDrawEnabled={false} />
         {jambs}
       </>
     );
   }
   const leaf = (hinge: number, len: number, dir: 1 | -1) => (
     <>
-      <Line points={[hinge, t / 2, hinge, t / 2 + len]} stroke={color} strokeWidth={2 * px} />
-      <Arc x={hinge} y={t / 2} innerRadius={len} outerRadius={len} angle={90} rotation={dir === 1 ? 0 : 90} stroke={color} strokeWidth={1 * px} dash={[4 * px, 3 * px]} />
+      <Line points={[hinge, t / 2, hinge, t / 2 + len]} stroke={color} strokeWidth={2 * px} perfectDrawEnabled={false} />
+      <Arc x={hinge} y={t / 2} innerRadius={len} outerRadius={len} angle={90} rotation={dir === 1 ? 0 : 90} stroke={color} strokeWidth={1 * px} dash={[4 * px, 3 * px]} perfectDrawEnabled={false} />
     </>
   );
   if (style === 'bifold') {
@@ -734,8 +807,8 @@ function OpeningSymbol({ opening: o, t, px, color }: { opening: Pick<Opening, 't
     const zig = (x0: number, s: 1 | -1) => [x0, t / 2, x0 + s * p * 0.7, t / 2 + d, x0 + s * p * 1.4, t / 2];
     return (
       <Group scaleY={o.swing ?? 1}>
-        <Line points={zig(-w / 2, 1)} stroke={color} strokeWidth={1.8 * px} lineJoin="round" />
-        <Line points={zig(w / 2, -1)} stroke={color} strokeWidth={1.8 * px} lineJoin="round" />
+        <Line points={zig(-w / 2, 1)} stroke={color} strokeWidth={1.8 * px} lineJoin="round" perfectDrawEnabled={false} />
+        <Line points={zig(w / 2, -1)} stroke={color} strokeWidth={1.8 * px} lineJoin="round" perfectDrawEnabled={false} />
         {jambs}
       </Group>
     );
@@ -800,7 +873,7 @@ const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, col
       y={f.position.y}
       rotation={deg(f.rotation)}
       draggable={interactive && !locked}
-      listening={interactive}
+      listening={interactive && !locked}
       onMouseDown={(e) => {
         e.cancelBubble = true;
         select({ kind: 'furniture', id: f.id });
@@ -832,8 +905,9 @@ const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, col
         strokeWidth={(selected || colliding ? 2 : 1) * px}
         cornerRadius={Math.min(w, d) * 0.04}
         shadowColor="#000"
-        shadowOpacity={selected ? 0.25 : 0.1}
+        shadowOpacity={0.25}
         shadowBlur={6 * px}
+        shadowEnabled={selected}
         perfectDrawEnabled={false}
         shadowForStrokeEnabled={false}
       />
@@ -872,18 +946,17 @@ const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, col
 function RotateHandle({ distance, px, onStart, onAngle, centre }: { distance: number; px: number; onStart: () => void; onAngle: (angle: number, shift: boolean) => void; centre: Vec2 }) {
   return (
     <>
-      <Line points={[0, 0, 0, distance]} stroke="#0058a3" strokeWidth={1 * px} dash={[3 * px, 3 * px]} listening={false} />
-      <Circle
+      <Line points={[0, 0, 0, distance]} stroke="#0058a3" strokeWidth={1 * px} dash={[3 * px, 3 * px]} listening={false} perfectDrawEnabled={false} />
+      <Group
         x={0}
         y={distance}
-        radius={6 * px}
-        fill="#0058a3"
-        stroke="#fff"
-        strokeWidth={1.5 * px}
         draggable
         onMouseDown={(e) => (e.cancelBubble = true)}
+        onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'grab')}
+        onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
         onDragStart={(e) => {
           e.cancelBubble = true;
+          e.target.getStage()!.container().style.cursor = 'grabbing';
           onStart();
         }}
         onDragMove={(e) => {
@@ -897,9 +970,23 @@ function RotateHandle({ distance, px, onStart, onAngle, centre }: { distance: nu
         }}
         onDragEnd={(e) => {
           e.cancelBubble = true;
+          e.target.getStage()!.container().style.cursor = 'grab';
           e.target.position({ x: 0, y: distance });
         }}
-      />
+      >
+        {/* generous hit area + circular white/blue rotate badge */}
+        <Circle radius={10 * px} fill="#ffffff" stroke="#0058a3" strokeWidth={1.8 * px} hitStrokeWidth={8 * px} perfectDrawEnabled={false} />
+        <Arc innerRadius={4.5 * px} outerRadius={4.5 * px} angle={250} rotation={-45} stroke="#0058a3" strokeWidth={1.6 * px} listening={false} perfectDrawEnabled={false} />
+        <Line
+          points={[2.2 * px, -5.8 * px, 4.6 * px, -3.2 * px, 1.4 * px, -2.2 * px]}
+          stroke="#0058a3"
+          strokeWidth={1.5 * px}
+          lineCap="round"
+          lineJoin="round"
+          listening={false}
+          perfectDrawEnabled={false}
+        />
+      </Group>
     </>
   );
 }

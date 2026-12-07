@@ -24,7 +24,7 @@ function placementPoint() {
   return { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
 }
 
-export function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
+export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   const [tab, setTab] = useState<'furniture' | 'appliances' | 'other' | 'openings' | 'style'>('furniture');
   return (
     <aside className="panel library" hidden={collapsed}>
@@ -39,7 +39,7 @@ export function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; on
       {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'other' ? <ApplianceLibrary key="other" title="其他" groups={OTHER_GROUPS} /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
     </aside>
   );
-}
+});
 
 function FurnitureLibrary() {
   const { status, error, progress, manifest, items, query, load, setQuery } = useCatalog();
@@ -57,13 +57,14 @@ function FurnitureLibrary() {
     listRef.current?.scrollTo({ top: 0 });
   }, [deferredQuery]);
 
-  const { results, total } = useMemo(() => searchCatalog(items, deferredQuery, limit), [items, deferredQuery, limit]);
+  const designItems = useMemo(() => items.filter(isDesignItem), [items]);
+  const { results, total } = useMemo(() => searchCatalog(designItems, deferredQuery, limit), [designItems, deferredQuery, limit]);
   // room-design pieces per top category (so the list and counts match what is shown)
   const designCounts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const it of items) if (isDesignItem(it)) n.set(it.categoryPath[0], (n.get(it.categoryPath[0]) ?? 0) + 1);
+    for (const it of designItems) n.set(it.categoryPath[0], (n.get(it.categoryPath[0]) ?? 0) + 1);
     return n;
-  }, [items]);
+  }, [designItems]);
   const topCategories = useMemo(() => {
     const tops = (manifest?.categories ?? []).filter((c) => c.path.length === 1);
     return tops

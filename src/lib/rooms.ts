@@ -123,17 +123,26 @@ export function roomIndexAt(map: Pick<RoomMap, 'mask' | 'labels'>, p: Vec2): num
   return -1;
 }
 
+const sceneRoomsCache = new WeakMap<Wall[], { meta: RoomMeta[] | undefined; map: RoomMap | null }>();
+
 /** the scene's rooms with the user's names and locks attached */
 export function sceneRooms(scene: Pick<Scene, 'walls' | 'rooms'>): RoomMap | null {
+  const cached = sceneRoomsCache.get(scene.walls);
+  if (cached && cached.meta === scene.rooms) return cached.map;
   const d = detect(scene.walls);
-  if (!d) return null;
+  if (!d) {
+    sceneRoomsCache.set(scene.walls, { meta: scene.rooms, map: null });
+    return null;
+  }
   const used = new Set<string>();
   const rooms: Room[] = d.rooms.map((r) => {
     const meta = (scene.rooms ?? []).find((m) => !used.has(m.id) && roomIndexAt(d, m.anchor) === r.index);
     if (meta) used.add(meta.id);
     return { ...r, meta, name: meta?.name?.trim() || `房间 ${r.index + 1}`, locked: !!meta?.locked };
   });
-  return { mask: d.mask, labels: d.labels, rooms };
+  const map: RoomMap = { mask: d.mask, labels: d.labels, rooms };
+  sceneRoomsCache.set(scene.walls, { meta: scene.rooms, map });
+  return map;
 }
 
 /** whether a plan point lies in a locked room */

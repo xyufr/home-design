@@ -84,6 +84,32 @@ describe('rooms', () => {
       expect(pos(id).position.y).toBeCloseTo(1.05, 2);
     });
 
+    it('prevents selecting furniture in a locked room and clears selection on lock', () => {
+      const lockedId = item(2, 2);
+      const freeId = item(5, 2);
+      useScene.getState().select({ kind: 'furniture', id: lockedId });
+      expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: lockedId });
+
+      // locking the room clears selection of furniture inside it
+      useScene.getState().updateRoom(0, { locked: true });
+      expect(useScene.getState().selection).toBeNull();
+
+      // clicking/selecting locked furniture is refused
+      useScene.getState().select({ kind: 'furniture', id: lockedId });
+      expect(useScene.getState().selection).toBeNull();
+
+      // furniture in unlocked room can still be selected, and clicking locked furniture keeps current selection
+      useScene.getState().select({ kind: 'furniture', id: freeId });
+      expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: freeId });
+      useScene.getState().select({ kind: 'furniture', id: lockedId });
+      expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: freeId });
+
+      // unlocking restores selection
+      useScene.getState().updateRoom(0, { locked: false });
+      useScene.getState().select({ kind: 'furniture', id: lockedId });
+      expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: lockedId });
+    });
+
     it('names a room once and edits the same entry after', () => {
       useScene.getState().updateRoom(1, { name: '书房' });
       useScene.getState().updateRoom(1, { locked: true });

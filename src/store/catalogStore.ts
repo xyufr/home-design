@@ -23,9 +23,8 @@ export const useCatalog = create<CatalogState>((set, get) => ({
     if (get().status === 'loading' || get().status === 'ready') return;
     set({ status: 'loading', error: null });
     try {
-      const { manifest, items } = await loadCatalog(
-        (progress) => set({ progress }),
-        (partial) => set({ items: partial }),
+      const { manifest, items } = await loadCatalog((progress, partial) =>
+        set(partial ? { progress, items: partial } : { progress }),
       );
       set({ manifest, items, status: 'ready' });
     } catch (e) {

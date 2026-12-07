@@ -1,7 +1,7 @@
 import { applianceDef, cabinetDoors, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 import { usePrefs } from '../store/prefsStore';
@@ -14,6 +14,7 @@ import { OpeningThumb } from './OpeningPalette';
 import { PlacedItems } from './PlacedItems';
 import { CollapseButton } from './PanelToggle';
 import { PaintPicker } from './PaintPicker';
+import { RotateCcwIcon, RotateCwIcon } from './ActionIcons';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 
 /** Number input that edits in display units and commits on blur / Enter. */
@@ -38,7 +39,7 @@ function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCo
   );
 }
 
-export function PropertiesPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
+export const PropertiesPanel = memo(function PropertiesPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   const selection = useScene((s) => s.selection);
   const item = useScene((s) =>
     s.selection?.kind === 'furniture' ? s.scene.furniture.find((f) => f.id === s.selection!.id)
@@ -68,6 +69,35 @@ export function PropertiesPanel({ collapsed, onCollapse }: { collapsed: boolean;
         : <SceneProps />}
     </aside>
   );
+});
+
+/** Transparency of auto-hidden front walls in 3D perspective mode (0% solid … 100% invisible). */
+function HiddenWallsTransparency() {
+  const frontWalls = usePrefs((s) => s.frontWalls);
+  const opacity = usePrefs((s) => s.frontWallOpacity);
+  const shown = frontWalls === 'solid' ? 0 : Math.round((1 - opacity) * 100);
+  return (
+    <div className="section">
+      <h3>透视隐藏墙</h3>
+      <label className="field" title="调整 3D 透视模式下隐藏的前方墙体透明度">
+        <span>透明度 {shown}%</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={shown}
+          aria-label="隐藏墙体透明度"
+          onChange={(e) => {
+            const t = Number(e.target.value) / 100;
+            const p = usePrefs.getState();
+            if (p.frontWalls !== 'transparent') p.setFrontWalls('transparent');
+            p.setFrontWallOpacity(1 - t);
+          }}
+        />
+      </label>
+    </div>
+  );
 }
 
 /** How see-through every wall is in 3D, e.g. to see the floor plan through them. */
@@ -93,7 +123,9 @@ function AllWallsTransparency() {
 function FurnitureProps({ f }: { f: FurnitureItem }) {
   const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection } = useScene.getState();
   const collisions = useScene((s) => s.collisions[f.id]);
-  const locked = useScene((s) => isFurnitureLocked(s.scene, f));
+  const walls = useScene((s) => s.scene.walls);
+  const rooms = useScene((s) => s.scene.rooms);
+  const locked = useMemo(() => isFurnitureLocked({ walls, rooms }, f), [walls, rooms, f]);
   const mesh = useRuntime((s) => s.meshSizes[f.id]);
   const modelError = useRuntime((s) => s.modelErrors[f.id]);
   const remote = usePrefs((s) => s.remoteIkeaAssets);
@@ -184,8 +216,8 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
         </div>
         <div className="row">
           <NumField label="旋转" value={deg} unit="°" factor={1} onCommit={(v) => updateFurniture(f.id, { rotation: (v * Math.PI) / 180 })} />
-          <button onClick={() => rotateFurniture(f.id, -Math.PI / 2)} title="逆时针 90°">⟲</button>
-          <button onClick={() => rotateFurniture(f.id, Math.PI / 2)} title="顺时针 90° (R)">⟳</button>
+          <button className="rotate-btn" onClick={() => rotateFurniture(f.id, -Math.PI / 2)} title="逆时针 90°" aria-label="逆时针 90°"><RotateCcwIcon /></button>
+          <button className="rotate-btn" onClick={() => rotateFurniture(f.id, Math.PI / 2)} title="顺时针 90° (R)" aria-label="顺时针 90°"><RotateCwIcon /></button>
         </div>
         </fieldset>
         {collisions && <div className="warn">⚠ 与 {collisions.length} 个对象发生碰撞</div>}
@@ -293,19 +325,23 @@ function OpeningProps({ o }: { o: Opening }) {
 }
 
 function SceneProps() {
-  const scene = useScene((s) => s.scene);
+  const name = useScene((s) => s.scene.name);
+  const s = useScene((s) => s.scene.settings);
+  const bg = useScene((s) => s.scene.background);
+  const walls = useScene((s) => s.scene.walls);
+  const openingCount = useScene((s) => s.scene.openings.length);
+  const furnitureCount = useScene((s) => s.scene.furniture.length);
+  const showPerspectiveOpacity = useScene((st) => st.layout !== '2d' && st.viewMode === 'perspective');
   const { updateSettings, updateBackground, setBackground, rename } = useScene.getState();
-  const s = scene.settings;
-  const bg = scene.background;
-  const wallTotal = scene.walls.reduce((a, w) => a + wallLength(w), 0);
+  const wallTotal = useMemo(() => walls.reduce((a, w) => a + wallLength(w), 0), [walls]);
   return (
     <>
       <div className="panel-head"><h2>项目</h2></div>
       <div className="section">
-        <label className="field"><span>名称</span><input value={scene.name} onChange={(e) => rename(e.target.value)} /></label>
-        <div className="kv"><span>墙体</span><b>{scene.walls.length} 段 · {wallTotal.toFixed(1)} m</b></div>
-        <div className="kv"><span>门窗</span><b>{scene.openings.length}</b></div>
-        <div className="kv"><span>家具</span><b>{scene.furniture.length}</b></div>
+        <label className="field"><span>名称</span><input value={name} onChange={(e) => rename(e.target.value)} /></label>
+        <div className="kv"><span>墙体</span><b>{walls.length} 段 · {wallTotal.toFixed(1)} m</b></div>
+        <div className="kv"><span>门窗</span><b>{openingCount}</b></div>
+        <div className="kv"><span>家具</span><b>{furnitureCount}</b></div>
       </div>
       <div className="section">
         <h3>建筑</h3>
@@ -335,6 +371,7 @@ function SceneProps() {
       <div className="section muted small">
         提示：选择「墙」工具绘制墙体；将左侧家具拖到 2D 平面图中放置。
       </div>
+      {showPerspectiveOpacity && <HiddenWallsTransparency />}
     </>
   );
 }

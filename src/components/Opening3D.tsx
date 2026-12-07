@@ -8,6 +8,7 @@ import { useRuntime } from '../store/runtimeStore';
 import type { Opening, Wall } from '../types/scene';
 import { projectOnSegment, wallLength } from '../lib/geometry';
 import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/openingStyles';
+import { basicMaterial, glassMaterial, stdMaterial } from '../lib/sharedMaterials';
 
 /*
  * Doors and windows in 3D, drawn in the wall's local frame: x along the wall
@@ -20,11 +21,12 @@ const LEAF_T = 0.04; // door leaf thickness, m
 const OPEN = (75 * Math.PI) / 180; // how far hinged leaves stand open
 const COLORS = { frame: '#f4f2ee', leaf: '#fbfaf7', glass: '#bcd6ea', handle: '#3a3d42', sel: '#0058a3' };
 
+const noRaycast = () => null;
+
 function Glass({ w, h, ghost }: { w: number; h: number; ghost?: boolean }) {
   return (
-    <mesh>
+    <mesh material={glassMaterial(COLORS.glass, ghost ? 0.25 : 0.35)}>
       <boxGeometry args={[w, h, 0.01]} />
-      <meshPhysicalMaterial name="glass" color={COLORS.glass} transparent opacity={ghost ? 0.25 : 0.35} roughness={0.05} metalness={0.1} />
     </mesh>
   );
 }
@@ -32,9 +34,8 @@ function Glass({ w, h, ghost }: { w: number; h: number; ghost?: boolean }) {
 /** box with its min-x edge at x0, centred in y on yc (wall-local) */
 function Bar({ x0, w, yc, h, d, color }: { x0: number; w: number; yc: number; h: number; d: number; color: string }) {
   return (
-    <mesh position={[x0 + w / 2, yc, 0]} castShadow>
+    <mesh position={[x0 + w / 2, yc, 0]} castShadow material={stdMaterial(color, 0.6)}>
       <boxGeometry args={[w, h, d]} />
-      <meshStandardMaterial color={color} roughness={0.6} />
     </mesh>
   );
 }
@@ -43,21 +44,20 @@ function Bar({ x0, w, yc, h, d, color }: { x0: number; w: number; yc: number; h:
 function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'glazed' | 'french' | 'panel'; color: string }) {
   const stile = Math.min(0.11, w * 0.18);
   const handle = (
-    <mesh position={[w - 0.07, 1.0, 0]}>
+    <mesh position={[w - 0.07, 1.0, 0]} material={stdMaterial(COLORS.handle, 0.35, 0.6)}>
       <boxGeometry args={[0.03, 0.12, LEAF_T + 0.05]} />
-      <meshStandardMaterial color={COLORS.handle} metalness={0.6} roughness={0.35} />
     </mesh>
   );
   if (kind === 'solid' || kind === 'panel') {
     const pw = w - 2 * stile;
+    const panelMat = stdMaterial(color, 0.75);
     return (
       <group>
         <Bar x0={0} w={w} yc={h / 2} h={h} d={LEAF_T} color={color} />
         {kind === 'panel' &&
           [h * 0.27, h * 0.7].map((yc, i) => (
-            <mesh key={i} position={[w / 2, yc, 0]}>
+            <mesh key={i} position={[w / 2, yc, 0]} material={panelMat}>
               <boxGeometry args={[pw, i ? h * 0.42 : h * 0.36, LEAF_T + 0.012]} />
-              <meshStandardMaterial color={color} roughness={0.75} />
               <Edges color="#d9d5cc" />
             </mesh>
           ))}
@@ -181,9 +181,8 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
       {/* single window: one sash, one pane; two-pane: two casements side by side */}
       {style === 'sash' ? sash(w, h, 'one') : [sash(w / 2, h, 'l', 0, -w / 4), sash(w / 2, h, 'r', 0, w / 4)]}
       {/* sill board, proud of both wall faces */}
-      <mesh position={[0, -o.height / 2 - 0.015, 0]} castShadow>
+      <mesh position={[0, -o.height / 2 - 0.015, 0]} castShadow material={stdMaterial(COLORS.frame, 0.6)}>
         <boxGeometry args={[o.width + 0.08, 0.03, t + 0.06]} />
-        <meshStandardMaterial color={COLORS.frame} roughness={0.6} />
       </mesh>
     </group>
   );
@@ -195,24 +194,21 @@ function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
   const top = o.sill + o.height;
   const bottom = o.type === 'window' ? o.sill : 0;
   const ch = top - bottom;
+  const mat = stdMaterial(color, 0.6);
   return (
     <>
-      <mesh position={[-o.width / 2 + CASING / 2, bottom + ch / 2, 0]}>
+      <mesh position={[-o.width / 2 + CASING / 2, bottom + ch / 2, 0]} material={mat}>
         <boxGeometry args={[CASING, ch, d]} />
-        <meshStandardMaterial color={color} roughness={0.6} />
       </mesh>
-      <mesh position={[o.width / 2 - CASING / 2, bottom + ch / 2, 0]}>
+      <mesh position={[o.width / 2 - CASING / 2, bottom + ch / 2, 0]} material={mat}>
         <boxGeometry args={[CASING, ch, d]} />
-        <meshStandardMaterial color={color} roughness={0.6} />
       </mesh>
-      <mesh position={[0, top - CASING / 2, 0]}>
+      <mesh position={[0, top - CASING / 2, 0]} material={mat}>
         <boxGeometry args={[o.width, CASING, d]} />
-        <meshStandardMaterial color={color} roughness={0.6} />
       </mesh>
       {o.type === 'window' && (
-        <mesh position={[0, bottom + CASING / 2, 0]}>
+        <mesh position={[0, bottom + CASING / 2, 0]} material={mat}>
           <boxGeometry args={[o.width, CASING, d]} />
-          <meshStandardMaterial color={color} roughness={0.6} />
         </mesh>
       )}
     </>
@@ -276,9 +272,13 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
       <Casing o={o} t={t} color={frame} />
       {o.type === 'door' ? <DoorBody o={o} t={t} color={leaf} /> : <WindowBody o={o} t={t} color={leaf} />}
       {(selected || ghost) && (
-        <mesh position={[0, o.sill + o.height / 2, 0]} raycast={() => null} userData={NO_EXPORT}>
+        <mesh
+          position={[0, o.sill + o.height / 2, 0]}
+          raycast={noRaycast}
+          userData={NO_EXPORT}
+          material={basicMaterial(COLORS.sel, { transparent: true, opacity: ghost ? 0.12 : 0, depthWrite: false })}
+        >
           <boxGeometry args={[o.width + 0.03, o.height + 0.03, t + 0.05]} />
-          <meshBasicMaterial transparent opacity={ghost ? 0.12 : 0} color={COLORS.sel} depthWrite={false} />
           <Edges color={COLORS.sel} lineWidth={2} />
         </mesh>
       )}

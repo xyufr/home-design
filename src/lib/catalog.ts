@@ -150,32 +150,53 @@ async function fetchJson<T>(path: string, onBytes?: (n: number) => void): Promis
 export function parseRows(manifest: Manifest, rows: unknown[][]): CatalogItem[] {
   const col = Object.fromEntries(manifest.columns.map((c, i) => [c, i])) as Record<string, number>;
   const catNames = new Map(manifest.categories.map((c) => [c.path.join('/'), c.name]));
-  return rows.map((r) => {
-    const raw = (r[col.dimensions] ?? {}) as Record<string, number>;
+  const idIdx = col.id;
+  const nameIdx = col.name;
+  const typeIdx = col.type;
+  const pathIdx = col.path;
+  const variantIdx = col.variant;
+  const imageIdx = col.image;
+  const bytesIdx = col.bytes;
+  const hashIdx = col.hash;
+  const dimsIdx = col.dimensions;
+  const colorsIdx = col.colors;
+  const urlIdx = col.productUrl;
+  const inferredIdx = col.inferred;
+  const out: CatalogItem[] = new Array(rows.length);
+  for (let idx = 0; idx < rows.length; idx++) {
+    const r = rows[idx];
+    const raw = (r[dimsIdx] ?? {}) as Record<string, number>;
     const { dims, estimated } = normaliseDimensions(raw);
-    const path = (r[col.path] ?? []) as string[];
-    const cats = path.map((_, i) => catNames.get(path.slice(0, i + 1).join('/')) ?? '').join(' ');
+    const path = (r[pathIdx] ?? []) as string[];
+    let cats = '';
+    let prefix = '';
+    for (let i = 0; i < path.length; i++) {
+      prefix = i === 0 ? path[0] : `${prefix}/${path[i]}`;
+      const cname = catNames.get(prefix);
+      if (cname) cats = cats ? `${cats} ${cname}` : cname;
+    }
     const item: CatalogItem = {
-      id: String(r[col.id]),
-      name: String(r[col.name] ?? ''),
-      type: String(r[col.type] ?? ''),
+      id: String(r[idIdx]),
+      name: String(r[nameIdx] ?? ''),
+      type: String(r[typeIdx] ?? ''),
       categoryPath: path,
-      variant: String(r[col.variant] ?? ''),
-      imagePath: (r[col.image] as string) ?? null,
-      bytes: Number(r[col.bytes] ?? 0),
-      hash: String(r[col.hash] ?? ''),
+      variant: String(r[variantIdx] ?? ''),
+      imagePath: (r[imageIdx] as string) ?? null,
+      bytes: Number(r[bytesIdx] ?? 0),
+      hash: String(r[hashIdx] ?? ''),
       rawDimensions: raw,
       dims,
       dimsEstimated: estimated,
-      colors: (r[col.colors] ?? []) as string[],
-      productUrl: String(r[col.productUrl] ?? ''),
-      inferred: Boolean(r[col.inferred]),
+      colors: (r[colorsIdx] ?? []) as string[],
+      productUrl: String(r[urlIdx] ?? ''),
+      inferred: Boolean(r[inferredIdx]),
       haystack: '',
     };
     item.haystack = `${item.name} ${item.type} ${item.variant} ${item.id} ${cats}`.toLowerCase();
     item.isDesign = computeIsDesignItem(item);
-    return item;
-  });
+    out[idx] = item;
+  }
+  return out;
 }
 
 export interface CatalogLoadProgress {
@@ -193,19 +214,31 @@ export function isLocalItem(it: CatalogItem, index: LocalIndex | null): boolean 
  * On a site with a local copy of the dataset, only items whose photo and model
  * are in it are listed: the rest would show a blank card or need Hugging Face.
  */
-export async function loadCatalog(onProgress?: (p: CatalogLoadProgress) => void, onPartial?: (items: CatalogItem[]) => void) {
+export async function loadCatalog(onProgress?: (p: CatalogLoadProgress, partial?: CatalogItem[]) => void, onPartial?: (items: CatalogItem[]) => void) {
   const index = await loadLocalIndex();
   const manifest = await fetchJson<Manifest>('data/manifest.json');
+  const idCol = manifest.columns.indexOf('id');
+  const imgCol = manifest.columns.indexOf('image');
+  const canPreFilter = !!index && idCol >= 0 && imgCol >= 0;
   const items: CatalogItem[] = [];
   let loaded = 0;
   onProgress?.({ loadedChunks: 0, totalChunks: manifest.chunks.length });
   await Promise.all(
     manifest.chunks.map(async (chunk) => {
       const rows = await fetchJson<unknown[][]>(`data/${chunk}`);
-      items.push(...parseRows(manifest, rows).filter((it) => isLocalItem(it, index)));
+      const filtered = canPreFilter
+        ? rows.filter((r) => {
+            const img = r[imgCol] as string | null | undefined;
+            return !!img && index.thumbnails.has(img) && index.models.has(String(r[idCol]));
+          })
+        : rows;
+      const parsed = parseRows(manifest, filtered);
+      if (canPreFilter) items.push(...parsed);
+      else for (const it of parsed) if (isLocalItem(it, index)) items.push(it);
       loaded++;
-      onProgress?.({ loadedChunks: loaded, totalChunks: manifest.chunks.length });
-      onPartial?.([...items]);
+      const snapshot = onPartial || (onProgress && onProgress.length >= 2) ? [...items] : undefined;
+      onProgress?.({ loadedChunks: loaded, totalChunks: manifest.chunks.length }, snapshot);
+      if (onPartial && snapshot) onPartial(snapshot);
     }),
   );
   items.sort((a, b) => a.id.localeCompare(b.id));

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useScene } from './store/sceneStore';
 import { useRuntime } from './store/runtimeStore';
 import { Toolbar, TOOL_KEYS } from './components/Toolbar';
@@ -28,11 +28,16 @@ export default function App() {
   const studioOpen = useRuntime((s) => s.studioOpen);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(0);
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setToast(msg);
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3500);
-  };
+  }, []);
+  const expandLeft = useCallback(() => setLeftCollapsed(false), [setLeftCollapsed]);
+  const collapseLeft = useCallback(() => setLeftCollapsed(true), [setLeftCollapsed]);
+  const expandRight = useCallback(() => setRightCollapsed(false), [setRightCollapsed]);
+  const collapseRight = useCallback(() => setRightCollapsed(true), [setRightCollapsed]);
+  const closeStudio = useCallback(() => useRuntime.getState().setStudioOpen(false), []);
 
   // messages from non-React code (e.g. wall recognition)
   useEffect(() => {
@@ -106,8 +111,8 @@ export default function App() {
     <div className="app">
       <Toolbar onSaved={notify} />
       <main className={`workspace layout-${layout}${leftCollapsed ? ' left-collapsed' : ''}${rightCollapsed ? ' right-collapsed' : ''}`}>
-        {leftCollapsed && <PanelRail side="left" label="家具库" onExpand={() => setLeftCollapsed(false)} />}
-        <LibraryPanel collapsed={leftCollapsed} onCollapse={() => setLeftCollapsed(true)} />
+        {leftCollapsed && <PanelRail side="left" label="家具库" onExpand={expandLeft} />}
+        <LibraryPanel collapsed={leftCollapsed} onCollapse={collapseLeft} />
         <section className="editors">
           {layout !== '3d' && (
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
@@ -118,12 +123,12 @@ export default function App() {
           {layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
           {layout !== '2d' && <div className="pane pane-3d"><span className="pane-label">3D</span><Viewer3D /></div>}
         </section>
-        <PropertiesPanel collapsed={rightCollapsed} onCollapse={() => setRightCollapsed(true)} />
-        {rightCollapsed && <PanelRail side="right" label="属性" onExpand={() => setRightCollapsed(false)} />}
+        <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
+        {rightCollapsed && <PanelRail side="right" label="属性" onExpand={expandRight} />}
       </main>
       {studioOpen && (
         <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>正在载入 Render Studio…</div>}>
-          <RenderStudio onClose={() => useRuntime.getState().setStudioOpen(false)} />
+          <RenderStudio onClose={closeStudio} />
         </Suspense>
       )}
       {toast && <div className="toast">{toast}</div>}

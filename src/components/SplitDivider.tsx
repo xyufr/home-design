@@ -26,11 +26,12 @@ function save(r: number) {
 
 /** Drag left / right to share the width between the 2D and 3D panes; double-click for 50 / 50. */
 export function SplitDivider({ ratio, onChange }: { ratio: number; onChange: (r: number) => void }) {
-  const drag = useRef<{ left: number; width: number } | null>(null);
-  const set = (r: number) => {
+  const drag = useRef<{ left: number; width: number; latest: number } | null>(null);
+  const set = (r: number, persist: boolean) => {
     const v = clamp(r);
     onChange(v);
-    save(v);
+    if (persist) save(v);
+    return v;
   };
   return (
     <div
@@ -45,30 +46,32 @@ export function SplitDivider({ ratio, onChange }: { ratio: number; onChange: (r:
       tabIndex={0}
       onPointerDown={(e) => {
         const box = e.currentTarget.parentElement!.getBoundingClientRect();
-        drag.current = { left: box.left, width: box.width };
+        drag.current = { left: box.left, width: box.width, latest: ratio };
         e.currentTarget.setPointerCapture(e.pointerId);
         document.body.classList.add('split-dragging');
         e.preventDefault();
       }}
       onPointerMove={(e) => {
         const d = drag.current;
-        if (d) set((e.clientX - d.left) / d.width);
+        if (d) d.latest = set((e.clientX - d.left) / d.width, false);
       }}
       onPointerUp={(e) => {
+        if (drag.current) save(drag.current.latest);
         drag.current = null;
         e.currentTarget.releasePointerCapture(e.pointerId);
         document.body.classList.remove('split-dragging');
       }}
       onPointerCancel={() => {
+        if (drag.current) save(drag.current.latest);
         drag.current = null;
         document.body.classList.remove('split-dragging');
       }}
-      onDoubleClick={() => set(0.5)}
+      onDoubleClick={() => set(0.5, true)}
       onKeyDown={(e) => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           e.stopPropagation();
-          set(ratio + (e.key === 'ArrowLeft' ? -0.02 : 0.02));
+          set(ratio + (e.key === 'ArrowLeft' ? -0.02 : 0.02), true);
         }
       }}
     />

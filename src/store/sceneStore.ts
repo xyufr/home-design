@@ -105,10 +105,24 @@ function touch(scene: Scene): Scene {
   return { ...scene, updatedAt: Date.now() };
 }
 
+function sameCollisions(a: Record<string, string[]>, b: Record<string, string[]>): boolean {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    const k = ka[i];
+    const va = a[k];
+    const vb = b[k];
+    if (!vb || va.length !== vb.length) return false;
+    for (let j = 0; j < va.length; j++) if (va[j] !== vb[j]) return false;
+  }
+  return true;
+}
+
 function computeCollisions(scene: Scene, prevCollisions?: Record<string, string[]>): Record<string, string[]> {
   const next = computeAllCollisions(scene.furniture, scene.walls);
-  // keep the same object reference when both prev and next are empty so subscribers don't re-render
-  if (prevCollisions && Object.keys(prevCollisions).length === 0 && Object.keys(next).length === 0) return prevCollisions;
+  // keep the same object reference when unchanged so subscribers don't re-render
+  if (prevCollisions && sameCollisions(prevCollisions, next)) return prevCollisions;
   return next;
 }
 
@@ -140,7 +154,14 @@ export const useScene = create<SceneState>((set, get) => {
     setTool: (tool) => set({ tool }),
     setViewMode: (viewMode) => set({ viewMode }),
     setLayout: (layout) => set({ layout }),
-    select: (selection) => set({ selection }),
+    select: (selection) => {
+      if (selection?.kind === 'furniture') {
+        const scene = get().scene;
+        const f = scene.furniture.find((x) => x.id === selection.id);
+        if (f && inLockedRoom(scene, f.position)) return;
+      }
+      set({ selection });
+    },
     loadScene: (scene) =>
       set({
         scene: { ...scene, settings: { ...defaultSettings, ...scene.settings } },
@@ -239,7 +260,7 @@ export const useScene = create<SceneState>((set, get) => {
     addFurniture: (f) => {
       const id = nanoid(8);
       commit((s) => ({ ...s, furniture: [...s.furniture, { ...f, id }] }));
-      set({ selection: { kind: 'furniture', id } });
+      get().select({ kind: 'furniture', id });
       return id;
     },
     addFurnitureBatch: (list) => {
@@ -300,6 +321,13 @@ export const useScene = create<SceneState>((set, get) => {
         if (room.meta) return { ...s, rooms: rooms.map((m) => (m.id === room.meta!.id ? { ...m, ...p } : m)) };
         return { ...s, rooms: [...rooms, { id: nanoid(8), anchor: room.centre, ...p }] };
       });
+      if (p.locked) {
+        const st = get();
+        if (st.selection?.kind === 'furniture') {
+          const f = st.scene.furniture.find((x) => x.id === st.selection!.id);
+          if (f && inLockedRoom(st.scene, f.position)) set({ selection: null });
+        }
+      }
     },
 
     duplicateSelection: () => {

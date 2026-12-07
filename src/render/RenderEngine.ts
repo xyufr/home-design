@@ -194,6 +194,8 @@ export interface RoomLight {
 const EDITOR_BACKGROUND = new THREE.Color('#eef1f4');
 const NO_BACKGROUND = new THREE.Color('#d9dde2');
 const AWAY = -1000;
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _scratchSize = new THREE.Vector2();
 
 /**
  * A copy of a canvas texture with a sub-pixel blur: the path tracer samples
@@ -1228,7 +1230,7 @@ export class RenderEngine {
    * (or until the target samples are reached), timing the BVH build separately.
    */
   async benchmark(seconds: number, signal?: AbortSignal): Promise<BenchmarkResult> {
-    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const size = this.renderer.getDrawingBufferSize(_scratchSize);
     const saved = this.camera.position.clone();
     const wait = (ms: number) => new Promise<void>((r, j) => {
       const id = setTimeout(r, ms);
@@ -1286,7 +1288,7 @@ export class RenderEngine {
     if (this.exporting) return;
     if (this.spin) {
       const t = this.controls.target;
-      this.camera.position.sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.spin).add(t);
+      this.camera.position.sub(t).applyAxisAngle(_upAxis, this.spin).add(t);
       this.camera.lookAt(t);
       this.dirty = true;
       if (this.pathTracer && this.pathScene && this.settings.mode === 'photo') this.pathTracer.updateCamera();
@@ -1333,7 +1335,7 @@ export class RenderEngine {
         this.dirty = true;
       }
     } else this.slowSeconds = 0;
-    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const size = this.renderer.getDrawingBufferSize(_scratchSize);
     // colour + depth, plus the AO pre-pass or the path tracer's float buffers
     const perPixel = this.settings.mode === 'photo' ? 4 + 4 + 16 * 3 : this.settings.mode === 'enhanced' && this.aoEnabled ? 4 + 4 + 8 + 4 + 2 : 8;
     this.stats.memory.buffers = (size.x * size.y * perPixel) / 2 ** 20;
@@ -1343,7 +1345,7 @@ export class RenderEngine {
 
   setViewportSize(width: number, height: number) {
     if (this.exporting || width < 2 || height < 2) return;
-    const now = this.renderer.getSize(new THREE.Vector2());
+    const now = this.renderer.getSize(_scratchSize);
     if (now.x === width && now.y === height) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;

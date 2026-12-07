@@ -16,16 +16,21 @@ import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
 import { applianceDef, cabinetDoors, shelfCount } from '../lib/appliances';
-import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress } from '../lib/bedMattress';
+import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
+import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
 import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
+import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
 
 const GROUND_COLOR = '#e3e0d8';
 const EYE_HEIGHT = 1.6;
 const EMPTY_OPENINGS: Opening[] = [];
+const EMPTY_DECKS: BedDeck[] = [];
+const noRaycast = () => null;
+const bedDeckCache = new Map<string, BedDeck[]>();
 
 // reusable scratch objects to avoid per-frame / per-event allocations
 const _dragNdc = new THREE.Vector2();
@@ -38,7 +43,7 @@ const _walkRight = new THREE.Vector3();
 const _walkMove = new THREE.Vector3();
 const _pointerHit = new THREE.Vector3();
 
-export function Viewer3D() {
+export const Viewer3D = memo(function Viewer3D() {
   const viewMode = useScene((s) => s.viewMode);
   const select = useScene((s) => s.select);
   const [locked, setLocked] = useState(false);
@@ -174,7 +179,7 @@ export function Viewer3D() {
       )}
     </div>
   );
-}
+});
 
 interface ThreeHandles {
   camera: THREE.Camera;
@@ -197,16 +202,18 @@ function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles |
 function FurnitureGhost({ item }: { item: Omit<FurnitureItem, 'id'> }) {
   const { width, depth, height } = item.dims;
   return (
-    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={() => null} userData={NO_EXPORT}>
-      <mesh position={[0, height / 2, 0]} raycast={() => null}>
+    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={noRaycast} userData={NO_EXPORT}>
+      <mesh
+        position={[0, height / 2, 0]}
+        raycast={noRaycast}
+        material={stdMaterial('#0058a3', 0.5, 0, { transparent: true, opacity: 0.22, depthWrite: false })}
+      >
         <boxGeometry args={[width, height, depth]} />
-        <meshStandardMaterial color="#0058a3" transparent opacity={0.22} depthWrite={false} />
         <Edges color="#0058a3" lineWidth={2} />
       </mesh>
       {/* front marker */}
-      <mesh position={[0, 0.01, depth / 2 + 0.06]} rotation-x={-Math.PI / 2} raycast={() => null}>
+      <mesh position={[0, 0.01, depth / 2 + 0.06]} rotation-x={-Math.PI / 2} raycast={noRaycast} material={basicMaterial('#0058a3')}>
         <circleGeometry args={[0.05, 3]} />
-        <meshBasicMaterial color="#0058a3" />
       </mesh>
     </group>
   );
@@ -227,6 +234,12 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
     if (!mask || mask.fallback) return null;
     return new Map(walls.map((w) => [w.id, wallOutward(mask, w)]));
   }, [mask, walls]);
+  // computed once for open sketches where wallOutward is unavailable
+  const fallbackCentre = useMemo(() => {
+    if (outwards) return undefined;
+    const b = sceneBounds(walls, useScene.getState().scene.furniture);
+    return { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
+  }, [outwards, walls]);
   const openingsByWall = useMemo(() => {
     const map = new Map<string, Opening[]>();
     for (const o of openings) {
@@ -257,6 +270,7 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
           selectedOpening={selectedOpeningWall === w.id ? selection!.id : null}
           ghost={ghost?.wallId === w.id ? ghost : null}
           outdoors={outwards ? outwards.get(w.id) ?? null : undefined}
+          planCentre={fallbackCentre}
         />
       ))}
       {furniture.map((f) => (
@@ -354,7 +368,7 @@ const RoomFloor = memo(function RoomFloor({ mask }: { mask: FloorMask | null }) 
   const w = mask.cols * mask.res;
   const h = mask.rows * mask.res;
   return (
-    <mesh name="room-floor" userData={{ floorMaterial: materialId }} rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.002, mask.y + h / 2]} receiveShadow raycast={() => null}>
+    <mesh name="room-floor" userData={{ floorMaterial: materialId }} rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.002, mask.y + h / 2]} receiveShadow raycast={noRaycast}>
       <planeGeometry args={[w, h]} />
       <meshStandardMaterial map={map} alphaMap={alpha} alphaTest={0.5} roughness={floorDef(materialId).roughness} />
     </mesh>
@@ -374,7 +388,7 @@ function RoomHighlight3D() {
   const w = mask.cols * mask.res;
   const h = mask.rows * mask.res;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.006, mask.y + h / 2]} raycast={() => null} renderOrder={1} userData={NO_EXPORT}>
+    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.006, mask.y + h / 2]} raycast={noRaycast} renderOrder={1} userData={NO_EXPORT}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial color="#2f86d6" alphaMap={tex} transparent opacity={0.35} depthWrite={false} />
     </mesh>
@@ -410,7 +424,7 @@ function FloorPlanImage({ bg }: { bg: BackgroundImage }) {
   const w = bg.pixelWidth * bg.metersPerPixel;
   const h = bg.pixelHeight * bg.metersPerPixel;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.003, bg.y + h / 2]} raycast={() => null} userData={NO_EXPORT}>
+    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.003, bg.y + h / 2]} raycast={noRaycast} userData={NO_EXPORT}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial map={tex} transparent opacity={bg.opacity * 0.6} depthWrite={false} />
     </mesh>
@@ -418,7 +432,6 @@ function FloorPlanImage({ bg }: { bg: BackgroundImage }) {
 }
 
 const CUTAWAY_SCALE = 0.12;
-const noRaycast = () => null;
 
 const Wall3D = memo(function Wall3D({
   wall,
@@ -428,6 +441,7 @@ const Wall3D = memo(function Wall3D({
   selectedOpening,
   ghost,
   outdoors,
+  planCentre,
 }: {
   wall: Wall;
   height: number;
@@ -437,6 +451,8 @@ const Wall3D = memo(function Wall3D({
   ghost: Opening | null;
   /** outdoor-facing normal of an outline wall; null = interior wall (never fades); undefined = unknown (open sketch) */
   outdoors?: Vec2 | null;
+  /** plan centre fallback for open sketches (computed once in SceneContent) */
+  planCentre?: Vec2;
 }) {
   const select = useScene((s) => s.select);
   const viewMode = useScene((s) => s.viewMode);
@@ -446,7 +462,6 @@ const Wall3D = memo(function Wall3D({
   const seeThrough = usePrefs((s) => s.frontWallOpacity);
   const allWallsOpacity = usePrefs((s) => s.allWallsOpacity);
   const invalidate = useThree((s) => s.invalidate);
-  const { cx, cz } = useBounds();
   // a palette ghost already cuts its hole so the drop preview reads true
   const segs = useMemo(() => wallSegments(wall, ghost ? [...openings, ghost] : openings, height), [wall, openings, ghost, height]);
   const angle = wallAngle(wall);
@@ -463,48 +478,70 @@ const Wall3D = memo(function Wall3D({
     material.emissiveIntensity = selected ? 0.35 : 0;
     invalidate();
   }, [material, selected, wallColor, invalidate]);
+  useEffect(() => {
+    invalidate();
+  }, [frontWalls, seeThrough, allWallsOpacity, wall.opacity, viewMode, invalidate]);
 
   // "dollhouse" view: in orbit views, walls whose outer face points at the
   // camera turn see-through at full height (or drop to a low stub) so the
   // interior stays visible.
   const mid = useMemo(() => new THREE.Vector3((wall.a.x + wall.b.x) / 2, 0, (wall.a.y + wall.b.y) / 2), [wall]);
+  const cx = planCentre?.x ?? 0;
+  const cz = planCentre?.y ?? 0;
   const outward = useMemo(() => {
     if (outdoors === null) return null; // room divider: always solid
     if (outdoors) return new THREE.Vector3(outdoors.x, 0, outdoors.y);
     // no closed outline (open sketch): face away from the plan centre
     const n = new THREE.Vector3(-(wall.b.y - wall.a.y), 0, wall.b.x - wall.a.x).normalize();
-    if (n.dot(new THREE.Vector3(mid.x - cx, 0, mid.z - cz)) < 0) n.negate();
+    if (n.x * (mid.x - cx) + n.z * (mid.z - cz) < 0) n.negate();
     return n;
   }, [wall, mid, cx, cz, outdoors]);
   /** 0 solid · 1 lowered · 2 auto-faded (click-through) · 3 user-translucent */
   const faded = useRef(0);
   useFrame(({ camera, invalidate: inv }) => {
-    if (!ref.current) return;
+    const grp = ref.current;
+    if (!grp) return;
     let front = false;
     if (outward && viewMode !== 'walk' && viewMode !== 'top' && frontWalls !== 'solid') {
       _wallToCam.copy(camera.position).sub(mid).setY(0);
       front = _wallToCam.dot(outward) > 0.2;
     }
-    const ease = (v: number, t: number, eps: number) => (Math.abs(v - t) < eps ? t : v + (t - v) * 0.2);
     // lowered mode: shrink; otherwise full height
     const targetScale = front && frontWalls === 'lowered' ? CUTAWAY_SCALE : 1;
-    const nextScale = ease(ref.current.scale.y, targetScale, 0.005);
-    ref.current.scale.y = nextScale;
     // transparent mode: fade (a selected wall stays a little more visible)
     const fade = front && frontWalls === 'transparent' ? (selected ? Math.max(0.4, seeThrough) : seeThrough) : 1;
     // the wall's own opacity and the all-walls slider cap the automatic fade
     const targetOpacity = Math.min(fade, wall.opacity ?? 1, allWallsOpacity);
-    const nextOpacity = ease(material.opacity, targetOpacity, 0.01);
-    material.opacity = nextOpacity;
+
+    const curScale = grp.scale.y;
+    const curOpacity = material.opacity;
+    const nextScale = Math.abs(curScale - targetScale) < 0.005 ? targetScale : curScale + (targetScale - curScale) * 0.2;
+    const nextOpacity = Math.abs(curOpacity - targetOpacity) < 0.01 ? targetOpacity : curOpacity + (targetOpacity - curOpacity) * 0.2;
     const see = nextOpacity < 0.99;
-    material.transparent = see;
-    material.depthWrite = !see;
+    const segsVisible = nextOpacity > 0.005;
     // auto-faded front walls hide their openings and let clicks through; a wall
     // made translucent by the user keeps its doors / windows and stays clickable
     const autoFaded = see && fade < 0.99;
     const hidden = autoFaded || nextScale < 0.6;
-    if (openingsRef.current) openingsRef.current.visible = !hidden;
     const state = hidden ? (autoFaded ? 2 : 1) : see ? 3 : 0;
+
+    if (
+      nextScale === curScale &&
+      nextOpacity === curOpacity &&
+      state === faded.current &&
+      (!segsRef.current || segsRef.current.visible === segsVisible)
+    ) return;
+
+    if (nextScale !== curScale) grp.scale.y = nextScale;
+    if (nextOpacity !== curOpacity) {
+      material.opacity = nextOpacity;
+      if (material.transparent !== see) {
+        material.transparent = see;
+        material.depthWrite = !see;
+      }
+    }
+    if (segsRef.current && segsRef.current.visible !== segsVisible) segsRef.current.visible = segsVisible;
+    if (openingsRef.current && openingsRef.current.visible !== !hidden) openingsRef.current.visible = !hidden;
     if (state !== faded.current && segsRef.current) {
       faded.current = state;
       for (const m of segsRef.current.children as THREE.Mesh[]) {
@@ -550,17 +587,17 @@ const Wall3D = memo(function Wall3D({
 function Mattress({ deck, id }: { deck: { x: number; z: number; width: number; depth: number; y: number }; id: string }) {
   const t = MATTRESS_THICKNESS;
   const band = 0.035;
+  const bodyMat = stdMaterial('#f4f2ed', 0.95);
+  const pipeMat = stdMaterial('#dcd8cf', 0.9);
   return (
     <group position={[deck.x, deck.y, deck.z]} userData={{ furnitureId: id }}>
-      <mesh position={[0, t / 2, 0]} castShadow receiveShadow>
+      <mesh position={[0, t / 2, 0]} castShadow receiveShadow material={bodyMat}>
         <boxGeometry args={[deck.width, t, deck.depth]} />
-        <meshStandardMaterial color="#f4f2ed" roughness={0.95} />
       </mesh>
       {/* piped edges top and bottom */}
       {[band / 2, t - band / 2].map((y) => (
-        <mesh key={y} position={[0, y, 0]}>
+        <mesh key={y} position={[0, y, 0]} material={pipeMat}>
           <boxGeometry args={[deck.width + 0.006, 0.008, deck.depth + 0.006]} />
-          <meshStandardMaterial color="#dcd8cf" roughness={0.9} />
         </mesh>
       ))}
     </group>
@@ -600,15 +637,28 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const { width, depth, height } = item.dims;
   const wantMattress = showsMattress(item);
   const lowerDeck = hasLowerDeck(item);
-  const decks = useMemo(() => (model && wantMattress ? findBedDecks(model, lowerDeck) : []), [model, wantMattress, lowerDeck]);
+  const decks = useMemo(() => {
+    if (!model || !wantMattress) return EMPTY_DECKS;
+    if (url) {
+      const key = `${url}|${lowerDeck ? 1 : 0}`;
+      let hit = bedDeckCache.get(key);
+      if (!hit) {
+        hit = findBedDecks(model, lowerDeck);
+        bedDeckCache.set(key, hit);
+      }
+      return hit;
+    }
+    return findBedDecks(model, lowerDeck);
+  }, [model, url, wantMattress, lowerDeck]);
   const hit = (e: ThreeEvent<PointerEvent>) => e.ray.intersectPlane(plane, _pointerHit);
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const st = useScene.getState();
+    if (isFurnitureLocked(st.scene, item)) return;
     st.select({ kind: 'furniture', id: item.id });
-    if (viewMode === 'walk' || st.tool !== 'select' || isFurnitureLocked(st.scene, item)) return;
+    if (viewMode === 'walk' || st.tool !== 'select') return;
     const p = hit(e);
     if (!p) return;
     st.checkpoint();
@@ -651,21 +701,27 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
           {decks.map((d, i) => <Mattress key={i} deck={d} id={`${item.id}#mattress`} />)}
         </>
       ) : (
-        <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+        <mesh position={[0, height / 2, 0]} castShadow receiveShadow material={stdMaterial(item.color ?? '#c9b79c', 0.8)}>
           <boxGeometry args={[width, height, depth]} />
-          <meshStandardMaterial color={item.color ?? '#c9b79c'} roughness={0.8} />
         </mesh>
       )}
       {!model && !appliance && (
-        <mesh position={[0, height * 0.5, depth / 2 + 0.002]} userData={NO_EXPORT}>
+        <mesh
+          position={[0, height * 0.5, depth / 2 + 0.002]}
+          userData={NO_EXPORT}
+          material={basicMaterial('#ffffff', { opacity: 0.7, transparent: true })}
+        >
           <planeGeometry args={[width * 0.6, Math.min(0.04, height * 0.2)]} />
-          <meshBasicMaterial color="#ffffff" opacity={0.7} transparent />
         </mesh>
       )}
       {(selected || colliding) && (
-        <mesh position={[0, height / 2, 0]} raycast={() => null} userData={NO_EXPORT}>
+        <mesh
+          position={[0, height / 2, 0]}
+          raycast={noRaycast}
+          userData={NO_EXPORT}
+          material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false })}
+        >
           <boxGeometry args={[width + 0.01, height + 0.01, depth + 0.01]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           <Edges color={outline} lineWidth={2} />
         </mesh>
       )}
@@ -681,9 +737,79 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
 
 const ROTATE_STEP = Math.PI / 12; // 15°
 
+let rotateBadgeIdle: THREE.CanvasTexture | null = null;
+let rotateBadgeActive: THREE.CanvasTexture | null = null;
+
+/** High-DPI circular rotate icon sprite texture (idle = white/blue, active = blue/white). */
+function rotateBadgeTexture(active: boolean): THREE.CanvasTexture {
+  const hit = active ? rotateBadgeActive : rotateBadgeIdle;
+  if (hit) return hit;
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const cx = S / 2;
+  const cy = S / 2;
+
+  // soft elevation shadow
+  g.save();
+  g.shadowColor = 'rgba(0, 0, 0, 0.28)';
+  g.shadowBlur = 10;
+  g.shadowOffsetY = 3;
+  g.beginPath();
+  g.arc(cx, cy, 46, 0, Math.PI * 2);
+  g.fillStyle = active ? '#0058a3' : '#ffffff';
+  g.fill();
+  g.restore();
+
+  // crisp border ring
+  g.beginPath();
+  g.arc(cx, cy, 46, 0, Math.PI * 2);
+  g.lineWidth = 6;
+  g.strokeStyle = active ? '#ffffff' : '#0058a3';
+  g.stroke();
+
+  // bold double curved rotation arrows
+  const fg = active ? '#ffffff' : '#0058a3';
+  const r = 22;
+  g.strokeStyle = fg;
+  g.lineWidth = 6.5;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  const drawArcArrow = (start: number, end: number) => {
+    g.beginPath();
+    g.arc(cx, cy, r, start, end);
+    g.stroke();
+    // arrowhead at `end` pointing clockwise along the tangent
+    const px = cx + Math.cos(end) * r;
+    const py = cy + Math.sin(end) * r;
+    const tx = -Math.sin(end);
+    const ty = Math.cos(end);
+    const rx = Math.cos(end);
+    const ry = Math.sin(end);
+    g.beginPath();
+    g.moveTo(px - tx * 11 + rx * 7, py - ty * 11 + ry * 7);
+    g.lineTo(px + tx * 2, py + ty * 2);
+    g.lineTo(px - tx * 10 - rx * 8, py - ty * 10 - ry * 8);
+    g.stroke();
+  };
+
+  drawArcArrow((-145 * Math.PI) / 180, (-25 * Math.PI) / 180);
+  drawArcArrow((35 * Math.PI) / 180, (155 * Math.PI) / 180);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  if (active) rotateBadgeActive = tex;
+  else rotateBadgeIdle = tex;
+  return tex;
+}
+
 /**
- * Handles on the selected item: a floor ring to drag-rotate it (15° steps,
- * Shift = free) with a knob marking its front, and a small action bar.
+ * Handles on the selected item: a clean floor ring + camera-facing rotate icon
+ * handle to drag-rotate (15° steps, Shift = free), a side height handle, and a
+ * floating action bar.
  */
 function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boolean }) {
   // size the handles to what is drawn: a loaded model may be larger than the
@@ -696,6 +822,18 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.elevation), [item.elevation]);
   const drag = useRef<{ a0: number; r0: number } | null>(null);
   const [hover, setHover] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const active = hover || dragging;
+  const badgeTex = useMemo(() => rotateBadgeTexture(active), [active]);
+
+  useEffect(() => {
+    if (!dragging && !hover) return;
+    document.body.style.cursor = dragging ? 'grabbing' : 'grab';
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, [dragging, hover]);
+
   const angleAt = (e: ThreeEvent<PointerEvent>) => {
     const p = e.ray.intersectPlane(plane, _pointerHit);
     // plan angle (clockwise on the y-down plan = atan2 in plan coordinates)
@@ -708,6 +846,7 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
     if (a === null) return;
     useScene.getState().checkpoint();
     drag.current = { a0: a, r0: item.rotation };
+    setDragging(true);
     useRuntime.getState().setDragging3D(true);
     (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
   };
@@ -724,18 +863,21 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
     if (!drag.current) return;
     e.stopPropagation();
     drag.current = null;
+    setDragging(false);
     (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
     setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
   };
   const st = useScene.getState();
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const wallHeight = useScene((s) => s.scene.settings.wallHeight);
+  const badgeScale = active ? 0.28 : 0.24;
+  const deg = Math.round((normaliseAngle(item.rotation) * 180) / Math.PI) % 360;
   return (
     <>
-      {/* in front of the right front corner: clear of the wall and anything in it */}
-      <HeightHandle item={item} at={[width / 2, height / 2, depth / 2 + 0.18]} maxElevation={Math.max(0, wallHeight - item.dims.height)} />
+      {/* beside the right side: clear of the front rotate icon handle */}
+      <HeightHandle item={item} at={[width / 2 + 0.22, height / 2, 0]} maxElevation={Math.max(0, wallHeight - item.dims.height)} />
       <group position={[0, 0.02, 0]} userData={NO_EXPORT}>
-        {/* wide invisible band: easy to grab */}
+        {/* invisible ring band: grab anywhere along the ring without blocking the furniture body */}
         <mesh
           rotation-x={-Math.PI / 2}
           onPointerDown={down}
@@ -744,19 +886,32 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
           onPointerOver={() => setHover(true)}
           onPointerOut={() => setHover(false)}
         >
-          <ringGeometry args={[radius - 0.2, radius + 0.2, 64]} />
+          <ringGeometry args={[Math.max(0.12, radius - 0.14), radius + 0.14, 64]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
-        {/* the visible ring, drawn over the model so it never hides */}
-        <mesh rotation-x={-Math.PI / 2} renderOrder={10} raycast={() => null}>
-          <ringGeometry args={[radius - (hover ? 0.05 : 0.035), radius + (hover ? 0.05 : 0.035), 96]} />
-          <meshBasicMaterial color="#0058a3" transparent opacity={hover || drag.current ? 0.95 : 0.7} side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
+        {/* sleek guide ring on the floor */}
+        <mesh rotation-x={-Math.PI / 2} renderOrder={10} raycast={noRaycast}>
+          <ringGeometry args={[radius - (active ? 0.022 : 0.014), radius + (active ? 0.022 : 0.014), 96]} />
+          <meshBasicMaterial color="#0058a3" transparent opacity={active ? 0.85 : 0.45} side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
         </mesh>
-        {/* knob on the item's front */}
-        <mesh position={[0, 0.01, radius]} renderOrder={11} onPointerDown={down} onPointerMove={move} onPointerUp={up}>
-          <sphereGeometry args={[0.09, 20, 12]} />
-          <meshBasicMaterial color="#0058a3" depthTest={false} />
-        </mesh>
+        {/* camera-facing circular rotate icon handle at the item's front */}
+        <sprite
+          position={[0, 0.06, radius]}
+          scale={[badgeScale, badgeScale, 1]}
+          renderOrder={12}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerOver={() => setHover(true)}
+          onPointerOut={() => setHover(false)}
+        >
+          <spriteMaterial map={badgeTex} transparent depthTest={false} depthWrite={false} />
+        </sprite>
+        {dragging && (
+          <Html position={[0, 0.28, radius]} center pointerEvents="none" zIndexRange={[25, 0]}>
+            <div className="rotate-angle-badge">{deg}°</div>
+          </Html>
+        )}
       </group>
       <Html position={[0, height + 0.3, 0]} center zIndexRange={[20, 0]}>
         <div className="item-actions" onPointerDown={stop} onClick={stop}>
@@ -766,10 +921,18 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
             </span>
           )}
           {item.elevation > 0.005 && <span className="dims">离地 {Math.round(item.elevation * 100)} cm</span>}
-          <button title="逆时针 90°" onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>⟲</button>
-          <button title="顺时针 90°" onClick={() => st.rotateFurniture(item.id, Math.PI / 2)}>⟳</button>
-          <button title="复制 Ctrl+D" onClick={() => st.duplicateSelection()}>⧉</button>
-          <button title="删除 Del" className="danger" onClick={() => st.deleteSelection()}>🗑</button>
+          <button title="逆时针旋转 90°" aria-label="逆时针旋转 90°" onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>
+            <RotateCcwIcon />
+          </button>
+          <button title="顺时针旋转 90° (R)" aria-label="顺时针旋转 90°" onClick={() => st.rotateFurniture(item.id, Math.PI / 2)}>
+            <RotateCwIcon />
+          </button>
+          <button title="复制 Ctrl+D" aria-label="复制" onClick={() => st.duplicateSelection()}>
+            <DuplicateIcon />
+          </button>
+          <button title="删除 Del" aria-label="删除" className="danger" onClick={() => st.deleteSelection()}>
+            <TrashIcon />
+          </button>
         </div>
       </Html>
     </>
@@ -786,6 +949,14 @@ const HEIGHT_STEP = 0.01; // 1 cm; Shift = free
 function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [number, number, number]; maxElevation: number }) {
   const drag = useRef<{ plane: THREE.Plane; y0: number; e0: number } | null>(null);
   const [hover, setHover] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    if (!hover && !dragging) return;
+    document.body.style.cursor = 'ns-resize';
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, [hover, dragging]);
   const hitY = (e: ThreeEvent<PointerEvent>, plane: THREE.Plane) => e.ray.intersectPlane(plane, _pointerHit)?.y ?? null;
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
@@ -798,6 +969,7 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
     if (y0 === null) return;
     useScene.getState().checkpoint();
     drag.current = { plane, y0, e0: item.elevation };
+    setDragging(true);
     useRuntime.getState().setDragging3D(true);
     (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
   };
@@ -816,10 +988,11 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
     if (!drag.current) return;
     e.stopPropagation();
     drag.current = null;
+    setDragging(false);
     (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
     setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
   };
-  const on = hover || drag.current !== null;
+  const on = hover || dragging;
   const color = on ? '#0a6fd1' : '#0058a3';
   const L = 0.34; // shaft length
   return (
@@ -829,13 +1002,13 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
         <cylinderGeometry args={[0.09, 0.09, L + 0.2, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <group raycast={() => null} scale={on ? 1.15 : 1}>
-        <mesh renderOrder={11} raycast={() => null}>
+      <group raycast={noRaycast} scale={on ? 1.15 : 1}>
+        <mesh renderOrder={11} raycast={noRaycast}>
           <cylinderGeometry args={[0.016, 0.016, L, 12]} />
           <meshBasicMaterial color={color} depthTest={false} />
         </mesh>
         {[1, -1].map((s) => (
-          <mesh key={s} position={[0, (s * L) / 2, 0]} rotation-x={s > 0 ? 0 : Math.PI} renderOrder={11} raycast={() => null}>
+          <mesh key={s} position={[0, (s * L) / 2, 0]} rotation-x={s > 0 ? 0 : Math.PI} renderOrder={11} raycast={noRaycast}>
             <coneGeometry args={[0.05, 0.1, 16]} />
             <meshBasicMaterial color={color} depthTest={false} />
           </mesh>
@@ -996,7 +1169,7 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
 function WalkEntryPicker() {
   const openings = useScene((s) => s.scene.openings);
   const entry = useScene((s) => s.scene.settings.walkEntry);
-  const doors = openings.filter((o) => o.type === 'door');
+  const doors = useMemo(() => openings.filter((o) => o.type === 'door'), [openings]);
   const value = entry === WALK_ENTRY_CENTRE || doors.some((d) => d.id === entry) ? entry! : '';
   return (
     <label className="walk-entry" onPointerDown={(e) => e.stopPropagation()}>

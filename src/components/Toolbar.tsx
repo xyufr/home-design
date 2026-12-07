@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { createEmptyScene, useScene, type Layout, type Tool, type ViewMode } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
 import { exportSceneJson, parseSceneJson, saveProject } from '../lib/projectIO';
@@ -31,7 +31,7 @@ const layouts: { id: Layout; label: string }[] = [
 
 export const TOOL_KEYS = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(), t.id])) as Record<string, Tool>;
 
-export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
+export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
   const tool = useScene((s) => s.tool);
   const viewMode = useScene((s) => s.viewMode);
   const layout = useScene((s) => s.layout);
@@ -161,7 +161,7 @@ export function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
       <SignOutButton />
     </header>
   );
-}
+});
 
 /** Shown only when the diyhome site Worker reports a session (not in `vite dev`). */
 function SignOutButton() {
@@ -245,8 +245,8 @@ function SettingsMenu() {
           <span>墙体透明度</span>
           <input
             type="range"
-            min={5}
-            max={95}
+            min={0}
+            max={100}
             step={5}
             value={Math.round((1 - frontWallOpacity) * 100)}
             onChange={(e) => setFrontWallOpacity(1 - Number(e.target.value) / 100)}

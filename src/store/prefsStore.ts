@@ -16,7 +16,7 @@ interface PrefsState {
   /** orbit views: walls between the camera and the room — see-through, lowered to a stub, or left solid */
   frontWalls: FrontWalls;
   setFrontWalls: (v: FrontWalls) => void;
-  /** opacity of see-through walls, 0.05 (almost invisible) … 0.95 */
+  /** opacity of see-through walls, 0 (completely hidden) … 1 (solid) */
   frontWallOpacity: number;
   setFrontWallOpacity: (v: number) => void;
   /** opacity of every wall in 3D, 0.05 … 1 (1 = solid); set under 户型图 */
@@ -34,7 +34,7 @@ export const usePrefs = create<PrefsState>()(
       frontWalls: 'transparent',
       setFrontWalls: (frontWalls) => set({ frontWalls }),
       frontWallOpacity: 0.18,
-      setFrontWallOpacity: (v) => set({ frontWallOpacity: Math.min(0.95, Math.max(0.05, v)) }),
+      setFrontWallOpacity: (v) => set({ frontWallOpacity: Math.min(1, Math.max(0, v)) }),
       allWallsOpacity: 1,
       setAllWallsOpacity: (v) => set({ allWallsOpacity: Math.min(1, Math.max(0.05, v)) }),
       setRemoteIkeaAssets: (remoteIkeaAssets) => set({ remoteIkeaAssets }),
