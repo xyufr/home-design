@@ -90,3 +90,14 @@ describe('bar stools', () => {
     expect(addKindOf('bar stool', 'chair')?.name).toBe('吧台凳');
   });
 });
+
+describe('what counts as a seat', () => {
+  it('does not take a hall tree, footstool or step stool for a chair', () => {
+    const hall = { ...furn('Hall tree: shoe bench, coat hooks, mirror', '鞋凳衣帽架 (带镜)'), id: 'hall' };
+    const foot = { ...furn('Footstool', 'X'), id: 'foot' };
+    const chair = { ...furn('Chair', 'X'), id: 'chair' };
+    expect(suggestTargets('chair', [hall, foot, chair], 'chair').map((t) => (t.kind === 'furniture' ? t.id : ''))).toEqual(['chair']);
+    expect(sceneHas('chair', 'bar stool', [hall])).toBe(false);
+    expect(sceneHas('chair', 'chair', [hall])).toBe(false);
+  });
+});

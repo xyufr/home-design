@@ -598,7 +598,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       requests.push({ kind: g.kind.key === 'barStool' ? 'barStool' : g.kind.key === 'chair' ? 'chair' : g.kind.key === 'rug' ? 'rug' : ['shelf', 'cabinet', 'sofa', 'bed'].includes(g.kind.key) ? 'wall' : 'other', piece, count: seat ? Math.min(4, g.count) : 1 });
     }
     // the room the photo shows: where the items it is already bound to stand
-    const targets = [...ref.bindings.filter((b) => b.photoId === photo.id).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
+    const targets = [...ref.bindings.filter((b) => b.photoId === photo.id && (b.source !== 'ai' || b.manual)).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
     const pieces = placePieces(st, requests, photoRoom(st, targets));
     if (!pieces.length) return '照片里有、场景里没有的家具找不到空位，未自动添加（可在下方手动加入）';
     const ids = useScene.getState().addFurnitureBatch(pieces);
@@ -666,7 +666,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     setBusy('按 AI 识别结果绑定…');
     try {
       const made: Binding[] = [];
-      const taken = new Set(ref.bindings.filter((b) => b.photoId === photo.id).map((b) => slotKey(b.target)));
+      // a new recognition run replaces the photo's earlier AI bindings; ones made or edited by hand stay
+      const stale = (b: Binding) => auto && b.photoId === photo.id && b.source === 'ai' && !b.manual;
+      const replaced = ref.bindings.filter(stale).length;
+      const taken = new Set(ref.bindings.filter((b) => b.photoId === photo.id && !stale(b)).map((b) => slotKey(b.target)));
       const missing: string[] = [];
       for (const s of list) {
         if (!s.on) continue;
@@ -687,15 +690,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setMasks((m) => new Map(m).set(key, s.mask));
       }
       // one undo step for all of them, with the photo's light when it comes along
-      if (made.length || light) change((st) => {
-        const next = made.length ? { ...st, bindings: [...st.bindings, ...made] } : st;
+      if (made.length || replaced || light) change((st) => {
+        const next = made.length || replaced ? { ...st, bindings: [...st.bindings.filter((x) => !stale(x)), ...made] } : st;
         return light ? light.apply(next) : next;
       });
       setSuggest([]);
       if (auto) {
-        const parts = [made.length ? `已自动绑定 ${made.length} 项` : '没有新的绑定（照片中的对象都已绑定）'];
+        const parts = [made.length ? `已自动绑定 ${made.length} 项${replaced ? `（替换了上次识别的 ${replaced} 项）` : ''}` : replaced ? `已移除上次识别的 ${replaced} 项绑定` : '没有新的绑定（照片中的对象都已绑定）'];
         if (light) parts.push(light.note);
-        if (made.length || light) parts.push('撤销可一次取消');
+        if (made.length || replaced || light) parts.push('撤销可一次取消');
         if (pre) parts.unshift(pre);
         if (missing.length) parts.push(`场景中没有对应对象：${missing.join('、')}`);
         setAutoNote(parts.join('；'));

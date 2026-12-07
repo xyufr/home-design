@@ -28,6 +28,9 @@ const KIND: Partial<Record<RegionLabel, RegExp>> = {
   sofa: /sofa/i,
 };
 
+/** pieces named like seats that are not chairs: a hall tree's shoe bench, a footstool, a step stool */
+const NOT_A_SEAT = /hall tree|shoe bench|coat (rack|hook|stand)|footstool|step stool|鞋凳|衣帽|脚凳|踏脚/;
+
 /** scene items that are bar stools: a chair at a counter in the photo binds to these only */
 export const BAR_STOOL = /bar stool|bar chair|counter stool|barstool|吧台凳|吧椅|高脚凳/;
 
@@ -66,6 +69,7 @@ export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[], c
     const { text, kind } = itemText(f);
     const hay = label === 'glass' ? f.type.toLowerCase() : text;
     if (bar !== null && BAR_STOOL.test(`${text} ${kind.toLowerCase()}`) !== bar) continue;
+    if (label === 'chair' && (NOT_A_SEAT.test(text) || /halltree/i.test(kind))) continue;
     if ((re && re.test(hay)) || (kre && kind && kre.test(kind))) out.push({ kind: 'furniture', id: f.id, slots: label === 'countertop' ? 'top' : 'main' });
   }
   return out;
@@ -84,6 +88,7 @@ export function labelOfTarget(t: BindingTarget, furniture: FurnitureItem[]): Reg
   for (const l of ITEM_ORDER) {
     const re = PATTERNS[l];
     const kre = KIND[l];
+    if (l === 'chair' && NOT_A_SEAT.test(text)) continue;
     if ((re && re.test(text)) || (kre && kind && kre.test(kind))) return l;
   }
   return 'furniture';
