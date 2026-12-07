@@ -14,7 +14,7 @@ import { libraryStats } from './libraryStats';
 import { estimateLight, lightPatch, withLightPoint } from './lighting';
 import { grabCut } from './opencv';
 import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, dimOutside, strokeLine, addMask, type Mask } from './regions';
-import { BAR_STOOL_CLASS, markBarStools, recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
+import { BAR_STOOL_CLASS, looksLikeBarStool, markBarStools, recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
 import { MissingFurniture, type AddedPiece } from './MissingFurniture';
@@ -547,14 +547,25 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           : { ok: false, text: `没有识别到沙发、地板、墙壁等可用区域（${how}）。可换「SegFormer」模型重试，或用左侧工具手动选区` },
       );
       const segs = markBarStools(res.segments, pixels.width);
+      // a chair with no counter recognised behind it: CLIP looks at it with its surroundings
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        if (s.region !== 'chair' || s.label === BAR_STOOL_CLASS || s.area < pixels.width * pixels.height * 0.004) continue;
+        try {
+          if (await looksLikeBarStool(pixels, s.mask, (p) => step(progressText('判断椅子类型', p)))) segs[i] = { ...s, label: BAR_STOOL_CLASS };
+        } catch {
+          // without CLIP the chair stays a chair
+        }
+      }
       setSegments(segs);
       setShowSegments(true);
       // cached as a label map: the biggest segments win where they overlap
       const map = new Uint8Array(pixels.width * pixels.height);
-      res.segments.slice(0, 254).forEach((s, i) => {
+      segs.slice(0, 254).forEach((s, i) => {
         for (let j = 0; j < map.length; j++) if (s.mask[j] && !map[j]) map[j] = i + 1;
       });
-      await saveSegmentation(photo.id, model.id, map, pixels.width, pixels.height, res.segments.slice(0, 254).map((s, i) => ({ label: s.label, region: s.region, score: s.score, index: i + 1, area: s.area })));
+      // with the bar stools named, so reopening the photo needs no second look
+      await saveSegmentation(photo.id, model.id, map, pixels.width, pixels.height, segs.slice(0, 254).map((s, i) => ({ label: s.label, region: s.region, score: s.score, index: i + 1, area: s.area })));
       setAutoNote(null);
       const addNote = autoAdd ? await addMissing(segs) : null;
       // after adding, so the new pieces are bound to the photo too

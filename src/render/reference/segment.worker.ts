@@ -124,7 +124,7 @@ self.onmessage = async (e: MessageEvent) => {
     gpuFailed = !!(e.data as { wasmOnly?: boolean }).wasmOnly;
     return;
   }
-  const msg = e.data as { type: 'segment'; id: number; model: string; pixels: PixelsMsg } | { type: 'classify'; id: number; pixels: PixelsMsg; labels: string[] };
+  const msg = e.data as { type: 'segment'; id: number; model: string; pixels: PixelsMsg } | { type: 'classify'; id: number; pixels: PixelsMsg; labels: string[]; template?: string };
   try {
     if (msg.type === 'segment') {
       await segPipe(msg.model, msg.id);
@@ -148,7 +148,7 @@ self.onmessage = async (e: MessageEvent) => {
       await clipPipe(msg.id);
       const { RawImage } = await transformers();
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
-      const res = await runWith(() => clipPipe(msg.id), [img, msg.labels, { hypothesis_template: 'a close-up photo of {}' }]);
+      const res = await runWith(() => clipPipe(msg.id), [img, msg.labels, { hypothesis_template: msg.template ?? 'a close-up photo of {}' }]);
       const out = res.out as { label: string; score: number }[];
       postMessage({ type: 'result', id: msg.id, scores: out });
     }

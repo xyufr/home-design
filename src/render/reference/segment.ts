@@ -232,6 +232,27 @@ export async function recogniseMaterial(img: Pixels, mask: Uint8Array, box: [num
   return out;
 }
 
+const CHAIR_KINDS = ['a tall bar stool', 'a dining chair', 'an office chair', 'an armchair'];
+
+/**
+ * CLIP zero-shot on a chair with its surroundings (a counter behind a bar
+ * stool helps): true when it looks most like a bar stool.
+ */
+export async function looksLikeBarStool(img: Pixels, mask: Uint8Array, onProgress?: (p: Progress) => void): Promise<boolean> {
+  const b = bbox(mask, img.width);
+  if (!b) return false;
+  const pad = Math.round(0.2 * Math.max(b.x1 - b.x0, b.y1 - b.y0));
+  const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad);
+  const x1 = Math.min(img.width - 1, b.x1 + pad), y1 = Math.min(img.height - 1, b.y1 + pad);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const crop = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) crop.set(img.data.subarray(4 * ((y0 + y) * img.width + x0), 4 * ((y0 + y) * img.width + x1 + 1)), 4 * y * w);
+  const input = resized({ data: crop, width: w, height: h }, 336);
+  const res = await call<{ scores: { label: string; score: number }[] }>({ type: 'classify', pixels: input, labels: CHAIR_KINDS, template: 'a photo of {}' }, [input.data.buffer], onProgress);
+  const best = [...res.scores].sort((a, b) => b.score - a.score)[0];
+  return best?.label === CHAIR_KINDS[0];
+}
+
 /** the name a chair gets once the photo shows it at a counter */
 export const BAR_STOOL_CLASS = 'bar stool';
 
