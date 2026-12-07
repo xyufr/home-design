@@ -74,6 +74,8 @@ interface SceneState {
 
   // scene edits (call checkpoint() before a drag; discrete actions checkpoint themselves)
   updateSettings: (p: Partial<SceneSettings>) => void;
+  /** Render Studio settings, saved with the project (no undo step) */
+  setRenderSettings: (studio: Record<string, unknown>) => void;
   rename: (name: string) => void;
   setBackground: (b: BackgroundImage | null) => void;
   updateBackground: (p: Partial<BackgroundImage>) => void;
@@ -162,6 +164,7 @@ export const useScene = create<SceneState>((set, get) => {
     },
 
     updateSettings: (p) => commit((s) => ({ ...s, settings: { ...s.settings, ...p } })),
+    setRenderSettings: (studio) => commit((s) => ({ ...s, render: { ...s.render, studio } }), false),
     rename: (name) => commit((s) => ({ ...s, name })),
     setBackground: (background) => commit((s) => ({ ...s, background })),
     updateBackground: (p) =>

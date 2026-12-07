@@ -95,6 +95,11 @@ export interface FurnitureItem {
   mattress?: boolean;
   /** dims were enlarged once to match the loaded 3D model (catalogue size was too small) */
   fittedToModel?: boolean;
+  /**
+   * Render Studio material choices per material slot of the model (slot index →
+   * library material id, or "original"); unset slots are matched automatically
+   */
+  materials?: Record<string, string>;
 }
 
 export interface BackgroundImage {
@@ -163,6 +168,8 @@ export interface Scene {
   rooms?: RoomMeta[];
   /** true for the built-in starter room; it is replaced when a floor plan is uploaded */
   demo?: boolean;
+  /** Render Studio settings (lighting, materials, tone, sampling), restored when the studio opens */
+  render?: { studio?: Record<string, unknown> };
 }
 
 export type Selection =

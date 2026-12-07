@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { pass, mrt, normalView, screenUV, builtinAOContext, texture, uniform, uv, vec4, mix, step, abs, smoothstep, float } from 'three/tsl';
+import { pass, mrt, normalView, normalWorld, positionView, screenUV, builtinAOContext, texture, uniform, uv, vec3, vec4, mix, step, abs, smoothstep, float } from 'three/tsl';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { OIDNDenoiser, WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
@@ -11,6 +13,11 @@ import { whiteBalanceGain } from './color';
 import { directionFromAngles, LIGHTING, proceduralSky, type LightingPreset } from './environments';
 import type { DeviceProfile } from './device';
 import { applyCutaway, type Cutaway, type ViewCamera } from './views';
+import { MaterialEnhancer, type EnhanceReport, type FurnitureMeta } from './materials/enhancer';
+import { loadLibrary } from './materials/library';
+import { DEFAULT_ENHANCE, type EnhanceSettings } from './materials/types';
+import { blenderMatrix, CYCLES_SCRIPT, encodeRgbe, flattenFactors, floatToPng, linearToSrgb, readme, toBlender, type BundleSceneJson } from './blenderBundle';
+import { zip, type ZipEntry } from '../lib/zip';
 
 /**
  * Render Studio engine. Everything runs on the visitor's GPU:
@@ -57,6 +64,10 @@ export interface StudioSettings {
   sunSoftness: number;
   /** auto: shown when the camera is indoors, hidden from above */
   ceiling: 'auto' | 'show' | 'hide';
+  /** material enhancement engine (materials/) */
+  material: EnhanceSettings;
+  /** environment light: 'sky' (generated from the preset) or a CC0 HDRI id from the material library */
+  environment: string;
 }
 
 export type ToneMappingKind = 'aces' | 'agx' | 'neutral';
@@ -94,10 +105,12 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   toneMapping: 'aces',
   sunSoftness: 2,
   ceiling: 'auto',
+  material: DEFAULT_ENHANCE,
+  environment: 'sky',
 };
 
 export interface StudioStatus {
-  stage: 'idle' | 'building' | 'compiling' | 'rendering' | 'denoising' | 'complete' | 'paused';
+  stage: 'idle' | 'materials' | 'building' | 'compiling' | 'rendering' | 'denoising' | 'complete' | 'paused';
   /** average samples per pixel so far (photo mode) */
   samples: number;
   target: number;
@@ -253,6 +266,16 @@ export class RenderEngine {
   private aoEnabled: boolean;
   /** called when the camera stops moving, to recompute the wall cutaway */
   onCameraSettled: (() => void) | null = null;
+  /** called with what the material engine did, after each run */
+  onMaterials: ((r: EnhanceReport) => void) | null = null;
+  private enhancer: MaterialEnhancer;
+  private furniture = new Map<string, FurnitureMeta>();
+  private enhanceTimer = 0;
+  private enhanceRun: Promise<void> | null = null;
+  private enhanceAbort: AbortController | null = null;
+  private hdris = new Map<string, Promise<THREE.Texture>>();
+  private loadedHdri = new Map<string, THREE.Texture>();
+  private hdriSun = new Map<string, boolean>();
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -261,6 +284,7 @@ export class RenderEngine {
     private onStats: (s: StudioStats) => void,
   ) {
     this.aoEnabled = device.limits.ambientOcclusion;
+    this.enhancer = new MaterialEnhancer(device.tier);
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#c9c4ba', roughness: 0.95 }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
@@ -303,12 +327,15 @@ export class RenderEngine {
    * Puts a copy of the room in the studio (the copy is owned by the studio from
    * now on). `mask` is the enclosed floor, for the ceiling.
    */
-  async setContent(room: THREE.Object3D, lights: RoomLight[], wallHeight: number, mask: FloorMask | null) {
+  async setContent(room: THREE.Object3D, lights: RoomLight[], wallHeight: number, mask: FloorMask | null, furniture: Map<string, FurnitureMeta> = new Map()) {
+    this.enhanceAbort?.abort();
     if (this.room) this.content.remove(this.room);
     this.disposeOwned();
     const downscaled = this.prepareMaterials(room);
     this.room = room;
+    this.furniture = furniture;
     this.content.add(room);
+    await this.enhance(false);
     this.wallHeight = wallHeight;
     this.mask = mask && !mask.fallback ? mask : null;
     this.buildCeiling();
@@ -459,7 +486,7 @@ export class RenderEngine {
     this.ownedTextures.clear();
   }
 
-  private measureScene(downscaled: number) {
+  private measureScene(downscaled = this.stats.downscaled) {
     const geos = new Set<THREE.BufferGeometry>();
     const texs = new Set<THREE.Texture>();
     let triangles = 0;
@@ -642,12 +669,24 @@ export class RenderEngine {
     if (changed('mode')) this.applyMode();
     if (changed('cutaway') && this.room) this.setCutWalls(this.walls.cut, true);
     if (changed('ceiling') && this.updateCeiling()) this.trace('天花板', (pt) => pt.updateTransforms());
+    if (changed('material')) {
+      const a = prev.material;
+      const b = s.material;
+      const onlyMode = a.strength === b.strength && a.normalStrength === b.normalStrength && a.roughnessOffset === b.roughnessOffset && a.bevel === b.bevel && a.textureSize === b.textureSize;
+      if (onlyMode) this.applyMaterialMode();
+      else {
+        // sliders: wait until they settle, then bake again
+        clearTimeout(this.enhanceTimer);
+        this.enhanceTimer = window.setTimeout(() => void this.enhance(true), 300);
+      }
+    }
+    if (changed('environment')) await this.loadEnvironment(s.environment);
     if (changed('ground')) {
       this.ground.position.y = s.ground ? -0.002 : AWAY;
       this.trace('地面', (pt) => pt.updateTransforms());
     }
     // the sky depends only on the preset and the sun's direction (the sun itself is a light)
-    const skyChanged = changed('lighting', 'sunAzimuth', 'sunElevation');
+    const skyChanged = changed('lighting', 'sunAzimuth', 'sunElevation', 'environment');
     if (skyChanged || changed('mode', 'envIntensity', 'envRotation', 'showBackground', 'sun', 'sunIntensity', 'sunColor', 'sunSoftness', 'roomLights', 'roomLightIntensity')) {
       this.applyLighting(skyChanged);
     }
@@ -755,8 +794,9 @@ export class RenderEngine {
       // a whole sky takes a moment to build: wait for sliders to settle
       clearTimeout(this.skyTimer);
       const build = () => {
-        if (this.sky && this.sky !== this.customEnv) this.sky.dispose();
-        this.sky = preset ? proceduralSky(preset.sky, sunDir, null, this.device.limits.skyWidth) : this.customEnv;
+        if (this.sky && this.sky !== this.customEnv && !this.sky.userData.hdri) this.sky.dispose();
+        const hdri = s.environment !== 'sky' && s.lighting !== 'custom' ? this.loadedHdri.get(s.environment) : undefined;
+        this.sky = hdri ?? (preset ? proceduralSky(preset.sky, sunDir, null, this.device.limits.skyWidth) : this.customEnv);
         this.applyEnvironment();
       };
       if (this.sky) this.skyTimer = window.setTimeout(build, 120);
@@ -785,6 +825,132 @@ export class RenderEngine {
     this.scene.backgroundRotation.copy(rot);
     if (trace) this.trace('环境光', (pt) => pt.updateEnvironment());
     this.dirty = true;
+  }
+
+  // ---------------------------------------------------------------- materials
+
+  /** the furniture's text (and material choices) the engine classifies by */
+  async setFurniture(furniture: Map<string, FurnitureMeta>) {
+    this.furniture = furniture;
+    await this.enhance(true);
+  }
+
+  /**
+   * Runs the material engine on the room: classification, bakes. Geometry may
+   * get same-shape copies (tangents, UVs in metres), so a path tracer scene
+   * built before is rebuilt; otherwise only its materials are re-read.
+   */
+  private enhance(restart: boolean): Promise<void> {
+    const run = async () => {
+      if (!this.room) return;
+      this.enhanceAbort?.abort();
+      const ctrl = new AbortController();
+      this.enhanceAbort = ctrl;
+      const before = new Map<THREE.Mesh, THREE.BufferGeometry>();
+      this.room.traverse((o) => (o as THREE.Mesh).isMesh && before.set(o as THREE.Mesh, (o as THREE.Mesh).geometry));
+      const prevStage = this.status;
+      this.setStatus({ stage: 'materials', samples: 0, target: 0, progress: 0 });
+      try {
+        const report = await this.enhancer.prepare(this.room, this.furniture, this.settings.material, (f) => this.setStatus({ stage: 'materials', samples: 0, target: 0, progress: f }), ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        this.onMaterials?.(report);
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
+        console.warn('material engine failed', e);
+        this.stats.degraded = `材质增强失败：${(e as Error).message}`;
+      } finally {
+        if (this.enhanceAbort === ctrl) this.enhanceAbort = null;
+      }
+      this.measureScene();
+      this.dirty = true;
+      if (!restart) {
+        this.setStatus(prevStage.stage === 'materials' ? { stage: 'idle', samples: 0, target: 0, progress: null } : prevStage);
+        return;
+      }
+      let geometryChanged = false;
+      this.room.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && before.get(m) !== m.geometry) geometryChanged = true;
+      });
+      if (this.pathTracer && this.pathScene && geometryChanged) {
+        this.pathScene = false;
+        if (this.settings.mode === 'photo') await this.startPath();
+      } else if (this.pathTracer && this.pathScene) {
+        this.trace('材质', (pt) => pt.updateMaterials());
+        this.setStatus({ stage: 'rendering', samples: 0, target: this.settings.samples, progress: 0 });
+      } else this.setStatus({ stage: 'idle', samples: 0, target: 0, progress: null });
+    };
+    const p = (this.enhanceRun ?? Promise.resolve()).then(run, run);
+    this.enhanceRun = p;
+    return p;
+  }
+
+  /** original ↔ enhanced: swaps materials, no bake */
+  private applyMaterialMode() {
+    this.enhancer.apply(this.settings.material.mode);
+    this.measureScene();
+    this.trace('材质切换', (pt) => pt.updateMaterials());
+    this.dirty = true;
+  }
+
+  /** a CC0 HDRI from the material library (public/materials/hdri), loaded once */
+  private async loadEnvironment(id: string) {
+    if (id === 'sky' || this.loadedHdri.has(id)) return;
+    let p = this.hdris.get(id);
+    if (!p) {
+      p = (async () => {
+        const lib = await loadLibrary();
+        const entry = lib.hdri.find((h) => h.id === id);
+        if (!entry) throw new Error(`没有这个 HDRI：${id}`);
+        this.hdriSun.set(id, entry.sunInImage);
+        const tex = (await new HDRLoader().loadAsync(`/materials/hdri/${id}.hdr`)) as THREE.DataTexture;
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.userData.hdri = id;
+        this.loadedHdri.set(id, tex);
+        return tex as THREE.Texture;
+      })();
+      this.hdris.set(id, p);
+      p.catch(() => this.hdris.delete(id));
+    }
+    await p;
+  }
+
+  /**
+   * Resolves once the picture is final for the current settings: materials
+   * baked, and when path tracing, all samples taken (and denoised) or paused.
+   */
+  async waitForImage(timeoutMs = 10 * 60 * 1000) {
+    await this.enhanceRun;
+    const frame = () => new Promise(requestAnimationFrame);
+    const t0 = performance.now();
+    if (this.settings.mode === 'photo' && this.pathTracer) {
+      while (!(this.pathScene && (this.completeFired || this.pathTracer.pause)) && performance.now() - t0 < timeoutMs) await frame();
+      await frame();
+    } else {
+      this.dirty = true;
+      for (let i = 0; i < 3; i++) await frame();
+    }
+  }
+
+  /** whether a library HDRI already contains the sun */
+  hdriHasSun(id: string) {
+    return this.hdriSun.get(id) ?? false;
+  }
+
+  /**
+   * The picture as shown now, as a PNG (for the before / after comparison):
+   * draws a frame and copies the canvas in the same task.
+   */
+  async capture(): Promise<Blob> {
+    if (this.settings.mode === 'photo' && this.pathTracer && this.pathScene) this.present();
+    else this.renderRaster();
+    const bitmap = await createImageBitmap(this.canvas);
+    const c = document.createElement('canvas');
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    c.getContext('2d')!.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('截图失败'))), 'image/png'));
   }
 
   // ---------------------------------------------------------------- path tracing
@@ -1237,8 +1403,246 @@ export class RenderEngine {
     }
   }
 
+  // ---------------------------------------------------------------- Blender bundle
+
+  /**
+   * Everything to re-render this view in Blender Cycles, as one .zip (see
+   * blenderBundle.ts): the image as exportImage makes it, raster passes (albedo,
+   * world normal, depth) from the same camera, the scene as GLB with the
+   * materials in use, the environment, scene.json and render_cycles.py.
+   */
+  async exportBundle(width: number, height: number, onProgress: (done: number, step: string) => void, signal: AbortSignal): Promise<{ blob: Blob; seconds: number; files: string[] }> {
+    const started = performance.now();
+    const files: ZipEntry[] = [];
+    const s = this.settings;
+
+    const render = await this.exportImage(width, height, s.samples, (d) => onProgress(d * 0.7, '渲染图片'), signal);
+    files.push({ name: 'render.png', data: new Uint8Array(await render.blob.arrayBuffer()) });
+
+    onProgress(0.72, '渲染通道');
+    const aov = await this.renderPasses(width, height);
+    if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+    const { albedo, normal, depth, bottomUp } = aov;
+    files.push({ name: 'albedo.png', data: await floatToPng(albedo, width, height, bottomUp, (r, g, b, a) => [linearToSrgb(r), linearToSrgb(g), linearToSrgb(b), a > 0 ? 1 : 0]) });
+    // world normal in Blender coordinates (x, −z, y), 0.5 + 0.5·n
+    files.push({ name: 'normal.png', data: await floatToPng(normal, width, height, bottomUp, (x, y, z, a) => (a > 0 ? [0.5 + 0.5 * x, 0.5 - 0.5 * z, 0.5 + 0.5 * y, 1] : [0.5, 0.5, 0.5, 0])) });
+    let far = 0;
+    for (let i = 0; i < depth.length; i += 4) if (depth[i + 3] > 0) far = Math.max(far, depth[i]);
+    const span = Math.max(0.01, far - this.camera.near);
+    files.push({ name: 'depth.png', data: await floatToPng(depth, width, height, bottomUp, (d, _g, _b, a) => {
+      const v = a > 0 ? 1 - (d - this.camera.near) / span : 0;
+      return [v, v, v, 1];
+    }) });
+    files.push({ name: 'depth.hdr', data: encodeRgbe(depth, width, height, bottomUp) });
+
+    onProgress(0.8, '导出场景 GLB');
+    files.push({ name: 'scene.glb', data: new Uint8Array(await this.sceneGlb()) });
+    if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+
+    onProgress(0.92, '环境贴图');
+    const env = await this.environmentFile();
+    if (env) files.push({ name: 'environment.hdr', data: env.data });
+
+    const m = this.camera.matrixWorld;
+    const sunColor = new THREE.Color(s.sunColor);
+    const panelArea = Math.PI * PANEL_RADIUS * PANEL_RADIUS;
+    const json: BundleSceneJson = {
+      generator: 'DIY Room Planner · Render Studio',
+      version: 1,
+      units: 'metres',
+      resolution: { width, height },
+      camera: { matrix: m.toArray(), blenderMatrix: blenderMatrix(m), fovY: this.camera.fov, aspect: width / height, near: this.camera.near, far: this.camera.far },
+      sun: {
+        enabled: s.sun && s.mode !== 'realtime',
+        direction: toBlender(directionFromAngles(s.sunAzimuth, s.sunElevation)),
+        strength: s.sunIntensity,
+        color: [sunColor.r, sunColor.g, sunColor.b],
+        angle: 2 * Math.max(0.27, s.sunSoftness),
+      },
+      lights: s.roomLights
+        ? (this.roomPanels.children as THREE.RectAreaLight[]).map((l) => ({
+            position: toBlender(l.getWorldPosition(new THREE.Vector3())),
+            size: 2 * PANEL_RADIUS,
+            power: Math.PI * l.intensity * panelArea,
+            color: [l.color.r, l.color.g, l.color.b] as [number, number, number],
+          }))
+        : [],
+      environment: {
+        kind: env?.kind ?? 'none',
+        id: s.lighting === 'custom' ? 'custom' : s.environment,
+        file: env ? 'environment.hdr' : null,
+        strength: s.envIntensity,
+        rotation: s.envRotation,
+        showBackground: s.showBackground,
+      },
+      exposure: { multiplier: this.stats.exposure, stops: Math.log2(Math.max(1e-4, this.stats.exposure)) },
+      toneMapping: s.toneMapping,
+      whiteBalance: { kelvin: s.whiteBalance, tint: s.tint },
+      cycles: { samples: s.samples, bounces: s.bounces, denoise: s.denoise },
+      ground: s.ground,
+      passes: { render: 'render.png', albedo: 'albedo.png', normal: 'normal.png', depth: 'depth.hdr', depthPreview: 'depth.png' },
+      materials: { mode: this.enhancer.activeMode, strength: s.material.strength, normalStrength: s.material.normalStrength, roughnessOffset: s.material.roughnessOffset },
+    };
+    files.push({ name: 'scene.json', data: JSON.stringify(json, null, 2) });
+    files.push({ name: 'render_cycles.py', data: CYCLES_SCRIPT });
+    files.push({ name: 'README.md', data: readme(json) });
+    onProgress(1, '打包');
+    return { blob: zip(files), seconds: (performance.now() - started) / 1000, files: files.map((f) => f.name) };
+  }
+
+  /** albedo (linear), world normal and view depth (metres) of the current view, as RGBA floats */
+  private async renderPasses(width: number, height: number) {
+    const r = this.renderer;
+    const rt = new THREE.RenderTarget(width, height, { type: THREE.FloatType, depthBuffer: true });
+    const made: THREE.Material[] = [];
+    const swaps: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[] = [];
+    const background = this.scene.background;
+    const clear = r.getClearColor(new THREE.Color());
+    const clearAlpha = r.getClearAlpha();
+    const aspect = this.camera.aspect;
+    const pass = (kind: 'albedo' | 'normal' | 'depth') => {
+      const cache = new Map<THREE.Material, THREE.Material>();
+      const make = (src: THREE.Material): THREE.Material => {
+        let out = cache.get(src);
+        if (out) return out;
+        const m = src as THREE.MeshPhysicalMaterial;
+        const n = new THREE.MeshBasicNodeMaterial({ side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest });
+        if (kind === 'albedo') {
+          if (m.color) n.color.copy(m.color);
+          n.map = m.map ?? null;
+          n.alphaMap = m.alphaMap ?? null;
+        } else {
+          n.colorNode = kind === 'normal' ? normalWorld : vec3(positionView.z.negate());
+          n.opacity = 1;
+          n.transparent = false;
+        }
+        made.push(n);
+        cache.set(src, n);
+        out = n;
+        return out;
+      };
+      this.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        swaps.push({ mesh, material: mesh.material });
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(make) : make(mesh.material);
+      });
+    };
+    const restore = () => {
+      for (const w of swaps) w.mesh.material = w.material;
+      swaps.length = 0;
+    };
+    const out: Record<'albedo' | 'normal' | 'depth', Float32Array> = {} as never;
+    try {
+      this.scene.background = null;
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+      r.setClearColor(0x000000, 0);
+      for (const kind of ['albedo', 'normal', 'depth'] as const) {
+        pass(kind);
+        r.setRenderTarget(rt);
+        r.clear();
+        r.render(this.scene, this.camera);
+        r.setRenderTarget(null);
+        restore();
+        const px = (await r.readRenderTargetPixelsAsync(rt, 0, 0, width, height)) as Float32Array;
+        // rows may be padded to the GPU's copy alignment
+        const stride = px.length / height;
+        if (stride === width * 4) out[kind] = px;
+        else {
+          const packed = new Float32Array(width * height * 4);
+          for (let y = 0; y < height; y++) packed.set(px.subarray(y * stride, y * stride + width * 4), y * width * 4);
+          out[kind] = packed;
+        }
+      }
+    } finally {
+      restore();
+      r.setRenderTarget(null);
+      this.scene.background = background;
+      r.setClearColor(clear, clearAlpha);
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
+      rt.dispose();
+      for (const m of made) m.dispose();
+      this.dirty = true;
+      this.presentDirty = true;
+    }
+    const bottomUp = !(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+    return { ...out, bottomUp };
+  }
+
+  /** the rendered scene as GLB: walls as cut, the ceiling when shown, the materials in use */
+  private async sceneGlb(): Promise<ArrayBuffer> {
+    if (!this.room) throw new Error('场景未载入');
+    const roots: THREE.Object3D[] = [this.room];
+    if (this.ceiling && this.ceilingShown) roots.push(this.ceiling);
+    const hidden: THREE.Object3D[] = [];
+    const swaps: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[] = [];
+    const webp: THREE.Texture[] = [];
+    const flat = new Map<string, THREE.Texture>();
+    const clones: THREE.Material[] = [];
+    const fix = (m: THREE.Material) => {
+      const f = flattenFactors(m, flat);
+      if (f !== m) clones.push(f);
+      for (const v of Object.values(f)) {
+        const t = v as THREE.Texture;
+        if (t?.isTexture && t.userData.mimeType === 'image/webp') webp.push(t);
+      }
+      return f;
+    };
+    for (const root of roots) {
+      root.updateMatrixWorld(true);
+      root.traverse((o) => {
+        // cut-away walls and openings are parked far below the ground
+        if (o.visible && o.position.y <= AWAY / 2) {
+          o.visible = false;
+          hidden.push(o);
+        }
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        swaps.push({ mesh, material: mesh.material });
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fix) : fix(mesh.material);
+      });
+    }
+    const ceilingY = this.ceiling?.position.y;
+    if (this.ceiling && this.ceilingShown) this.ceiling.position.y = 0;
+    for (const t of webp) t.userData.mimeType = 'image/png';
+    try {
+      return (await new GLTFExporter().parseAsync(roots, { binary: true, onlyVisible: true, maxTextureSize: 4096 })) as ArrayBuffer;
+    } finally {
+      for (const t of webp) t.userData.mimeType = 'image/webp';
+      for (const w of swaps) w.mesh.material = w.material;
+      for (const o of hidden) o.visible = true;
+      if (this.ceiling && ceilingY !== undefined) this.ceiling.position.y = ceilingY;
+      for (const m of clones) m.dispose();
+      for (const t of flat.values()) t.dispose();
+    }
+  }
+
+  /** the environment as .hdr: the library HDRI's file, or the generated / loaded sky encoded */
+  private async environmentFile(): Promise<{ kind: 'hdri' | 'sky' | 'custom'; data: Uint8Array } | null> {
+    const s = this.settings;
+    if (s.lighting !== 'custom' && s.environment !== 'sky') {
+      try {
+        const res = await fetch(`/materials/hdri/${s.environment}.hdr`);
+        if (res.ok) return { kind: 'hdri', data: new Uint8Array(await res.arrayBuffer()) };
+      } catch {
+        /* fall through to the texture in use */
+      }
+    }
+    const tex = this.sky as THREE.DataTexture | null;
+    const img = tex?.image as { data?: Float32Array | Uint16Array; width: number; height: number } | undefined;
+    if (!tex || !img?.data) return null;
+    const half = img.data instanceof Uint16Array;
+    return { kind: s.lighting === 'custom' ? 'custom' : tex.userData.hdri ? 'hdri' : 'sky', data: encodeRgbe(img.data, img.width, img.height, !tex.flipY, half) };
+  }
+
   dispose() {
     clearTimeout(this.skyTimer);
+    clearTimeout(this.enhanceTimer);
+    this.enhanceAbort?.abort();
+    this.enhancer.dispose();
+    for (const t of this.loadedHdri.values()) t.dispose();
     this.renderer?.setAnimationLoop(null);
     this.controls?.dispose();
     this.pathTracer?.dispose?.();
@@ -1255,7 +1659,7 @@ export class RenderEngine {
     }
     this.pipeline?.dispose();
     this.disposeOwned();
-    if (this.sky && this.sky !== this.customEnv) this.sky.dispose();
+    if (this.sky && this.sky !== this.customEnv && !this.sky.userData.hdri) this.sky.dispose();
     this.customEnv?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as THREE.Material).dispose();

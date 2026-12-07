@@ -7,6 +7,12 @@ import { detectDevice, TIER_LABEL, type DeviceProfile } from './device';
 import { LIGHTING, loadHdriFile, type LightingPreset } from './environments';
 import { DEFAULT_SETTINGS, RenderEngine, SAMPLE_STEPS, type BenchmarkResult, type RenderMode, type ToneMappingKind, type StudioSettings, type StudioStats, type StudioStatus } from './RenderEngine';
 import { frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
+import { applianceDef } from '../lib/appliances';
+import type { Scene } from '../types/scene';
+import { MaterialPanel } from './MaterialPanel';
+import type { EnhanceReport, FurnitureMeta } from './materials/enhancer';
+import { loadLibrary } from './materials/library';
+import { DEFAULT_ENHANCE, type HdriEntry } from './materials/types';
 
 /**
  * Render Studio: photo renders of the current home, on the visitor's GPU.
@@ -30,6 +36,7 @@ const MODES: { id: RenderMode; label: string; hint: string }[] = [
 
 const STAGE: Record<StudioStatus['stage'], string> = {
   idle: '',
+  materials: '材质增强中（分类、烘焙）…',
   building: '正在构建加速结构…',
   compiling: '正在编译着色器…',
   rendering: '路径追踪中',
@@ -56,6 +63,34 @@ const TONE: { id: ToneMappingKind; label: string }[] = [
   { id: 'neutral', label: 'Neutral' },
 ];
 
+/** what the material engine needs to know about each furniture item (and a bed's mattress) */
+export function furnitureMeta(scene: Scene): Map<string, FurnitureMeta> {
+  const out = new Map<string, FurnitureMeta>();
+  for (const f of scene.furniture) {
+    const kind = f.source === 'appliance' ? applianceDef(f.catalogId)?.kind : undefined;
+    out.set(f.id, { id: f.id, name: f.name, type: f.type, variant: f.variant, source: f.source, kind, materials: f.materials });
+    out.set(`${f.id}#mattress`, { id: `${f.id}#mattress`, name: `${f.name} 床垫`, type: 'Mattress', variant: '', source: 'placeholder', materials: undefined });
+  }
+  return out;
+}
+
+/** saved studio settings, checked against the current defaults */
+export function restoreSettings(saved: Record<string, unknown> | undefined): StudioSettings {
+  const out: StudioSettings = { ...DEFAULT_SETTINGS };
+  if (!saved) return out;
+  for (const [k, v] of Object.entries(saved)) {
+    const key = k as keyof StudioSettings;
+    if (key === 'material' && v && typeof v === 'object') {
+      out.material = { ...DEFAULT_ENHANCE };
+      for (const [mk, mv] of Object.entries(v)) {
+        const mkey = mk as keyof typeof DEFAULT_ENHANCE;
+        if (mkey in DEFAULT_ENHANCE && (typeof mv === typeof DEFAULT_ENHANCE[mkey] || mkey === 'textureSize')) (out.material as unknown as Record<string, unknown>)[mkey] = mv;
+      }
+    } else if (key in DEFAULT_SETTINGS && typeof v === typeof DEFAULT_SETTINGS[key]) (out as unknown as Record<string, unknown>)[key] = v;
+  }
+  return out;
+}
+
 /** m:ss for render times */
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
@@ -65,7 +100,16 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const engineRef = useRef<RenderEngine | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [device, setDevice] = useState<DeviceProfile | null>(null);
-  const [settings, setSettings] = useState<StudioSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<StudioSettings>(() => restoreSettings(useScene.getState().scene.render?.studio));
+  const [report, setReport] = useState<EnhanceReport | null>(null);
+  const [hdris, setHdris] = useState<HdriEntry[]>([]);
+  /** before / after: a captured image (left of the split) against the live view */
+  const [baseline, setBaseline] = useState<{ url: string; label: string } | null>(null);
+  const [ab, setAb] = useState<number | null>(null);
+  const [abBusy, setAbBusy] = useState(false);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const saveTimer = useRef(0);
   const [status, setStatus] = useState<StudioStatus>({ stage: 'idle', samples: 0, target: 0, progress: null });
   const [stats, setStats] = useState<StudioStats>(EMPTY_STATS);
   const [ready, setReady] = useState(false);
@@ -119,7 +163,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     const st = useScene.getState().scene;
     const map = sceneRooms(st);
     const lights = map ? map.rooms.map((r) => ({ x: r.centre.x, y: r.centre.y, area: r.area })) : [];
-    await engine.setContent(exportableCopy(live.scene), lights, st.settings.wallHeight, floorMask(st.walls));
+    await engine.setContent(exportableCopy(live.scene), lights, st.settings.wallHeight, floorMask(st.walls), furnitureMeta(st));
     updateCutaway();
   };
 
@@ -133,13 +177,24 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       setDevice(dev);
       engine = new RenderEngine(canvasRef.current!, dev, setStatus, setStats);
       engineRef.current = engine;
+      // for checking from the browser console while developing
+      if (import.meta.env.DEV) (window as unknown as { __studio: RenderEngine }).__studio = engine;
       await engine.init();
       if (!alive) return;
       engine.onCameraSettled = updateCutaway;
+      engine.onMaterials = setReport;
+      // the project's saved settings; the heavy modes start once the room is in
+      const start = settingsRef.current;
+      await engine.update({ ...start, mode: 'realtime' });
       await loadRoom();
       applyView('current', 0);
       setReady(true);
+      if (start.mode !== 'realtime') {
+        if (start.mode === 'photo' && !dev.limits.pathTracing) setSettings((x) => ({ ...x, mode: 'enhanced' }));
+        await engine.update({ mode: start.mode === 'photo' && !dev.limits.pathTracing ? 'enhanced' : start.mode });
+      }
     })().catch((e) => setError(`渲染器初始化失败：${(e as Error).message}`));
+    loadLibrary().then((l) => alive && setHdris(l.hdri), () => undefined);
     return () => {
       alive = false;
       abortRef.current?.abort();
@@ -178,7 +233,13 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   const set = (patch: Partial<StudioSettings>) => {
-    setSettings((s) => ({ ...s, ...patch }));
+    setSettings((s) => {
+      const next = { ...s, ...patch };
+      // saved with the project (IndexedDB autosave and the exported .room.json)
+      clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => useScene.getState().setRenderSettings(next as unknown as Record<string, unknown>), 600);
+      return next;
+    });
     engineRef.current?.update(patch).catch((e) => {
       setError((e as Error).message);
       if (patch.mode === 'photo') set({ mode: 'enhanced' });
@@ -187,7 +248,59 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
 
   const choosePreset = (p: LightingPreset) => {
     const l = LIGHTING[p];
-    set({ lighting: p, sunAzimuth: l.sunAzimuth, sunElevation: l.sunElevation, sunIntensity: l.sunIntensity, sunColor: l.sunColor, envIntensity: l.envIntensity, exposure: l.exposure, roomLights: l.roomLights, sun: true });
+    // an HDRI of the same time of day, when the library has one and one is in use
+    const env = settings.environment !== 'sky' && hdris.some((h) => h.id === p) ? p : settings.environment;
+    const sunInImage = hdris.find((h) => h.id === env)?.sunInImage ?? false;
+    set({ lighting: p, sunAzimuth: l.sunAzimuth, sunElevation: l.sunElevation, sunIntensity: l.sunIntensity, sunColor: l.sunColor, envIntensity: l.envIntensity, exposure: l.exposure, roomLights: l.roomLights, sun: !sunInImage, environment: env });
+  };
+
+  const chooseEnvironment = (id: string) => {
+    const h = hdris.find((x) => x.id === id);
+    // an HDRI with the sun in it lights the room by itself: the extra sun light would double it
+    set({ environment: id, sun: h ? !h.sunInImage : true });
+  };
+
+  const setMaterial = (p: Partial<StudioSettings['material']>) => set({ material: { ...settingsRef.current.material, ...p } });
+
+  /** a slot's material choice, saved on the furniture item (undo-able) */
+  const chooseSlot = (itemId: string, slot: number, choice: string | undefined) => {
+    const st = useScene.getState();
+    const id = itemId.replace(/#mattress$/, '');
+    const item = st.scene.furniture.find((f) => f.id === id);
+    if (!item || itemId !== id) return;
+    const materials = { ...(item.materials ?? {}) };
+    if (choice) materials[String(slot)] = choice;
+    else delete materials[String(slot)];
+    st.updateFurniture(id, { materials: Object.keys(materials).length ? materials : undefined });
+    void engineRef.current?.setFurniture(furnitureMeta(useScene.getState().scene));
+  };
+
+  /** keeps the current picture as the left side of the before / after split */
+  const captureBaseline = async (label: string) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const blob = await engine.capture();
+    setBaseline((b) => {
+      if (b) URL.revokeObjectURL(b.url);
+      return { url: URL.createObjectURL(blob), label };
+    });
+    setAb(0.5);
+  };
+
+  /** original vs enhanced materials in one step: renders the original, keeps it, switches back */
+  const compareMaterials = async () => {
+    const engine = engineRef.current;
+    if (!engine || abBusy) return;
+    setAbBusy(true);
+    try {
+      const was = settingsRef.current.material.mode;
+      set({ material: { ...settingsRef.current.material, mode: 'original' } });
+      await engine.waitForImage();
+      await captureBaseline('Original Material');
+      set({ material: { ...settingsRef.current.material, mode: was === 'original' ? 'enhanced' : was } });
+    } finally {
+      setAbBusy(false);
+    }
   };
 
   const onHdri = async (file: File) => {
@@ -227,6 +340,26 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const [bundleRes, setBundleRes] = useState<(typeof RESOLUTIONS)[number]['id']>('1080p');
+  const exportBundle = async () => {
+    const engine = engineRef.current;
+    const r = RESOLUTIONS.find((x) => x.id === bundleRes)!;
+    if (!engine || exporting) return;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setExporting({ label: `Blender 场景包 ${r.id}`, done: 0 });
+    try {
+      const res = await engine.exportBundle(r.w, r.h, (done, step) => setExporting({ label: `Blender 场景包 ${r.id} · ${step}`, done }), ctrl.signal);
+      download(res.blob, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-blender-${r.id}.zip`);
+      setLastExport({ label: `Blender 场景包 ${r.id}（${(res.blob.size / 2 ** 20).toFixed(0)} MB）`, mode: settings.mode, seconds: res.seconds, tiles: 1, samples: settings.mode === 'photo' ? settings.samples : null, minSamples: null, denoised: false });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setError(`导出 Blender 场景包失败：${(e as Error).message}`);
+    } finally {
+      abortRef.current = null;
+      setExporting(null);
+    }
+  };
+
   const exportGlb = async () => {
     try {
       await exportSceneGlb(scene.name);
@@ -247,6 +380,20 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     setCompare(v);
     engineRef.current?.setCompare(v);
   };
+  /** drag the baseline / current divider */
+  const dragAb = (e: React.PointerEvent) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const move = (ev: PointerEvent) => setAb(Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   /** drag the before / after divider across the canvas */
   const dragSplit = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -297,6 +444,14 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
               <div className="handle" style={{ left: `${compare * 100}%` }} onPointerDown={dragSplit} title="拖动对比" />
             </div>
           )}
+          {ab !== null && baseline && canvasRef.current && (
+            <div className="studio-compare" style={{ left: canvasRef.current.offsetLeft, top: canvasRef.current.offsetTop, width: canvasRef.current.offsetWidth, height: canvasRef.current.offsetHeight }}>
+              <img src={baseline.url} alt="" className="studio-baseline" style={{ clipPath: `inset(0 ${(1 - ab) * 100}% 0 0)` }} />
+              <span className="tag left">{baseline.label}</span>
+              <span className="tag right">{baseline.label === 'Original Material' ? (settings.material.mode === 'enhanced' ? 'Enhanced Material' : '当前') : '当前'}</span>
+              <div className="handle" style={{ left: `${ab * 100}%` }} onPointerDown={(e) => dragAb(e)} title="拖动对比" />
+            </div>
+          )}
           <div className="studio-status">
             {photo ? (
               <>
@@ -319,6 +474,11 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
                 )}
                 {(status.stage === 'building' || status.stage === 'compiling') && status.progress != null && <span className="mono">{Math.round(status.progress * 100)}%</span>}
               </>
+            ) : status.stage === 'materials' ? (
+              <>
+                <span>{STAGE.materials}</span>
+                <div className="studio-progress"><div style={{ width: `${(status.progress ?? 0) * 100}%` }} /></div>
+              </>
             ) : (
               <span>{ready ? `${settings.mode === 'realtime' ? '实时' : 'Enhanced'} · 拖动旋转、滚轮缩放、右键平移` : '正在准备…'}</span>
             )}
@@ -330,7 +490,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           </div>
           {exporting && (
             <div className="studio-exporting">
-              <div>正在导出 {exporting.label} 图片… {Math.round(exporting.done * 100)}%</div>
+              <div>正在导出 {exporting.label}{exporting.label.startsWith('Blender') ? '' : ' 图片'}… {Math.round(exporting.done * 100)}%</div>
               <div className="studio-progress wide"><div style={{ width: `${exporting.done * 100}%` }} /></div>
               <button onClick={() => abortRef.current?.abort()}>取消渲染</button>
             </div>
@@ -384,6 +544,27 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             </div>
           </section>
 
+          <MaterialPanel
+            value={settings.material}
+            onChange={setMaterial}
+            report={report}
+            device={device}
+            busy={status.stage === 'materials'}
+            onChoose={chooseSlot}
+            onLocalMaps={() => void engineRef.current?.setFurniture(furnitureMeta(useScene.getState().scene))}
+          />
+
+          <section>
+            <h3>渲染前后对比</h3>
+            <div className="studio-row">
+              <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title="先用原始材质渲染并记录，再切回增强材质，左右拖动对比">{abBusy ? '正在渲染原始材质…' : '原始 vs 增强材质'}</button>
+              <button onClick={() => captureBaseline('基准')} disabled={!ready || !!exporting} title="记录当前画面为对比基准，之后修改任意设置（材质、光照、降噪…）再对比">记录当前为基准</button>
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />显示对比{baseline ? `（左：${baseline.label}）` : '（先记录基准）'}
+            </label>
+          </section>
+
           <section>
             <h3>光照</h3>
             {settings.mode === 'realtime' ? (
@@ -396,6 +577,14 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
                   ))}
                   {customName && <button className={settings.lighting === 'custom' ? 'active' : ''} onClick={() => set({ lighting: 'custom' })}>HDRI</button>}
                 </div>
+                <label className="studio-field">
+                  <span>环境贴图</span>
+                  <select value={settings.lighting === 'custom' ? 'custom' : settings.environment} onChange={(e) => (e.target.value === 'custom' ? set({ lighting: 'custom' }) : chooseEnvironment(e.target.value))}>
+                    <option value="sky">程序天空（随预设与太阳方向）</option>
+                    {hdris.map((h) => <option key={h.id} value={h.id}>CC0 HDRI · {h.label}</option>)}
+                    {customName && <option value="custom">自定义：{customName}</option>}
+                  </select>
+                </label>
                 <label className="btn studio-file">
                   {customName ? `HDRI：${customName}` : '载入 HDRI（.hdr / .exr）…'}
                   <input type="file" accept=".hdr,.exr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onHdri(f); }} />
@@ -478,6 +667,20 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
               ))}
             </div>
             <button onClick={exportGlb} disabled={!!exporting} title="墙体、门窗、地板、家具及纹理；PNG 纹理，可直接导入 Blender">导出完整场景 GLB</button>
+            <div className="studio-row">
+              <button
+                onClick={exportBundle}
+                disabled={!ready || !!exporting || (photo && !sampling)}
+                title="一个 .zip：渲染图、Albedo / Normal / Depth 通道、带当前材质的场景 GLB、相机与灯光 scene.json、环境贴图，以及在本机 Blender Cycles 中重新渲染的 Python 脚本"
+              >
+                导出 Blender 场景包
+              </button>
+              <select value={bundleRes} onChange={(e) => setBundleRes(e.target.value as typeof bundleRes)} disabled={!!exporting} aria-label="场景包分辨率">
+                {RESOLUTIONS.filter((r) => r.w <= Math.min(maxExport, 3840)).map((r) => (
+                  <option key={r.id} value={r.id}>{r.id}</option>
+                ))}
+              </select>
+            </div>
             {lastExport && (
               <div className="muted small">
                 上次导出：{lastExport.label} · {lastExport.mode === 'photo' ? `${lastExport.samples} spp（每像素最少 ${lastExport.minSamples}）${lastExport.denoised ? ' · 已降噪' : ''} · ` : ''}{lastExport.tiles > 1 ? `${lastExport.tiles} 块拼接 · ` : ''}{lastExport.seconds.toFixed(1)} s

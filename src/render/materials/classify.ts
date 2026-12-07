@@ -1,0 +1,252 @@
+import type { Classification, MaterialChoice } from './types';
+
+/**
+ * Which library material fits a material slot of a furniture model.
+ *
+ * IKEA models carry no useful material names ("material_0",
+ * "SimplygonCastMaterial") and usually pack the whole product into one texture
+ * atlas, so the product text decides: the catalog `variant` names the finish
+ * ("oak veneer", "Gunnared beige", "stainless steel"), the `type` names the
+ * product ("3-seat sofa", "TV bench"). The slot's own data (transparency,
+ * metalness, colour, share of the surface) refines it. Anything that is not
+ * recognised with enough confidence keeps its original material.
+ */
+export interface ItemInfo {
+  name: string;
+  type: string;
+  variant?: string;
+  source: 'ikea' | 'custom' | 'placeholder' | 'appliance';
+  /** built-in appliance kind (lib/appliances) */
+  kind?: string;
+}
+
+export interface SlotInfo {
+  materialName: string;
+  /** effective opacity (alpha blended materials) */
+  opacity: number;
+  transparent: boolean;
+  transmission: number;
+  /** mean metalness (factor × map) */
+  metalness: number;
+  /** mean roughness (factor × map) */
+  roughness: number;
+  /** mean base colour, linear RGB 0–1 */
+  color: [number, number, number];
+  /** share of the item's surface area covered by this slot, 0–1 */
+  areaShare: number;
+  /** slot count of the model */
+  slots: number;
+  /** a thin horizontal slab at the top of the item (a worktop, a counter top) */
+  topSlab?: boolean;
+}
+
+const has = (text: string, re: RegExp) => re.test(text);
+
+// IKEA cover names: fabric covers, and leather / coated fabric covers
+const FABRIC_NAMES = /gunnared|knisa|viarp|vissle|tallmyra|samsala|kilanda|tibbleby|hakebo|lejde|remmarn|hillared|djuparp|kelinge|hallarp|tonerud|blekinge|lofallet|orrsta|totebo|saxemara|tresund|vansbro|risane|finnsta|kabusa|skiftebo|ebbarp|idekulla|hemlingby|ransta|naggen|fridtuna|svanby|kimstad\s*fabric|dansbo|gräsbo|grasbo|beige\s*fabric|fabric|cotton|linen|wool|polyester|chenille|velvet|bouclé|boucle|corduroy|textile/;
+const LEATHER_NAMES = /leather|bomstad|grann|kimstad|glose|robust|seglora|kavat|murum/;
+const UPHOLSTERED = /sofa|armchair|loveseat|chaise|footstool|ottoman|pouffe|pouf|sectional|sleeper|futon|headboard|upholstered|cushion|seat pad|daybed/;
+
+function fabricKind(text: string): string {
+  if (has(text, /djuparp|velvet|plush|kabusa/)) return 'fabric_velvet';
+  if (has(text, /boucl|ebbarp|teddy|shaggy|high pile/)) return 'fabric_boucle';
+  if (has(text, /wool|herringbone|kelinge|tweed|rug|carpet/)) return 'fabric_wool';
+  if (has(text, /gunnared|knisa|melange|mélange|tallmyra|hakebo|kilanda/)) return 'fabric_melange';
+  return 'fabric_linen';
+}
+
+function woodKind(text: string, veneer: boolean): string {
+  if (veneer) {
+    if (has(text, /grey|gray|white stained|white-stained/)) return 'veneer_grey_oak';
+    if (has(text, /walnut|dark|black-brown|brown-black/)) return 'veneer_fine';
+    return 'veneer_oak';
+  }
+  if (has(text, /walnut|teak|mahogany|black-brown|brown-black|dark brown/)) return 'wood_walnut';
+  if (has(text, /pine|softwood|spruce|fir/)) return 'wood_pine';
+  if (has(text, /birch|ash|beech|maple|light/)) return 'wood_ash';
+  if (has(text, /bamboo|rattan|cane|wicker|seagrass/)) return 'wood_bamboo';
+  return 'wood_oak';
+}
+
+const WOOD_WORDS = /\boak\b|walnut|pine|birch|\bash\b|beech|acacia|bamboo|teak|eucalyptus|rubberwood|solid wood|softwood|hardwood|wood|rattan|spruce|maple|mango|veneer|black-brown|brown-black|stained|\bstain\b/;
+const COLOR_WORDS = new Set('white black grey gray anthracite beige green blue pink red yellow turquoise orange lilac purple brown cream natural off matt matte dark light pale bright deep mixed multicolour multicolor colours colors silver gold golden'.split(' '));
+
+/** "matt dark grey", "white", "grey-green": only colour words (sizes such as "80x35 cm" are ignored) */
+export function colourOnly(text: string): boolean {
+  const words = text
+    .replace(/\d+([.,]\d+)?\s*(x|×)\s*\d+([.,]\d+)?(\s*(x|×)\s*\d+([.,]\d+)?)?\s*(cm|mm|m|")?/g, ' ')
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  return words.every((w) => COLOR_WORDS.has(w));
+}
+
+/**
+ * The finish of the main body: the first part of a variant such as
+ * "white/mirror glass" or "black · 80x37 cm" that names a finish.
+ */
+export function mainFinish(variant: string): string {
+  const parts = variant.toLowerCase().split(/[/·,;]/).map((p) => p.trim()).filter(Boolean);
+  return parts.find((p) => !/^[\d\s.,x×"'cm-]+$/.test(p)) ?? '';
+}
+
+/** hue in degrees, saturation and value of a linear RGB colour (converted to sRGB first) */
+function hsv([r, g, b]: [number, number, number]) {
+  const s = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+  const R = s(r);
+  const G = s(g);
+  const B = s(b);
+  const max = Math.max(R, G, B);
+  const min = Math.min(R, G, B);
+  const d = max - min;
+  let h = 0;
+  if (d > 1e-6) {
+    if (max === R) h = ((G - B) / d) % 6;
+    else if (max === G) h = (B - R) / d + 2;
+    else h = (R - G) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: max ? d / max : 0, v: max };
+}
+
+/** classification of the product as a whole, from its text */
+export function classifyItem(item: ItemInfo): Classification {
+  const full = (item.variant ?? '').toLowerCase();
+  const type = item.type.toLowerCase();
+  const all = `${type} ${full} ${item.name.toLowerCase()}`;
+
+  if (item.source === 'appliance') return classifyAppliance(item.kind ?? '', all);
+  // upholstery is named anywhere in the variant ("white/Vissle grey", "Gunnared dark grey/wood")
+  if (has(type, UPHOLSTERED) || has(full, FABRIC_NAMES) || has(full, LEATHER_NAMES)) {
+    const leather = full.match(LEATHER_NAMES);
+    const fabric = full.match(FABRIC_NAMES);
+    if (leather && (!fabric || leather.index! <= fabric.index!)) return { choice: has(full, /grann|robust|glose/) ? 'leather_grain' : 'leather_smooth', confidence: 'high', reason: '变体：皮革' };
+    if (fabric) return { choice: fabricKind(full), confidence: 'high', reason: '变体：布艺面料' };
+  }
+  const variant = mainFinish(full);
+
+  // finishes named in the variant decide first
+  if (has(variant, /mirror/)) return { choice: 'metal_chrome', confidence: 'high', reason: '变体：镜面' };
+  if (has(variant, /stainless/)) return { choice: 'steel_stainless', confidence: 'high', reason: '变体：不锈钢' };
+  if (has(variant, /chrome|nickel|plated|polished/)) return { choice: 'metal_chrome', confidence: 'high', reason: '变体：镀铬 / 电镀' };
+  if (has(variant, /alumin|galvani|brushed|steel|brass|copper/)) return { choice: 'metal_brushed', confidence: 'high', reason: '变体：金属' };
+  if (has(variant, /marble/)) return { choice: 'stone_marble', confidence: 'high', reason: '变体：大理石' };
+  if (has(variant, /terrazzo/)) return { choice: 'stone_terrazzo', confidence: 'high', reason: '变体：水磨石' };
+  if (has(variant, /quartz|granite|stone|mineral|concrete/)) return { choice: 'stone_granite', confidence: 'high', reason: '变体：石材' };
+  if (has(variant, /ceramic|stoneware|porcelain|earthenware/)) return { choice: 'ceramic_glazed', confidence: 'high', reason: '变体：陶瓷' };
+  if (has(variant, /high-gloss|high gloss|gloss|lacquer/)) return { choice: 'painted_gloss', confidence: 'high', reason: '变体：高光烤漆' };
+  if (has(variant, LEATHER_NAMES)) return { choice: has(variant, /grann|robust|glose/) ? 'leather_grain' : 'leather_smooth', confidence: 'high', reason: '变体：皮革' };
+  if (has(variant, FABRIC_NAMES)) return { choice: fabricKind(variant), confidence: 'high', reason: '变体：布艺面料' };
+  if (has(variant, /plastic|polypropylene|polyethylene|acrylic|pvc|abs/)) return { choice: has(variant, /gloss/) ? 'plastic_gloss' : 'plastic_matte', confidence: 'high', reason: '变体：塑料' };
+  if (has(variant, WOOD_WORDS)) {
+    // "oak effect", "walnut effect": printed foil; "oak veneer": thin real wood; both read as veneer;
+    // IKEA's "black-brown" and "... stained" are stained ash / oak
+    const veneer = has(variant, /effect|veneer|foil|laminate|black-brown|brown-black/);
+    const stained = has(variant, /stain/) && !has(variant, /oak|pine|birch|ash|beech|walnut/);
+    return { choice: stained ? woodKind(`${variant} ${has(variant, /white/) ? 'light' : 'dark'}`, true) : woodKind(variant, veneer), confidence: 'high', reason: veneer || stained ? '变体：木纹贴面' : '变体：实木' };
+  }
+  if (has(variant, /^glass|^tempered glass|^clear glass|^frosted glass/)) return { choice: has(variant, /frosted/) ? 'glass_frosted' : 'glass_clear', confidence: 'medium', reason: '变体：玻璃' };
+  if (has(variant, /metal|powder|steel/)) return { choice: 'metal_powder', confidence: 'medium', reason: '变体：喷涂金属' };
+
+  // then the product type
+  if (has(type, /mattress|pillow|quilt|duvet/)) return { choice: 'fabric_linen', confidence: 'medium', reason: '类型：床品' };
+  if (has(type, /rug|carpet|mat\b/)) return { choice: fabricKind(all), confidence: 'medium', reason: '类型：地毯' };
+  if (has(type, UPHOLSTERED)) return { choice: fabricKind(all), confidence: 'medium', reason: '类型：软包家具' };
+  if (has(type, /worktop|countertop|work top/)) return { choice: 'stone_granite', confidence: 'medium', reason: '类型：台面' };
+  if (has(type, /sink|basin|wash-basin|toilet|bath/)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: '类型：卫浴陶瓷' };
+  if (has(type, /mirror/)) return { choice: 'metal_chrome', confidence: 'medium', reason: '类型：镜子' };
+  const plain = colourOnly(variant);
+  if (plain && has(type, /cabinet|tv bench|tv unit|media|chest|drawer|wardrobe|bookcase|shelf|shelving|sideboard|dresser|nightstand|bedside|desk|table|door|front|storage|bench|console|hutch/)) {
+    return { choice: 'painted_matte', confidence: 'medium', reason: '类型：板式家具（纯色）' };
+  }
+  if (plain && has(type, /chair|stool/) && !has(type, /arm|easy/)) return { choice: 'plastic_matte', confidence: 'low', reason: '类型：椅凳（材质不明）' };
+  return { choice: 'original', confidence: 'low', reason: '无法可靠识别' };
+}
+
+function classifyAppliance(kind: string, all: string): Classification {
+  const k = kind.toLowerCase();
+  if (/fridge|oven|hood|microwave|dishwasher|washer|dryer/.test(k)) return { choice: /steel|stainless/.test(all) || /sxs|oven|hood|microwave/.test(k) ? 'steel_stainless' : 'painted_gloss', confidence: 'medium', reason: '内置家电' };
+  if (/toilet|bathtub|vanity/.test(k)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: '卫浴陶瓷' };
+  if (/barcounter/.test(k)) return { choice: 'stone_granite', confidence: 'medium', reason: '吧台台面' };
+  if (/cabinet|wardrobe|shelves|halltree/.test(k)) return { choice: /birch|wood|oak|pine/.test(all) ? woodKind(all, false) : 'painted_matte', confidence: 'medium', reason: '内置柜体' };
+  if (/tv|robot|ac|radiator|cooktop|waterheater/.test(k)) return { choice: 'plastic_gloss', confidence: 'low', reason: '电器外壳' };
+  return { choice: 'original', confidence: 'low', reason: '无法可靠识别' };
+}
+
+/**
+ * The slot's own evidence, on top of the product's classification:
+ *  - see-through slots become glass only when the product mentions glass (lamp shades stay as they are)
+ *  - metal slots (IKEA marks them with metalness) become metal
+ *  - smaller extra slots of a fabric / leather product (legs, frames) keep their original material
+ *    unless they are clearly metal or wood
+ */
+export function classifySlot(item: ItemInfo, slot: SlotInfo, whole: Classification = classifyItem(item)): Classification {
+  const text = `${item.type} ${item.variant ?? ''} ${item.name} ${slot.materialName}`.toLowerCase();
+  const name = slot.materialName.toLowerCase();
+  const seeThrough = slot.transmission > 0.3 || (slot.transparent && slot.opacity < 0.75);
+
+  if (seeThrough) {
+    if (has(text, /glass|vitrine|display|mirror/) || has(name, /glass|glas/)) {
+      return { choice: has(text, /frosted|satin|opal|tempered.*frosted/) ? 'glass_frosted' : 'glass_clear', confidence: 'high', reason: '透明部件 + 玻璃' };
+    }
+    return { choice: 'original', confidence: 'low', reason: '半透明部件（灯罩等），保留原样' };
+  }
+  // material names carry a hint now and then
+  if (has(name, /chrome|mirror/)) return { choice: 'metal_chrome', confidence: 'high', reason: '材质名：镀铬' };
+  if (has(name, /stainless|steel|metal|alu/)) return { choice: has(name, /stainless/) ? 'steel_stainless' : 'metal_brushed', confidence: 'high', reason: '材质名：金属' };
+  if (has(name, /^wood|_wood|wood_|oak|walnut|birch|pine/)) return { choice: woodKind(text, false), confidence: 'high', reason: '材质名：木材' };
+  if (has(name, /fabric|textile|cloth/)) return { choice: fabricKind(text), confidence: 'high', reason: '材质名：布料' };
+  if (has(name, /leather/)) return { choice: 'leather_smooth', confidence: 'high', reason: '材质名：皮革' };
+
+  const c = hsv(slot.color);
+  const main = slot.slots === 1 || slot.areaShare >= 0.5;
+  // a product named by its cover (fabric, leather) keeps that over the slot's metalness:
+  // the bake leaves metal texels (legs, frames) metal by itself
+  if (main && whole.confidence === 'high' && /^fabric|^leather/.test(whole.choice)) return whole;
+  if (item.source === 'appliance') return applianceSlot(item, slot, whole, c);
+  if (slot.metalness >= 0.5) {
+    if (/steel_stainless|metal_chrome|metal_brushed/.test(whole.choice)) return { ...whole, reason: `${whole.reason}（金属部件）` };
+    return { choice: c.v > 0.7 && slot.roughness < 0.25 ? 'metal_chrome' : 'metal_brushed', confidence: 'high', reason: 'IKEA 标记为金属' };
+  }
+
+  // opal / milk glass is opaque white in the models: it is not the metal the product is named after
+  if (has(text, /opal|milk glass|frosted glass/) && c.v > 0.75 && c.s < 0.12) {
+    return { choice: 'original', confidence: 'low', reason: '乳白玻璃，保留原样' };
+  }
+  // a product named by its metal: the non-metal slots are something else (shades, cushions, tops)
+  if (!main && /steel_stainless|metal_chrome|metal_brushed/.test(whole.choice)) {
+    return { choice: 'original', confidence: 'low', reason: '非金属附属部件，保留原样' };
+  }
+  if (main) return whole;
+
+  // secondary slots: only clear cases
+  const soft = /^fabric|^leather/.test(whole.choice);
+  const brown = c.h >= 15 && c.h <= 50 && c.s > 0.25 && c.v > 0.15 && c.v < 0.85;
+  if (brown) return { choice: woodKind(c.v < 0.35 ? 'dark' : c.v > 0.6 ? 'light' : '', false), confidence: soft ? 'medium' : 'low', reason: '木色附属部件（腿、框）' };
+  if (soft) return { choice: 'original', confidence: 'low', reason: '附属部件，保留原样' };
+  return whole.confidence === 'high' ? { ...whole, confidence: 'medium' } : { choice: 'original', confidence: 'low', reason: '附属部件，保留原样' };
+}
+
+/**
+ * Built-in models (lib/appliances) are drawn from boxes with plain colours, one
+ * material per finish: each slot is judged by its own colour and gloss.
+ */
+function applianceSlot(item: ItemInfo, slot: SlotInfo, whole: Classification, c: { h: number; s: number; v: number }): Classification {
+  const kind = (item.kind ?? '').toLowerCase();
+  if (slot.metalness >= 0.3) return { choice: slot.roughness < 0.35 ? 'steel_stainless' : 'metal_powder', confidence: 'medium', reason: '金属部件' };
+  if (slot.topSlab && /cabinet|barcounter|vanity|bathtub/.test(kind)) return { choice: 'stone_granite', confidence: 'medium', reason: '台面' };
+  const brown = c.h >= 15 && c.h <= 50 && c.s > 0.25 && c.v > 0.2 && c.v < 0.9;
+  if (brown) return { choice: c.v > 0.65 ? 'wood_ash' : 'wood_oak', confidence: 'medium', reason: '木色部件' };
+  if (/toilet|bathtub|vanity/.test(kind) && c.v > 0.85 && slot.roughness < 0.4) return { choice: 'ceramic_glazed', confidence: 'medium', reason: '白色釉面' };
+  if (c.v < 0.12 && slot.roughness < 0.2) return { choice: 'plastic_gloss', confidence: 'low', reason: '黑色亮面（屏幕、面板）' };
+  if (whole.choice === 'stone_granite') return { choice: 'painted_matte', confidence: 'medium', reason: '柜体 / 墙体' };
+  return whole.choice === 'original' ? whole : { ...whole, confidence: whole.confidence === 'high' ? 'medium' : whole.confidence };
+}
+
+/** confidence the automatic mode acts on */
+export const applies = (c: Classification) => c.choice !== 'original' && c.confidence !== 'low';
+
+export function choiceOf(c: Classification, override: MaterialChoice | undefined): MaterialChoice {
+  if (override) return override;
+  return applies(c) ? c.choice : 'original';
+}

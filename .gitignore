@@ -7,3 +7,5 @@ public/draco
 *.tsbuildinfo
 .dev.vars
 public/ikea
+# CC0 material textures and HDRIs: downloaded by npm run fetch:materials (library.json and SOURCES.md stay)
+public/materials/*/

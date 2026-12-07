@@ -108,6 +108,18 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
   | 低 | 1024 | 2560 px | 0.5 | no |
 
   Larger textures are scaled down on copies of the materials.
+- **材质增强** (`src/render/materials/`, details in [docs/material-engine.md](docs/material-engine.md)): 原始材质 / 增强材质, applied in Enhanced and Photorealistic. 28 CC0 PBR materials (Poly Haven, ambientCG) are matched to each item from its IKEA name, variant and type. The engine adds detail (fibre, grain, relief, gloss variation) without changing an item's geometry, size, colour or design. Uncertain items keep their original material, and every slot can be set by hand.
+  - Controls: strength, normal-map strength, roughness offset, bevel, texture size.
+  - 环境贴图: 4 CC0 HDRIs (day, dusk, night, overcast).
+  - 原始 vs 增强材质 comparison with a drag handle.
+  - Settings are saved with the project.
+- **导出 Blender 场景包**: one .zip made in the browser:
+  - `render.png`.
+  - `albedo.png`, `normal.png` and `depth.hdr` / `depth.png` from the same camera.
+  - `scene.glb` with the materials in use.
+  - `scene.json`: camera, sun, lights, environment, exposure.
+  - The HDRI or generated sky.
+  - `render_cycles.py`. Run `blender --background --python render_cycles.py` to re-render the view with Cycles on your own computer.
 - **性能测试**: in 设备与性能. It measures the current mode: FPS while orbiting, or spp/s while sampling, plus the GPU memory three.js tracks. Results are in [docs/render-benchmark.md](docs/render-benchmark.md).
 - Everything runs on the visitor's GPU; the Cloudflare Worker only serves files.
 

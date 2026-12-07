@@ -44,5 +44,6 @@ export function parseSceneJson(text: string): Scene {
     openings: raw.openings ?? [],
     furniture: raw.furniture,
     ...(Array.isArray(raw.rooms) ? { rooms: raw.rooms } : {}),
+    ...(raw.render && typeof raw.render === 'object' ? { render: raw.render } : {}),
   };
 }

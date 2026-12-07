@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "note": "CC0 PBR materials used by Render Studio's material enhancement engine. Textures are downloaded by `npm run fetch:materials` into public/materials/<id>/ (color.jpg, normal.jpg = OpenGL convention, roughness.jpg). `size` is the real-world size of one texture tile in metres.",
+  "materials": [
+    { "id": "fabric_linen", "label": "亚麻布", "class": "fabric", "source": "polyhaven", "asset": "rough_linen", "size": [0.271, 0.271],
+      "params": { "roughness": [0.78, 0.95], "sheen": 0.75, "sheenRoughness": 0.55, "normalScale": 0.8, "colorDetail": 0.35 } },
+    { "id": "fabric_wool", "label": "羊毛人字纹", "class": "fabric", "source": "polyhaven", "asset": "poly_wool_herringbone", "size": [0.27, 0.276],
+      "params": { "roughness": [0.82, 0.98], "sheen": 0.85, "sheenRoughness": 0.6, "normalScale": 0.9, "colorDetail": 0.3 } },
+    { "id": "fabric_melange", "label": "混色针织", "class": "fabric", "source": "polyhaven", "asset": "jersey_melange", "size": [0.29, 0.276],
+      "params": { "roughness": [0.8, 0.95], "sheen": 0.8, "sheenRoughness": 0.5, "normalScale": 0.7, "colorDetail": 0.4 } },
+    { "id": "fabric_velvet", "label": "绒面 / 丝绒", "class": "fabric", "source": "polyhaven", "asset": "scuba_suede", "size": [0.285, 0.279],
+      "params": { "roughness": [0.7, 0.9], "sheen": 1.0, "sheenRoughness": 0.35, "normalScale": 0.5, "colorDetail": 0.25 } },
+    { "id": "fabric_boucle", "label": "圈圈绒（Bouclé）", "class": "fabric", "source": "polyhaven", "asset": "curly_teddy_natural", "size": [0.336, 0.331],
+      "params": { "roughness": [0.85, 1.0], "sheen": 0.9, "sheenRoughness": 0.7, "normalScale": 1.0, "colorDetail": 0.35 } },
+
+    { "id": "leather_smooth", "label": "光面皮革", "class": "leather", "source": "polyhaven", "asset": "leather_white", "size": [0.3, 0.3],
+      "params": { "roughness": [0.42, 0.62], "clearcoat": 0.15, "clearcoatRoughness": 0.45, "normalScale": 0.7, "colorDetail": 0.15 } },
+    { "id": "leather_grain", "label": "粒面皮革", "class": "leather", "source": "polyhaven", "asset": "brown_leather", "size": [0.4, 0.4],
+      "params": { "roughness": [0.5, 0.72], "clearcoat": 0.1, "clearcoatRoughness": 0.5, "normalScale": 0.9, "colorDetail": 0.2 } },
+
+    { "id": "wood_oak", "label": "橡木", "class": "wood", "source": "polyhaven", "asset": "oak_veneer_01", "size": [1.83, 1.83], "grain": "v",
+      "params": { "roughness": [0.45, 0.72], "normalScale": 0.6, "colorDetail": 0.55 } },
+    { "id": "wood_walnut", "label": "胡桃木", "class": "wood", "source": "polyhaven", "asset": "american_walnut_veneer", "size": [1.0, 1.0], "grain": "v",
+      "params": { "roughness": [0.4, 0.65], "normalScale": 0.6, "colorDetail": 0.55 } },
+    { "id": "wood_pine", "label": "松木", "class": "wood", "source": "polyhaven", "asset": "coated_pine", "size": [0.74, 0.74], "grain": "v",
+      "params": { "roughness": [0.5, 0.75], "normalScale": 0.55, "colorDetail": 0.6 } },
+    { "id": "wood_ash", "label": "白蜡木 / 桦木", "class": "wood", "source": "polyhaven", "asset": "ash_veneer", "size": [1.0, 1.0], "grain": "v",
+      "params": { "roughness": [0.48, 0.7], "normalScale": 0.5, "colorDetail": 0.5 } },
+    { "id": "wood_bamboo", "label": "竹材", "class": "wood", "source": "polyhaven", "asset": "bamboo_veneer", "size": [1.0, 1.0], "grain": "v",
+      "params": { "roughness": [0.42, 0.62], "normalScale": 0.45, "colorDetail": 0.45 } },
+
+    { "id": "veneer_oak", "label": "橡木贴面", "class": "veneer", "source": "polyhaven", "asset": "oak_veneer_02", "size": [1.0, 1.0], "grain": "v",
+      "params": { "roughness": [0.38, 0.55], "clearcoat": 0.25, "clearcoatRoughness": 0.35, "normalScale": 0.35, "colorDetail": 0.45 } },
+    { "id": "veneer_fine", "label": "细纹木贴面", "class": "veneer", "source": "polyhaven", "asset": "fine_grained_wood", "size": [0.6, 0.6], "grain": "v",
+      "params": { "roughness": [0.35, 0.52], "clearcoat": 0.3, "clearcoatRoughness": 0.3, "normalScale": 0.3, "colorDetail": 0.4 } },
+    { "id": "veneer_grey_oak", "label": "灰橡木效果膜", "class": "veneer", "source": "polyhaven", "asset": "grey_oak_veneer_01", "size": [1.0, 1.0], "grain": "v",
+      "params": { "roughness": [0.4, 0.56], "clearcoat": 0.15, "clearcoatRoughness": 0.4, "normalScale": 0.3, "colorDetail": 0.4 } },
+
+    { "id": "painted_matte", "label": "哑光烤漆", "class": "painted", "source": "ambientcg", "asset": "Paint004", "size": [1.0, 1.0],
+      "params": { "roughness": [0.48, 0.62], "normalScale": 0.15, "colorDetail": 0.04 } },
+    { "id": "painted_gloss", "label": "高光烤漆", "class": "painted", "source": "ambientcg", "asset": "Plastic013A", "size": [0.5, 0.5],
+      "params": { "roughness": [0.12, 0.22], "clearcoat": 0.8, "clearcoatRoughness": 0.06, "normalScale": 0.08, "colorDetail": 0.02 } },
+
+    { "id": "plastic_matte", "label": "哑光塑料", "class": "plastic", "source": "ambientcg", "asset": "Plastic010", "size": [0.4, 0.4],
+      "params": { "roughness": [0.45, 0.6], "normalScale": 0.3, "colorDetail": 0.05 } },
+    { "id": "plastic_gloss", "label": "亮面塑料", "class": "plastic", "source": "ambientcg", "asset": "Plastic006", "size": [0.4, 0.4],
+      "params": { "roughness": [0.18, 0.3], "clearcoat": 0.3, "clearcoatRoughness": 0.1, "normalScale": 0.15, "colorDetail": 0.03 } },
+
+    { "id": "metal_powder", "label": "喷涂金属", "class": "metal", "source": "ambientcg", "asset": "Metal032", "size": [0.5, 0.5],
+      "params": { "roughness": [0.38, 0.55], "metalness": 0.0, "clearcoat": 0.3, "clearcoatRoughness": 0.25, "normalScale": 0.2, "colorDetail": 0.04 } },
+    { "id": "metal_brushed", "label": "拉丝金属", "class": "metal", "source": "ambientcg", "asset": "Metal009", "size": [0.5, 0.5], "grain": "h",
+      "params": { "roughness": [0.25, 0.4], "metalness": 1.0, "anisotropy": 0.6, "normalScale": 0.25, "colorDetail": 0.05 } },
+    { "id": "metal_chrome", "label": "镀铬 / 抛光金属", "class": "metal", "source": "ambientcg", "asset": "Metal012", "size": [0.5, 0.5],
+      "params": { "roughness": [0.05, 0.12], "metalness": 1.0, "normalScale": 0.05, "colorDetail": 0.0 } },
+    { "id": "steel_stainless", "label": "不锈钢", "class": "steel", "source": "ambientcg", "asset": "Metal049A", "size": [0.6, 0.6], "grain": "h",
+      "params": { "roughness": [0.2, 0.34], "metalness": 1.0, "anisotropy": 0.5, "normalScale": 0.2, "colorDetail": 0.04 } },
+
+    { "id": "glass_clear", "label": "透明玻璃", "class": "glass", "source": "none",
+      "params": { "roughness": [0.0, 0.03], "transmission": 1.0, "ior": 1.52, "thickness": 0.006 } },
+    { "id": "glass_frosted", "label": "磨砂玻璃", "class": "glass", "source": "none",
+      "params": { "roughness": [0.3, 0.4], "transmission": 1.0, "ior": 1.52, "thickness": 0.006 } },
+
+    { "id": "stone_marble", "label": "大理石", "class": "stone", "source": "ambientcg", "asset": "Marble012", "size": [1.2, 1.2],
+      "params": { "roughness": [0.12, 0.28], "clearcoat": 0.35, "clearcoatRoughness": 0.08, "normalScale": 0.15, "colorDetail": 0.25 } },
+    { "id": "stone_granite", "label": "花岗岩 / 石英台面", "class": "stone", "source": "ambientcg", "asset": "Granite005A", "size": [0.8, 0.8],
+      "params": { "roughness": [0.2, 0.35], "clearcoat": 0.25, "clearcoatRoughness": 0.1, "normalScale": 0.2, "colorDetail": 0.3 } },
+    { "id": "stone_terrazzo", "label": "水磨石", "class": "stone", "source": "ambientcg", "asset": "Terrazzo013", "size": [0.8, 0.8],
+      "params": { "roughness": [0.3, 0.45], "normalScale": 0.2, "colorDetail": 0.3 } },
+
+    { "id": "ceramic_glazed", "label": "釉面陶瓷", "class": "ceramic", "source": "ambientcg", "asset": "Porcelain001", "size": [0.4, 0.4],
+      "params": { "roughness": [0.06, 0.14], "clearcoat": 0.6, "clearcoatRoughness": 0.04, "normalScale": 0.1, "colorDetail": 0.03 } },
+    { "id": "ceramic_matte", "label": "哑光陶瓷", "class": "ceramic", "source": "ambientcg", "asset": "Porcelain003", "size": [0.4, 0.4],
+      "params": { "roughness": [0.45, 0.6], "normalScale": 0.2, "colorDetail": 0.05 } }
+  ],
+  "hdri": [
+    { "id": "day", "label": "白天 · 晴", "source": "polyhaven", "asset": "kloppenheim_06_puresky", "sunInImage": true },
+    { "id": "dusk", "label": "黄昏", "source": "polyhaven", "asset": "kiara_1_dawn", "sunInImage": true },
+    { "id": "night", "label": "夜晚", "source": "polyhaven", "asset": "moonless_golf", "sunInImage": false },
+    { "id": "overcast", "label": "阴天（柔光）", "source": "polyhaven", "asset": "kloofendal_overcast_puresky", "sunInImage": false }
+  ]
+}

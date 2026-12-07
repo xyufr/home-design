@@ -511,11 +511,11 @@ function Wall3D({
 }
 
 /** generic white mattress resting on a bed deck (see lib/bedMattress) */
-function Mattress({ deck }: { deck: { x: number; z: number; width: number; depth: number; y: number } }) {
+function Mattress({ deck, id }: { deck: { x: number; z: number; width: number; depth: number; y: number }; id: string }) {
   const t = MATTRESS_THICKNESS;
   const band = 0.035;
   return (
-    <group position={[deck.x, deck.y, deck.z]}>
+    <group position={[deck.x, deck.y, deck.z]} userData={{ furnitureId: id }}>
       <mesh position={[0, t / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[deck.width, t, deck.depth]} />
         <meshStandardMaterial color="#f4f2ed" roughness={0.95} />
@@ -599,6 +599,8 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
     <group
       position={[item.position.x, item.elevation, item.position.y]}
       rotation-y={-item.rotation}
+      // Render Studio's material engine finds the item by this tag
+      userData={{ furnitureId: item.id }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -610,7 +612,7 @@ function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selec
       ) : model ? (
         <>
           <primitive object={model} />
-          {decks.map((d, i) => <Mattress key={i} deck={d} />)}
+          {decks.map((d, i) => <Mattress key={i} deck={d} id={`${item.id}#mattress`} />)}
         </>
       ) : (
         <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
