@@ -8,6 +8,7 @@ import { Editor2D } from './components/Editor2D';
 import { Viewer3D } from './components/Viewer3D';
 import { loadLastProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
+import { studioTheme } from './render/theme';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
 const RenderStudio = lazy(() => import('./render/RenderStudio'));
@@ -108,7 +109,7 @@ export default function App() {
         <PropertiesPanel />
       </main>
       {studioOpen && (
-        <Suspense fallback={<div className="studio studio-loading">正在载入 Render Studio…</div>}>
+        <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>正在载入 Render Studio…</div>}>
           <RenderStudio onClose={() => useRuntime.getState().setStudioOpen(false)} />
         </Suspense>
       )}

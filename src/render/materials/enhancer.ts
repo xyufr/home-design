@@ -5,6 +5,8 @@ import { classifyItem, classifySlot, choiceOf, type ItemInfo, type SlotInfo } fr
 import { analyse, boxProjected, longestAxis, withTangents } from './geometry';
 import { loadLibrary, loadMaps, type LoadedMaps } from './library';
 import type { Classification, EnhanceSettings, LibraryMaterial, MaterialChoice } from './types';
+import { applyLook } from '../reference/apply';
+import type { ResolvedReference } from '../reference/types';
 
 /**
  * Material enhancement engine. Works on Render Studio's copy of the room:
@@ -37,6 +39,10 @@ export interface SlotReport {
   areaShare: number;
   /** parts treated as legs (kept original) */
   legs?: number;
+  /** a thin slab on top of the item (worktop) */
+  topSlab?: boolean;
+  /** the Photo Reference Studio's look is applied to this slot */
+  reference?: boolean;
 }
 
 export interface ItemReport {
@@ -135,7 +141,11 @@ export class MaterialEnhancer {
   /** library-wide tiled textures (variation only), shared by every slot that tiles that material */
   private shared = new Map<string, { texture: THREE.Texture; used: boolean }>();
   /** per mesh: the original material(s) and the enhanced ones */
-  private swaps: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; enhanced: THREE.Material | THREE.Material[] }[] = [];
+  private swaps: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; enhanced: THREE.Material | THREE.Material[]; reference: THREE.Material | THREE.Material[] | null }[] = [];
+  /** reference-layer copies made by the last prepare() (disposed on the next) */
+  private referenceMade: THREE.Material[] = [];
+  /** Photo Reference Studio bindings, resolved (null = layer off) */
+  private reference: ResolvedReference | null = null;
   private tangentCopies = new Map<string, THREE.BufferGeometry>();
   private boxCopies = new Map<string, THREE.BufferGeometry>();
   private mode: EnhanceSettings['mode'] = 'original';
@@ -144,6 +154,11 @@ export class MaterialEnhancer {
 
   get activeMode() {
     return this.mode;
+  }
+
+  /** the Photo Reference Studio's layer; takes effect on the next prepare() */
+  setReference(r: ResolvedReference | null) {
+    this.reference = r;
   }
 
   /**
@@ -161,6 +176,8 @@ export class MaterialEnhancer {
     for (const t of this.shared.values()) t.used = false;
     this.restoreAll();
     this.swaps = [];
+    for (const m of this.referenceMade) m.dispose();
+    this.referenceMade = [];
 
     // furniture groups in the copy
     const groups: { root: THREE.Object3D; meta: FurnitureMeta }[] = [];
@@ -209,6 +226,9 @@ export class MaterialEnhancer {
       }
       const height = box.getSize(new THREE.Vector3()).y;
       const itemReport: ItemReport = { id: meta.id, name: meta.name, type: meta.type, variant: meta.variant ?? '', slots: [] };
+      const refs = this.reference?.furniture.get(meta.id) ?? [];
+      let largest = 0;
+      for (let k = 1; k < slots.length; k++) if ((areaOf.get(slots[k].material) ?? 0) > (areaOf.get(slots[largest].material) ?? 0)) largest = k;
 
       for (let k = 0; k < slots.length; k++) {
         const { material: m, meshes } = slots[k];
@@ -239,13 +259,24 @@ export class MaterialEnhancer {
         };
         const auto = classifySlot(info, slot, whole);
         const override = meta.materials?.[String(k)];
+        // a photo binding for this slot: its matched material, unless the slot was set by hand
+        const ref = refs.find((r) => refTargets(r.slots, k, slot, k === largest, auto, byId.get(r.materialId)));
         // built for the enhanced look whatever the mode, so switching back and forth is instant
-        const choice = choiceOf(auto, override);
+        const choice = override ?? (ref && byId.has(ref.materialId) ? ref.materialId : choiceOf(auto, undefined));
         const libMat = choice === 'original' ? undefined : byId.get(choice);
-        const rep: SlotReport = { index: k, materialName: m.name ?? '', auto, choice, override, strategy: 'original', areaShare: slot.areaShare };
+        const rep: SlotReport = { index: k, materialName: m.name ?? '', auto, choice, override, strategy: 'original', areaShare: slot.areaShare, topSlab: slot.topSlab };
         itemReport.slots.push(rep);
+        const withReference = (base: THREE.Material) => {
+          if (!ref || !this.reference) return;
+          const look = applyLook(base, ref.look, ref.strength, this.reference.channels);
+          if (!look) return;
+          this.referenceMade.push(look);
+          rep.reference = true;
+          for (const { mesh, index } of meshes) this.assignReference(mesh, index, look);
+        };
         if (!libMat || !std) {
           report.counts.original++;
+          if (std) withReference(std);
           continue;
         }
         try {
@@ -284,12 +315,14 @@ export class MaterialEnhancer {
           rep.legs = built.legs;
           report.counts[built.strategy]++;
           for (const { mesh, index } of meshes) this.assign(mesh, index, built.material);
+          withReference(built.material);
         } catch (e) {
           if ((e as Error).name === 'AbortError') throw e;
           console.warn('material enhancement failed', meta.name, e);
           report.errors.push(`${meta.name}：${(e as Error).message}`);
           rep.strategy = 'original';
           report.counts.original++;
+          withReference(std);
         }
       }
       report.items.push(itemReport);
@@ -321,21 +354,34 @@ export class MaterialEnhancer {
     return report;
   }
 
-  private assign(mesh: THREE.Mesh, index: number, enhanced: THREE.Material) {
+  private record(mesh: THREE.Mesh) {
     let rec = this.swaps.find((r) => r.mesh === mesh);
     if (!rec) {
       const original = Array.isArray(mesh.material) ? [...mesh.material] : mesh.material;
-      rec = { mesh, original, enhanced: Array.isArray(original) ? [...original] : original };
+      rec = { mesh, original, enhanced: Array.isArray(original) ? [...original] : original, reference: null };
       this.swaps.push(rec);
     }
+    return rec;
+  }
+
+  private assign(mesh: THREE.Mesh, index: number, enhanced: THREE.Material) {
+    const rec = this.record(mesh);
     if (Array.isArray(rec.enhanced)) rec.enhanced[index] = enhanced;
     else rec.enhanced = enhanced;
   }
 
-  /** shows the enhanced or the original materials */
+  /** the reference layer's copy for a slot, on top of the enhanced material */
+  private assignReference(mesh: THREE.Mesh, index: number, material: THREE.Material) {
+    const rec = this.record(mesh);
+    rec.reference ??= Array.isArray(rec.enhanced) ? [...rec.enhanced] : rec.enhanced;
+    if (Array.isArray(rec.reference)) rec.reference[index] = material;
+    else rec.reference = material;
+  }
+
+  /** shows the enhanced (with the reference layer, when there is one) or the original materials */
   apply(mode: EnhanceSettings['mode']) {
     this.mode = mode;
-    for (const r of this.swaps) r.mesh.material = mode === 'enhanced' ? r.enhanced : r.original;
+    for (const r of this.swaps) r.mesh.material = mode === 'enhanced' ? (r.reference ?? r.enhanced) : r.original;
   }
 
   private restoreAll() {
@@ -560,7 +606,25 @@ export class MaterialEnhancer {
     this.baker?.dispose();
     this.baker = null;
     this.swaps = [];
+    for (const m of this.referenceMade) m.dispose();
+    this.referenceMade = [];
   }
+}
+
+/**
+ * Does a photo binding cover this slot? 'main': the item's large slots (or its
+ * largest), not metal legs or frames unless the photo is metal, not glass;
+ * 'top': the worktop slab; or the slot indices chosen by hand.
+ */
+function refTargets(slots: 'main' | 'top' | number[], k: number, slot: SlotInfo, largest: boolean, auto: Classification, lib: LibraryMaterial | undefined): boolean {
+  if (Array.isArray(slots)) return slots.includes(k);
+  if (slots === 'top') return !!slot.topSlab;
+  const metalSlot = slot.metalness >= 0.5 || /metal|steel|chrome/.test(auto.choice);
+  const metalRef = lib?.class === 'metal' || lib?.class === 'steel';
+  if (metalSlot && !metalRef) return false;
+  const glassSlot = slot.transmission > 0.3 || (slot.transparent && slot.opacity < 0.75);
+  if (glassSlot !== (lib?.class === 'glass')) return false;
+  return largest || slot.areaShare >= 0.2;
 }
 
 /** the meshes of an item, without nested items (a bed's mattress is its own item) */

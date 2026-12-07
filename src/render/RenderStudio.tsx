@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { saveStudioTheme, studioTheme, type StudioTheme } from './theme';
 import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
 import { sceneRooms } from '../lib/rooms';
 import { floorMask } from '../lib/floorMask';
@@ -13,6 +14,13 @@ import { MaterialPanel } from './MaterialPanel';
 import type { EnhanceReport, FurnitureMeta } from './materials/enhancer';
 import { loadLibrary } from './materials/library';
 import { DEFAULT_ENHANCE, type HdriEntry } from './materials/types';
+import { useReference } from './reference/store';
+import { resolveReference } from './reference/apply';
+import { pickLight } from './reference/lighting';
+import { photoBlob } from './reference/storage';
+import type { LightPatch, ReferenceState } from './reference/types';
+
+const PhotoReferenceStudio = lazy(() => import('./reference/PhotoReferenceStudio'));
 
 /**
  * Render Studio: photo renders of the current home, on the visitor's GPU.
@@ -99,6 +107,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<RenderEngine | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [theme, setTheme] = useState<StudioTheme>(studioTheme);
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [settings, setSettings] = useState<StudioSettings>(() => restoreSettings(useScene.getState().scene.render?.studio));
   const [report, setReport] = useState<EnhanceReport | null>(null);
@@ -127,6 +136,12 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const rooms = useMemo(() => sceneRooms(scene), [scene]);
   const viewRef = useRef({ view, roomIndex });
   viewRef.current = { view, roomIndex };
+  /** Photo Reference Studio */
+  const reference = useReference((s) => s.state);
+  const [refOpen, setRefOpen] = useState(false);
+  const [pip, setPip] = useState<{ url: string; id: string } | null>(null);
+  const [refBusy, setRefBusy] = useState(false);
+  const libParams = useRef(new Map<string, { sheen?: number; clearcoat?: number; metalness?: number; normalScale?: number; class?: string }>());
 
   /** cut away the walls between the camera and what it looks at (none when standing inside) */
   const updateCutaway = () => {
@@ -194,9 +209,44 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         await engine.update({ mode: start.mode === 'photo' && !dev.limits.pathTracing ? 'enhanced' : start.mode });
       }
     })().catch((e) => setError(`渲染器初始化失败：${(e as Error).message}`));
-    loadLibrary().then((l) => alive && setHdris(l.hdri), () => undefined);
+    useReference.getState().load();
+    const libReady = loadLibrary().then(
+      (l) => {
+        if (alive) setHdris(l.hdri);
+        for (const m of l.materials) libParams.current.set(m.id, { ...m.params, class: m.class });
+      },
+      () => undefined,
+    );
+    // the reference layer follows the store (bindings, strength, channels, on / off);
+    // applying or undoing the light change sets the studio's light values
+    let refTimer = 0;
+    const syncReference = (s: ReferenceState) => {
+      clearTimeout(refTimer);
+      refTimer = window.setTimeout(async () => {
+        await libReady;
+        const e = engineRef.current;
+        if (e && alive) await e.setReference(resolveReference(s, libParams.current)).catch((err) => setError(String((err as Error).message)));
+      }, 250);
+    };
+    const unsub = useReference.subscribe((next, prev) => {
+      const a = prev.state;
+      const b = next.state;
+      if (a.bindings !== b.bindings || a.enabled !== b.enabled || a.strength !== b.strength || a.channels !== b.channels) syncReference(b);
+      if (a.lightApplied !== b.lightApplied) {
+        if (b.lightApplied) setLightRef.current(b.lightApplied.patch);
+        else if (a.lightApplied) setLightRef.current(a.lightApplied.before);
+      }
+    });
+    const firstSync = setInterval(() => {
+      if (!engineRef.current || !alive) return;
+      clearInterval(firstSync);
+      syncReference(useReference.getState().state);
+    }, 200);
     return () => {
       alive = false;
+      unsub();
+      clearTimeout(refTimer);
+      clearInterval(firstSync);
       abortRef.current?.abort();
       engine?.dispose();
       engineRef.current = null;
@@ -211,7 +261,8 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       const { width, height } = el.getBoundingClientRect();
       const w = Math.min(width - 32, ((height - 32) * 16) / 9);
       const h = (w * 9) / 16;
-      const c = canvasRef.current!;
+      const c = canvasRef.current;
+      if (!c) return;
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
       engineRef.current?.setViewportSize(w, h);
@@ -245,6 +296,17 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       if (patch.mode === 'photo') set({ mode: 'enhanced' });
     });
   };
+
+  /** light values from the Photo Reference Studio (apply / undo); keys a saved patch lacks are left alone */
+  const setLight = (p: Partial<LightPatch>) => {
+    const patch = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== null)) as Partial<StudioSettings>;
+    const env = patch.environment;
+    // an HDRI with the sun painted in lights the room by itself
+    if (env && env !== 'sky' && hdris.find((h) => h.id === env)?.sunInImage) patch.sun = false;
+    set(patch);
+  };
+  const setLightRef = useRef(setLight);
+  setLightRef.current = setLight;
 
   const choosePreset = (p: LightingPreset) => {
     const l = LIGHTING[p];
@@ -301,6 +363,47 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     } finally {
       setAbBusy(false);
     }
+  };
+
+  /**
+   * 原始渲染 vs 参考照片增强: renders the original materials with the light as
+   * it was before the photo's, keeps that picture, then puts the reference look back.
+   * Nothing is saved or added to the undo history.
+   */
+  const compareReference = async () => {
+    const engine = engineRef.current;
+    if (!engine || abBusy) return;
+    setRefOpen(false);
+    setAbBusy(true);
+    const st = useReference.getState().state;
+    try {
+      await engine.setReference(null);
+      await engine.update({ ...((st.lightApplied?.before ?? {}) as Partial<StudioSettings>), material: { ...settingsRef.current.material, mode: 'original' } });
+      await engine.waitForImage();
+      await captureBaseline('原始渲染');
+    } finally {
+      await engine.update({ ...settingsRef.current, material: { ...settingsRef.current.material, mode: 'enhanced' } });
+      if (settingsRef.current.material.mode !== 'enhanced') setMaterial({ mode: 'enhanced' });
+      await engine.setReference(resolveReference(useReference.getState().state, libParams.current));
+      setAbBusy(false);
+    }
+  };
+
+  /** an AI result (ComfyUI), shown on the left of the split: a picture only, never applied to the scene */
+  const showAiResult = (blob: Blob, label: string) => {
+    setBaseline((b) => {
+      if (b) URL.revokeObjectURL(b.url);
+      return { url: URL.createObjectURL(blob), label };
+    });
+    setAb(0.5);
+    setRefOpen(false);
+  };
+
+  const togglePip = async (id: string | null) => {
+    if (pip) URL.revokeObjectURL(pip.url);
+    if (!id) return setPip(null);
+    const blob = await photoBlob(id);
+    setPip(blob ? { url: URL.createObjectURL(blob), id } : null);
   };
 
   const onHdri = async (file: File) => {
@@ -413,7 +516,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="studio">
+    <div className={theme === 'dark' ? 'studio dark' : 'studio'}>
       <header className="studio-bar">
         <strong>Render Studio</strong>
         <div className="seg">
@@ -431,6 +534,16 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         </div>
         {device && <span className="muted small">本机 GPU · 性能等级 {TIER_LABEL[device.tier]}{device.webgpu ? '' : ' · 无 WebGPU'}</span>}
         <div className="spacer" />
+        <button
+          onClick={() => {
+            const next = theme === 'dark' ? 'light' : 'dark';
+            setTheme(next);
+            saveStudioTheme(next);
+          }}
+          title="切换渲染界面的浅色 / 深色样式"
+        >
+          {theme === 'dark' ? '浅色界面' : '深色界面'}
+        </button>
         <button onClick={onClose} disabled={!!exporting} title="Esc">关闭</button>
       </header>
 
@@ -448,10 +561,11 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             <div className="studio-compare" style={{ left: canvasRef.current.offsetLeft, top: canvasRef.current.offsetTop, width: canvasRef.current.offsetWidth, height: canvasRef.current.offsetHeight }}>
               <img src={baseline.url} alt="" className="studio-baseline" style={{ clipPath: `inset(0 ${(1 - ab) * 100}% 0 0)` }} />
               <span className="tag left">{baseline.label}</span>
-              <span className="tag right">{baseline.label === 'Original Material' ? (settings.material.mode === 'enhanced' ? 'Enhanced Material' : '当前') : '当前'}</span>
+              <span className="tag right">{baseline.label === 'Original Material' ? (settings.material.mode === 'enhanced' ? 'Enhanced Material' : '当前') : baseline.label === '原始渲染' ? '参考照片增强' : baseline.label.startsWith('AI') ? '当前渲染（3D 场景未改动）' : '当前'}</span>
               <div className="handle" style={{ left: `${ab * 100}%` }} onPointerDown={(e) => dragAb(e)} title="拖动对比" />
             </div>
           )}
+          {pip && <img className="studio-pip" src={pip.url} alt="参考照片" title="参考照片（仅显示）" />}
           <div className="studio-status">
             {photo ? (
               <>
@@ -553,6 +667,32 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             onChoose={chooseSlot}
             onLocalMaps={() => void engineRef.current?.setFurniture(furnitureMeta(useScene.getState().scene))}
           />
+
+          <section>
+            <h3>Photo Reference Studio</h3>
+            <div className="muted small">
+              {reference.photos.length} 张参考照片 · {reference.bindings.filter((b) => b.enabled).length} 个绑定{reference.lightApplied ? ' · 已应用照片光照' : ''}
+              {settings.material.mode === 'original' && reference.bindings.length > 0 ? '（Original Material 下不显示）' : ''}
+            </div>
+            <button className="primary" disabled={!ready} onClick={() => setRefOpen(true)} title="上传真实室内照片，选区绑定家具，匹配 CC0 PBR 材质，估计自然光，导出 ComfyUI 工作流">打开 Photo Reference Studio</button>
+            <label className="check">
+              <input type="checkbox" checked={reference.enabled} disabled={!reference.bindings.length} onChange={(e) => useReference.getState().change((s) => ({ ...s, enabled: e.target.checked }))} />参考照片增强
+            </label>
+            <Slider label="增强强度" value={reference.strength} min={0} max={1} step={0.05} disabled={!reference.enabled || !reference.bindings.length} onChange={(v) => useReference.getState().change((s) => ({ ...s, strength: v }), { merge: 'strength' })} />
+            <div className="studio-row">
+              <button disabled={!ready || abBusy || !!exporting || (!reference.bindings.length && !reference.lightApplied)} onClick={() => { setRefBusy(true); void compareReference().finally(() => setRefBusy(false)); }} title="原始材质与光照 vs 参考照片增强，左右拖动对比">{refBusy ? '渲染原始画面…' : '原始 vs 参考增强'}</button>
+              <button onClick={() => useReference.getState().undo()} disabled={!useReference.getState().past.length} title="撤销参考照片的上一步">撤销</button>
+            </div>
+            {reference.photos.length > 0 && (
+              <label className="studio-field">
+                <span>画面角落显示参考照片</span>
+                <select value={pip?.id ?? ''} onChange={(e) => void togglePip(e.target.value || null)}>
+                  <option value="">不显示</option>
+                  {reference.photos.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
+            )}
+          </section>
 
           <section>
             <h3>渲染前后对比</h3>
@@ -739,6 +879,20 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           )}
         </aside>
       </div>
+      {refOpen && (
+        <Suspense fallback={<div className="refstudio studio-loading">正在载入 Photo Reference Studio…</div>}>
+          <PhotoReferenceStudio
+            engine={engineRef.current}
+            report={report}
+            samples={settings.samples}
+            getLight={(): LightPatch => pickLight(settingsRef.current as unknown as Record<string, unknown>)}
+            onClose={() => setRefOpen(false)}
+            onCompare={() => void compareReference()}
+            onAiResult={showAiResult}
+            onError={setError}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

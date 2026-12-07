@@ -76,6 +76,8 @@ interface SceneState {
   updateSettings: (p: Partial<SceneSettings>) => void;
   /** Render Studio settings, saved with the project (no undo step) */
   setRenderSettings: (studio: Record<string, unknown>) => void;
+  /** Photo Reference Studio state, saved with the project (its own undo history lives in the studio) */
+  setReferenceSettings: (reference: Record<string, unknown>) => void;
   rename: (name: string) => void;
   setBackground: (b: BackgroundImage | null) => void;
   updateBackground: (p: Partial<BackgroundImage>) => void;
@@ -164,6 +166,7 @@ export const useScene = create<SceneState>((set, get) => {
 
     updateSettings: (p) => commit((s) => ({ ...s, settings: { ...s.settings, ...p } })),
     setRenderSettings: (studio) => commit((s) => ({ ...s, render: { ...s.render, studio } }), false),
+    setReferenceSettings: (reference) => commit((s) => ({ ...s, render: { ...s.render, reference } }), false),
     rename: (name) => commit((s) => ({ ...s, name })),
     setBackground: (background) => commit((s) => ({ ...s, background })),
     updateBackground: (p) =>

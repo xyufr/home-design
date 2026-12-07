@@ -1,0 +1,59 @@
+import { applianceDef } from '../../lib/appliances';
+import type { FurnitureItem } from '../../types/scene';
+import type { BindingTarget, RegionLabel } from './types';
+
+/**
+ * Which parts of the scene a photo region can stand for: the floor, the
+ * walls, or furniture whose type / name / built-in kind fits the label.
+ * Only suggestions: a binding is made when the user confirms it.
+ */
+const PATTERNS: Partial<Record<RegionLabel, RegExp>> = {
+  sofa: /sofa|couch|loveseat|armchair|chaise|sectional|沙发/,
+  cabinet: /cabinet|kitchen|sideboard|wardrobe|chest of drawers|tv bench|tv unit|storage|drawer|cupboard|base unit|wall unit|high cabinet|橱柜|柜/,
+  countertop: /worktop|countertop|kitchen island|island|bar counter|counter|台面|吧台|岛台/,
+  table: /table|desk|桌/,
+  chair: /(?<!arm)chair|stool|bench|椅|凳/,
+  bed: /\bbed\b|bed frame|daybed|床(?!垫)/,
+  rug: /rug|carpet|地毯/,
+  glass: /glass|vitrine|display|玻璃/,
+};
+
+const KIND: Partial<Record<RegionLabel, RegExp>> = {
+  cabinet: /cabinet|wardrobe|kitchen|vanity/i,
+  countertop: /barcounter|cabinet|kitchen|vanity/i,
+  table: /table|desk/i,
+  chair: /chair|stool/i,
+  bed: /bed/i,
+  sofa: /sofa/i,
+};
+
+export function itemText(f: FurnitureItem) {
+  const kind = f.source === 'appliance' ? applianceDef(f.catalogId)?.kind ?? '' : '';
+  return { text: `${f.type} ${f.name} ${f.variant ?? ''}`.toLowerCase(), kind };
+}
+
+export function suggestTargets(label: RegionLabel, furniture: FurnitureItem[]): BindingTarget[] {
+  if (label === 'floor') return [{ kind: 'floor' }];
+  if (label === 'wall') return [{ kind: 'walls' }];
+  const re = PATTERNS[label];
+  const kre = KIND[label];
+  if (!re && !kre) return [];
+  const out: BindingTarget[] = [];
+  for (const f of furniture) {
+    const { text, kind } = itemText(f);
+    if ((re && re.test(text)) || (kre && kind && kre.test(kind))) out.push({ kind: 'furniture', id: f.id, slots: label === 'countertop' ? 'top' : 'main' });
+  }
+  return out;
+}
+
+export function targetKey(t: BindingTarget) {
+  return t.kind === 'furniture' ? `f:${t.id}` : t.kind;
+}
+
+export function targetName(t: BindingTarget, furniture: FurnitureItem[]) {
+  if (t.kind === 'floor') return '地板';
+  if (t.kind === 'walls') return '墙体（全部）';
+  const f = furniture.find((x) => x.id === t.id);
+  const part = t.slots === 'top' ? ' · 台面' : Array.isArray(t.slots) ? ` · 部件 ${t.slots.map((s) => s + 1).join(',')}` : '';
+  return f ? `${f.name}${part}` : `（已删除的家具）${part}`;
+}

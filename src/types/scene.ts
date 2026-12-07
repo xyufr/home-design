@@ -169,7 +169,11 @@ export interface Scene {
   /** true for the built-in starter room; it is replaced when a floor plan is uploaded */
   demo?: boolean;
   /** Render Studio settings (lighting, materials, tone, sampling), restored when the studio opens */
-  render?: { studio?: Record<string, unknown> };
+  render?: {
+    studio?: Record<string, unknown>;
+    /** Photo Reference Studio: photos (ids; the images stay in IndexedDB), region bindings, light estimate, layer settings */
+    reference?: Record<string, unknown>;
+  };
 }
 
 export type Selection =

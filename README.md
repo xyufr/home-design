@@ -123,6 +123,27 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 - **性能测试**: in 设备与性能. It measures the current mode: FPS while orbiting, or spp/s while sampling, plus the GPU memory three.js tracks. Results are in [docs/render-benchmark.md](docs/render-benchmark.md).
 - Everything runs on the visitor's GPU; the Cloudflare Worker only serves files.
 
+### Photo Reference Studio
+
+**打开 Photo Reference Studio** in the Render Studio panel (`src/render/reference/`). It uses real interior photos to tune materials and light. It never moves, deletes or replaces furniture, and never changes an item's geometry, size or position.
+
+- **参考照片**: one or more photos, kept in IndexedDB (`refphoto:*`) with their masks, segmentations and the Source Render. Analysis runs on a copy at most 1024 px wide.
+- **Source Render**: 用当前 3D 视角生成 renders the current view with an Object ID pass. Click a colour to pick the item it belongs to.
+- **区域**: 矩形, 多边形, 画笔, 魔棒 (Lab colour distance), 智能抠图 (OpenCV.js GrabCut, loaded from docs.opencv.org on first use). Bind each region to an item (whole item, top, or one material slot), the floor or the walls.
+- **特征**: white balance (shades of grey), trimmed-mean colour, 3-colour palette, texture contrast and direction, highlights. These give the material type (布艺, 皮革, 实木, 石材…) and the 5 nearest of the 28 CC0 PBR materials.
+- **参考材质层**: copies of the materials with the photo's colour (the texture pattern is kept), plus roughness, metalness, sheen, clearcoat and normal strength. Set the strength and each channel. 原始材质 / 增强材质 and 原始 vs 参考增强 still work. 恢复原始材质与光照 removes everything.
+- **自然光估计**: sun direction from the brightest window and the shadows, colour temperature, exposure and shadow softness. You can click the light source yourself. 应用到渲染 points the sun at the nearest window and switches to the neutral overcast HDRI. 恢复原始光照 puts the old light back.
+- **AI 识别 (optional, in the browser)**: Transformers.js 4.3 in a Web Worker, loaded from jsDelivr (the ONNX Runtime WASM is over the 25 MiB Cloudflare asset limit). WebGPU first, then WASM.
+  - `Xenova/detr-resnet-50-panoptic` (Apache-2.0, default) or `Xenova/segformer-b0-finetuned-ade-512-512` (NVIDIA licence, non-commercial use only) finds sofas, floor, walls, cabinets, countertops, glass and other furniture.
+  - `Xenova/clip-vit-base-patch32` (MIT) checks the material type (AI 复核材质).
+  - AI suggestions are only bound after you tick them.
+- **Undo**: 撤销 / 重做 (Ctrl+Z / Ctrl+Shift+Z) covers bindings, strength, channels and light. Settings are saved with the project, outside the editor's undo history.
+- **导出 RGB / Depth / Canny / Normal / Albedo / Object ID**: one zip from the same camera, plus `object_id.json` (colour → item).
+- **ComfyUI 工作流包**: `workflow_api.json` (ControlNet Depth + Canny, IP-Adapter from the reference photo, img2img with denoise ≤ 0.6), the control maps, `constraints.json`, `comfy_run.py`, a Colab notebook (`colab.ipynb`, free T4) and a README. SD 1.5 and SDXL presets.
+  - 发送到本地 ComfyUI sends it to your own ComfyUI. Start it with `--enable-cors-header`.
+  - An AI result only opens in the comparison view. It never changes the 3D scene.
+- No Cloudflare service is used. Models, OpenCV and textures come from public CDNs, and ComfyUI runs on your own computer or in Colab.
+
 ## Phase 2 hooks
 
 - `src/services/recognition/`: the `FloorplanRecognizer` interface. Recognizers return walls and openings in image pixels, and `applyRecognition()` converts them with the calibration.

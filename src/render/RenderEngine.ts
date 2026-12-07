@@ -18,6 +18,12 @@ import { loadLibrary } from './materials/library';
 import { DEFAULT_ENHANCE, type EnhanceSettings } from './materials/types';
 import { blenderMatrix, CYCLES_SCRIPT, encodeRgbe, flattenFactors, floatToPng, linearToSrgb, readme, toBlender, type BundleSceneJson } from './blenderBundle';
 import { zip, type ZipEntry } from '../lib/zip';
+import { ReferenceSurfaces } from './reference/surfaces';
+import type { ResolvedReference } from './reference/types';
+import type { IdLegendEntry } from './reference/storage';
+
+/** passes renderPasses can make: linear albedo, world / view normals, view depth (metres), object ids */
+export type AovKind = 'albedo' | 'normal' | 'normalView' | 'depth' | 'id';
 
 /**
  * Render Studio engine. Everything runs on the visitor's GPU:
@@ -276,6 +282,9 @@ export class RenderEngine {
   private hdris = new Map<string, Promise<THREE.Texture>>();
   private loadedHdri = new Map<string, THREE.Texture>();
   private hdriSun = new Map<string, boolean>();
+  /** Photo Reference Studio: floor and wall layer, and the resolved bindings */
+  private surfaces = new ReferenceSurfaces();
+  private reference: ResolvedReference | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -853,6 +862,9 @@ export class RenderEngine {
       try {
         const report = await this.enhancer.prepare(this.room, this.furniture, this.settings.material, (f) => this.setStatus({ stage: 'materials', samples: 0, target: 0, progress: f }), ctrl.signal);
         if (ctrl.signal.aborted) return;
+        await this.surfaces.prepare(this.room, this.reference);
+        this.surfaces.apply(this.settings.material.mode === 'enhanced');
+        if (ctrl.signal.aborted) return;
         this.onMaterials?.(report);
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
@@ -885,9 +897,50 @@ export class RenderEngine {
     return p;
   }
 
+  /**
+   * Photo Reference Studio bindings (null = layer off). Shown with the
+   * enhanced materials; Original Material shows the IKEA materials untouched.
+   */
+  async setReference(r: ResolvedReference | null) {
+    this.reference = r;
+    this.enhancer.setReference(r);
+    await this.enhance(true);
+  }
+
+  /** number of floor / wall meshes the reference layer changes */
+  get referenceSurfaces() {
+    return this.surfaces.count;
+  }
+
+  /** the camera's horizontal viewing direction in the sun's angle convention (degrees) */
+  get cameraAzimuth() {
+    const d = this.camera.getWorldDirection(new THREE.Vector3());
+    return ((THREE.MathUtils.radToDeg(Math.atan2(d.z, d.x)) % 360) + 360) % 360;
+  }
+
+  /** windows of the room as azimuths pointing outdoors (from the room's centre through each window) */
+  windowAzimuths(): number[] {
+    if (!this.room) return [];
+    const centre = this.bounds().getCenter(new THREE.Vector3());
+    const out: number[] = [];
+    this.room.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (mesh.material as THREE.Material)?.name !== 'glass') return;
+      const p = mesh.getWorldPosition(new THREE.Vector3());
+      // only glass in walls (windows, glazed doors), not furniture
+      let wall = false;
+      for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.userData.wallId) wall = true;
+      if (!wall) return;
+      const az = ((THREE.MathUtils.radToDeg(Math.atan2(p.z - centre.z, p.x - centre.x)) % 360) + 360) % 360;
+      if (!out.some((a) => Math.abs(a - az) < 10)) out.push(az);
+    });
+    return out;
+  }
+
   /** original ↔ enhanced: swaps materials, no bake */
   private applyMaterialMode() {
     this.enhancer.apply(this.settings.material.mode);
+    this.surfaces.apply(this.settings.material.mode === 'enhanced');
     this.measureScene();
     this.trace('材质切换', (pt) => pt.updateMaterials());
     this.dirty = true;
@@ -1490,8 +1543,12 @@ export class RenderEngine {
     return { blob: zip(files), seconds: (performance.now() - started) / 1000, files: files.map((f) => f.name) };
   }
 
-  /** albedo (linear), world normal and view depth (metres) of the current view, as RGBA floats */
-  private async renderPasses(width: number, height: number) {
+  /**
+   * Raster passes of the current view as RGBA floats: albedo (linear), world
+   * normal, view-space normal, view depth (metres) and object ids (one flat
+   * colour per furniture item / surface, listed in the legend).
+   */
+  async renderPasses<K extends AovKind = 'albedo' | 'normal' | 'depth'>(width: number, height: number, kinds: K[] = ['albedo', 'normal', 'depth'] as K[]) {
     const r = this.renderer;
     const rt = new THREE.RenderTarget(width, height, { type: THREE.FloatType, depthBuffer: true });
     const made: THREE.Material[] = [];
@@ -1500,7 +1557,45 @@ export class RenderEngine {
     const clear = r.getClearColor(new THREE.Color());
     const clearAlpha = r.getClearAlpha();
     const aspect = this.camera.aspect;
-    const pass = (kind: 'albedo' | 'normal' | 'depth') => {
+    const legend: IdLegendEntry[] = [];
+    const idColor = new Map<string, THREE.Color>();
+    const idOf = (mesh: THREE.Object3D): { key: string; kind: IdLegendEntry['kind']; name: string } => {
+      if (mesh === this.ceiling) return { key: 'ceiling', kind: 'ceiling', name: '天花板' };
+      if (mesh.name === 'room-floor') return { key: 'floor', kind: 'floor', name: '地板' };
+      let wall: string | null = null;
+      for (let p: THREE.Object3D | null = mesh; p; p = p.parent) {
+        const fid = p.userData.furnitureId as string | undefined;
+        if (fid) {
+          const meta = this.furniture.get(fid);
+          return { key: `f:${fid}`, kind: 'furniture', name: meta?.name ?? fid };
+        }
+        if (p.parent?.userData.wallId && p !== p.parent.children[0]) return { key: `o:${p.parent.userData.wallId}`, kind: 'opening', name: '门窗' };
+        if (p.userData.wallId && !wall) wall = p.userData.wallId;
+      }
+      if (wall) return { key: 'walls', kind: 'wall', name: '墙体' };
+      return { key: 'other', kind: 'other', name: '其他' };
+    };
+    const FIXED: Record<string, [number, number, number]> = { walls: [120, 120, 120], floor: [80, 50, 50], ceiling: [120, 120, 80], other: [40, 40, 40] };
+    const colorFor = (o: THREE.Object3D) => {
+      const id = idOf(o);
+      let c = idColor.get(id.key);
+      if (!c) {
+        let rgb = FIXED[id.key];
+        if (!rgb) {
+          // golden-angle hues, two brightness levels: distinct, never black, never a fixed colour
+          const i = legend.filter((l) => l.kind === 'furniture' || l.kind === 'opening').length;
+          const h = (i * 137.508) % 360;
+          const col = new THREE.Color().setHSL(h / 360, 0.75, i % 2 ? 0.45 : 0.6, THREE.SRGBColorSpace);
+          const srgb = col.getRGB(new THREE.Color(), THREE.SRGBColorSpace);
+          rgb = [Math.round(srgb.r * 255), Math.round(srgb.g * 255), Math.round(srgb.b * 255)];
+        }
+        c = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+        idColor.set(id.key, c);
+        legend.push({ color: rgb, kind: id.kind, id: id.key.replace(/^[fo]:/, ''), name: id.name });
+      }
+      return c;
+    };
+    const pass = (kind: AovKind) => {
       const cache = new Map<THREE.Material, THREE.Material>();
       const make = (src: THREE.Material): THREE.Material => {
         let out = cache.get(src);
@@ -1512,7 +1607,7 @@ export class RenderEngine {
           n.map = m.map ?? null;
           n.alphaMap = m.alphaMap ?? null;
         } else {
-          n.colorNode = kind === 'normal' ? normalWorld : vec3(positionView.z.negate());
+          n.colorNode = kind === 'normal' ? normalWorld : kind === 'normalView' ? normalView : vec3(positionView.z.negate());
           n.opacity = 1;
           n.transparent = false;
         }
@@ -1521,24 +1616,42 @@ export class RenderEngine {
         out = n;
         return out;
       };
+      const makeId = (src: THREE.Material, mesh: THREE.Mesh): THREE.Material => {
+        const m = src as THREE.MeshPhysicalMaterial;
+        const n = new THREE.MeshBasicNodeMaterial({ side: m.side, alphaTest: m.alphaTest });
+        n.color.copy(colorFor(mesh));
+        made.push(n);
+        return n;
+      };
       this.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
+        // the studio ground is background in the id pass
+        if (kind === 'id' && mesh === this.ground) {
+          swaps.push({ mesh, material: mesh.material });
+          mesh.visible = false;
+          hiddenGround = true;
+          return;
+        }
         swaps.push({ mesh, material: mesh.material });
-        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(make) : make(mesh.material);
+        if (kind === 'id') mesh.material = Array.isArray(mesh.material) ? mesh.material.map((x) => makeId(x, mesh)) : makeId(mesh.material, mesh);
+        else mesh.material = Array.isArray(mesh.material) ? mesh.material.map(make) : make(mesh.material);
       });
     };
+    let hiddenGround = false;
     const restore = () => {
       for (const w of swaps) w.mesh.material = w.material;
       swaps.length = 0;
+      if (hiddenGround) this.ground.visible = true;
+      hiddenGround = false;
     };
-    const out: Record<'albedo' | 'normal' | 'depth', Float32Array> = {} as never;
+    const out: Record<K, Float32Array> = {} as never;
     try {
       this.scene.background = null;
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
       r.setClearColor(0x000000, 0);
-      for (const kind of ['albedo', 'normal', 'depth'] as const) {
+      for (const kind of kinds) {
         pass(kind);
         r.setRenderTarget(rt);
         r.clear();
@@ -1568,7 +1681,7 @@ export class RenderEngine {
       this.presentDirty = true;
     }
     const bottomUp = !(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
-    return { ...out, bottomUp };
+    return { ...out, bottomUp, legend };
   }
 
   /** the rendered scene as GLB: walls as cut, the ceiling when shown, the materials in use */
@@ -1642,6 +1755,7 @@ export class RenderEngine {
     clearTimeout(this.enhanceTimer);
     this.enhanceAbort?.abort();
     this.enhancer.dispose();
+    this.surfaces.dispose();
     for (const t of this.loadedHdri.values()) t.dispose();
     this.renderer?.setAnimationLoop(null);
     this.controls?.dispose();
