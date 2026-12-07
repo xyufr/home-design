@@ -106,6 +106,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [suggest, setSuggest] = useState<Suggestion[]>([]);
   const [autoBind, setAutoBind] = useState(() => localStorage.getItem('ref-auto-bind') !== '0');
   const [autoNote, setAutoNote] = useState<string | null>(null);
+  const [lightNote, setLightNote] = useState<string | null>(null);
   /** the AI run in progress (shown next to its button), and how the last one ended */
   const [aiRun, setAiRun] = useState<{ started: number; step: string } | null>(null);
   const [aiResult, setAiResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -617,18 +618,27 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const estimate = () => {
     if (!photo || !pixels) return;
     change((s) => ({ ...s, light: estimateLight(pixels, photo.id) }));
+    setLightNote(null);
   };
   /** the render light for an estimate: sun toward the nearest window, neutral sky */
   const patchFor = async (est: NonNullable<ReferenceState['light']>) => {
     const current = getLight();
+    // relative values (exposure) start from the light the render had before any photo light, so applying twice changes nothing
+    const base = useReference.getState().state.lightApplied?.before ?? current;
     const neutral = (await loadLibrary()).hdri.find((h) => h.id === 'overcast' && !h.sunInImage)?.id ?? null;
-    const patch = lightPatch(est, engine!.cameraAzimuth, engine!.windowAzimuths().map((azimuth) => ({ azimuth })), current, neutral);
+    const patch = lightPatch(est, engine!.cameraAzimuth, engine!.windowAzimuths().map((azimuth) => ({ azimuth })), base, neutral);
     return { patch, current };
   };
   const applyLight = async () => {
     if (!ref.light || !engine) return;
     const { patch, current } = await patchFor(ref.light);
+    const same = (Object.keys(patch) as (keyof LightPatch)[]).every((k) => patch[k] === current[k]);
+    if (same) {
+      setLightNote('渲染已经是这张照片的光照，无需再次应用。（改动渲染设置里的光照后，可再点此恢复照片光照）');
+      return;
+    }
     change((s) => ({ ...s, lightApplied: { patch, before: s.lightApplied?.before ?? current } }));
+    setLightNote(`已应用到渲染：太阳方位 ${patch.sunAzimuth}° · 高度 ${patch.sunElevation}° · ${patch.whiteBalance} K（撤销可还原）`);
   };
   /** after AI recognition: estimate the current photo's light, ready to apply (the original light is kept for 恢复原始光照) */
   const photoLight = async (): Promise<PhotoLight | null> => {
@@ -938,8 +948,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             )}
             <div className="studio-row">
               <button className="primary" onClick={applyLight} disabled={!light || !engine}>应用到渲染</button>
-              <button onClick={() => change((s) => ({ ...s, lightApplied: null }))} disabled={!ref.lightApplied}>恢复原始光照</button>
+              <button onClick={() => { change((s) => ({ ...s, lightApplied: null })); setLightNote('已恢复原始光照（撤销可再次应用）'); }} disabled={!ref.lightApplied}>恢复原始光照</button>
             </div>
+            {lightNote && <div className="refstudio-ai-status ok" role="status">{lightNote}</div>}
             {ref.lightApplied && (
               <div className="muted small">
                 已应用：太阳方位 {ref.lightApplied.patch.sunAzimuth}° · 高度 {ref.lightApplied.patch.sunElevation}° · 强度 {ref.lightApplied.patch.sunIntensity} · 白平衡 {ref.lightApplied.patch.whiteBalance} K · 曝光补偿 {ref.lightApplied.patch.exposureComp} EV · 阴影柔和度 {ref.lightApplied.patch.sunSoftness}°{engine && engine.windowAzimuths().length ? '（已对准最近的窗户）' : ''}
