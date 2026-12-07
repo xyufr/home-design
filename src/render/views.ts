@@ -13,9 +13,9 @@ export type ViewKind = 'current' | 'iso' | 'room' | 'walk';
 
 export const VIEW_LABEL: Record<ViewKind, string> = {
   current: '当前视角',
-  iso: '等距视角',
+  iso: '等距户型',
   room: '单个房间',
-  walk: '室内漫游',
+  walk: '室内摄影',
 };
 
 export interface ViewCamera {
@@ -106,8 +106,10 @@ export function walkView(map: RoomMap, index: number): ViewCamera | null {
   if (!best) return null;
   return {
     position: new THREE.Vector3(best.at.x, EYE_HEIGHT, best.at.y),
-    target: new THREE.Vector3(best.look.x, 1.1, best.look.y),
-    fov: 70,
+    // level architectural horizon (~1.32 m) and ~25 mm wide-angle lens (52° vertical FOV)
+    // to show floor, furniture and ceiling cleanly without fisheye edge distortion
+    target: new THREE.Vector3(best.look.x, 1.32, best.look.y),
+    fov: 52,
   };
 }
 

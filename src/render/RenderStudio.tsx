@@ -6,7 +6,7 @@ import { floorMask } from '../lib/floorMask';
 import { useScene } from '../store/sceneStore';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
 import { aiRunning } from './reference/segment';
-import { LIGHTING, loadHdriFile, type LightingPreset } from './environments';
+import { LIGHTING, loadHdriFile, SCENE_LIGHTING_PROFILES, type LightingPreset, type LightingProfile } from './environments';
 import { DEFAULT_SETTINGS, RenderEngine, SAMPLE_STEPS, type BenchmarkResult, type RenderMode, type ToneMappingKind, type StudioSettings, type StudioStats, type StudioStatus } from './RenderEngine';
 import { frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
 import { applianceDef } from '../lib/appliances';
@@ -140,6 +140,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   const lostRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<ViewKind>('current');
+  const [lightProfile, setLightProfile] = useState<LightingProfile>('iso');
   const [roomIndex, setRoomIndex] = useState(0);
   const [fov, setFov] = useState(50);
   const [compare, setCompare] = useState<number | null>(null);
@@ -178,12 +179,44 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
     return live?.camera ? engine.viewFromCamera(live.camera) : null;
   };
 
-  const applyView = (kind: ViewKind, index: number) => {
+  const applyLightingProfile = (profile: LightingProfile) => {
+    const p = SCENE_LIGHTING_PROFILES[profile];
+    const engine = engineRef.current;
+    // in interior photography mode, aim daylight straight through the room's primary window at a slight raking angle
+    const wins = profile === 'interior' ? engine?.windowAzimuths() ?? [] : [];
+    const sunAzimuth = wins.length ? (wins[0] + 12) % 360 : p.sunAzimuth;
+    const hasEnv = hdris.length === 0 || hdris.some((h) => h.id === p.environment);
+    setLightProfile(profile);
+    set({
+      lighting: p.lighting,
+      environment: hasEnv ? p.environment : 'sky',
+      envIntensity: p.envIntensity,
+      sun: p.sun,
+      sunAzimuth,
+      sunElevation: p.sunElevation,
+      sunIntensity: p.sunIntensity,
+      sunColor: p.sunColor,
+      sunSoftness: p.sunSoftness,
+      roomLights: p.roomLights,
+      roomLightIntensity: p.roomLightIntensity,
+      cutaway: p.cutaway,
+      ceiling: p.ceiling,
+      toneMapping: p.toneMapping,
+      autoExposure: p.autoExposure,
+      exposureComp: p.exposureComp,
+      whiteBalance: p.whiteBalance,
+      tint: p.tint,
+    });
+  };
+
+  const applyView = (kind: ViewKind, index: number, syncProfile = false) => {
     const v = cameraFor(kind, index);
     if (!v || !engineRef.current) return setError(kind === 'room' || kind === 'walk' ? '没有检测到封闭的房间' : '请先打开 3D 视图');
     engineRef.current.setView(v);
     setFov(v.fov);
     updateCutaway();
+    if (syncProfile && kind === 'iso') applyLightingProfile('iso');
+    if (syncProfile && kind === 'walk') applyLightingProfile('interior');
   };
 
   /** copies the 3D view into the studio (helpers left out, walls solid: the studio cuts them itself) */
@@ -411,6 +444,89 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   };
 
   /**
+   * Same-camera before/after comparison: renders the pre-optimization baseline
+   * (original IKEA materials, procedural floor, procedural sky, ACES) from the
+   * exact current camera, captures it on the left, then restores the full
+   * optimized PBR + HDRI + AgX look on the right.
+   */
+  const compareFullOptimization = async () => {
+    const engine = engineRef.current;
+    if (!engine || abBusy) return;
+    setAbBusy(true);
+    const saved = settingsRef.current;
+    try {
+      await engine.update({
+        environment: 'sky',
+        toneMapping: 'aces',
+        whiteBalance: 6500,
+        tint: 0,
+        exposureComp: 0,
+        sunSoftness: 2,
+        material: { ...saved.material, mode: 'original' },
+      });
+      await engine.waitForImage();
+      await captureBaseline('优化前');
+    } finally {
+      await engine.update({ ...saved, material: { ...saved.material, mode: 'enhanced' } });
+      if (saved.material.mode !== 'enhanced') setMaterial({ mode: 'enhanced' });
+      setAbBusy(false);
+    }
+  };
+
+  /** composites the left (baseline) and right (current live frame) into a labelled PNG */
+  const exportComparisonPng = async () => {
+    const engine = engineRef.current;
+    if (!engine || !baseline) return;
+    const afterBlob = await engine.capture();
+    const [beforeBmp, afterBmp] = await Promise.all([
+      fetch(baseline.url).then((r) => r.blob()).then((b) => createImageBitmap(b)),
+      createImageBitmap(afterBlob),
+    ]);
+    try {
+      const w = afterBmp.width;
+      const h = afterBmp.height;
+      const splitX = Math.round(w * (ab ?? 0.5));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(afterBmp, 0, 0, w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, splitX, h);
+      ctx.clip();
+      ctx.drawImage(beforeBmp, 0, 0, w, h);
+      ctx.restore();
+      // crisp divider line
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillRect(splitX - 1, 0, 2, h);
+      // corner labels
+      const leftLabel = baseline.label;
+      const rightLabel = baseline.label === '优化前' ? '优化后（PBR + 自然光）' : baseline.label === 'Original Material' ? 'Enhanced Material' : '当前渲染';
+      const drawTag = (text: string, x: number, align: 'left' | 'right') => {
+        ctx.font = `600 ${Math.max(14, Math.round(h * 0.022))}px system-ui, -apple-system, sans-serif`;
+        const padX = 12;
+        const padY = 6;
+        const tw = ctx.measureText(text).width;
+        const th = Math.max(18, Math.round(h * 0.026));
+        const bx = align === 'left' ? x : x - tw - padX * 2;
+        ctx.fillStyle = 'rgba(15, 18, 24, 0.72)';
+        ctx.fillRect(bx, 16, tw + padX * 2, th + padY * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, bx + padX, 16 + (th + padY * 2) / 2);
+      };
+      drawTag(leftLabel, 16, 'left');
+      drawTag(rightLabel, w - 16, 'right');
+      const png = await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('对比图编码失败'))), 'image/png'));
+      download(png, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-compare.png`);
+    } finally {
+      beforeBmp.close();
+      afterBmp.close();
+    }
+  };
+
+  /**
    * 原始渲染 vs 参考照片增强: renders the original materials with the light as
    * it was before the photo's, keeps that picture, then puts the reference look back.
    * Nothing is saved or added to the undo history.
@@ -607,7 +723,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             <div className="studio-compare" style={{ left: canvasRef.current.offsetLeft, top: canvasRef.current.offsetTop, width: canvasRef.current.offsetWidth, height: canvasRef.current.offsetHeight }}>
               <img src={baseline.url} alt="" className="studio-baseline" style={{ clipPath: `inset(0 ${(1 - ab) * 100}% 0 0)` }} />
               <span className="tag left">{baseline.label}</span>
-              <span className="tag right">{baseline.label === 'Original Material' ? (settings.material.mode === 'enhanced' ? 'Enhanced Material' : '当前') : baseline.label === '原始渲染' ? '参考照片增强' : baseline.label.startsWith('AI') ? '当前渲染（3D 场景未改动）' : '当前'}</span>
+              <span className="tag right">{baseline.label === '优化前' ? '优化后（PBR + 自然光）' : baseline.label === 'Original Material' ? (settings.material.mode === 'enhanced' ? 'Enhanced Material' : '当前') : baseline.label === '原始渲染' ? '参考照片增强' : baseline.label.startsWith('AI') ? '当前渲染（3D 场景未改动）' : '当前'}</span>
               <div className="handle" style={{ left: `${ab * 100}%` }} onPointerDown={(e) => dragAb(e)} title="拖动对比" />
             </div>
           )}
@@ -668,7 +784,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             <h3>视角</h3>
             <div className="seg studio-seg">
               {(Object.keys(VIEW_LABEL) as ViewKind[]).map((k) => (
-                <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; applyView(k, roomIndex); }}>
+                <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; applyView(k, roomIndex, true); }}>
                   {VIEW_LABEL[k]}
                 </button>
               ))}
@@ -743,11 +859,15 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
           <section>
             <h3>渲染前后对比</h3>
             <div className="studio-row">
-              <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title="先用原始材质渲染并记录，再切回增强材质，左右拖动对比">{abBusy ? '正在渲染原始材质…' : '原始 vs 增强材质'}</button>
+              <button onClick={compareFullOptimization} disabled={!ready || abBusy || !!exporting} title="在当前同一视角下，渲染优化前（原始材质 + 程序天空）并与当前优化渲染左右对比">{abBusy ? '正在渲染对比基准…' : '优化前 vs 优化后'}</button>
+              <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title="仅对比原始材质与增强 PBR 材质">原始 vs 增强材质</button>
+            </div>
+            <div className="studio-row">
               <button onClick={() => captureBaseline('基准')} disabled={!ready || !!exporting} title="记录当前画面为对比基准，之后修改任意设置（材质、光照、降噪…）再对比">记录当前为基准</button>
+              <button onClick={() => void exportComparisonPng()} disabled={!ready || !baseline || !!exporting} title="导出带标注的同视角左右对比截图 PNG">导出对比截图</button>
             </div>
             <label className="check">
-              <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />显示对比{baseline ? `（左：${baseline.label}）` : '（先记录基准）'}
+              <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />显示对比{baseline ? `（左：${baseline.label}）` : '（先生成或记录基准）'}
             </label>
           </section>
 
@@ -757,6 +877,14 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
               <div className="muted small">实时模式使用编辑器的灯光；切换到 Enhanced 或 Photorealistic 以使用 HDRI 与昼夜光照。</div>
             ) : (
               <>
+                <div className="studio-field"><span>场景光照预设</span></div>
+                <div className="seg studio-seg">
+                  {(['iso', 'interior'] as LightingProfile[]).map((id) => (
+                    <button key={id} className={lightProfile === id ? 'active' : ''} title={SCENE_LIGHTING_PROFILES[id].description} onClick={() => applyLightingProfile(id)}>
+                      {SCENE_LIGHTING_PROFILES[id].label}
+                    </button>
+                  ))}
+                </div>
                 <div className="seg studio-seg">
                   {(Object.keys(LIGHTING) as LightingPreset[]).map((p) => (
                     <button key={p} className={settings.lighting === p ? 'active' : ''} onClick={() => choosePreset(p)}>{LIGHTING[p].label}</button>

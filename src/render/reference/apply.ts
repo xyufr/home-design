@@ -84,8 +84,14 @@ export function applyLook(base: THREE.Material, look: ReferenceLook, k: number, 
   }
   if (ch.sheen && look.sheen !== undefined) {
     out.sheen = clamp(out.sheen + (look.sheen - out.sheen) * k, 0, 1);
-    if (look.color) out.sheenColor.setRGB(look.color[0], look.color[1], look.color[2]).multiplyScalar(0.5);
-    out.sheenRoughness = out.sheenRoughness || 0.5;
+    const sc = look.color ?? meanColor(std);
+    // grazing micro-fiber highlight: lighter and gently desaturated toward warm white
+    out.sheenColor.setRGB(
+      sc[0] + (0.95 - sc[0]) * 0.45,
+      sc[1] + (0.94 - sc[1]) * 0.45,
+      sc[2] + (0.92 - sc[2]) * 0.45,
+    );
+    out.sheenRoughness = out.sheenRoughness || 0.52;
   }
   if (ch.clearcoat && look.clearcoat !== undefined) {
     out.clearcoat = clamp(out.clearcoat + (look.clearcoat - out.clearcoat) * k, 0, 1);
@@ -115,7 +121,7 @@ export function lookOf(b: Binding, libraryParams?: { sheen?: number; clearcoat?:
   const cls = libraryParams?.class ?? b.guess.cls;
   const look: ReferenceLook = { roughness: f.roughness };
   if (b.transferColor) look.color = f.albedo;
-  if (cls === 'fabric') look.sheen = Math.max(0.2, libraryParams?.sheen ?? 0.6) * 0.5;
+  if (cls === 'fabric') look.sheen = clamp(Math.max(0.35, libraryParams?.sheen ?? 0.75) * 0.75, 0.25, 0.85);
   if (cls === 'painted' || cls === 'ceramic' || cls === 'stone' || cls === 'veneer') {
     const gloss = Math.min(1, f.highlights * 14);
     if (gloss > 0.2) look.clearcoat = Math.min(1, 0.3 + gloss * 0.7);

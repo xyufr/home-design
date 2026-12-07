@@ -9,6 +9,7 @@ import { initUNetFromURL } from 'oidn-webgpu';
 import type { FloorMask } from '../lib/floorMask';
 import { floorDetailMaps } from '../lib/floorMaterials';
 import { ceilingTriangles, overFloor } from './ceiling';
+import { buildFloorPbr } from './floorPbr';
 import { whiteBalanceGain } from './color';
 import { directionFromAngles, LIGHTING, proceduralSky, type LightingPreset } from './environments';
 import type { DeviceProfile } from './device';
@@ -97,7 +98,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   sunIntensity: LIGHTING.day.sunIntensity,
   sunColor: LIGHTING.day.sunColor,
   roomLights: LIGHTING.day.roomLights,
-  roomLightIntensity: 1,
+  roomLightIntensity: 0.45,
   exposure: LIGHTING.day.exposure,
   cutaway: 'lower',
   ground: true,
@@ -105,14 +106,14 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   bounces: 8,
   denoise: true,
   autoExposure: true,
-  exposureComp: 0,
-  whiteBalance: 6500,
+  exposureComp: 0.1,
+  whiteBalance: 6300,
   tint: 0,
-  toneMapping: 'aces',
-  sunSoftness: 2,
+  toneMapping: 'agx',
+  sunSoftness: 2.8,
   ceiling: 'auto',
   material: DEFAULT_ENHANCE,
-  environment: 'sky',
+  environment: 'overcast',
 };
 
 export interface StudioStatus {
@@ -256,9 +257,13 @@ export class RenderEngine {
   private frameClock = performance.now();
   private slowSeconds = 0;
   private stats: StudioStats = { fps: 0, samplesPerSecond: 0, elapsed: 0, triangles: 0, meshes: 0, textures: 0, memory: { scene: 0, buffers: 0, pathTracer: 0 }, downscaled: 0, degraded: null, resets: 0, lastReset: '', exposure: 1, ceiling: false };
-  /** photo mode lights: the sun as a distant disc and a ceiling downlight per room, both area lights (soft shadows, sampled with MIS) */
+  /** photo mode lights: the sun as a distant disc, a ceiling downlight per room, and soft daylight portals at exterior windows */
   private sunDisc = new THREE.RectAreaLight('#ffffff', 1, 1, 1);
   private roomPanels = new THREE.Group();
+  private windowPortals = new THREE.Group();
+  private floorMesh: THREE.Mesh | null = null;
+  private floorOriginal: THREE.Material | null = null;
+  private floorEnhanced: THREE.Material | null = null;
   private ceiling: THREE.Mesh | null = null;
   private ceilingShown = false;
   private mask: FloorMask | null = null;
@@ -313,7 +318,7 @@ export class RenderEngine {
     (this.sunDisc as unknown as { isCircular: boolean }).isCircular = true;
     (this.sunDisc as unknown as { visibleToCameraRays: boolean }).visibleToCameraRays = false;
     this.sunDisc.visible = false;
-    this.scene.add(this.content, this.ground, this.sun, this.sun.target, this.editorLights, this.roomLights, this.roomPanels, this.sunDisc);
+    this.scene.add(this.content, this.ground, this.sun, this.sun.target, this.editorLights, this.roomLights, this.roomPanels, this.windowPortals, this.sunDisc);
   }
 
   async init() {
@@ -349,19 +354,25 @@ export class RenderEngine {
     this.enhanceAbort?.abort();
     if (this.room) this.content.remove(this.room);
     this.disposeOwned();
+    this.floorMesh = null;
+    this.floorOriginal = null;
+    this.floorEnhanced = null;
     const downscaled = this.prepareMaterials(room);
     this.room = room;
     this.furniture = furniture;
     this.content.add(room);
-    await this.enhance(false);
     this.wallHeight = wallHeight;
     this.mask = mask && !mask.fallback ? mask : null;
+    await this.upgradeFloor();
+    await this.enhance(false);
     this.buildCeiling();
     this.placeRoomLights(lights, wallHeight);
+    this.buildWindowPortals(room);
     this.fitSunAndGround();
     applyCutaway(room, this.walls.cut, this.settings.cutaway);
     this.measureScene(downscaled);
     this.pathScene = false;
+    if (this.settings.environment !== 'sky') await this.loadEnvironment(this.settings.environment).catch(() => undefined);
     this.applyLighting(true);
     if (this.settings.mode === 'photo') await this.startPath();
     this.dirty = true;
@@ -396,7 +407,21 @@ export class RenderEngine {
     const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'transmissionMap', 'clearcoatNormalMap'] as const;
     const fix = (m: THREE.Material): THREE.Material => {
       if (m.name === 'glass') {
-        const g = new THREE.MeshPhysicalMaterial({ name: 'glass', color: (m as THREE.MeshPhysicalMaterial).color, transmission: 1, roughness: 0.02, metalness: 0, ior: 1.5, thickness: 0.006 });
+        // clear architectural window glass (avoids the editor's opaque blue tint while keeping realistic Fresnel reflections)
+        const g = new THREE.MeshPhysicalMaterial({
+          name: 'glass',
+          color: new THREE.Color('#f8fbfc'),
+          transmission: 0.98,
+          roughness: 0.015,
+          metalness: 0,
+          ior: 1.5,
+          thickness: 0.003,
+          attenuationColor: new THREE.Color('#ffffff'),
+          attenuationDistance: 10,
+          specularIntensity: 0.5,
+          transparent: false,
+          opacity: 1,
+        });
         this.owned.push(g);
         return g;
       }
@@ -422,9 +447,98 @@ export class RenderEngine {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fix) : fix(mesh.material);
-      if (mesh.name === 'room-floor' && !Array.isArray(mesh.material)) mesh.material = this.floorWithDetail(mesh.material as THREE.MeshStandardMaterial, mesh.userData.floorMaterial);
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (mats.some((m) => m.name === 'glass')) mesh.castShadow = false;
+      if (mesh.name === 'room-floor' && !Array.isArray(mesh.material)) {
+        const orig = this.floorWithDetail(mesh.material as THREE.MeshStandardMaterial, mesh.userData.floorMaterial);
+        mesh.material = orig;
+        this.floorMesh = mesh;
+        this.floorOriginal = orig;
+      }
     });
     return downscaled;
+  }
+
+  /**
+   * Builds a real-world-scale CC0 PBR wood / stone floor material for the
+   * enhanced mode, keeping the procedural floor for Original Material comparison.
+   */
+  private async upgradeFloor() {
+    const mesh = this.floorMesh;
+    const base = this.floorOriginal as THREE.MeshStandardMaterial | null;
+    if (!mesh || !base) return;
+    const pbr = await buildFloorPbr(mesh.userData.floorMaterial, this.device.limits.textureSize);
+    if (!pbr) return;
+    const g = mesh.geometry as THREE.PlaneGeometry;
+    const w = g.parameters?.width ?? (this.mask ? this.mask.cols * this.mask.res : 4);
+    const h = g.parameters?.height ?? (this.mask ? this.mask.rows * this.mask.res : 4);
+    const tile = (t: THREE.Texture) => {
+      const c = t.clone();
+      c.repeat.set(w / pbr.tileSize, h / pbr.tileSize);
+      c.needsUpdate = true;
+      this.ownedTextures.set(c.uuid, c);
+      return c;
+    };
+    const mat = new THREE.MeshPhysicalMaterial({
+      name: 'room-floor-pbr',
+      color: 0xffffff,
+      map: tile(pbr.map),
+      normalMap: tile(pbr.normalMap),
+      normalScale: new THREE.Vector2(pbr.normalScale, pbr.normalScale),
+      roughnessMap: tile(pbr.roughnessMap),
+      roughness: 1,
+      metalness: 0,
+      clearcoat: pbr.clearcoat,
+      clearcoatRoughness: pbr.clearcoatRoughness,
+      alphaMap: base.alphaMap,
+      alphaTest: base.alphaTest,
+    });
+    this.owned.push(mat);
+    this.floorEnhanced = mat;
+    mesh.material = this.settings.material.mode === 'enhanced' ? mat : base;
+  }
+
+  /**
+   * Soft inward-facing daylight portal area lights at every exterior window:
+   * gives the path tracer clean importance-sampled skylight entering the room
+   * (crisp contact shadows and natural GI bounce at 256 spp) while staying
+   * invisible to camera rays so window glass remains crystal clear.
+   */
+  private buildWindowPortals(room: THREE.Object3D) {
+    this.windowPortals.clear();
+    if (!this.mask) return;
+    room.updateMatrixWorld(true);
+    const q = new THREE.Quaternion();
+    const normal = new THREE.Vector3();
+    const centre = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    const box = new THREE.Box3();
+    room.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (mesh.material as THREE.Material)?.name !== 'glass') return;
+      let isWallOpening = false;
+      for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (p.userData.wallId) isWallOpening = true;
+      if (!isWallOpening) return;
+      box.setFromObject(mesh);
+      box.getSize(size);
+      box.getCenter(centre);
+      const w = Math.hypot(size.x, size.z);
+      const h = size.y;
+      if (w < 0.25 || h < 0.25) return;
+      mesh.getWorldQuaternion(q);
+      normal.set(0, 0, 1).applyQuaternion(q).setY(0);
+      if (normal.lengthSq() < 1e-6) return;
+      normal.normalize();
+      const inPlus = overFloor(this.mask!, centre.x + normal.x * 0.25, centre.z + normal.z * 0.25);
+      const inMinus = overFloor(this.mask!, centre.x - normal.x * 0.25, centre.z - normal.z * 0.25);
+      if (inPlus === inMinus) return; // interior glass partition or unenclosed
+      const inward = inPlus ? normal.clone() : normal.clone().negate();
+      const portal = new THREE.RectAreaLight('#edf4ff', 1, Math.max(0.25, w * 0.88), Math.max(0.25, h * 0.88));
+      (portal as unknown as { visibleToCameraRays: boolean }).visibleToCameraRays = false;
+      portal.position.copy(centre).addScaledVector(inward, 0.04);
+      portal.lookAt(centre.x + inward.x, centre.y, centre.z + inward.z);
+      this.windowPortals.add(portal);
+    });
   }
 
   /**
@@ -467,8 +581,8 @@ export class RenderEngine {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    // a matt white ceiling, drawn from both sides so it blocks the sun when shown
-    const m = new THREE.MeshStandardMaterial({ name: 'ceiling', color: '#f3f1ec', roughness: 0.92, side: THREE.DoubleSide });
+    // a warm-white plaster ceiling, drawn from both sides so it blocks direct sky and bounces natural indoor GI
+    const m = new THREE.MeshStandardMaterial({ name: 'ceiling', color: '#f6f4ef', roughness: 0.90, side: THREE.DoubleSide });
     this.ceiling = new THREE.Mesh(g, m);
     this.ceiling.name = 'ceiling';
     this.ceiling.castShadow = true;
@@ -647,8 +761,12 @@ export class RenderEngine {
   private cameraMoved() {
     this.dirty = true;
     const ceiling = this.updateCeiling();
+    if (ceiling) this.syncWindowPortals();
     this.trace('相机', (pt) => {
-      if (ceiling) pt.updateTransforms();
+      if (ceiling) {
+        pt.updateTransforms();
+        pt.updateLights();
+      }
       pt.updateCamera();
     });
   }
@@ -686,7 +804,13 @@ export class RenderEngine {
     if (changed('whiteBalance', 'tint', 'toneMapping', 'exposure', 'exposureComp', 'autoExposure')) this.presentDirty = true;
     if (changed('mode')) this.applyMode();
     if (changed('cutaway') && this.room) this.setCutWalls(this.walls.cut, true);
-    if (changed('ceiling') && this.updateCeiling()) this.trace('天花板', (pt) => pt.updateTransforms());
+    if (changed('ceiling') && this.updateCeiling()) {
+      this.syncWindowPortals();
+      this.trace('天花板', (pt) => {
+        pt.updateTransforms();
+        pt.updateLights();
+      });
+    }
     if (changed('material')) {
       const a = prev.material;
       const b = s.material;
@@ -807,6 +931,7 @@ export class RenderEngine {
       // same flux as the point light: 4π·I = π·L·A for a one-sided Lambertian disc
       l.intensity = (4 * 9 * s.roomLightIntensity * THREE.MathUtils.clamp(l.userData.area / 12, 0.6, 2.2)) / panelArea;
     }
+    this.syncWindowPortals();
 
     if (rebuildSky) {
       // a whole sky takes a moment to build: wait for sliders to settle
@@ -946,10 +1071,30 @@ export class RenderEngine {
     return out;
   }
 
+  private syncWindowPortals() {
+    const s = this.settings;
+    const on = s.mode === 'photo' && this.ceilingShown && s.lighting !== 'night';
+    const base = s.lighting === 'dusk' ? 1.8 : 3.2;
+    const intensity = base * Math.max(0.2, s.envIntensity);
+    const color = s.lighting === 'dusk' ? '#ffd9b3' : '#edf4ff';
+    for (const l of this.windowPortals.children as THREE.RectAreaLight[]) {
+      l.visible = on;
+      l.intensity = intensity;
+      l.color.set(color);
+    }
+  }
+
   /** original ↔ enhanced: swaps materials, no bake */
   private applyMaterialMode() {
+    const enhanced = this.settings.material.mode === 'enhanced';
     this.enhancer.apply(this.settings.material.mode);
-    this.surfaces.apply(this.settings.material.mode === 'enhanced');
+    if (this.floorMesh && this.floorOriginal && this.floorEnhanced) {
+      this.floorMesh.material = enhanced ? this.floorEnhanced : this.floorOriginal;
+    }
+    this.surfaces.apply(enhanced);
+    if (!enhanced && this.floorMesh && this.floorOriginal) {
+      this.floorMesh.material = this.floorOriginal;
+    }
     this.measureScene();
     this.trace('材质切换', (pt) => pt.updateMaterials());
     this.dirty = true;

@@ -80,8 +80,9 @@ type Built = { material: THREE.Material; textures: THREE.Texture[]; strategy: Sl
 
 const TIER_MAX: Record<DeviceTier, number> = { high: 2048, medium: 1024, low: 512 };
 /** target texel size, metres */
-const TEXEL: Record<string, number> = { fabric: 0.002, leather: 0.002, wood: 0.0025, veneer: 0.0025 };
-const TEXEL_OTHER = 0.004;
+const TEXEL: Record<string, number> = { fabric: 0.0015, leather: 0.0018, wood: 0.0022, veneer: 0.0022 };
+const TEXEL_OTHER = 0.0035;
+const SHEEN_WHITE = new THREE.Color(0.95, 0.94, 0.92);
 
 /** nearest power of two */
 const pow2 = (n: number) => 2 ** Math.round(Math.log2(Math.max(1, n)));
@@ -455,8 +456,9 @@ export class MaterialEnhancer {
           const ns = (p.normalScale ?? 0.5) * s.normalStrength * s.strength;
           out.normalScale.set(ns, ns);
           out.roughnessMap = rough;
-          // the original level pulled into the class range (as the bake does), then the offset
-          const level = isSoft(lib) ? THREE.MathUtils.clamp(m.roughness, p.roughness[0], p.roughness[1]) : m.roughness;
+          // pull default flat glTF roughness into the material class's realistic range, then apply offset
+          const pulls = pullsRoughness(lib);
+          const level = pulls ? THREE.MathUtils.clamp(m.roughness, p.roughness[0], p.roughness[1]) : m.roughness;
           const target = THREE.MathUtils.lerp(m.roughness, level + s.roughnessOffset, s.strength);
           out.roughness = THREE.MathUtils.clamp(target, 0.02, 1) / ROUGH_MID;
           out.metalness = p.metalness !== undefined ? THREE.MathUtils.lerp(m.metalness, p.metalness, s.strength) : m.metalness;
@@ -484,11 +486,11 @@ export class MaterialEnhancer {
             strength: s.strength,
             normalStrength: s.normalStrength,
             roughnessOffset: s.roughnessOffset,
-            pullRoughness: soft,
+            pullRoughness: pullsRoughness(lib),
             grain,
             // the IKEA texture already shows grain / veining: use it for relief, add no second pattern
             originalPattern: (lib.class === 'wood' || lib.class === 'veneer' || lib.class === 'stone') ? THREE.MathUtils.clamp((patternCv - 0.05) / 0.1, 0, 1) : 0,
-            bevel: s.bevel ? 0.002 : 0,
+            bevel: s.bevel ? 0.0035 : 0,
             size,
             metalness: p.metalness !== undefined ? p.metalness : null,
           },
@@ -528,14 +530,14 @@ export class MaterialEnhancer {
     return promise;
   }
 
-  private strategyFor(meta: FurnitureMeta, m: THREE.MeshStandardMaterial, meshes: THREE.Mesh[], lib: LibraryMaterial): Built['strategy'] {
+  private strategyFor(_meta: FurnitureMeta, m: THREE.MeshStandardMaterial, meshes: THREE.Mesh[], lib: LibraryMaterial): Built['strategy'] {
     if (lib.class === 'glass') return 'glass';
     const textured = !!(m.map || m.normalMap || m.roughnessMap);
+    // any untextured solid-colour mesh (white IKEA cabinets/chairs, appliances, placeholders)
+    // gets real-world box-projected CC0 PBR micro-texture, normal map and roughness variation
+    if (!textured) return 'tiled';
     const hasUv = meshes.every((x) => !!x.geometry.getAttribute('uv'));
-    // the built-in models and boxes have per-face 0..1 UVs, not a layout in metres
-    const procedural = meta.source === 'appliance' || meta.source === 'placeholder';
-    if (!textured && (procedural || !hasUv)) return 'tiled';
-    if (!hasUv) return 'params';
+    if (!hasUv) return 'tiled';
     const transform = [m.map, m.normalMap, m.roughnessMap].some((t) => t && (t.offset.x || t.offset.y || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation));
     if (transform || (m.transparent && m.opacity < 1) || m.alphaTest > 0) return 'params';
     if (!atlasLayout(meshes)) return 'params';
@@ -547,15 +549,13 @@ export class MaterialEnhancer {
     const p = lib.params;
     const k = s.strength;
     if (p.sheen) {
-      // fabric sheen: soft light at grazing angles in the fibre's own colour; kept
-      // moderate so the cover's colour stays what IKEA made it
-      // (measured on a grey VIMLE: these keep the seat within ~2% of the original brightness)
-      out.sheen = p.sheen * k * 0.3;
-      out.sheenRoughness = p.sheenRoughness ?? 0.5;
+      // fabric sheen: soft grazing micro-fiber halo, lighter & slightly desaturated relative to the cover colour
+      out.sheen = Math.min(1, p.sheen * k * 0.72);
+      out.sheenRoughness = p.sheenRoughness ?? 0.52;
       const c = m.color.clone();
       const st = textureStats(m.map);
       if (st) c.multiply(new THREE.Color(st.mean[0], st.mean[1], st.mean[2]));
-      out.sheenColor.copy(c).multiplyScalar(0.5);
+      out.sheenColor.copy(c).lerp(SHEEN_WHITE, 0.45);
     }
     if (p.clearcoat) {
       out.clearcoat = p.clearcoat * k;
@@ -619,7 +619,9 @@ export class MaterialEnhancer {
 function refTargets(slots: 'main' | 'top' | number[], k: number, slot: SlotInfo, largest: boolean, auto: Classification, lib: LibraryMaterial | undefined): boolean {
   if (Array.isArray(slots)) return slots.includes(k);
   if (slots === 'top') return !!slot.topSlab;
-  const metalSlot = slot.metalness >= 0.5 || /metal|steel|chrome/.test(auto.choice);
+  // a fabric / leather sofa whose raw IKEA atlas carries stray metalness is still a soft main slot
+  const isSoftAuto = /^fabric|^leather/.test(auto.choice);
+  const metalSlot = !isSoftAuto && (slot.metalness >= 0.5 || /metal|steel|chrome/.test(auto.choice));
   const metalRef = lib?.class === 'metal' || lib?.class === 'steel';
   if (metalSlot && !metalRef) return false;
   const glassSlot = slot.transmission > 0.3 || (slot.transparent && slot.opacity < 0.75);
@@ -697,6 +699,8 @@ export function atlasLayout(meshes: THREE.Mesh[]): boolean {
 const COLOR_SCALE = 2;
 
 const isSoft = (lib: LibraryMaterial) => lib.class === 'fabric' || lib.class === 'leather';
+const pullsRoughness = (lib: LibraryMaterial) =>
+  isSoft(lib) || lib.class === 'painted' || lib.class === 'plastic' || lib.class === 'wood' || lib.class === 'veneer' || lib.class === 'ceramic' || lib.class === 'stone';
 const ROUGH_MID = 0.5;
 
 /** the library colour map as light / dark variation (k around 1, linear), on a canvas */

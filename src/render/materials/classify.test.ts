@@ -51,4 +51,23 @@ describe('material classification', () => {
     expect(choiceOf({ choice: 'wood_oak', confidence: 'low', reason: '' }, undefined)).toBe('original');
     expect(choiceOf({ choice: 'wood_oak', confidence: 'high', reason: '' }, 'original')).toBe('original');
   });
+
+  it('applies enhanced painted PBR materials to white IKEA furniture and secondary slots', () => {
+    const stool = classifyItem(ikea('INGOLF', 'bar stool', 'white'));
+    expect(stool.choice).toBe('painted_matte');
+    expect(applies(stool)).toBe(true);
+
+    const bed = classifyItem(ikea('HEMNES', 'bed frame', 'white'));
+    expect(bed.choice).toBe('painted_matte');
+    expect(applies(bed)).toBe(true);
+
+    const cabinet = ikea('BILLY', 'bookcase', 'white');
+    const secondary = classifySlot(cabinet, slot({ color: [0.92, 0.92, 0.9], areaShare: 0.25, slots: 3 }));
+    expect(secondary.choice).toBe('painted_matte');
+    expect(applies(secondary)).toBe(true);
+
+    const gloss = classifyItem(ikea('METOD', 'wall cabinet', 'high-gloss white'));
+    expect(gloss.choice).toBe('painted_gloss');
+    expect(applies(gloss)).toBe(true);
+  });
 });

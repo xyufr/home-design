@@ -33,26 +33,26 @@ export interface Lighting {
 export const LIGHTING: Record<LightingPreset, Lighting> = {
   day: {
     label: '白天',
-    sky: { zenith: [0.18, 0.36, 0.85], horizon: [0.8, 0.88, 1.0], ground: [0.16, 0.15, 0.13], gradient: 0.45, glow: [1.6, 1.4, 1.1], glowWidth: 0.08 },
-    sunAzimuth: 35,
-    sunElevation: 55,
-    sunIntensity: 3,
-    sunColor: '#fff4e5',
-    envIntensity: 1,
+    sky: { zenith: [0.22, 0.42, 0.88], horizon: [0.85, 0.91, 1.0], ground: [0.22, 0.21, 0.19], gradient: 0.42, glow: [1.8, 1.55, 1.2], glowWidth: 0.09 },
+    sunAzimuth: 42,
+    sunElevation: 48,
+    sunIntensity: 2.6,
+    sunColor: '#fff6ea',
+    envIntensity: 1.05,
     exposure: 1,
-    exposureKey: 0.18,
+    exposureKey: 0.20,
     roomLights: false,
   },
   dusk: {
     label: '黄昏',
     sky: { zenith: [0.12, 0.18, 0.42], horizon: [1.3, 0.62, 0.32], ground: [0.12, 0.09, 0.08], gradient: 0.3, glow: [3.0, 1.4, 0.6], glowWidth: 0.12 },
     sunAzimuth: 250,
-    sunElevation: 8,
+    sunElevation: 10,
     sunIntensity: 2.2,
     sunColor: '#ffb070',
     envIntensity: 0.9,
     exposure: 1.15,
-    exposureKey: 0.12,
+    exposureKey: 0.13,
     roomLights: true,
   },
   night: {
@@ -67,6 +67,87 @@ export const LIGHTING: Record<LightingPreset, Lighting> = {
     exposure: 1.4,
     exposureKey: 0.06,
     roomLights: true,
+  },
+};
+
+/**
+ * Independent lighting profiles for the two main architectural render modes:
+ *  - iso:      open-top isometric floorplan (even daylight, soft grounding shadows, no ceiling)
+ *  - interior: eye-level IKEA-style interior photography (real ceiling, natural daylight streaming
+ *              through windows + soft indirect bounce + subtle warm interior fill)
+ */
+export type LightingProfile = 'iso' | 'interior';
+
+export interface SceneLightingProfile {
+  id: LightingProfile;
+  label: string;
+  description: string;
+  lighting: LightingPreset;
+  environment: string;
+  envIntensity: number;
+  sun: boolean;
+  sunAzimuth: number;
+  sunElevation: number;
+  sunIntensity: number;
+  sunColor: string;
+  sunSoftness: number;
+  roomLights: boolean;
+  roomLightIntensity: number;
+  cutaway: 'lower' | 'hide' | 'none';
+  ceiling: 'auto' | 'show' | 'hide';
+  toneMapping: 'aces' | 'agx' | 'neutral';
+  autoExposure: boolean;
+  exposureComp: number;
+  whiteBalance: number;
+  tint: number;
+}
+
+export const SCENE_LIGHTING_PROFILES: Record<LightingProfile, SceneLightingProfile> = {
+  iso: {
+    id: 'iso',
+    label: '等距户型',
+    description: '开放顶面柔和自然天光与清晰接触阴影，适合全局俯瞰户型展示',
+    lighting: 'day',
+    environment: 'overcast',
+    envIntensity: 1.05,
+    sun: true,
+    sunAzimuth: 42,
+    sunElevation: 48,
+    sunIntensity: 2.5,
+    sunColor: '#fff6ea',
+    sunSoftness: 2.8,
+    roomLights: false,
+    roomLightIntensity: 0.4,
+    cutaway: 'lower',
+    ceiling: 'hide',
+    toneMapping: 'agx',
+    autoExposure: true,
+    exposureComp: 0.1,
+    whiteBalance: 6300,
+    tint: 0,
+  },
+  interior: {
+    id: 'interior',
+    label: '室内摄影',
+    description: '真实天花板 + 窗户自然采光 + 柔和漫反射与微弱暖色补光（IKEA 室内目录质感）',
+    lighting: 'day',
+    environment: 'overcast',
+    envIntensity: 1.45,
+    sun: true,
+    sunAzimuth: 35,
+    sunElevation: 28,
+    sunIntensity: 4.0,
+    sunColor: '#fff5e6',
+    sunSoftness: 3.4,
+    roomLights: true,
+    roomLightIntensity: 0.45,
+    cutaway: 'none',
+    ceiling: 'show',
+    toneMapping: 'agx',
+    autoExposure: true,
+    exposureComp: 0.15,
+    whiteBalance: 6100,
+    tint: 0,
   },
 };
 

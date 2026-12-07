@@ -156,10 +156,17 @@ export function classifyItem(item: ItemInfo): Classification {
   if (has(type, /sink|basin|wash-basin|toilet|bath/)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: '类型：卫浴陶瓷' };
   if (has(type, /mirror/)) return { choice: 'metal_chrome', confidence: 'medium', reason: '类型：镜子' };
   const plain = colourOnly(variant);
-  if (plain && has(type, /cabinet|tv bench|tv unit|media|chest|drawer|wardrobe|bookcase|shelf|shelving|sideboard|dresser|nightstand|bedside|desk|table|door|front|storage|bench|console|hutch/)) {
-    return { choice: 'painted_matte', confidence: 'medium', reason: '类型：板式家具（纯色）' };
+  if (plain && has(type, /cabinet|tv bench|tv unit|media|chest|drawer|wardrobe|bookcase|shelf|shelving|sideboard|dresser|nightstand|bedside|desk|table|door|front|storage|bench|console|hutch|bed\b|bunk|crib|cot|kitchen|island|trolley|cart|rack|stand|locker|frame|combination|vitrine|closet|pantry|credenza|display|unit/)) {
+    return { choice: 'painted_matte', confidence: 'medium', reason: '类型：烤漆 / 板式家具' };
   }
-  if (plain && has(type, /chair|stool/) && !has(type, /arm|easy/)) return { choice: 'plastic_matte', confidence: 'low', reason: '类型：椅凳（材质不明）' };
+  if (plain && has(type, /chair|stool/) && !has(type, /arm|easy/)) {
+    // plain white / painted dining chairs and bar stools get satin-matte painted finish
+    return { choice: 'painted_matte', confidence: 'medium', reason: '类型：纯色烤漆椅凳' };
+  }
+  // fallback for unrecognised plain-colour IKEA furniture (keeps colour, adds subtle painted micro-surface)
+  if (plain && variant.length > 0 && item.source === 'ikea') {
+    return { choice: 'painted_matte', confidence: 'medium', reason: '变体：纯色饰面' };
+  }
   return { choice: 'original', confidence: 'low', reason: '无法可靠识别' };
 }
 
@@ -169,7 +176,7 @@ function classifyAppliance(kind: string, all: string): Classification {
   if (/toilet|bathtub|vanity/.test(k)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: '卫浴陶瓷' };
   if (/barcounter/.test(k)) return { choice: 'stone_granite', confidence: 'medium', reason: '吧台台面' };
   if (/cabinet|wardrobe|shelves|halltree/.test(k)) return { choice: /birch|wood|oak|pine/.test(all) ? woodKind(all, false) : 'painted_matte', confidence: 'medium', reason: '内置柜体' };
-  if (/tv|robot|ac|radiator|cooktop|waterheater/.test(k)) return { choice: 'plastic_gloss', confidence: 'low', reason: '电器外壳' };
+  if (/tv|robot|ac|radiator|cooktop|waterheater/.test(k)) return { choice: /radiator|ac|waterheater/.test(k) ? 'painted_matte' : 'plastic_gloss', confidence: 'medium', reason: '电器外壳' };
   return { choice: 'original', confidence: 'low', reason: '无法可靠识别' };
 }
 
@@ -224,7 +231,11 @@ export function classifySlot(item: ItemInfo, slot: SlotInfo, whole: Classificati
   const brown = c.h >= 15 && c.h <= 50 && c.s > 0.25 && c.v > 0.15 && c.v < 0.85;
   if (brown) return { choice: woodKind(c.v < 0.35 ? 'dark' : c.v > 0.6 ? 'light' : '', false), confidence: soft ? 'medium' : 'low', reason: '木色附属部件（腿、框）' };
   if (soft) return { choice: 'original', confidence: 'low', reason: '附属部件，保留原样' };
-  return whole.confidence === 'high' ? { ...whole, confidence: 'medium' } : { choice: 'original', confidence: 'low', reason: '附属部件，保留原样' };
+  // secondary painted / wood / veneer parts of a recognised piece inherit its finish
+  if (whole.confidence === 'high' || (whole.confidence === 'medium' && /^painted|^wood|^veneer|^plastic|^stone|^ceramic/.test(whole.choice))) {
+    return { ...whole, confidence: 'medium' };
+  }
+  return { choice: 'original', confidence: 'low', reason: '附属部件，保留原样' };
 }
 
 /**

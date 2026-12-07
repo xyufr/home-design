@@ -104,6 +104,6 @@ export const DEFAULT_ENHANCE: EnhanceSettings = {
   strength: 1,
   normalStrength: 1,
   roughnessOffset: 0,
-  bevel: false,
+  bevel: true,
   textureSize: 'auto',
 };
