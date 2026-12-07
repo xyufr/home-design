@@ -1011,6 +1011,7 @@ function segmentsFromMap(map: Uint8Array, segs: { label: string; region: string 
 
 function progressText(what: string, p: Progress) {
   if (p.status === 'running') return `${what}：推理中…`;
+  if (p.status === 'fallback') return `${what}：WebGPU 不可用（显存被渲染占用），改用 WASM 重试…`;
   if (p.progress != null && p.file) return `${what}：下载模型 ${p.file.split('/').pop()} ${Math.round(p.progress)}%`;
   return `${what}：载入模型…`;
 }

@@ -29,11 +29,21 @@ function transformers(): Promise<typeof Transformers> {
   return lib;
 }
 
-type Seg = Awaited<ReturnType<typeof loadSeg>>;
-const segs = new Map<string, Promise<Seg>>();
-let clip: Promise<Awaited<ReturnType<typeof loadClip>>> | null = null;
+type Pipe = ((...args: unknown[]) => Promise<unknown>) & { dispose?: () => Promise<void> };
+type Loaded = { run: Pipe; device: 'webgpu' | 'wasm' };
+
+const segs = new Map<string, Promise<Loaded>>();
+let clip: Promise<Loaded> | null = null;
+
+/**
+ * Set once WebGPU has failed in this worker, e.g. "[Device] is lost" while
+ * Render Studio's path tracer holds most of the GPU: from then on every
+ * model runs on WASM, which is slower but always works.
+ */
+let gpuFailed = false;
 
 async function hasWebGpu() {
+  if (gpuFailed) return false;
   try {
     const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
     return !!gpu && !!(await gpu.requestAdapter());
@@ -48,22 +58,61 @@ function progress(id: number) {
   };
 }
 
-async function loadSeg(model: string, id: number) {
+/** a pipeline on WebGPU when the browser has it, else (or when WebGPU fails to build it) on WASM */
+async function load(task: 'image-segmentation' | 'zero-shot-image-classification', model: string, id: number): Promise<Loaded> {
   const { pipeline } = await transformers();
-  const gpu = await hasWebGpu();
+  // segmentation stays full precision on WASM: the 8-bit DETR misses most objects (and fp32 is the file WebGPU already cached)
+  const wasmType = task === 'image-segmentation' ? 'fp32' : 'q8';
+  const wasm = async (): Promise<Loaded> => ({ run: (await pipeline(task, model, { device: 'wasm', dtype: wasmType, progress_callback: progress(id) })) as unknown as Pipe, device: 'wasm' });
+  if (!(await hasWebGpu())) return wasm();
   try {
-    return { run: await pipeline('image-segmentation', model, { device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'fp32' : 'q8', progress_callback: progress(id) }), device: gpu ? 'webgpu' : 'wasm' };
-  } catch (e) {
-    if (!gpu) throw e;
-    // some operators have no WebGPU kernel: WASM always works
-    return { run: await pipeline('image-segmentation', model, { device: 'wasm', dtype: 'q8', progress_callback: progress(id) }), device: 'wasm' };
+    return { run: (await pipeline(task, model, { device: 'webgpu', dtype: 'fp32', progress_callback: progress(id) })) as unknown as Pipe, device: 'webgpu' };
+  } catch {
+    // some operators have no WebGPU kernel
+    gpuFailed = true;
+    return wasm();
   }
 }
 
-async function loadClip(id: number) {
-  const { pipeline } = await transformers();
-  const gpu = await hasWebGpu();
-  return pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', { device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'fp32' : 'q8', progress_callback: progress(id) });
+/**
+ * Runs a cached pipeline. If it fails on WebGPU (the device can be lost in
+ * the middle of a run), the pipeline is dropped, rebuilt on WASM and run again.
+ */
+async function runWith(get: () => Promise<Loaded>, drop: () => void, id: number, args: unknown[]): Promise<{ out: unknown; device: string }> {
+  const loaded = await get();
+  try {
+    return { out: await loaded.run(...args), device: loaded.device };
+  } catch (e) {
+    if (loaded.device !== 'webgpu') throw e;
+    gpuFailed = true;
+    drop();
+    try {
+      void loaded.run.dispose?.().catch(() => undefined);
+    } catch {
+      /* the lost device cannot free anything */
+    }
+    postMessage({ type: 'progress', id, status: 'fallback', file: '', progress: null });
+    const again = await get();
+    return { out: await again.run(...args), device: again.device };
+  }
+}
+
+function segPipe(model: string, id: number) {
+  let p = segs.get(model);
+  if (!p) {
+    p = load('image-segmentation', model, id);
+    segs.set(model, p);
+    p.catch(() => segs.delete(model));
+  }
+  return p;
+}
+
+function clipPipe(id: number) {
+  if (!clip) {
+    clip = load('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', id);
+    clip.catch(() => (clip = null));
+  }
+  return clip;
 }
 
 interface PixelsMsg {
@@ -76,18 +125,14 @@ self.onmessage = async (e: MessageEvent) => {
   const msg = e.data as { type: 'segment'; id: number; model: string; pixels: PixelsMsg } | { type: 'classify'; id: number; pixels: PixelsMsg; labels: string[] };
   try {
     if (msg.type === 'segment') {
-      let p = segs.get(msg.model);
-      if (!p) {
-        p = loadSeg(msg.model, msg.id);
-        segs.set(msg.model, p);
-        p.catch(() => segs.delete(msg.model));
-      }
-      const { run, device } = await p;
+      await segPipe(msg.model, msg.id);
       const { RawImage } = await transformers();
       postMessage({ type: 'progress', id: msg.id, status: 'running', file: '', progress: null });
       const t0 = performance.now();
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
-      const out = (await run(img)) as unknown as { label: string | null; score: number | null; mask: Transformers.RawImage }[];
+      const res = await runWith(() => segPipe(msg.model, msg.id), () => segs.delete(msg.model), msg.id, [img]);
+      const device = res.device;
+      const out = res.out as { label: string | null; score: number | null; mask: Transformers.RawImage }[];
       const segments = out.map((s) => {
         // masks come at the input size, one channel
         const m = s.mask;
@@ -98,11 +143,11 @@ self.onmessage = async (e: MessageEvent) => {
       });
       postMessage({ type: 'result', id: msg.id, segments, device, ms: performance.now() - t0 }, { transfer: segments.map((s) => s.mask.buffer) });
     } else {
-      clip ??= loadClip(msg.id);
-      const run = await clip;
+      await clipPipe(msg.id);
       const { RawImage } = await transformers();
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
-      const out = (await run(img, msg.labels, { hypothesis_template: 'a close-up photo of {}' })) as { label: string; score: number }[];
+      const res = await runWith(() => clipPipe(msg.id), () => (clip = null), msg.id, [img, msg.labels, { hypothesis_template: 'a close-up photo of {}' }]);
+      const out = res.out as { label: string; score: number }[];
       postMessage({ type: 'result', id: msg.id, scores: out });
     }
   } catch (err) {
