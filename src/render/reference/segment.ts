@@ -67,7 +67,10 @@ export function regionOfLabel(label: string): RegionLabel | null {
 
 let worker: Worker | null = null;
 let seq = 0;
-const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (p: Progress) => void }>();
+/** set once WebGPU has failed: later workers run every model on WASM */
+let wasmOnly = false;
+type Waiter = { resolve: (v: unknown) => void; reject: (e: Error & { gpuLost?: boolean }) => void; onProgress?: (p: Progress) => void };
+const waiting = new Map<number, Waiter>();
 
 export interface Progress {
   status: string;
@@ -78,14 +81,15 @@ export interface Progress {
 function getWorker() {
   if (!worker) {
     worker = new Worker(new URL('./segment.worker.ts', import.meta.url), { type: 'module' });
+    worker.postMessage({ type: 'config', wasmOnly });
     worker.onmessage = (e) => {
-      const m = e.data as { type: string; id: number; message?: string } & Progress;
+      const m = e.data as { type: string; id: number; message?: string; gpuLost?: boolean } & Progress;
       const w = waiting.get(m.id);
       if (!w) return;
       if (m.type === 'progress') w.onProgress?.(m);
       else if (m.type === 'error') {
         waiting.delete(m.id);
-        w.reject(new Error(m.message));
+        w.reject(Object.assign(new Error(m.message), { gpuLost: !!m.gpuLost }));
       } else {
         waiting.delete(m.id);
         w.resolve(m);
@@ -100,12 +104,34 @@ function getWorker() {
   return worker;
 }
 
-function call<T>(msg: Record<string, unknown>, transfer: Transferable[], onProgress?: (p: Progress) => void): Promise<T> {
+function send<T>(msg: Record<string, unknown>, transfer: Transferable[], onProgress?: (p: Progress) => void): Promise<T> {
   const id = ++seq;
   return new Promise<T>((resolve, reject) => {
     waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, onProgress });
     getWorker().postMessage({ ...msg, id }, transfer);
   });
+}
+
+/**
+ * A request to the AI worker. If its WebGPU device is lost, the worker's ONNX
+ * Runtime cannot run anything again, so it is replaced by a fresh worker that
+ * only uses WASM, and the request is sent again.
+ */
+async function call<T>(msg: Record<string, unknown>, transfer: Transferable[], onProgress?: (p: Progress) => void): Promise<T> {
+  // the transferred pixels leave this thread: keep a copy for a second try
+  const again = wasmOnly ? null : structuredClone(msg);
+  try {
+    return await send<T>(msg, transfer, onProgress);
+  } catch (e) {
+    if (!(e as { gpuLost?: boolean }).gpuLost || !again) throw e;
+    wasmOnly = true;
+    worker?.terminate();
+    worker = null;
+    for (const w of waiting.values()) w.reject(new Error('WebGPU 设备丢失，请重试'));
+    waiting.clear();
+    onProgress?.({ status: 'fallback', file: '', progress: null });
+    return send<T>(again, [], onProgress);
+  }
 }
 
 /** scales pixels so the longest side is at most `max` */

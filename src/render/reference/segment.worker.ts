@@ -74,26 +74,23 @@ async function load(task: 'image-segmentation' | 'zero-shot-image-classification
   }
 }
 
+/** raised when a WebGPU run fails: the page restarts the worker on WASM and sends the request again */
+class GpuLost extends Error {}
+
 /**
- * Runs a cached pipeline. If it fails on WebGPU (the device can be lost in
- * the middle of a run), the pipeline is dropped, rebuilt on WASM and run again.
+ * Runs a cached pipeline. A failure on WebGPU (the device can be lost in the
+ * middle of a run, e.g. "[Device] is lost" while the path tracer holds the
+ * GPU) leaves ONNX Runtime unusable in this worker, WASM sessions included,
+ * so it is reported as GpuLost and the page starts a fresh, WASM-only worker.
  */
-async function runWith(get: () => Promise<Loaded>, drop: () => void, id: number, args: unknown[]): Promise<{ out: unknown; device: string }> {
+async function runWith(get: () => Promise<Loaded>, args: unknown[]): Promise<{ out: unknown; device: string }> {
   const loaded = await get();
   try {
     return { out: await loaded.run(...args), device: loaded.device };
   } catch (e) {
     if (loaded.device !== 'webgpu') throw e;
     gpuFailed = true;
-    drop();
-    try {
-      void loaded.run.dispose?.().catch(() => undefined);
-    } catch {
-      /* the lost device cannot free anything */
-    }
-    postMessage({ type: 'progress', id, status: 'fallback', file: '', progress: null });
-    const again = await get();
-    return { out: await again.run(...args), device: again.device };
+    throw new GpuLost(String((e as Error)?.message ?? e));
   }
 }
 
@@ -122,6 +119,11 @@ interface PixelsMsg {
 }
 
 self.onmessage = async (e: MessageEvent) => {
+  // sent by the page before any request: a worker started after a lost GPU stays on WASM
+  if ((e.data as { type?: string }).type === 'config') {
+    gpuFailed = !!(e.data as { wasmOnly?: boolean }).wasmOnly;
+    return;
+  }
   const msg = e.data as { type: 'segment'; id: number; model: string; pixels: PixelsMsg } | { type: 'classify'; id: number; pixels: PixelsMsg; labels: string[] };
   try {
     if (msg.type === 'segment') {
@@ -130,7 +132,7 @@ self.onmessage = async (e: MessageEvent) => {
       postMessage({ type: 'progress', id: msg.id, status: 'running', file: '', progress: null });
       const t0 = performance.now();
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
-      const res = await runWith(() => segPipe(msg.model, msg.id), () => segs.delete(msg.model), msg.id, [img]);
+      const res = await runWith(() => segPipe(msg.model, msg.id), [img]);
       const device = res.device;
       const out = res.out as { label: string | null; score: number | null; mask: Transformers.RawImage }[];
       const segments = out.map((s) => {
@@ -146,11 +148,11 @@ self.onmessage = async (e: MessageEvent) => {
       await clipPipe(msg.id);
       const { RawImage } = await transformers();
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
-      const res = await runWith(() => clipPipe(msg.id), () => (clip = null), msg.id, [img, msg.labels, { hypothesis_template: 'a close-up photo of {}' }]);
+      const res = await runWith(() => clipPipe(msg.id), [img, msg.labels, { hypothesis_template: 'a close-up photo of {}' }]);
       const out = res.out as { label: string; score: number }[];
       postMessage({ type: 'result', id: msg.id, scores: out });
     }
   } catch (err) {
-    postMessage({ type: 'error', id: msg.id, message: String((err as Error)?.message ?? err) });
+    postMessage({ type: 'error', id: msg.id, message: String((err as Error)?.message ?? err), gpuLost: err instanceof GpuLost });
   }
 };
