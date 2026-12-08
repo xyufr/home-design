@@ -93,7 +93,7 @@ interface SceneState {
   addFurniture: (f: Omit<FurnitureItem, 'id'>) => string;
   /** several items in one undo step; returns their ids */
   addFurnitureBatch: (list: Omit<FurnitureItem, 'id'>[]) => string[];
-  updateFurniture: (id: string, p: Partial<FurnitureItem>, opts?: { history?: boolean }) => void;
+  updateFurniture: (id: string, p: Partial<FurnitureItem>, opts?: { history?: boolean; ignoreLock?: boolean }) => void;
   /** drag with grid/wall snapping and collision rules applied */
   dragFurniture: (id: string, pos: Vec2) => void;
   rotateFurniture: (id: string, delta: number) => void;
@@ -301,7 +301,7 @@ export const useScene = create<SceneState>((set, get) => {
       const f = scene.furniture.find((x) => x.id === id);
       if (!f) return;
       let patch = p;
-      if (p.position || p.rotation != null) {
+      if (!opts?.ignoreLock && (p.position || p.rotation != null)) {
         const moving = (p.position && (p.position.x !== f.position.x || p.position.y !== f.position.y)) || (p.rotation != null && p.rotation !== f.rotation);
         if (moving && (inLockedRoom(scene, f.position) || (p.position && inLockedRoom(scene, p.position)))) {
           const { position: _p, rotation: _r, ...rest } = p;

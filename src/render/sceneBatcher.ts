@@ -265,7 +265,9 @@ export class SceneBatcher {
       mergedMesh.receiveShadow = first.receiveShadow;
       mergedMesh.userData = {
         perfKind: compatible[0].perfKind,
-        furnitureId: compatible[0].owner.furnitureId,
+        // Use batchFurnitureId (not furnitureId) so RenderEngine.moveFurniture()
+        // only moves the parent furnGroup instead of double-transforming this child.
+        batchFurnitureId: compatible[0].owner.furnitureId,
         isStudioBatch: true,
       };
       furnGroup.add(mergedMesh);
@@ -390,7 +392,11 @@ export class SceneBatcher {
         b.mesh.setMatrixAt(i, _relMatrix);
         dirty = true;
       }
-      if (dirty) b.mesh.instanceMatrix.needsUpdate = true;
+      if (dirty) {
+        b.mesh.instanceMatrix.needsUpdate = true;
+        b.mesh.boundingSphere = null;
+        b.mesh.boundingBox = null;
+      }
     }
   }
 
@@ -415,7 +421,11 @@ export class SceneBatcher {
         }
         dirty = true;
       }
-      if (dirty) b.mesh.instanceMatrix.needsUpdate = true;
+      if (dirty) {
+        b.mesh.instanceMatrix.needsUpdate = true;
+        b.mesh.boundingSphere = null;
+        b.mesh.boundingBox = null;
+      }
     }
 
     // Rebuild static wall batches if enabled (very fast: ~10–30 walls)
@@ -469,6 +479,7 @@ export class SceneBatcher {
 
   /** Resolves a raycast hit on a batched mesh back to its logical owner (`furnitureId` or `wallId`). */
   resolveHit(hit: THREE.Intersection): { furnitureId?: string; wallId?: string } | null {
+    if (!hit.object.visible) return null;
     const ud = hit.object.userData;
     if (!ud?.isStudioBatch) return null;
     if (typeof hit.instanceId === 'number' && Array.isArray(ud.instanceOwners)) {
@@ -478,6 +489,7 @@ export class SceneBatcher {
       if (owner.wallId) return { wallId: owner.wallId };
       return null;
     }
+    if (typeof ud.batchFurnitureId === 'string') return { furnitureId: ud.batchFurnitureId };
     if (typeof ud.furnitureId === 'string') return { furnitureId: ud.furnitureId };
     if (typeof hit.faceIndex === 'number' && Array.isArray(ud.wallFaceRanges)) {
       const ranges = ud.wallFaceRanges as WallFaceRange[];

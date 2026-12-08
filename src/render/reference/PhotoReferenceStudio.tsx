@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kv } from '../../lib/db';
-import { normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
+import { fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
@@ -638,7 +638,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setPlacing(null);
         return;
       }
-      st.updateFurniture(placing.id, { position: res.position, rotation: res.rotation, elevation: res.elevation });
+      st.updateFurniture(placing.id, { position: res.position, rotation: res.rotation, elevation: res.elevation }, { ignoreLock: true });
       setPicked(placing.displayName);
     }
     const msg =
@@ -674,7 +674,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const nextPos = patch.position ?? item.position;
     const nextElev = patch.elevation ?? item.elevation;
     const nextRot = patch.rotation ?? item.rotation;
-    useScene.getState().updateFurniture(item.id, patch, { history: recordHistory });
+    useScene.getState().updateFurniture(item.id, patch, { history: recordHistory, ignoreLock: true });
     if (engine) {
       const moved = engine.moveFurniture(item.id, nextPos.x, nextElev, nextPos.y, nextRot);
       if (moved) {
@@ -816,20 +816,25 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           return;
         }
       }
-      const hit = engine.pickAt(ndcX, ndcY);
-      if (hit?.kind === 'furniture' && hit.id === selectedEditableItem.id) {
-        const p = engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, selectedEditableItem.elevation, 0]);
+      const bodyGrab = gHit?.handle === 'body';
+      const hit = bodyGrab ? null : engine.pickAt(ndcX, ndcY);
+      if (bodyGrab || (hit?.kind === 'furniture' && hit.id === selectedEditableItem.id)) {
+        const dragY = gHit?.handle === 'body' ? gHit.point.y : selectedEditableItem.elevation;
+        const p =
+          engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, dragY, 0]) ??
+          engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, selectedEditableItem.elevation, 0]);
         if (p) {
           liveNavRef.current = {
             mode: 'move',
             itemId: selectedEditableItem.id,
-            elev: selectedEditableItem.elevation,
+            elev: p.y,
             dx: selectedEditableItem.position.x - p.x,
             dz: selectedEditableItem.position.y - p.z,
             startX: e.clientX,
             startY: e.clientY,
             moved: false,
           };
+          setGizmoHover('body');
           return;
         }
       }
@@ -869,7 +874,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       const normR = normaliseAngle(r);
       const cur = useScene.getState().scene.furniture.find((x) => x.id === nav.itemId);
       if (!cur) return;
-      useScene.getState().updateFurniture(nav.itemId, { rotation: normR }, { history: false });
+      useScene.getState().updateFurniture(nav.itemId, { rotation: normR }, { history: false, ignoreLock: true });
       engine.moveFurniture(nav.itemId, cur.position.x, cur.elevation, cur.position.y, normR);
       const dims = gizmoDimsOf(cur);
       engine.setSelectionGizmo({ id: cur.id, position: cur.position, rotation: normR, elevation: cur.elevation, dims, active: 'rotate' });
@@ -910,7 +915,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       if (!nav.moved) return;
       const p = engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, nav.elev, 0]);
       if (!p) return;
-      useScene.getState().dragFurniture(nav.itemId, { x: p.x + nav.dx, y: p.z + nav.dz });
+      const st = useScene.getState();
+      const prev = st.scene.furniture.find((x) => x.id === nav.itemId);
+      if (!prev) return;
+      const snapped = snapFurniture({ ...prev, position: { x: p.x + nav.dx, y: p.z + nav.dz } }, st.scene);
+      const fitted = fitInsideWalls(snapped, st.scene, prev.position) ?? snapped;
+      st.updateFurniture(nav.itemId, { position: fitted.position, rotation: fitted.rotation }, { history: false, ignoreLock: true });
       const cur = useScene.getState().scene.furniture.find((x) => x.id === nav.itemId);
       if (!cur) return;
       engine.moveFurniture(nav.itemId, cur.position.x, cur.elevation, cur.position.y, cur.rotation);

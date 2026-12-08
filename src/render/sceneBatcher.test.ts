@@ -92,4 +92,78 @@ describe('SceneBatcher', () => {
     batcher.dispose();
     wallMat.dispose();
   });
+
+  it('invalidates InstancedMesh boundingSphere on syncFurniture so raycasting finds moved/elevated items', () => {
+    const room = new THREE.Group();
+    const sharedGeo = new THREE.BoxGeometry(0.4, 0.8, 0.4);
+    const sharedMat = new THREE.MeshStandardMaterial({ color: '#4d7c4d' });
+
+    const plants: THREE.Group[] = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group();
+      g.userData = { furnitureId: `plant-${i}`, perfKind: 'furniture' };
+      g.position.set(i * 2, 0.4, 0);
+      g.add(new THREE.Mesh(sharedGeo, sharedMat));
+      room.add(g);
+      plants.push(g);
+    }
+
+    const batcher = new SceneBatcher();
+    batcher.build(room);
+
+    // Prime InstancedMesh.boundingSphere via an initial raycast at elevation 0.4
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 0.4, 3), new THREE.Vector3(0, 0, -1));
+    room.updateMatrixWorld(true);
+    const initialHit = ray.intersectObjects(room.children, true).find((h) => h.object.visible);
+    expect(initialHit).toBeDefined();
+    expect(batcher.resolveHit(initialHit!)).toEqual({ furnitureId: 'plant-0' });
+
+    // Elevate and move plant-0 far outside its initial bounding sphere
+    plants[0].position.set(0, 1.6, 0);
+    batcher.syncFurniture('plant-0');
+    room.updateMatrixWorld(true);
+
+    // Raycast at the new elevated position must hit plant-0's InstancedMesh
+    const highRay = new THREE.Raycaster(new THREE.Vector3(0, 1.6, 3), new THREE.Vector3(0, 0, -1));
+    const highHit = highRay.intersectObjects(room.children, true).find((h) => h.object.visible);
+    expect(highHit).toBeDefined();
+    expect(batcher.resolveHit(highHit!)).toEqual({ furnitureId: 'plant-0' });
+
+    batcher.dispose();
+    sharedGeo.dispose();
+    sharedMat.dispose();
+  });
+
+  it('keeps merged furniture sub-meshes free of userData.furnitureId so moving parent group does not double-transform', () => {
+    const room = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: '#6b8e23' });
+
+    const plant = new THREE.Group();
+    plant.userData = { furnitureId: 'plant-unique', perfKind: 'furniture' };
+    plant.position.set(1, 0, 2);
+    const leaf1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.05), mat);
+    leaf1.position.set(-0.05, 0.25, 0);
+    const leaf2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.05), mat);
+    leaf2.position.set(0.05, 0.3, 0);
+    plant.add(leaf1, leaf2);
+    room.add(plant);
+
+    const batcher = new SceneBatcher();
+    batcher.build(room);
+
+    // Only the parent group should carry userData.furnitureId; merged child uses batchFurnitureId
+    const taggedNodes: THREE.Object3D[] = [];
+    room.traverse((o) => {
+      if (o.userData.furnitureId === 'plant-unique') taggedNodes.push(o);
+    });
+    expect(taggedNodes).toEqual([plant]);
+
+    const mergedChild = plant.children.find((c) => c.userData.isStudioBatch) as THREE.Mesh | undefined;
+    expect(mergedChild).toBeDefined();
+    expect(mergedChild!.userData.furnitureId).toBeUndefined();
+    expect(batcher.resolveHit({ object: mergedChild! } as unknown as THREE.Intersection)).toEqual({ furnitureId: 'plant-unique' });
+
+    batcher.dispose();
+    mat.dispose();
+  });
 });

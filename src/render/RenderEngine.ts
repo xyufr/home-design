@@ -1163,6 +1163,14 @@ export class RenderEngine {
         addBar(thick, bh, thick, sx, bh / 2, sz);
       }
     }
+    // Invisible grab volume inside the blue selection box so sparse items (plants, chairs) are easy to drag
+    if (spec.handles !== false) {
+      const bodyHitMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+      const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bodyHitMat);
+      bodyHit.position.set(0, bh / 2, 0);
+      bodyHit.userData.gizmoHandle = 'body';
+      root.add(bodyHit);
+    }
 
     // 2. Floor rotation ring + camera-facing circular rotate icon sprite
     const ringGroup = new THREE.Group();
@@ -1308,8 +1316,8 @@ export class RenderEngine {
     return tex;
   }
 
-  /** Raycasts only the preview selection gizmo handles (rotate ring/icon or vertical height arrow). */
-  pickGizmoAt(ndcX: number, ndcY: number): { handle: 'rotate' | 'height'; point: { x: number; y: number; z: number } } | null {
+  /** Raycasts only the preview selection gizmo handles (rotate ring/icon, vertical height arrow, or body grab box). */
+  pickGizmoAt(ndcX: number, ndcY: number): { handle: 'rotate' | 'height' | 'body'; point: { x: number; y: number; z: number } } | null {
     if (!this.gizmoGroup || !this.gizmoSpec) return null;
     this.camera.updateMatrixWorld(true);
     this.gizmoGroup.visible = true;
@@ -1318,11 +1326,17 @@ export class RenderEngine {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
       const hits = ray.intersectObjects(this.gizmoGroup.children, true);
+      let bodyHit: { handle: 'body'; point: { x: number; y: number; z: number } } | null = null;
       for (const h of hits) {
-        const handle = h.object.userData.gizmoHandle as 'rotate' | 'height' | undefined;
-        if (handle) return { handle, point: { x: h.point.x, y: h.point.y, z: h.point.z } };
+        const handle = h.object.userData.gizmoHandle as 'rotate' | 'height' | 'body' | undefined;
+        if (handle === 'rotate' || handle === 'height') {
+          return { handle, point: { x: h.point.x, y: h.point.y, z: h.point.z } };
+        }
+        if (handle === 'body' && !bodyHit) {
+          bodyHit = { handle: 'body', point: { x: h.point.x, y: h.point.y, z: h.point.z } };
+        }
       }
-      return null;
+      return bodyHit;
     } finally {
       this.gizmoGroup.visible = false;
     }
