@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kv } from '../../lib/db';
-import { useScene } from '../../store/sceneStore';
+import { snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
+import { ApplianceIcon } from '../../components/ApplianceLibrary';
+import { sceneBounds } from '../../lib/geometry';
+import type { FurnitureItem } from '../../types/scene';
 import type { RenderEngine } from '../RenderEngine';
 import { floatToPng, linearToSrgb } from '../blenderBundle';
 import type { EnhanceReport } from '../materials/enhancer';
@@ -23,13 +26,13 @@ import { MissingFurniture, type AddedPiece } from './MissingFurniture';
 import { catalogMatches, missingGroups } from './catalogMatch';
 import { photoRoom, placePieces, type PlaceRequest } from './autoPlace';
 import { useCatalog } from '../../store/catalogStore';
-import { loadLocalIndex, type CatalogItem } from '../../lib/catalog';
+import { loadLocalIndex, searchCatalog, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
 import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 import { t as tr, useLang } from '../../i18n';
-import { itemName } from '../../lib/appliances';
+import { APPLIANCES, applianceName, furnitureFromAppliance, itemName, type ApplianceDef, type ApplianceGroup } from '../../lib/appliances';
 import { guessReasonText } from './guess';
 
 /**
@@ -919,7 +922,14 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                       {LABELS.map((l) => <option key={l} value={l}>{LABEL_TEXT[l]}</option>)}
                     </select>
                   </label>
-                  <TargetPicker target={target} onChange={chooseTarget} report={report} />
+                  <TargetPicker
+                    target={target}
+                    onChange={chooseTarget}
+                    report={report}
+                    bindings={photoBindings}
+                    onReloadScene={onReloadScene}
+                    onAdded={(a) => setAdded((l) => [...l, ...a])}
+                  />
                   {picked && <div className="muted small">{tr('ref.pickedOnSource', { name: picked })}</div>}
                   <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>{tr('ref.bindDraft')}</button>
                 </section>
@@ -1233,17 +1243,109 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
   );
 }
 
-function TargetPicker({ target, onChange, report }: { target: BindingTarget | null; onChange: (t: BindingTarget | null) => void; report: EnhanceReport | null }) {
+const QUICK_GROUP_ORDER: ApplianceGroup[] = ['wallDecor', 'furniture', 'other', 'living', 'kitchen', 'laundry', 'climate'];
+const ORDERED_BUILTIN = [...APPLIANCES].sort((a, b) => QUICK_GROUP_ORDER.indexOf(a.group) - QUICK_GROUP_ORDER.indexOf(b.group));
+
+function TargetPicker({
+  target,
+  onChange,
+  report,
+  bindings,
+  onReloadScene,
+  onAdded,
+}: {
+  target: BindingTarget | null;
+  onChange: (t: BindingTarget | null) => void;
+  report: EnhanceReport | null;
+  bindings: Binding[];
+  onReloadScene: () => void;
+  onAdded: (list: AddedPiece[]) => void;
+}) {
   const furniture = useScene((s) => s.scene.furniture);
+  const catalogItemsList = useCatalog((s) => s.items);
+  const catalogStatus = useCatalog((s) => s.status);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [addedNote, setAddedNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (quickOpen && catalogStatus === 'idle') void useCatalog.getState().load();
+  }, [quickOpen, catalogStatus]);
+
+  const builtinHits = useMemo(() => {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return ORDERED_BUILTIN;
+    return ORDERED_BUILTIN.filter((a) => {
+      const hay = `${a.name} ${a.nameEn} ${a.type} ${tr(`appGroup.${a.group}`)}`.toLowerCase();
+      return terms.every((term) => hay.includes(term));
+    });
+  }, [query]);
+
+  const ikeaHits = useMemo(() => {
+    const q = query.trim();
+    if (!q || !catalogItemsList.length) return [];
+    return searchCatalog(
+      catalogItemsList,
+      { text: q, category: '', maxWidth: null, maxDepth: null, maxHeight: null, minWidth: null, onlyKnownSize: false },
+      12,
+    ).results;
+  }, [query, catalogItemsList]);
+
+  const placeInRoom = (piece: Omit<FurnitureItem, 'id' | 'position' | 'rotation'>, wallMount: boolean): Omit<FurnitureItem, 'id'> => {
+    const st = useScene.getState().scene;
+    const room = photoRoom(st, bindings.map((b) => b.target));
+    const placed = placePieces(st, [{ kind: wallMount ? 'wall' : 'other', piece, count: 1 }], room)[0];
+    if (placed) return placed;
+    const b = sceneBounds(st.walls, st.furniture);
+    const fallback = { ...piece, position: { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }, rotation: 0 };
+    return snapFurniture(fallback, st, { orient: true });
+  };
+
+  const commitAdded = (item: Omit<FurnitureItem, 'id'>, displayName: string) => {
+    const id = useScene.getState().addFurniture(item);
+    onAdded([{ id, label: displayName }]);
+    onChange({ kind: 'furniture', id, slots: 'main' });
+    setQuickOpen(false);
+    setQuery('');
+    setAddedNote(tr('ref.quickAddDone', { name: displayName }));
+    requestAnimationFrame(() => requestAnimationFrame(() => onReloadScene()));
+  };
+
+  const addBuiltin = (a: ApplianceDef) => {
+    const { position: _p, rotation: _r, ...piece } = furnitureFromAppliance(a, { x: 0, y: 0 });
+    void _p;
+    void _r;
+    const wallMount = a.group === 'wallDecor' || a.elevation > 0 || /wall|cabinet|shelf|wardrobe|radiator|ac|hood/i.test(a.kind);
+    commitAdded(placeInRoom(piece, wallMount), applianceName(a));
+  };
+
+  const addIkea = (it: CatalogItem) => {
+    const { position: _p, rotation: _r, ...piece } = furnitureFromCatalog(it, { x: 0, y: 0 });
+    void _p;
+    void _r;
+    const wallMount = /sofa|bed|wardrobe|bookcase|shelf|cabinet|desk|tv|drawer/i.test(it.type);
+    commitAdded(placeInRoom(piece, wallMount), `${it.name} · ${it.type}`);
+  };
+
   const value = target ? targetKey(target) : '';
   const item = target?.kind === 'furniture' ? report?.items.find((i) => i.id === target.id) : undefined;
   const slots = target?.kind === 'furniture' ? target.slots : 'main';
-  const sorted = [...furniture].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...furniture].sort((a, b) => itemName(a).localeCompare(itemName(b)));
   return (
     <>
-      <label className="studio-field">
-        <span>{tr('ref.bindTo')}</span>
-        <select value={value} onChange={(e) => {
+      <div className="studio-field">
+        <span className="refstudio-target-head">
+          <span>{tr('ref.bindTo')}</span>
+          <button
+            type="button"
+            className={`small-btn${quickOpen ? ' on' : ''}`}
+            title={tr('ref.quickAddTitle')}
+            onClick={() => setQuickOpen((v) => !v)}
+          >
+            {quickOpen ? tr('ref.quickAddClose') : tr('ref.quickAdd')}
+          </button>
+        </span>
+        <select aria-label={tr('ref.bindTo')} value={value} onChange={(e) => {
           const v = e.target.value;
           if (!v) return onChange(null);
           if (v === 'floor' || v === 'walls') return onChange({ kind: v });
@@ -1258,7 +1360,61 @@ function TargetPicker({ target, onChange, report }: { target: BindingTarget | nu
             {sorted.map((f) => <option key={f.id} value={`f:${f.id}`}>{itemName(f)} · {f.type}</option>)}
           </optgroup>
         </select>
-      </label>
+      </div>
+      {quickOpen && (
+        <div className="refstudio-quickadd">
+          <input
+            type="search"
+            className="refstudio-input"
+            autoFocus
+            value={query}
+            placeholder={tr('ref.quickAddSearch')}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuickOpen(false);
+              }
+            }}
+          />
+          <div className="refstudio-quickadd-list">
+            {builtinHits.length > 0 && (
+              <>
+                <div className="refstudio-quickadd-group">{tr('ref.quickAddBuiltin')}</div>
+                {builtinHits.map((a) => (
+                  <div key={a.id} className="refstudio-quickadd-row" onClick={() => addBuiltin(a)}>
+                    <span className="refstudio-quickadd-ico"><ApplianceIcon kind={a.kind} /></span>
+                    <span className="refstudio-quickadd-info">
+                      <b>{applianceName(a)}</b>
+                      <small>{tr(`appGroup.${a.group}`)} · {Math.round(a.dims.width * 100)}×{Math.round(a.dims.depth * 100)}×{Math.round(a.dims.height * 100)} cm</small>
+                    </span>
+                    <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addBuiltin(a); }}>{tr('ref.quickAddBtn')}</button>
+                  </div>
+                ))}
+              </>
+            )}
+            {ikeaHits.length > 0 && (
+              <>
+                <div className="refstudio-quickadd-group">{tr('ref.quickAddIkea')}</div>
+                {ikeaHits.map((it) => (
+                  <div key={it.id} className="refstudio-quickadd-row" onClick={() => addIkea(it)}>
+                    <span className="refstudio-quickadd-info">
+                      <b>{it.name}</b>
+                      <small>{it.variant || it.type} · {Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</small>
+                    </span>
+                    <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addIkea(it); }}>{tr('ref.quickAddBtn')}</button>
+                  </div>
+                ))}
+              </>
+            )}
+            {builtinHits.length === 0 && ikeaHits.length === 0 && (
+              <div className="muted small refstudio-quickadd-empty">{tr('ref.quickAddEmpty')}</div>
+            )}
+          </div>
+        </div>
+      )}
+      {addedNote && <div className="refstudio-ai-status ok" role="status">{addedNote}</div>}
       {target?.kind === 'furniture' && (
         <label className="studio-field">
           <span>{tr('ref.part')}</span>

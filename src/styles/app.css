@@ -650,6 +650,65 @@ html[data-theme="dark"] {
 .refstudio-light dt { color: var(--s-muted); }
 .refstudio-light dd { margin: 0; color: var(--s-text2); }
 .refstudio textarea, .refstudio-input { font: inherit; font-size: 12px; background: var(--s-control); color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 6px; padding: 4px 6px; resize: vertical; }
+.refstudio-target-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.studio .refstudio-target-head .small-btn.on, .studio .refstudio-target-head .small-btn.on:hover { background: var(--s-accent); border-color: var(--s-accent); color: #fff; }
+.refstudio-quickadd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--s-panel2);
+  border: 1px solid var(--s-line-strong);
+}
+.refstudio-quickadd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.refstudio-quickadd-group {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--s-muted);
+  padding: 4px 2px 1px;
+}
+.refstudio-quickadd-group:first-child { padding-top: 0; }
+.refstudio-quickadd-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.refstudio-quickadd-row:hover { background: var(--s-control); border-color: var(--s-line); }
+.refstudio-quickadd-ico {
+  width: 28px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--s-control);
+  border: 1px solid var(--s-line);
+}
+.refstudio-quickadd-ico .appliance-icon { width: 22px; height: 20px; }
+.refstudio-quickadd-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.refstudio-quickadd-info b { font-size: 11.5px; font-weight: 600; color: var(--s-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refstudio-quickadd-info small { font-size: 10.5px; color: var(--s-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refstudio-quickadd-row .small-btn { flex: none; }
+.refstudio-quickadd-empty { padding: 8px 4px; text-align: center; }
 .refstudio-missing { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; }
 .refstudio-missing .row1 { display: flex; gap: 5px; align-items: center; }
 .refstudio-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
