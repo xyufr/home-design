@@ -528,6 +528,42 @@ html[data-theme="dark"] {
 .refstudio-stage canvas.live3d-canvas { cursor: grab; }
 .refstudio-stage canvas.live3d-canvas:active { cursor: grabbing; }
 .refstudio-stage canvas.live3d-canvas.tool-rect { cursor: crosshair; }
+.refstudio-stage canvas.live3d-canvas.gizmo-rotate { cursor: grab; }
+.refstudio-stage canvas.live3d-canvas.gizmo-rotate:active { cursor: grabbing; }
+.refstudio-stage canvas.live3d-canvas.gizmo-height { cursor: ns-resize; }
+.refstudio-stage canvas.live3d-canvas.gizmo-body { cursor: move; }
+.studio .refstudio-item-actions {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  z-index: 20;
+  background: var(--d-menu, #fff);
+  color: var(--text);
+}
+.studio .refstudio-item-actions button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+.studio .refstudio-item-actions button:hover:not(:disabled) {
+  background: var(--d-active, #e8f1fa);
+  color: var(--blue);
+}
+.studio .refstudio-item-actions button.danger:hover:not(:disabled) {
+  background: var(--d-error-bg, #fde8e3);
+  color: #d64526;
+}
+.refstudio-rotate-badge {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  z-index: 25;
+  pointer-events: none;
+}
 .refstudio-live-ph { display: grid; place-items: center; font-weight: 700; color: var(--s-muted); font-size: 15px; }
 .refstudio-empty { color: var(--s-muted); text-align: center; font-size: 13px; }
 .refstudio-empty p { margin: 4px 0; }

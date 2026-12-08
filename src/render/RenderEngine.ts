@@ -89,6 +89,15 @@ export interface StudioSettings {
   environment: string;
 }
 
+export interface SelectionGizmoSpec {
+  id: string;
+  position: { x: number; y: number };
+  rotation: number;
+  elevation: number;
+  dims: { width: number; depth: number; height: number };
+  active?: 'rotate' | 'height' | null;
+}
+
 export type ToneMappingKind = 'aces' | 'agx' | 'neutral';
 const TONE_MAPPING: Record<ToneMappingKind, THREE.ToneMapping> = {
   aces: THREE.ACESFilmicToneMapping,
@@ -308,6 +317,11 @@ export class RenderEngine {
   /** Photo Reference Studio: floor and wall layer, and the resolved bindings */
   private surfaces = new ReferenceSurfaces();
   private reference: ResolvedReference | null = null;
+  /** Preview-only 3D selection gizmo (only visible during paintPreview, never in Render Studio or exports) */
+  private gizmoGroup: THREE.Group | null = null;
+  private gizmoSpec: SelectionGizmoSpec | null = null;
+  private gizmoBadgeIdle: THREE.CanvasTexture | null = null;
+  private gizmoBadgeActive: THREE.CanvasTexture | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -887,10 +901,256 @@ export class RenderEngine {
     return moved;
   }
 
+  /**
+   * Builds or updates the preview-only 3D selection gizmo (blue wireframe box,
+   * floor rotation ring + circular rotate icon sprite, and side elevation arrow)
+   * matching Viewer3D's FurnitureGizmo. Kept hidden except during paintPreview().
+   */
+  setSelectionGizmo(spec: SelectionGizmoSpec | null) {
+    this.gizmoSpec = spec;
+    if (this.gizmoGroup) {
+      this.scene.remove(this.gizmoGroup);
+      this.disposeGizmoGroup(this.gizmoGroup);
+      this.gizmoGroup = null;
+    }
+    if (!spec) return;
+    const { width: w, depth: d, height: h } = spec.dims;
+    const radius = Math.hypot(w, d) / 2 + 0.18;
+    const rotActive = spec.active === 'rotate';
+    const heightActive = spec.active === 'height';
+
+    const root = new THREE.Group();
+    root.visible = false;
+    root.position.set(spec.position.x, spec.elevation, spec.position.y);
+    root.rotation.y = -spec.rotation;
+
+    // 1. Crisp blue selection bounding box (12 thin bars so thickness renders identically on WebGPU & WebGL)
+    const boxMat = new THREE.MeshBasicMaterial({ color: 0x0058a3, depthTest: false, depthWrite: false, toneMapped: false });
+    const bw = w + 0.014;
+    const bh = h + 0.014;
+    const bd = d + 0.014;
+    const thick = Math.max(0.006, Math.min(0.014, Math.min(w, h) * 0.032));
+    const barGeo = new THREE.BoxGeometry(1, 1, 1);
+    const addBar = (sx: number, sy: number, sz: number, px: number, py: number, pz: number) => {
+      const m = new THREE.Mesh(barGeo, boxMat);
+      m.scale.set(sx, sy, sz);
+      m.position.set(px, py, pz);
+      m.renderOrder = 9;
+      root.add(m);
+    };
+    const hx = bw / 2;
+    const hz = bd / 2;
+    for (const sy of [0, bh]) {
+      addBar(bw + thick, thick, thick, 0, sy, -hz);
+      addBar(bw + thick, thick, thick, 0, sy, hz);
+      addBar(thick, thick, bd + thick, -hx, sy, 0);
+      addBar(thick, thick, bd + thick, hx, sy, 0);
+    }
+    for (const sx of [-hx, hx]) {
+      for (const sz of [-hz, hz]) {
+        addBar(thick, bh, thick, sx, bh / 2, sz);
+      }
+    }
+
+    // 2. Floor rotation ring + camera-facing circular rotate icon sprite
+    const ringGroup = new THREE.Group();
+    ringGroup.position.set(0, 0.02, 0);
+    const hitRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const hitRing = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.12, radius - 0.14), radius + 0.14, 48), hitRingMat);
+    hitRing.rotation.x = -Math.PI / 2;
+    hitRing.userData.gizmoHandle = 'rotate';
+    ringGroup.add(hitRing);
+
+    const visRingMat = new THREE.MeshBasicMaterial({
+      color: 0x0058a3,
+      transparent: true,
+      opacity: rotActive ? 0.85 : 0.45,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const visRing = new THREE.Mesh(new THREE.RingGeometry(radius - (rotActive ? 0.022 : 0.014), radius + (rotActive ? 0.022 : 0.014), 64), visRingMat);
+    visRing.rotation.x = -Math.PI / 2;
+    visRing.renderOrder = 10;
+    ringGroup.add(visRing);
+
+    const badgeMat = new THREE.SpriteMaterial({
+      map: this.rotateBadgeTexture(rotActive),
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const badge = new THREE.Sprite(badgeMat);
+    const badgeScale = rotActive ? 0.28 : 0.24;
+    badge.position.set(0, 0.06, radius);
+    badge.scale.set(badgeScale, badgeScale, 1);
+    badge.renderOrder = 12;
+    badge.userData.gizmoHandle = 'rotate';
+    ringGroup.add(badge);
+    root.add(ringGroup);
+
+    // 3. Side vertical up/down elevation arrow
+    const heightGroup = new THREE.Group();
+    heightGroup.position.set(w / 2 + 0.22, h / 2, 0);
+    const L = 0.34;
+    const hitCylMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+    const hitCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, L + 0.22, 12), hitCylMat);
+    hitCyl.userData.gizmoHandle = 'height';
+    heightGroup.add(hitCyl);
+
+    const arrowGroup = new THREE.Group();
+    if (heightActive) arrowGroup.scale.setScalar(1.15);
+    const arrowMat = new THREE.MeshBasicMaterial({ color: heightActive ? 0x0a6fd1 : 0x0058a3, depthTest: false, depthWrite: false, toneMapped: false });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, L, 12), arrowMat);
+    shaft.renderOrder = 11;
+    arrowGroup.add(shaft);
+    const coneGeo = new THREE.ConeGeometry(0.05, 0.1, 14);
+    for (const s of [1, -1]) {
+      const cone = new THREE.Mesh(coneGeo, arrowMat);
+      cone.position.set(0, (s * L) / 2, 0);
+      if (s < 0) cone.rotation.x = Math.PI;
+      cone.renderOrder = 11;
+      arrowGroup.add(cone);
+    }
+    heightGroup.add(arrowGroup);
+    root.add(heightGroup);
+
+    this.gizmoGroup = root;
+    this.scene.add(root);
+  }
+
+  private disposeGizmoGroup(group: THREE.Group) {
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.geometry) geos.add(mesh.geometry);
+      if (mesh.material) {
+        if (Array.isArray(mesh.material)) mesh.material.forEach((m) => mats.add(m));
+        else mats.add(mesh.material);
+      }
+    });
+    for (const g of geos) g.dispose();
+    for (const m of mats) m.dispose();
+  }
+
+  private rotateBadgeTexture(active: boolean): THREE.CanvasTexture {
+    const hit = active ? this.gizmoBadgeActive : this.gizmoBadgeIdle;
+    if (hit) return hit;
+    const S = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d')!;
+    const cx = S / 2;
+    const cy = S / 2;
+    g.save();
+    g.shadowColor = 'rgba(0, 0, 0, 0.28)';
+    g.shadowBlur = 10;
+    g.shadowOffsetY = 3;
+    g.beginPath();
+    g.arc(cx, cy, 46, 0, Math.PI * 2);
+    g.fillStyle = active ? '#0058a3' : '#ffffff';
+    g.fill();
+    g.restore();
+
+    g.beginPath();
+    g.arc(cx, cy, 46, 0, Math.PI * 2);
+    g.lineWidth = 6;
+    g.strokeStyle = active ? '#ffffff' : '#0058a3';
+    g.stroke();
+
+    const fg = active ? '#ffffff' : '#0058a3';
+    const r = 22;
+    g.strokeStyle = fg;
+    g.lineWidth = 6.5;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const drawArcArrow = (start: number, end: number) => {
+      g.beginPath();
+      g.arc(cx, cy, r, start, end);
+      g.stroke();
+      const px = cx + Math.cos(end) * r;
+      const py = cy + Math.sin(end) * r;
+      const tx = -Math.sin(end);
+      const ty = Math.cos(end);
+      const rx = Math.cos(end);
+      const ry = Math.sin(end);
+      g.beginPath();
+      g.moveTo(px - tx * 11 + rx * 7, py - ty * 11 + ry * 7);
+      g.lineTo(px + tx * 2, py + ty * 2);
+      g.lineTo(px - tx * 10 - rx * 8, py - ty * 10 - ry * 8);
+      g.stroke();
+    };
+    drawArcArrow((-145 * Math.PI) / 180, (-25 * Math.PI) / 180);
+    drawArcArrow((35 * Math.PI) / 180, (155 * Math.PI) / 180);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    if (active) this.gizmoBadgeActive = tex;
+    else this.gizmoBadgeIdle = tex;
+    return tex;
+  }
+
+  /** Raycasts only the preview selection gizmo handles (rotate ring/icon or vertical height arrow). */
+  pickGizmoAt(ndcX: number, ndcY: number): { handle: 'rotate' | 'height'; point: { x: number; y: number; z: number } } | null {
+    if (!this.gizmoGroup || !this.gizmoSpec) return null;
+    this.camera.updateMatrixWorld(true);
+    this.gizmoGroup.visible = true;
+    this.gizmoGroup.updateMatrixWorld(true);
+    try {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+      const hits = ray.intersectObjects(this.gizmoGroup.children, true);
+      for (const h of hits) {
+        const handle = h.object.userData.gizmoHandle as 'rotate' | 'height' | undefined;
+        if (handle) return { handle, point: { x: h.point.x, y: h.point.y, z: h.point.z } };
+      }
+      return null;
+    } finally {
+      this.gizmoGroup.visible = false;
+    }
+  }
+
+  /** Intersects a camera ray at NDC with an arbitrary 3D plane (used for smooth gizmo & body dragging). */
+  raycastPlane(
+    ndcX: number,
+    ndcY: number,
+    normal: [number, number, number],
+    anchor: [number, number, number],
+  ): { x: number; y: number; z: number } | null {
+    this.camera.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+      new THREE.Vector3(normal[0], normal[1], normal[2]).normalize(),
+      new THREE.Vector3(anchor[0], anchor[1], anchor[2]),
+    );
+    const hit = new THREE.Vector3();
+    return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: hit.y, z: hit.z } : null;
+  }
+
+  /** Projects a 3D world point into normalized preview canvas coordinates (0..1, top-left origin). */
+  projectWorld(x: number, y: number, z: number): { u: number; v: number; visible: boolean } {
+    this.camera.updateMatrixWorld(true);
+    const p = new THREE.Vector3(x, y, z).project(this.camera);
+    return { u: (p.x + 1) / 2, v: (1 - p.y) / 2, visible: p.z >= -1 && p.z <= 1 };
+  }
+
   /** render one raster frame and blit it synchronously into an external 2D preview canvas */
   paintPreview(dst: HTMLCanvasElement) {
     if (!this.renderer || this.exporting) return;
-    this.renderRaster();
+    if (this.gizmoGroup) {
+      this.gizmoGroup.visible = true;
+      this.gizmoGroup.updateMatrixWorld(true);
+    }
+    try {
+      this.renderRaster();
+    } finally {
+      if (this.gizmoGroup) this.gizmoGroup.visible = false;
+    }
     this.dirty = false;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -2126,6 +2386,13 @@ export class RenderEngine {
     this.disposeOwned();
     if (this.sky && this.sky !== this.customEnv && !this.sky.userData.hdri) this.sky.dispose();
     this.customEnv?.dispose();
+    if (this.gizmoGroup) {
+      this.scene.remove(this.gizmoGroup);
+      this.disposeGizmoGroup(this.gizmoGroup);
+      this.gizmoGroup = null;
+    }
+    this.gizmoBadgeIdle?.dispose();
+    this.gizmoBadgeActive?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as THREE.Material).dispose();
     this.renderer?.dispose();

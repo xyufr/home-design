@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kv } from '../../lib/db';
-import { snapFurniture, useScene } from '../../store/sceneStore';
+import { normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
+import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
 import { sceneRooms } from '../../lib/rooms';
@@ -179,6 +180,14 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     () => scene.furniture.filter((f) => studioAddedIds.has(f.id)).sort((a, b) => itemName(a).localeCompare(itemName(b))),
     [scene.furniture, studioAddedIds],
   );
+  const meshSizes = useRuntime((s) => s.meshSizes);
+  const selectedSceneItem = target?.kind === 'furniture' ? scene.furniture.find((f) => f.id === target.id) ?? null : null;
+  const selectedEditableItem = selectedSceneItem && studioAddedIds.has(selectedSceneItem.id) ? selectedSceneItem : null;
+  const liveItemRef = useRef<FurnitureItem | null>(null);
+  liveItemRef.current = selectedEditableItem;
+  const [gizmoHover, setGizmoHover] = useState<'rotate' | 'height' | 'body' | null>(null);
+  const [pillPos, setPillPos] = useState<{ left: number; top: number } | null>(null);
+  const [rotateHud, setRotateHud] = useState<{ deg: number; left: number; top: number } | null>(null);
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
   const [placing, setPlacing] = useState<PendingPlace | null>(null);
@@ -192,7 +201,13 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const live3dRef = useRef<HTMLCanvasElement>(null);
   const lastPhotoIdRef = useRef<string | null>(null);
-  const liveNavRef = useRef<{ mode: 'orbit' | 'pan'; startX: number; startY: number; lastX: number; lastY: number; moved: boolean } | null>(null);
+  const liveNavRef = useRef<
+    | { mode: 'orbit' | 'pan'; startX: number; startY: number; lastX: number; lastY: number; moved: boolean }
+    | { mode: 'rotate'; itemId: string; cx: number; cz: number; elev: number; a0: number; r0: number }
+    | { mode: 'height'; itemId: string; normal: [number, number, number]; anchor: [number, number, number]; y0: number; e0: number; maxElev: number }
+    | { mode: 'move'; itemId: string; elev: number; dx: number; dz: number; startX: number; startY: number; moved: boolean }
+    | null
+  >(null);
   const paintRafRef = useRef(0);
   const wheelSettleRef = useRef(0);
   const brushing = useRef<{ x: number; y: number; erase: boolean } | null>(null);
@@ -268,11 +283,40 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view?.kind, view?.kind === 'photo' ? view.id : '', source?.url, segModel, engine]);
 
+  const gizmoDimsOf = (item: FurnitureItem) => {
+    const m = useRuntime.getState().meshSizes[item.id];
+    return {
+      width: Math.max(item.dims.width, m?.width ?? 0),
+      depth: Math.max(item.dims.depth, m?.depth ?? 0),
+      height: Math.max(item.dims.height, m?.height ?? 0),
+    };
+  };
+
+  const updatePillPos = (item: FurnitureItem | null = liveItemRef.current) => {
+    const canvas = live3dRef.current;
+    if (!engine || !canvas || !item || placing) {
+      setPillPos(null);
+      return;
+    }
+    const { height } = gizmoDimsOf(item);
+    const proj = engine.projectWorld(item.position.x, item.elevation + height + 0.3, item.position.y);
+    if (!proj.visible || proj.u < -0.1 || proj.u > 1.1 || proj.v < -0.1 || proj.v > 1.1) {
+      setPillPos(null);
+      return;
+    }
+    const left = canvas.offsetLeft + proj.u * canvas.clientWidth;
+    const top = Math.max(26, canvas.offsetTop + proj.v * canvas.clientHeight);
+    setPillPos({ left, top });
+  };
+
   const scheduleLivePaint = () => {
     if (paintRafRef.current) return;
     paintRafRef.current = requestAnimationFrame(() => {
       paintRafRef.current = 0;
-      if (engine && live3dRef.current) engine.paintPreview(live3dRef.current);
+      if (engine && live3dRef.current) {
+        engine.paintPreview(live3dRef.current);
+        updatePillPos();
+      }
     });
   };
 
@@ -282,6 +326,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const canvas = live3dRef.current;
     if (!canvas) return;
     engine.paintPreview(canvas);
+    updatePillPos();
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       engine.zoomBy(Math.exp(e.deltaY * 0.0012));
@@ -292,15 +337,52 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         scheduleLivePaint();
       }, 160);
     };
+    const onResize = () => updatePillPos();
     canvas.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('resize', onResize);
     return () => {
       canvas.removeEventListener('wheel', onWheel);
+      window.removeEventListener('resize', onResize);
       cancelAnimationFrame(paintRafRef.current);
       paintRafRef.current = 0;
       window.clearTimeout(wheelSettleRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view?.kind, engine]);
+
+  // Keep preview-only 3D selection gizmo & floating action pill synced to the selected editable item
+  useEffect(() => {
+    if (!engine) return;
+    const nav = liveNavRef.current;
+    const activeHandle: 'rotate' | 'height' | null =
+      nav?.mode === 'rotate'
+        ? 'rotate'
+        : nav?.mode === 'height'
+          ? 'height'
+          : gizmoHover === 'rotate' || gizmoHover === 'height'
+            ? gizmoHover
+            : null;
+    if (view?.kind === 'source' && !placing && selectedEditableItem) {
+      engine.setSelectionGizmo({
+        id: selectedEditableItem.id,
+        position: selectedEditableItem.position,
+        rotation: selectedEditableItem.rotation,
+        elevation: selectedEditableItem.elevation,
+        dims: gizmoDimsOf(selectedEditableItem),
+        active: activeHandle,
+      });
+      scheduleLivePaint();
+    } else {
+      engine.setSelectionGizmo(null);
+      setPillPos(null);
+      setRotateHud(null);
+      if (view?.kind === 'source') scheduleLivePaint();
+    }
+    return () => {
+      engine.setSelectionGizmo(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.kind, engine, placing, selectedEditableItem, gizmoHover, meshSizes]);
 
   useEffect(() => {
     if (view?.kind === 'photo' && tool === 'pick') setTool('rect');
@@ -537,9 +619,6 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
   };
 
-  const selectedSceneItem = target?.kind === 'furniture' ? scene.furniture.find((f) => f.id === target.id) ?? null : null;
-  const selectedEditableItem = selectedSceneItem && studioAddedIds.has(selectedSceneItem.id) ? selectedSceneItem : null;
-
   const syncItemTransform = (
     item: FurnitureItem,
     patch: { position?: { x: number; y: number }; elevation?: number; rotation?: number },
@@ -572,7 +651,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
   const rotateSelected = (deltaDeg: number) => {
     if (!selectedEditableItem) return;
-    const nextRot = selectedEditableItem.rotation + (deltaDeg * Math.PI) / 180;
+    const nextRot = normaliseAngle(selectedEditableItem.rotation + (deltaDeg * Math.PI) / 180);
     syncItemTransform(selectedEditableItem, { rotation: nextRot }, true);
   };
 
@@ -581,6 +660,27 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const maxElev = Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height);
     const clamped = Math.max(0, Math.min(maxElev, nextElev));
     syncItemTransform(selectedEditableItem, { elevation: clamped }, recordHistory);
+  };
+
+  const duplicateSelected = () => {
+    if (!selectedEditableItem) return;
+    const { id: _id, ...rest } = selectedEditableItem;
+    void _id;
+    const copyPos = { x: selectedEditableItem.position.x + 0.25, y: selectedEditableItem.position.y + 0.25 };
+    const newId = useScene.getState().addFurniture({ ...rest, position: copyPos });
+    const display = itemName(selectedEditableItem);
+    recordAdded([{ id: newId, label: display }]);
+    chooseTarget({ kind: 'furniture', id: newId, slots: 'main' });
+    setPicked(display);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(async () => {
+        await onReloadScene();
+        if (engine && live3dRef.current) {
+          engine.paintPreview(live3dRef.current);
+          updatePillPos();
+        }
+      }),
+    );
   };
 
   const deleteSelected = () => {
@@ -621,17 +721,165 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     );
   };
 
+  const liveNdc = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const v = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    return { rect, u, v, ndcX: u * 2 - 1, ndcY: -(v * 2 - 1) };
+  };
+
   const onLive3dDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!engine || busy || (e.button !== 0 && e.button !== 1 && e.button !== 2)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    const { ndcX, ndcY } = liveNdc(e.currentTarget, e.clientX, e.clientY);
+
+    if (e.button === 0 && !placing && !e.shiftKey && selectedEditableItem) {
+      const gHit = engine.pickGizmoAt(ndcX, ndcY);
+      if (gHit?.handle === 'rotate') {
+        const p = engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, selectedEditableItem.elevation, 0]);
+        if (p) {
+          useScene.getState().checkpoint();
+          const a0 = Math.atan2(p.z - selectedEditableItem.position.y, p.x - selectedEditableItem.position.x);
+          liveNavRef.current = {
+            mode: 'rotate',
+            itemId: selectedEditableItem.id,
+            cx: selectedEditableItem.position.x,
+            cz: selectedEditableItem.position.y,
+            elev: selectedEditableItem.elevation,
+            a0,
+            r0: selectedEditableItem.rotation,
+          };
+          setGizmoHover('rotate');
+          return;
+        }
+      }
+      if (gHit?.handle === 'height') {
+        const cam = engine.liveCameraInfo.matrix;
+        const nx = cam[12] - gHit.point.x;
+        const nz = cam[14] - gHit.point.z;
+        const len = Math.hypot(nx, nz);
+        const normal: [number, number, number] = len > 1e-4 ? [nx / len, 0, nz / len] : [0, 0, 1];
+        const anchor: [number, number, number] = [gHit.point.x, gHit.point.y, gHit.point.z];
+        const p = engine.raycastPlane(ndcX, ndcY, normal, anchor);
+        if (p) {
+          useScene.getState().checkpoint();
+          const maxElev = Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height);
+          liveNavRef.current = {
+            mode: 'height',
+            itemId: selectedEditableItem.id,
+            normal,
+            anchor,
+            y0: p.y,
+            e0: selectedEditableItem.elevation,
+            maxElev,
+          };
+          setGizmoHover('height');
+          return;
+        }
+      }
+      const hit = engine.pickAt(ndcX, ndcY);
+      if (hit?.kind === 'furniture' && hit.id === selectedEditableItem.id) {
+        const p = engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, selectedEditableItem.elevation, 0]);
+        if (p) {
+          liveNavRef.current = {
+            mode: 'move',
+            itemId: selectedEditableItem.id,
+            elev: selectedEditableItem.elevation,
+            dx: selectedEditableItem.position.x - p.x,
+            dz: selectedEditableItem.position.y - p.z,
+            startX: e.clientX,
+            startY: e.clientY,
+            moved: false,
+          };
+          return;
+        }
+      }
+    }
+
     const mode = e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : 'orbit';
     liveNavRef.current = { mode, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
   };
 
   const onLive3dMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!engine) return;
     const nav = liveNavRef.current;
-    if (!nav || !engine) return;
-    const rect = e.currentTarget.getBoundingClientRect();
+    const { rect, ndcX, ndcY } = liveNdc(e.currentTarget, e.clientX, e.clientY);
+
+    if (!nav) {
+      if (!placing && selectedEditableItem) {
+        const gHit = engine.pickGizmoAt(ndcX, ndcY);
+        if (gHit) {
+          if (gizmoHover !== gHit.handle) setGizmoHover(gHit.handle);
+        } else {
+          const hit = engine.pickAt(ndcX, ndcY);
+          const nextHover = hit?.kind === 'furniture' && hit.id === selectedEditableItem.id ? 'body' : null;
+          if (gizmoHover !== nextHover) setGizmoHover(nextHover);
+        }
+      } else if (gizmoHover !== null) {
+        setGizmoHover(null);
+      }
+      return;
+    }
+
+    if (nav.mode === 'rotate') {
+      const p = engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, nav.elev, 0]);
+      if (!p) return;
+      const a = Math.atan2(p.z - nav.cz, p.x - nav.cx);
+      let r = nav.r0 + (a - nav.a0);
+      if (!e.shiftKey) r = Math.round(r / (Math.PI / 12)) * (Math.PI / 12);
+      const normR = normaliseAngle(r);
+      const cur = useScene.getState().scene.furniture.find((x) => x.id === nav.itemId);
+      if (!cur) return;
+      useScene.getState().updateFurniture(nav.itemId, { rotation: normR }, { history: false });
+      engine.moveFurniture(nav.itemId, cur.position.x, cur.elevation, cur.position.y, normR);
+      const dims = gizmoDimsOf(cur);
+      engine.setSelectionGizmo({ id: cur.id, position: cur.position, rotation: normR, elevation: cur.elevation, dims, active: 'rotate' });
+      const radius = Math.hypot(dims.width, dims.depth) / 2 + 0.18;
+      const bx = cur.position.x - Math.sin(normR) * radius;
+      const bz = cur.position.y + Math.cos(normR) * radius;
+      const proj = engine.projectWorld(bx, cur.elevation + 0.28, bz);
+      const canvas = live3dRef.current;
+      const deg = Math.round((normR * 180) / Math.PI) % 360;
+      if (canvas && proj.visible) {
+        setRotateHud({ deg, left: canvas.offsetLeft + proj.u * canvas.clientWidth, top: canvas.offsetTop + proj.v * canvas.clientHeight });
+      }
+      scheduleLivePaint();
+      return;
+    }
+
+    if (nav.mode === 'height') {
+      const p = engine.raycastPlane(ndcX, ndcY, nav.normal, nav.anchor);
+      if (!p) return;
+      let el = nav.e0 + (p.y - nav.y0);
+      if (!e.shiftKey) el = Math.round(el / 0.01) * 0.01;
+      el = Math.min(Math.max(0, el), Math.max(nav.maxElev, nav.e0));
+      const rounded = Number(el.toFixed(3));
+      const cur = useScene.getState().scene.furniture.find((x) => x.id === nav.itemId);
+      if (!cur || rounded === cur.elevation) return;
+      useScene.getState().updateFurniture(nav.itemId, { elevation: rounded }, { history: false });
+      engine.moveFurniture(nav.itemId, cur.position.x, rounded, cur.position.y, cur.rotation);
+      engine.setSelectionGizmo({ id: cur.id, position: cur.position, rotation: cur.rotation, elevation: rounded, dims: gizmoDimsOf(cur), active: 'height' });
+      scheduleLivePaint();
+      return;
+    }
+
+    if (nav.mode === 'move') {
+      if (!nav.moved && Math.hypot(e.clientX - nav.startX, e.clientY - nav.startY) >= 4) {
+        nav.moved = true;
+        useScene.getState().checkpoint();
+      }
+      if (!nav.moved) return;
+      const p = engine.raycastPlane(ndcX, ndcY, [0, 1, 0], [0, nav.elev, 0]);
+      if (!p) return;
+      useScene.getState().dragFurniture(nav.itemId, { x: p.x + nav.dx, y: p.z + nav.dz });
+      const cur = useScene.getState().scene.furniture.find((x) => x.id === nav.itemId);
+      if (!cur) return;
+      engine.moveFurniture(nav.itemId, cur.position.x, cur.elevation, cur.position.y, cur.rotation);
+      engine.setSelectionGizmo({ id: cur.id, position: cur.position, rotation: cur.rotation, elevation: cur.elevation, dims: gizmoDimsOf(cur), active: null });
+      scheduleLivePaint();
+      return;
+    }
+
     const dx = e.clientX - nav.lastX;
     const dy = e.clientY - nav.lastY;
     if (!nav.moved && Math.hypot(e.clientX - nav.startX, e.clientY - nav.startY) >= 5) {
@@ -653,21 +901,29 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const nav = liveNavRef.current;
     liveNavRef.current = null;
     if (!nav || !engine) return;
+    if (nav.mode === 'rotate' || nav.mode === 'height') {
+      setRotateHud(null);
+      setGizmoHover(null);
+      scheduleLivePaint();
+      return;
+    }
+    if (nav.mode === 'move') {
+      if (nav.moved) scheduleLivePaint();
+      return;
+    }
     if (nav.moved) {
       engine.settleCamera();
       scheduleLivePaint();
       return;
     }
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    const { u, v, ndcX, ndcY } = liveNdc(e.currentTarget, e.clientX, e.clientY);
     if (placing) {
       const cam = engine.liveCameraInfo;
       applyPlacementClick(cam, { x: u * cam.width, y: v * cam.height }, true);
       return;
     }
-    const hit = engine.pickAt(u * 2 - 1, -(v * 2 - 1));
+    const hit = engine.pickAt(ndcX, ndcY);
     if (!hit) return;
     if (hit.kind === 'floor') chooseTarget({ kind: 'floor' });
     else if (hit.kind === 'wall') chooseTarget({ kind: 'walls' });
@@ -1364,17 +1620,56 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           )}
           <div className="refstudio-stage">
             {view?.kind === 'source' && engine ? (
-              <canvas
-                ref={live3dRef}
-                className={`live3d-canvas${placing ? ' tool-rect' : ''}`}
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={onLive3dDown}
-                onPointerMove={onLive3dMove}
-                onPointerUp={onLive3dUp}
-                onPointerCancel={() => {
-                  liveNavRef.current = null;
-                }}
-              />
+              <>
+                <canvas
+                  ref={live3dRef}
+                  className={`live3d-canvas${placing ? ' tool-rect' : gizmoHover ? ` gizmo-${gizmoHover}` : ''}`}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={onLive3dDown}
+                  onPointerMove={onLive3dMove}
+                  onPointerUp={onLive3dUp}
+                  onPointerLeave={() => {
+                    if (!liveNavRef.current) setGizmoHover(null);
+                  }}
+                  onPointerCancel={() => {
+                    liveNavRef.current = null;
+                    setRotateHud(null);
+                    setGizmoHover(null);
+                  }}
+                />
+                {!placing && selectedEditableItem && pillPos && (
+                  <div
+                    className="item-actions refstudio-item-actions"
+                    style={{ left: pillPos.left, top: pillPos.top }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="dims">
+                      {Math.round(selectedEditableItem.dims.width * 100)} × {Math.round(selectedEditableItem.dims.depth * 100)} × {Math.round(selectedEditableItem.dims.height * 100)} cm
+                    </span>
+                    {selectedEditableItem.elevation > 0.005 && (
+                      <span className="dims">{tr('item.aboveFloor', { cm: Math.round(selectedEditableItem.elevation * 100) })}</span>
+                    )}
+                    <button type="button" title={tr('item.rotateCcw')} aria-label={tr('item.rotateCcw')} onClick={() => rotateSelected(-90)}>
+                      <RotateCcwIcon />
+                    </button>
+                    <button type="button" title={tr('item.rotateCwKey')} aria-label={tr('item.rotateCw')} onClick={() => rotateSelected(90)}>
+                      <RotateCwIcon />
+                    </button>
+                    <button type="button" title={tr('item.duplicateKey')} aria-label={tr('item.duplicate')} onClick={duplicateSelected}>
+                      <DuplicateIcon />
+                    </button>
+                    <button type="button" title={tr('item.deleteKey')} aria-label={tr('item.delete')} className="danger" onClick={deleteSelected}>
+                      <TrashIcon />
+                    </button>
+                  </div>
+                )}
+                {rotateHud && (
+                  <div className="rotate-angle-badge refstudio-rotate-badge" style={{ left: rotateHud.left, top: rotateHud.top }}>
+                    {rotateHud.deg}°
+                  </div>
+                )}
+              </>
             ) : pixels ? (
               <canvas
                 ref={canvasRef}
