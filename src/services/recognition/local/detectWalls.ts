@@ -25,6 +25,8 @@ export interface DetectOptions {
   minThickness?: number; // m
   maxThickness?: number; // m
   minLength?: number; // m
+  /** radius of the opening that strips thin strokes, m (default 3.5 cm) */
+  openRadius?: number;
 }
 
 interface Band {
@@ -180,7 +182,7 @@ export function detectWalls(gray: Uint8Array, w: number, h: number, opts: Detect
 
   const ink = inkMask(gray);
   // remove strokes thinner than ~7 cm (text, arcs, door leaves, dimension lines)
-  const r = Math.max(1, Math.min(20, Math.round(px(0.035))));
+  const r = Math.max(1, Math.min(20, Math.round(px(opts.openRadius ?? 0.035))));
   const solid = openMask(ink, w, h, r);
 
   const tol = Math.max(2, Math.round(minT));

@@ -3,7 +3,7 @@ import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
-import { detectWallsFromPlan } from '../lib/autoDetect';
+import { detectWallsFromPlan, removeWallClutter } from '../lib/autoDetect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import { downloadUrl, formatArticle, ikeaFranceUrl } from '../lib/catalog';
@@ -441,6 +441,7 @@ function SceneProps() {
           <div className="row">
             <button onClick={() => useScene.getState().setTool('calibrate')}>{t('props.calibrate')}</button>
             <button onClick={detectWallsFromPlan} title={t('props.detectWallsTitle')}>{t('props.detectWalls')}</button>
+            <button onClick={removeWallClutter} disabled={!walls.length} title={t('props.cleanWallsTitle')}>{t('props.cleanWalls')}</button>
             <button className="danger" onClick={() => setBackground(null)}>{t('props.remove')}</button>
           </div>
         </div>

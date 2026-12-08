@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid';
 import { useScene } from '../store/sceneStore';
 import { applyRecognition, localRecognizer } from '../services/recognition';
 import { t } from '../i18n';
+import { pruneClutter } from './wallCleanup';
 
 /** Show a transient message (App renders it). */
 export function toast(message: string) {
@@ -29,7 +30,9 @@ export async function detectWallsFromPlan() {
       pixelHeight: bg.pixelHeight,
       metersPerPixel: bg.metersPerPixel,
     });
-    const { walls, openings } = applyRecognition(result, bg, st.scene.settings.defaultWallThickness, () => nanoid(8));
+    const raw = applyRecognition(result, bg, st.scene.settings.defaultWallThickness, () => nanoid(8));
+    // only the building: walls with their doors and windows, no furniture edges or debris
+    const { walls, openings } = pruneClutter(raw.walls, raw.openings);
     if (!walls.length) {
       toast(result.warnings?.[0] ?? t('detect.none'));
       return;
@@ -43,4 +46,16 @@ export async function detectWallsFromPlan() {
   } finally {
     running = false;
   }
+}
+
+/** 清除杂物: drop wall pieces that are not part of the building (see pruneClutter), as one undoable step */
+export function removeWallClutter() {
+  const st = useScene.getState();
+  const { walls, openings, removed } = pruneClutter(st.scene.walls, st.scene.openings);
+  if (!removed) {
+    toast(t('detect.cleanNone'));
+    return;
+  }
+  st.setStructure(walls, openings);
+  toast(t('detect.cleaned', { n: removed }));
 }
