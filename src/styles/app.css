@@ -1111,3 +1111,7 @@ h3 { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; }
 .add-wall-btn .tb-ico { width: 17px; height: 17px; }
 .add-wall-btn kbd { color: inherit; opacity: .7; border-color: currentColor; background: transparent; }
 .add-wall-btn.active, .add-wall-btn.active:hover { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+/* the perf HUD always sits at the page's far left, below the top bar, whichever view opened it */
+.perf-hud, .studio-view .perf-hud, .refstudio-stage .perf-hud {
+  position: fixed; left: 10px; top: 58px; max-height: calc(100vh - 70px); z-index: 150;
+}
