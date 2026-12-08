@@ -9,7 +9,6 @@ import { Viewer3D } from './components/Viewer3D';
 import { PerfMonitor } from './components/PerfMonitor';
 import { loadLastProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
-import { studioTheme } from './render/theme';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
 import { PanelResizer, usePanelWidth } from './components/PanelResizer';
@@ -159,7 +158,7 @@ export default function App() {
         {!rightCollapsed && <PanelResizer side="right" width={rightW} onChange={setRightW} />}
       </main>
       {studioOpen && (
-        <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>{t('app.loadingStudio')}</div>}>
+        <Suspense fallback={<div className={`studio studio-loading${theme === 'dark' ? ' dark' : ''}`}>{t('app.loadingStudio')}</div>}>
           <RenderStudio onClose={closeStudio} initialRefOpen={studioOpenRef} />
         </Suspense>
       )}

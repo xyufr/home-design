@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { saveStudioTheme, studioTheme, type StudioTheme } from './theme';
+import { useTheme } from '../lib/theme';
 import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
 import { sceneRooms } from '../lib/rooms';
 import { floorMask } from '../lib/floorMask';
@@ -108,7 +108,8 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
   const frameRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<RenderEngine | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const [theme, setTheme] = useState<StudioTheme>(studioTheme);
+  // light / dark follows 设置 → 外观
+  const theme = useTheme();
   useLang(); // re-render on a language switch: `t` below reads the current language
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [settings, setSettings] = useState<StudioSettings>(() => restoreSettings(useScene.getState().scene.render?.studio));
@@ -691,16 +692,6 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
         </div>
         {device && <span className="muted small" title={device.reduced ? t('studio.reducedTitle') : undefined}>{t('studio.deviceTier', { tier: TIER_LABEL[device.tier] })}{device.reduced ? t('studio.deviceReduced') : ''}{device.webgpu ? '' : t('studio.noWebgpu')}</span>}
         <div className="spacer" />
-        <button
-          onClick={() => {
-            const next = theme === 'dark' ? 'light' : 'dark';
-            setTheme(next);
-            saveStudioTheme(next);
-          }}
-          title={t('studio.themeTitle')}
-        >
-          {theme === 'dark' ? t('studio.themeLight') : t('studio.themeDark')}
-        </button>
         <button onClick={onClose} disabled={!!exporting} title="Esc">{t('studio.close')}</button>
       </header>
 
