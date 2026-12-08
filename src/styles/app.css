@@ -540,12 +540,44 @@ html[data-theme="dark"] {
 .studio.dark .refstudio-ai-status.ok { color: #7ee2a0; }
 .refstudio-ai-status .muted { margin-top: 2px; }
 .refstudio-ai-status .spinner { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--s-line-strong); border-top-color: var(--s-accent); border-radius: 50%; animation: refspin .8s linear infinite; }
+.refstudio-ai-bar { width: 100%; margin-top: 6px; }
 @keyframes refspin { to { transform: rotate(360deg); } }
-.refstudio-list { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; }
-.refstudio-seg { display: flex; gap: 6px; align-items: center; font-size: 11.5px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
-.refstudio-seg:hover { background: var(--s-control); }
-.refstudio-seg i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-.refstudio-seg .muted { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refstudio-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.refstudio-seg-block { display: flex; flex-direction: column; gap: 5px; }
+.refstudio-seg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 600; color: var(--s-text2); }
+.refstudio-seg-head .muted { font-weight: 400; font-size: 10.5px; }
+.refstudio-seg {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--s-line);
+  background: var(--s-panel2);
+  transition: border-color .12s, background .12s;
+}
+.refstudio-seg:hover, .refstudio-seg.hover { background: var(--s-control); border-color: var(--s-accent); }
+.refstudio-seg.subtle { background: transparent; border-color: transparent; padding: 3px 6px; }
+.refstudio-seg.subtle:hover, .refstudio-seg.subtle.hover { background: var(--s-control); border-color: var(--s-line-strong); }
+.refstudio-seg i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.refstudio-seg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.refstudio-seg-title { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.refstudio-seg-title b { font-size: 12px; font-weight: 600; color: var(--s-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refstudio-seg-bound { font-size: 10px; padding: 0 5px; border-radius: 999px; background: rgba(46,160,67,.14); color: #1f7a33; font-weight: 500; flex: none; }
+.studio.dark .refstudio-seg-bound { color: #7ee2a0; }
+.refstudio-seg-sub { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refstudio-seg-go { font-size: 10.5px; color: var(--s-accent); font-weight: 600; flex: none; opacity: .82; }
+.refstudio-seg:hover .refstudio-seg-go, .refstudio-seg.hover .refstudio-seg-go { opacity: 1; }
+.refstudio-seg-other { border: 1px solid var(--s-line); border-radius: 7px; padding: 5px 7px; background: var(--s-panel2); }
+.refstudio-seg-other summary { font-size: 11px; color: var(--s-muted); cursor: pointer; user-select: none; }
+.refstudio-seg-other[open] summary { margin-bottom: 5px; color: var(--s-text2); }
+.refstudio-ai-opts { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border-radius: 8px; border: 1px solid var(--s-line); background: var(--s-panel2); }
+.refstudio-ai-opts-title { font-size: 11px; font-weight: 600; color: var(--s-text2); margin-bottom: 1px; }
+.refstudio-suggest-card { padding: 8px 9px; border-radius: 8px; border: 1px solid var(--s-line); background: var(--s-panel2); gap: 6px; }
+.refstudio-suggest-row { align-items: flex-start; }
+.refstudio-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; margin-top: 3px; }
 .refstudio-section { gap: 8px; }
 .refstudio-sec-head { display: flex; align-items: center; justify-content: space-between; }
 .refstudio-pill { background: var(--s-panel2); border: 1px solid var(--s-line); border-radius: 6px; padding: 6px 9px; line-height: 1.4; }

@@ -21,7 +21,7 @@ import { libraryStats } from './libraryStats';
 import { estimateLight, lightPatch, withLightPoint } from './lighting';
 import { grabCut } from './opencv';
 import { emptyMask, fillPolygon, fillRect, magicWand, maskArea, paintMask, dimOutside, strokeLine, addMask, type Mask } from './regions';
-import { BAR_STOOL_CLASS, looksLikeBarStool, markBarStools, recogniseMaterial, SEG_MODELS, segmentPhoto, type Progress, type Segment } from './segment';
+import { BAR_STOOL_CLASS, isAbortError, looksLikeBarStool, markBarStools, recogniseMaterial, SEG_MODELS, segmentPhoto, sortSegments, type Progress, type Segment } from './segment';
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
 import { MissingFurniture, type AddedPiece } from './MissingFurniture';
@@ -32,7 +32,7 @@ import { useCatalog } from '../../store/catalogStore';
 import { loadLocalIndex, searchCatalog, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
-import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
+import { BAR_STOOL, furnitureKind, itemText, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 import { t as tr, useLang } from '../../i18n';
 import { APPLIANCES, applianceDef, applianceName, furnitureFromAppliance, itemName, type ApplianceDef, type ApplianceGroup } from '../../lib/appliances';
@@ -137,6 +137,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [masks, setMasks] = useState<Map<string, Mask>>(new Map());
   const [segModel, setSegModel] = useState(SEG_MODELS[0].id);
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [hoverSeg, setHoverSeg] = useState<number | null>(null);
   const [showSegments, setShowSegments] = useState(true);
   /** the binding singled out on the photo by 查看 */
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -146,7 +147,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [autoNote, setAutoNote] = useState<string | null>(null);
   const [lightNote, setLightNote] = useState<string | null>(null);
   /** the AI run in progress (shown next to its button), and how the last one ended */
-  const [aiRun, setAiRun] = useState<{ started: number; step: string } | null>(null);
+  const [aiRun, setAiRun] = useState<{ started: number; step: string; progress: number | null; device?: string } | null>(null);
   const [aiResult, setAiResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -158,6 +159,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [panelTab, setPanelTab] = useState<PanelTab>(() => (PANEL_TABS.find((id) => id === localStorage.getItem('ref-panel-tab')) ?? 'bind'));
   const choosePanelTab = (t: PanelTab) => {
     setPanelTab(t);
+    if (t !== 'ai') setHoverSeg(null);
     localStorage.setItem('ref-panel-tab', t);
   };
   const [autoAdd, setAutoAdd] = useState(() => localStorage.getItem('ref-auto-add') !== '0');
@@ -201,6 +203,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     });
     // warm the library statistics while the user selects a region
     void libraryStats().catch(() => undefined);
+    return () => abortRef.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -219,6 +222,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setDraft(null);
         setPoly([]);
         setSegments([]);
+        setHoverSeg(null);
         setSuggest([]);
         setAiResult(null);
         setAutoNote(null);
@@ -231,7 +235,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setPixels(px);
         setBitmap(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)));
         const seg = await loadSegmentation(photo.id, segModel);
-        if (alive && seg) setSegments(markBarStools(segmentsFromMap(seg.labelMap, seg.segments), seg.width));
+        if (alive && seg) setSegments(sortSegments(markBarStools(segmentsFromMap(seg.labelMap, seg.segments), seg.width)));
       } else if (view?.kind === 'source' && !engine && source) {
         const blob = await (await fetch(source.url)).blob();
         const px = await blobPixels(blob);
@@ -338,9 +342,14 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     ctx.drawImage(bitmap, 0, 0, pixels.width, pixels.height);
     const focus = view?.kind === 'photo' && photo ? ref.bindings.find((b) => b.id === focusId && b.photoId === photo.id) : undefined;
     const focusMask = focus && masks.get(focus.maskKey);
+    const hover = hoverSeg !== null && view?.kind === 'photo' && photo ? segments[hoverSeg] : undefined;
     if (focus && focusMask) {
       dimOutside(ctx, focusMask, 0.62);
       paintMask(ctx, focusMask, LABEL_COLOR[focus.label], 0.22);
+    } else if (hover) {
+      const hm: Mask = { data: hover.mask, width: pixels.width, height: pixels.height };
+      dimOutside(ctx, hm, 0.52);
+      paintMask(ctx, hm, hover.region ? LABEL_COLOR[hover.region] : '#ffffff', 0.34, true);
     } else if (view?.kind === 'photo' && photo) {
       if (showSegments)
         for (const s of segments) paintMask(ctx, { data: s.mask, width: pixels.width, height: pixels.height }, s.region ? LABEL_COLOR[s.region] : '#888888', 0.28, false);
@@ -383,7 +392,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       for (const [x, y] of poly) ctx.fillRect(x - 3, y - 3, 6, 6);
     }
     ctx.restore();
-  }, [bitmap, pixels, segments, showSegments, showBindings, ref.bindings, ref.light, masks, draft, drag, poly, view, photo, focusId]);
+  }, [bitmap, pixels, segments, hoverSeg, showSegments, showBindings, ref.bindings, ref.light, masks, draft, drag, poly, view, photo, focusId]);
 
   const at = (e: React.PointerEvent | React.MouseEvent): [number, number] => {
     const c = canvasRef.current!;
@@ -725,6 +734,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const aiMaterial = async (b: Binding) => {
     const p = ref.photos.find((x) => x.id === b.photoId);
     if (!p) return;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setBusy(tr('ref.busy.aiMaterial'));
     try {
       const px = await photoPixels(p);
@@ -732,13 +743,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       const m = masks.get(b.maskKey) ?? (await loadMask(b.maskKey, size.width, size.height));
       if (!m) throw new Error(tr('ref.err.maskLost'));
       const box = maskBox(m.data, m.width, m.height)!;
-      const ai = await recogniseMaterial(px, m.data, box, (pr) => setBusy(progressText(tr('ref.what.aiMaterial'), pr)));
+      const ai = await recogniseMaterial(px, m.data, box, (pr) => setBusy(progressText(tr('ref.what.aiMaterial'), pr)), ctrl.signal);
+      if (ctrl.signal.aborted) return;
       const guess = guessMaterial(b.features, b.label, ai);
       const candidates = matchLibrary(b.features, guess, library, await libraryStats());
       updateBinding(b.id, { guess, candidates, ...(b.manual ? {} : { materialId: candidates[0]?.id ?? b.materialId }) });
     } catch (e) {
-      onError(tr('ref.err.aiMaterial', { msg: (e as Error).message }));
+      if (!isAbortError(e)) onError(tr('ref.err.aiMaterial', { msg: (e as Error).message }));
     } finally {
+      if (abortRef.current === ctrl) abortRef.current = null;
       setBusy(null);
     }
   };
@@ -747,15 +760,24 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const runSegmentation = async () => {
     if (!photo || !pixels) return;
     const model = SEG_MODELS.find((m) => m.id === segModel)!;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     const started = performance.now();
-    const step = (text: string) => {
+    const step = (text: string, p?: Progress) => {
       setBusy(text);
-      setAiRun({ started, step: text });
+      setAiRun((prev) => ({
+        started,
+        step: text,
+        progress: p?.progress != null ? Math.max(0, Math.min(100, Math.round(p.progress))) : p?.status === 'running' ? null : prev?.progress ?? null,
+        device: p?.device ?? prev?.device,
+      }));
     };
     step(tr('ref.step.recognising', { model: model.label }));
     setAiResult(null);
+    setHoverSeg(null);
     try {
-      const res = await segmentPhoto(pixels, model, (p) => step(progressText(tr('ref.what.ai'), p)));
+      const res = await segmentPhoto(pixels, model, (p) => step(progressText(tr('ref.what.ai'), p), p), ctrl.signal);
+      if (ctrl.signal.aborted) return;
       const usable = res.segments.filter((x) => x.region);
       const kinds = [...new Set(usable.map((x) => LABEL_TEXT[x.region!]))];
       const how = `${res.device === 'webgpu' ? 'WebGPU' : 'WASM'} · ${tr('ref.seconds', { n: Math.round((performance.now() - started) / 1000) })}`;
@@ -764,17 +786,30 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           ? { ok: true, text: tr('ref.ai.found', { n: usable.length, kinds: joinList(kinds), how }) + (kinds.includes(LABEL_TEXT.sofa) ? '' : tr('ref.ai.noSofa')) }
           : { ok: false, text: tr('ref.ai.none', { how }) },
       );
-      const segs = markBarStools(res.segments, pixels.width);
-      // a chair with no counter recognised behind it: CLIP looks at it with its surroundings
-      for (let i = 0; i < segs.length; i++) {
-        const s = segs[i];
-        if (s.region !== 'chair' || s.label === BAR_STOOL_CLASS || s.area < pixels.width * pixels.height * 0.004) continue;
-        try {
-          if (await looksLikeBarStool(pixels, s.mask, (p) => step(progressText(tr('ref.what.chairType'), p)))) segs[i] = { ...s, label: BAR_STOOL_CLASS };
-        } catch {
-          // without CLIP the chair stays a chair
+      const segs = sortSegments(markBarStools(res.segments, pixels.width));
+      // Only invoke CLIP chair classification when bar-stool vs chair actually affects binding or auto-add
+      const sceneHasBarStool = useScene.getState().scene.furniture.some((f) => {
+        const { text, kind } = itemText(f);
+        return BAR_STOOL.test(`${text} ${kind}`);
+      });
+      if (autoAdd || sceneHasBarStool) {
+        let checked = 0;
+        for (let i = 0; i < segs.length && checked < 4; i++) {
+          if (ctrl.signal.aborted) break;
+          const s = segs[i];
+          if (s.region !== 'chair' || s.label === BAR_STOOL_CLASS || s.area < pixels.width * pixels.height * 0.004) continue;
+          checked++;
+          try {
+            if (await looksLikeBarStool(pixels, s.mask, (p) => step(progressText(tr('ref.what.chairType'), p), p), ctrl.signal)) {
+              segs[i] = { ...s, label: BAR_STOOL_CLASS };
+            }
+          } catch (err) {
+            if (isAbortError(err)) throw err;
+            // without CLIP the chair stays a chair
+          }
         }
       }
+      if (ctrl.signal.aborted) return;
       setSegments(segs);
       setShowSegments(true);
       // cached as a label map: the biggest segments win where they overlap
@@ -795,13 +830,45 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setAutoNote([addNote, light?.note].filter(Boolean).join('；') || null);
       }
     } catch (e) {
-      const msg = tr('ref.err.ai', { msg: (e as Error).message });
-      setAiResult({ ok: false, text: msg });
-      onError(msg);
+      if (isAbortError(e)) {
+        setAiResult({ ok: false, text: tr('ref.ai.cancelled') });
+      } else {
+        const msg = tr('ref.err.ai', { msg: (e as Error).message });
+        setAiResult({ ok: false, text: msg });
+        onError(msg);
+      }
     } finally {
+      if (abortRef.current === ctrl) abortRef.current = null;
       setBusy(null);
       setAiRun(null);
     }
+  };
+
+  const boundSlots = useMemo(
+    () => new Set(ref.bindings.filter((b) => b.photoId === photo?.id).map((b) => slotKey(b.target))),
+    [ref.bindings, photo?.id],
+  );
+  const segDisplayName = (s: Segment) => {
+    if (!s.region) return '—';
+    if (s.region === 'chair' && s.label === BAR_STOOL_CLASS) return tr('ref.kind.barStool');
+    if (s.region === 'furniture') return furnitureKind(s.label)?.name ?? LABEL_TEXT[s.region];
+    return LABEL_TEXT[s.region];
+  };
+  const isSegBound = (s: Segment) => {
+    if (!s.region) return false;
+    const ts = suggestTargets(s.region, scene.furniture, s.label);
+    return ts.length > 0 && ts.some((t) => boundSlots.has(slotKey(t)));
+  };
+  const selectSegment = (s: Segment, goBind: boolean) => {
+    if (!pixels) return;
+    setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height });
+    setDraftSource('ai');
+    setHoverSeg(null);
+    if (s.region) {
+      setLabel(s.region);
+      setTarget(suggestTargets(s.region, scene.furniture, s.label)[0] ?? null);
+    }
+    if (goBind) choosePanelTab('bind');
   };
 
   /**
@@ -1353,59 +1420,141 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 )}
               </section>
             )}
-            {panelTab === 'ai' && (
+            {panelTab === 'ai' && (() => {
+              const totalPx = pixels ? pixels.width * pixels.height : 1;
+              const indexed = segments.map((s, idx) => ({ s, idx }));
+              const usableSegs = indexed.filter((x) => x.s.region !== null);
+              const otherSegs = indexed.filter((x) => x.s.region === null);
+              return (
               <>
               {view?.kind === 'photo' && (
-                <section>
+                <section className="refstudio-section">
                   <h3>{tr('ref.aiTitle')}</h3>
                   <label className="studio-field">
                     <span>{tr('ref.segModel')}</span>
-                    <select value={segModel} onChange={(e) => setSegModel(e.target.value)}>
+                    <select value={segModel} disabled={!!aiRun} onChange={(e) => setSegModel(e.target.value)}>
                       {SEG_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.licence}</option>)}
                     </select>
                   </label>
                   <div className="muted small">{tr('ref.segNote', { data: SEG_MODELS.find((m) => m.id === segModel)?.data ?? '' })}</div>
-                  <button onClick={runSegmentation} disabled={!pixels || !!busy}>{aiRun ? tr('ref.recognising') : segments.length ? tr('ref.recogniseAgain') : tr('ref.recognise')}</button>
+                  <div className="studio-row">
+                    <button
+                      className={segments.length ? '' : 'primary'}
+                      onClick={runSegmentation}
+                      disabled={!pixels || !!busy}
+                    >
+                      {aiRun ? tr('ref.recognising') : segments.length ? tr('ref.recogniseAgain') : tr('ref.recognise')}
+                    </button>
+                    {aiRun && (
+                      <button className="danger" onClick={() => abortRef.current?.abort()}>
+                        {tr('ref.cancel')}
+                      </button>
+                    )}
+                  </div>
                   {aiRun && (
                     <div className="refstudio-ai-status">
-                      <span className="spinner" />
-                      {tr('ref.elapsed', { step: aiRun.step, n: Math.round((performance.now() - aiRun.started) / 1000) })}
-                      {/WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">{tr('ref.wasmSlow')}</div> : null}
+                      <div>
+                        <span className="spinner" />
+                        {tr('ref.elapsed', { step: aiRun.step, n: Math.round((performance.now() - aiRun.started) / 1000) })}
+                      </div>
+                      {aiRun.progress != null && (
+                        <div className="studio-progress refstudio-ai-bar">
+                          <div style={{ width: `${aiRun.progress}%` }} />
+                        </div>
+                      )}
+                      {aiRun.device === 'wasm' || /WASM/.test(aiRun.step) || (performance.now() - aiRun.started > 20000) ? <div className="muted">{tr('ref.wasmSlow')}</div> : null}
                     </div>
                   )}
                   {!aiRun && aiResult && <div className={`refstudio-ai-status ${aiResult.ok ? 'ok' : 'fail'}`}>{aiResult.text}</div>}
-                  {segments.length > 0 && (
-                    <div className="refstudio-list">
-                      {segments.slice(0, 14).map((s, i) => (
-                        <div key={i} className="refstudio-seg" onClick={() => { if (!pixels) return; setDraft({ data: s.mask.map((v) => (v ? 255 : 0)), width: pixels.width, height: pixels.height }); setDraftSource('ai'); if (s.region) chooseLabel(s.region); }} title={tr('ref.useAsSelection')}>
-                          <i style={{ background: s.region ? LABEL_COLOR[s.region] : '#888' }} />
-                          <span>{s.region ? LABEL_TEXT[s.region] : '—'}</span>
-                          <span className="muted">{s.label} · {Math.round((s.area / (pixels ? pixels.width * pixels.height : 1)) * 100)}%</span>
-                        </div>
-                      ))}
+                  {usableSegs.length > 0 && (
+                    <div className="refstudio-seg-block">
+                      <div className="refstudio-seg-head">
+                        <span>{tr('ref.ai.usableTitle', { n: usableSegs.length })}</span>
+                        <span className="muted">{tr('ref.ai.hoverHint')}</span>
+                      </div>
+                      <div className="refstudio-list">
+                        {usableSegs.slice(0, 16).map(({ s, idx }) => {
+                          const pct = Math.max(1, Math.round((s.area / totalPx) * 100));
+                          const bound = isSegBound(s);
+                          return (
+                            <div
+                              key={idx}
+                              className={`refstudio-seg${hoverSeg === idx ? ' hover' : ''}`}
+                              onMouseEnter={() => setHoverSeg(idx)}
+                              onMouseLeave={() => setHoverSeg((h) => (h === idx ? null : h))}
+                              onClick={() => selectSegment(s, true)}
+                              title={tr('ref.useAsSelection')}
+                            >
+                              <i style={{ background: LABEL_COLOR[s.region!] }} />
+                              <div className="refstudio-seg-main">
+                                <div className="refstudio-seg-title">
+                                  <b>{segDisplayName(s)}</b>
+                                  {bound && <span className="refstudio-seg-bound">{tr('ref.ai.boundTag')}</span>}
+                                </div>
+                                <div className="refstudio-seg-sub muted">
+                                  {s.label} · {pct}%{s.score < 0.99 ? ` · ${Math.round(s.score * 100)}%` : ''}
+                                </div>
+                              </div>
+                              <span className="refstudio-seg-go">{tr('ref.ai.bindNow')}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
-                  <label className="check small" title={tr('ref.autoBindTitle')}>
-                    <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
-                    {tr('ref.autoBind')}
-                  </label>
-                  <label className="check small" title={tr('ref.autoLightTitle')}>
-                    <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
-                    {tr('ref.autoLight')}
-                  </label>
-                  <label className="check small" title={tr('ref.autoAddTitle')}>
-                    <input type="checkbox" checked={autoAdd} onChange={(e) => { setAutoAdd(e.target.checked); localStorage.setItem('ref-auto-add', e.target.checked ? '1' : '0'); }} />
-                    {tr('ref.autoAdd')}
-                  </label>
-                  {autoNote && <div className="muted small">{autoNote}</div>}
+                  {otherSegs.length > 0 && (
+                    <details className="refstudio-seg-other">
+                      <summary>{tr('ref.ai.otherTitle', { n: otherSegs.length })}</summary>
+                      <div className="refstudio-list">
+                        {otherSegs.slice(0, 12).map(({ s, idx }) => {
+                          const pct = Math.max(1, Math.round((s.area / totalPx) * 100));
+                          return (
+                            <div
+                              key={idx}
+                              className={`refstudio-seg subtle${hoverSeg === idx ? ' hover' : ''}`}
+                              onMouseEnter={() => setHoverSeg(idx)}
+                              onMouseLeave={() => setHoverSeg((h) => (h === idx ? null : h))}
+                              onClick={() => selectSegment(s, true)}
+                              title={tr('ref.useAsSelection')}
+                            >
+                              <i style={{ background: '#888' }} />
+                              <div className="refstudio-seg-main">
+                                <div className="refstudio-seg-sub muted">
+                                  {s.label} · {pct}%{s.score < 0.99 ? ` · ${Math.round(s.score * 100)}%` : ''}
+                                </div>
+                              </div>
+                              <span className="refstudio-seg-go">{tr('ref.ai.bindNow')}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  )}
+                  <div className="refstudio-ai-opts">
+                    <div className="refstudio-ai-opts-title">{tr('ref.ai.autoOptions')}</div>
+                    <label className="check small" title={tr('ref.autoBindTitle')}>
+                      <input type="checkbox" checked={autoBind} onChange={(e) => { setAutoBind(e.target.checked); localStorage.setItem('ref-auto-bind', e.target.checked ? '1' : '0'); }} />
+                      {tr('ref.autoBind')}
+                    </label>
+                    <label className="check small" title={tr('ref.autoLightTitle')}>
+                      <input type="checkbox" checked={autoLight} onChange={(e) => { setAutoLight(e.target.checked); localStorage.setItem('ref-auto-light', e.target.checked ? '1' : '0'); }} />
+                      {tr('ref.autoLight')}
+                    </label>
+                    <label className="check small" title={tr('ref.autoAddTitle')}>
+                      <input type="checkbox" checked={autoAdd} onChange={(e) => { setAutoAdd(e.target.checked); localStorage.setItem('ref-auto-add', e.target.checked ? '1' : '0'); }} />
+                      {tr('ref.autoAdd')}
+                    </label>
+                  </div>
+                  {autoNote && <div className="refstudio-ai-status ok">{autoNote}</div>}
                   {segments.length > 0 && !suggest.length && <button className="small-btn" onClick={() => buildSuggestions(segments)}>{autoBind ? tr('ref.regenSuggest') : tr('ref.genSuggest')}</button>}
                   {suggest.length > 0 && (
-                    <div className="refstudio-list">
+                    <div className="refstudio-list refstudio-suggest-card">
                       <div className="muted small">{tr('ref.suggestNote')}</div>
                       {suggest.map((s, i) => (
-                        <label key={i} className="check small">
+                        <label key={i} className="check small refstudio-suggest-row">
                           <input type="checkbox" checked={s.on} disabled={!s.targets.length} onChange={(e) => setSuggest(suggest.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
-                          {s.name} → {s.targets.length ? joinList(s.targets.map((target) => targetName(target, scene.furniture))) : tr('ref.noTarget')}
+                          <i className="refstudio-dot" style={{ background: LABEL_COLOR[s.region] }} />
+                          <span>{s.name} → {s.targets.length ? joinList(s.targets.map((target) => targetName(target, scene.furniture))) : tr('ref.noTarget')}</span>
                         </label>
                       ))}
                       <button className="primary" disabled={!suggest.some((s) => s.on) || !!busy} onClick={() => bindSuggestions()}>{tr('ref.bindSelected')}</button>
@@ -1417,7 +1566,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={(a) => setAdded((l) => [...l, ...a])} onReloadScene={onReloadScene} />}
                 {view?.kind !== 'photo' && <div className="muted small">{tr('ref.pickPhotoFirst')}</div>}
               </>
-            )}
+              );
+            })()}
             {panelTab === 'export' && (
               <>
               <section>
@@ -1821,7 +1971,10 @@ function segmentsFromMap(map: Uint8Array, segs: { label: string; region: string 
 const joinList = (items: string[]) => (items.length ? items.reduce((a, b) => tr('ref.list', { a, b })) : '');
 
 function progressText(what: string, p: Progress) {
-  if (p.status === 'running') return tr('ref.progress.running', { what });
+  if (p.status === 'running') {
+    if (p.device) return tr('ref.progress.runningDevice', { what, device: p.device === 'webgpu' ? 'WebGPU' : 'WASM' });
+    return tr('ref.progress.running', { what });
+  }
   if (p.status === 'fallback') return tr('ref.progress.fallback', { what });
   if (p.progress != null && p.file) return tr('ref.progress.download', { what, file: p.file.split('/').pop() ?? '', pct: Math.round(p.progress) });
   return tr('ref.progress.loading', { what });

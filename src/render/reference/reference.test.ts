@@ -5,7 +5,7 @@ import { estimateIlluminant, extractFeatures, linearOfHex, photoKey, type Pixels
 import { guessMaterial, matchLibrary } from './guess';
 import { cctOf, estimateLight, lightPatch, withLightPoint } from './lighting';
 import { emptyMask, fillPolygon, fillRect, magicWand, maskArea } from './regions';
-import { className, regionOfLabel } from './segment';
+import { className, isAbortError, regionOfLabel, sortSegments, upscaleMask } from './segment';
 import { labelOfTarget, suggestTargets } from './targets';
 import { restoreReference, emptyReference } from './types';
 import type { LibraryMaterial } from '../materials/types';
@@ -285,5 +285,37 @@ describe('targets and labels', () => {
     expect(s.channels.sheen).toBe(false);
     expect(s.channels.color).toBe(true);
     expect(restoreReference(null)).toEqual(emptyReference());
+  });
+
+  it('upscales and smooths segmentation masks cleanly', () => {
+    // 10x10 square with a 1-px pinhole and a 1-px stray speckle at 20x20
+    const src = new Uint8Array(20 * 20);
+    for (let y = 4; y < 16; y++) for (let x = 4; x < 16; x++) src[y * 20 + x] = 255;
+    src[10 * 20 + 10] = 0; // pinhole inside square
+    src[1 * 20 + 1] = 255; // stray speckle outside
+    const { mask, area } = upscaleMask(src, 20, 20, 20, 20);
+    expect(mask[10 * 20 + 10]).toBe(1);
+    expect(mask[1 * 20 + 1]).toBe(0);
+    expect(area).toBe(12 * 12);
+
+    // bilinear upscale from 10x10 half-filled to 40x40 keeps ~50% coverage
+    const half = new Uint8Array(10 * 10);
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 5; x++) half[y * 10 + x] = 1;
+    const up = upscaleMask(half, 10, 10, 40, 40);
+    expect(up.area).toBe(800);
+  });
+
+  it('sorts bindable interior regions ahead of unmapped background classes', () => {
+    const list = sortSegments([
+      { label: 'ceiling-merged', region: null, area: 2400 },
+      { label: 'couch', region: 'sofa' as const, area: 1100 },
+      { label: 'floor-wood', region: 'floor' as const, area: 1600 },
+      { label: 'sky-other-merged', region: null, area: 300 },
+    ]);
+    expect(list.map((x) => x.label)).toEqual(['floor-wood', 'couch', 'ceiling-merged', 'sky-other-merged']);
+    const err = new Error('Cancelled');
+    err.name = 'AbortError';
+    expect(isAbortError(err)).toBe(true);
+    expect(isAbortError(new Error('other'))).toBe(false);
   });
 });

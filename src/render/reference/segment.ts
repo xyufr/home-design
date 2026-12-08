@@ -80,6 +80,30 @@ export interface Progress {
   status: string;
   file: string;
   progress: number | null;
+  device?: string;
+}
+
+export function isAbortError(e: unknown): boolean {
+  return !!e && typeof e === 'object' && (e as { name?: string }).name === 'AbortError';
+}
+
+function abortError(): Error {
+  const err = new Error('Cancelled');
+  err.name = 'AbortError';
+  return err;
+}
+
+/** Cancels any running in-browser AI inference/download and resets the worker. */
+export function cancelAi() {
+  if (waiting.size) {
+    const err = abortError();
+    for (const w of waiting.values()) w.reject(err);
+    waiting.clear();
+  }
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
 }
 
 function getWorker() {
@@ -121,12 +145,16 @@ function send<T>(msg: Record<string, unknown>, transfer: Transferable[], onProgr
  * Runtime cannot run anything again, so it is replaced by a fresh worker that
  * only uses WASM, and the request is sent again.
  */
-async function call<T>(msg: Record<string, unknown>, transfer: Transferable[], onProgress?: (p: Progress) => void): Promise<T> {
+async function call<T>(msg: Record<string, unknown>, transfer: Transferable[], onProgress?: (p: Progress) => void, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) throw abortError();
+  const onAbort = () => cancelAi();
+  signal?.addEventListener('abort', onAbort, { once: true });
   // the transferred pixels leave this thread: keep a copy for a second try
   const again = wasmOnly ? null : structuredClone(msg);
   try {
     return await send<T>(msg, transfer, onProgress);
   } catch (e) {
+    if (signal?.aborted || isAbortError(e)) throw abortError();
     if (!(e as { gpuLost?: boolean }).gpuLost || !again) throw e;
     wasmOnly = true;
     worker?.terminate();
@@ -134,7 +162,10 @@ async function call<T>(msg: Record<string, unknown>, transfer: Transferable[], o
     for (const w of waiting.values()) w.reject(new Error(t('ref.err.gpuLost')));
     waiting.clear();
     onProgress?.({ status: 'fallback', file: '', progress: null });
-    return send<T>(again, [], onProgress);
+    if (signal?.aborted) throw abortError();
+    return await send<T>(again, [], onProgress);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -153,34 +184,100 @@ function resized(img: Pixels, max: number): Pixels {
   return { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
 }
 
+/**
+ * Resizes a model mask (0/1 or 0..255) to the analysis size with bilinear
+ * interpolation and a single 3×3 majority pass to remove staircase speckles.
+ */
+export function upscaleMask(src: Uint8Array, sw: number, sh: number, dw: number, dh: number): { mask: Uint8Array; area: number } {
+  const mask = new Uint8Array(dw * dh);
+  if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return { mask, area: 0 };
+  let maxVal = 0;
+  for (let i = 0; i < src.length; i++) if (src[i] > maxVal) maxVal = src[i];
+  if (maxVal === 0) return { mask, area: 0 };
+  const threshold = maxVal > 1 ? 127.5 : 0.5;
+  let area = 0;
+  if (sw === dw && sh === dh) {
+    for (let i = 0; i < mask.length; i++) {
+      if (src[i] >= threshold) {
+        mask[i] = 1;
+        area++;
+      }
+    }
+  } else {
+    const sxScale = sw / dw;
+    const syScale = sh / dh;
+    for (let y = 0; y < dh; y++) {
+      const fy = Math.min(sh - 1, Math.max(0, (y + 0.5) * syScale - 0.5));
+      const y0 = Math.floor(fy);
+      const y1 = Math.min(sh - 1, y0 + 1);
+      const wy = fy - y0;
+      const wy0 = 1 - wy;
+      const row0 = y0 * sw;
+      const row1 = y1 * sw;
+      const dstRow = y * dw;
+      for (let x = 0; x < dw; x++) {
+        const fx = Math.min(sw - 1, Math.max(0, (x + 0.5) * sxScale - 0.5));
+        const x0 = Math.floor(fx);
+        const x1 = Math.min(sw - 1, x0 + 1);
+        const wx = fx - x0;
+        const v0 = src[row0 + x0] * (1 - wx) + src[row0 + x1] * wx;
+        const v1 = src[row1 + x0] * (1 - wx) + src[row1 + x1] * wx;
+        if (v0 * wy0 + v1 * wy >= threshold) {
+          mask[dstRow + x] = 1;
+          area++;
+        }
+      }
+    }
+  }
+  if (area < 64 || dw < 3 || dh < 3) return { mask, area };
+  // Corner-preserving 3×3 clean pass: removes 1-px spikes/notches & pinholes while keeping 90° corners intact
+  const smooth = new Uint8Array(mask);
+  let smoothArea = area;
+  for (let y = 1; y < dh - 1; y++) {
+    const row = y * dw;
+    for (let x = 1; x < dw - 1; x++) {
+      const i = row + x;
+      const cur = mask[i];
+      const sum =
+        mask[i - dw - 1] + mask[i - dw] + mask[i - dw + 1] +
+        mask[i - 1] + cur + mask[i + 1] +
+        mask[i + dw - 1] + mask[i + dw] + mask[i + dw + 1];
+      const next = cur ? (sum <= 3 ? 0 : 1) : (sum >= 6 ? 1 : 0);
+      if (next !== cur) {
+        smooth[i] = next;
+        smoothArea += next ? 1 : -1;
+      }
+    }
+  }
+  return { mask: smooth, area: smoothArea };
+}
+
+/** Puts usable interior regions first (largest first), then unmapped background regions. */
+export function sortSegments<S extends { region: RegionLabel | null; area: number }>(segments: S[]): S[] {
+  return [...segments].sort((a, b) => Number(b.region !== null) - Number(a.region !== null) || b.area - a.area);
+}
+
 /** segments a photo; masks come back at the photo's analysis size */
-export async function segmentPhoto(img: Pixels, model: SegModel, onProgress?: (p: Progress) => void): Promise<{ segments: Segment[]; device: string; ms: number }> {
+export async function segmentPhoto(img: Pixels, model: SegModel, onProgress?: (p: Progress) => void, signal?: AbortSignal): Promise<{ segments: Segment[]; device: string; ms: number }> {
   const input = resized(img, model.inputSize);
   const res = await call<{ segments: { label: string; score: number; width: number; height: number; mask: Uint8Array }[]; device: string; ms: number }>(
     { type: 'segment', model: model.id, pixels: input },
     [input.data.buffer],
     onProgress,
+    signal,
   );
+  const totalPixels = img.width * img.height;
   const segments: Segment[] = [];
   for (const s of res.segments) {
-    // nearest-neighbour up to the analysis size
-    const mask = new Uint8Array(img.width * img.height);
-    let area = 0;
-    for (let y = 0; y < img.height; y++) {
-      const sy = Math.min(s.height - 1, Math.floor((y * s.height) / img.height));
-      for (let x = 0; x < img.width; x++) {
-        const v = s.mask[sy * s.width + Math.min(s.width - 1, Math.floor((x * s.width) / img.width))];
-        if (v) {
-          mask[y * img.width + x] = 1;
-          area++;
-        }
-      }
-    }
-    if (area < img.width * img.height * 0.002) continue;
+    if (s.score < 0.35) continue;
     const label = className(s.label);
-    segments.push({ label, region: regionOfLabel(label), score: s.score, mask, area });
+    const region = regionOfLabel(label);
+    const { mask, area } = upscaleMask(s.mask, s.width, s.height, img.width, img.height);
+    const minShare = region ? 0.0015 : 0.0025;
+    if (area < totalPixels * minShare) continue;
+    segments.push({ label, region, score: s.score, mask, area });
   }
-  return { segments: segments.sort((a, b) => b.area - a.area), device: res.device, ms: res.ms };
+  return { segments: sortSegments(segments), device: res.device, ms: res.ms };
 }
 
 const CLIP_LABELS: Record<MaterialClass, string> = {
@@ -198,7 +295,7 @@ const CLIP_LABELS: Record<MaterialClass, string> = {
 };
 
 /** CLIP zero-shot: probability per material class for the region's crop */
-export async function recogniseMaterial(img: Pixels, mask: Uint8Array, box: [number, number, number, number], onProgress?: (p: Progress) => void): Promise<Partial<Record<MaterialClass, number>>> {
+export async function recogniseMaterial(img: Pixels, mask: Uint8Array, box: [number, number, number, number], onProgress?: (p: Progress) => void, signal?: AbortSignal): Promise<Partial<Record<MaterialClass, number>>> {
   const [x0, y0, x1, y1] = box;
   const w = x1 - x0 + 1;
   const h = y1 - y0 + 1;
@@ -224,7 +321,7 @@ export async function recogniseMaterial(img: Pixels, mask: Uint8Array, box: [num
     }
   const input = resized({ data: crop, width: w, height: h }, 336);
   const classes = Object.keys(CLIP_LABELS) as MaterialClass[];
-  const res = await call<{ scores: { label: string; score: number }[] }>({ type: 'classify', pixels: input, labels: classes.map((c) => CLIP_LABELS[c]) }, [input.data.buffer], onProgress);
+  const res = await call<{ scores: { label: string; score: number }[] }>({ type: 'classify', pixels: input, labels: classes.map((c) => CLIP_LABELS[c]) }, [input.data.buffer], onProgress, signal);
   const out: Partial<Record<MaterialClass, number>> = {};
   for (const s of res.scores) {
     const cls = classes.find((c) => CLIP_LABELS[c] === s.label);
@@ -239,7 +336,7 @@ const CHAIR_KINDS = ['a tall bar stool', 'a dining chair', 'an office chair', 'a
  * CLIP zero-shot on a chair with its surroundings (a counter behind a bar
  * stool helps): true when it looks most like a bar stool.
  */
-export async function looksLikeBarStool(img: Pixels, mask: Uint8Array, onProgress?: (p: Progress) => void): Promise<boolean> {
+export async function looksLikeBarStool(img: Pixels, mask: Uint8Array, onProgress?: (p: Progress) => void, signal?: AbortSignal): Promise<boolean> {
   const b = bbox(mask, img.width);
   if (!b) return false;
   const pad = Math.round(0.2 * Math.max(b.x1 - b.x0, b.y1 - b.y0));
@@ -249,7 +346,7 @@ export async function looksLikeBarStool(img: Pixels, mask: Uint8Array, onProgres
   const crop = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) crop.set(img.data.subarray(4 * ((y0 + y) * img.width + x0), 4 * ((y0 + y) * img.width + x1 + 1)), 4 * y * w);
   const input = resized({ data: crop, width: w, height: h }, 336);
-  const res = await call<{ scores: { label: string; score: number }[] }>({ type: 'classify', pixels: input, labels: CHAIR_KINDS, template: 'a photo of {}' }, [input.data.buffer], onProgress);
+  const res = await call<{ scores: { label: string; score: number }[] }>({ type: 'classify', pixels: input, labels: CHAIR_KINDS, template: 'a photo of {}' }, [input.data.buffer], onProgress, signal);
   const best = [...res.scores].sort((a, b) => b.score - a.score)[0];
   return best?.label === CHAIR_KINDS[0];
 }

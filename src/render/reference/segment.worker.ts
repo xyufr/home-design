@@ -127,26 +127,27 @@ self.onmessage = async (e: MessageEvent) => {
   const msg = e.data as { type: 'segment'; id: number; model: string; pixels: PixelsMsg } | { type: 'classify'; id: number; pixels: PixelsMsg; labels: string[]; template?: string };
   try {
     if (msg.type === 'segment') {
-      await segPipe(msg.model, msg.id);
+      const loaded = await segPipe(msg.model, msg.id);
       const { RawImage } = await transformers();
-      postMessage({ type: 'progress', id: msg.id, status: 'running', file: '', progress: null });
+      postMessage({ type: 'progress', id: msg.id, status: 'running', file: '', progress: null, device: loaded.device });
       const t0 = performance.now();
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
       const res = await runWith(() => segPipe(msg.model, msg.id), [img]);
       const device = res.device;
       const out = res.out as { label: string | null; score: number | null; mask: Transformers.RawImage }[];
       const segments = out.map((s) => {
-        // masks come at the input size, one channel
+        // masks come at the input size, one channel; keep 0..255 so upscaling can interpolate smoothly
         const m = s.mask;
         const data = new Uint8Array(m.width * m.height);
         const ch = m.channels;
-        for (let i = 0; i < data.length; i++) data[i] = m.data[i * ch] > 127 ? 1 : 0;
+        for (let i = 0; i < data.length; i++) data[i] = m.data[i * ch];
         return { label: s.label ?? '', score: s.score ?? 1, width: m.width, height: m.height, mask: data };
       });
       postMessage({ type: 'result', id: msg.id, segments, device, ms: performance.now() - t0 }, { transfer: segments.map((s) => s.mask.buffer) });
     } else {
-      await clipPipe(msg.id);
+      const loaded = await clipPipe(msg.id);
       const { RawImage } = await transformers();
+      postMessage({ type: 'progress', id: msg.id, status: 'running', file: '', progress: null, device: loaded.device });
       const img = new RawImage(msg.pixels.data, msg.pixels.width, msg.pixels.height, 4).rgb();
       const res = await runWith(() => clipPipe(msg.id), [img, msg.labels, { hypothesis_template: msg.template ?? 'a close-up photo of {}' }]);
       const out = res.out as { label: string; score: number }[];
