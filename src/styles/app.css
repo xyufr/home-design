@@ -1105,3 +1105,9 @@ h3 { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; }
 .new-project-preview svg { width: 100%; height: 110px; user-select: none; }
 .new-project-preview rect { fill: var(--panel); stroke: var(--text); stroke-width: .12; }
 .new-project-preview text { fill: var(--muted); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+/* 加墙 at the top of the 墙地 tab */
+.style-panel .add-wall { gap: 6px; }
+.add-wall-btn { gap: 8px; padding: 8px 12px; font-weight: 600; }
+.add-wall-btn .tb-ico { width: 17px; height: 17px; }
+.add-wall-btn kbd { color: inherit; opacity: .7; border-color: currentColor; background: transparent; }
+.add-wall-btn.active, .add-wall-btn.active:hover { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }

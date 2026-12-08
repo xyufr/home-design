@@ -4,6 +4,7 @@ import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { PaintPicker } from './PaintPicker';
 import { DEFAULT_FLOOR, FLOOR_MATERIALS, floorDef, floorSwatch } from '../lib/floorMaterials';
 import { useT } from '../i18n';
+import { ToolbarIcon } from './ToolbarIcons';
 
 /** Wall paint and floor finish for the whole project. */
 export function StylePanel() {
@@ -11,10 +12,27 @@ export function StylePanel() {
   const floor = useScene((s) => s.scene.settings.floorMaterial ?? DEFAULT_FLOOR);
   const update = useScene((s) => s.updateSettings);
   const t = useT();
+  const drawing = useScene((s) => s.tool === 'wall');
   const swatches = useMemo(() => Object.fromEntries(FLOOR_MATERIALS.map((m) => [m.id, floorSwatch(m.id)])), []);
 
   return (
     <div className="style-panel">
+      <section className="add-wall">
+        <button
+          className={`btn block add-wall-btn ${drawing ? 'active' : 'primary'}`}
+          title={`${t('style.addWall')} (W)`}
+          onClick={() => {
+            const st = useScene.getState();
+            if (drawing) return st.setTool('select');
+            if (st.layout === '3d') st.setLayout('split');
+            st.setTool('wall');
+          }}
+        >
+          <ToolbarIcon name="wall" /> {drawing ? t('style.addWallStop') : t('style.addWall')} <kbd>W</kbd>
+        </button>
+        <div className="muted small">{t('style.addWallHint')}</div>
+      </section>
+
       <section>
         <h3>{t('style.wallColor')}</h3>
         <div className="muted small">{t('style.wallColorNote')}</div>

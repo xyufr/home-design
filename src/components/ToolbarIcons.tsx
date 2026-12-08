@@ -5,6 +5,7 @@ export type ToolbarIconName =
   | 'upload'
   | 'select'
   | 'pan'
+  | 'wall'
   | 'calibrate'
   | 'undo'
   | 'redo'
@@ -41,6 +42,13 @@ const PATHS: Record<ToolbarIconName, React.ReactNode> = {
       <path d="M11 11.5V4a1.5 1.5 0 0 1 3 0v8" />
       <path d="M14 6.5a1.5 1.5 0 0 1 3 0V13" />
       <path d="M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L3.5 16a1.6 1.6 0 0 1 2.5-2L8 16" />
+    </>
+  ),
+  // a brick wall
+  wall: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="1" />
+      <path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19" />
     </>
   ),
   // a ruler
