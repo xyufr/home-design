@@ -79,3 +79,48 @@ describe('锁定墙体', () => {
     expect(useScene.getState().scene.openings[0].offset).toBe(1);
   });
 });
+
+describe('nudgeSelection (arrow keys)', () => {
+  beforeEach(() => {
+    const scene = createEmptyScene();
+    useScene.getState().loadScene({
+      ...scene,
+      settings: { ...scene.settings, keepInsideWalls: false },
+      walls: [
+        { id: 'w1', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, thickness: 0.15 },
+        { id: 'w2', a: { x: 4, y: 0 }, b: { x: 4, y: 3 }, thickness: 0.15 },
+      ],
+      openings: [{ id: 'd', wallId: 'w1', type: 'door', offset: 2, width: 0.8, height: 2.05, sill: 0 } as never],
+      furniture: [box('a', 1)],
+    });
+  });
+  const st = () => useScene.getState();
+
+  it('moves furniture by the step and undoes a run of presses at once', () => {
+    st().select({ kind: 'furniture', id: 'a' });
+    st().nudgeSelection(0.01, 0, true);
+    st().nudgeSelection(0.01, 0, false);
+    st().nudgeSelection(0, -0.1, false);
+    const f = st().scene.furniture[0];
+    expect(f.position.x).toBeCloseTo(1.02);
+    expect(f.position.y).toBeCloseTo(-0.1);
+    st().undo();
+    expect(st().scene.furniture[0].position).toEqual({ x: 1, y: 0 });
+  });
+
+  it('moves a wall with its joined corners', () => {
+    st().select({ kind: 'wall', id: 'w2' });
+    st().nudgeSelection(0.1, 0);
+    const [w1, w2] = st().scene.walls;
+    expect(w2.a.x).toBeCloseTo(4.1);
+    expect(w2.b.x).toBeCloseTo(4.1);
+    expect(w1.b.x).toBeCloseTo(4.1);
+    expect(w1.a.x).toBe(0);
+  });
+
+  it('slides a door along its wall', () => {
+    st().select({ kind: 'opening', id: 'd' });
+    st().nudgeSelection(-0.1, 0.5);
+    expect(st().scene.openings[0].offset).toBeCloseTo(1.9);
+  });
+});

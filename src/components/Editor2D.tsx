@@ -13,6 +13,7 @@ import {
   projectOnSegment,
   sceneBounds,
   snapWallPoint,
+  wallJoint,
   wallAngle,
   wallDir,
   wallLength,
@@ -216,11 +217,13 @@ export const Editor2D = memo(function Editor2D() {
     return p ? { x: p.x, y: p.y } : null;
   };
 
-  const snapPoint = (p: Vec2, from: Vec2 | null, evt?: MouseEvent) =>
+  const snapPoint = (p: Vec2, from: Vec2 | null, evt?: MouseEvent, excludeId?: string, skipPoint?: Vec2) =>
     snapWallPoint(p, walls, from, {
       endpointRadius: 12 * px,
       grid: snapToGrid && !evt?.altKey ? gridSize : null,
       angle: !evt?.altKey,
+      excludeId,
+      skipPoint,
     });
 
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
@@ -476,7 +479,12 @@ export const Editor2D = memo(function Editor2D() {
           ))}
           {selection?.kind === 'wall' && tool === 'select' && (() => {
             const w = wallById.get(selection.id);
-            return w ? <WallHandles wall={w} px={px} snap={(p) => snapPoint(p, null)} /> : null;
+            return w ? (
+              <>
+                <WallAngleMark wall={w} walls={walls} px={px} />
+                <WallHandles wall={w} px={px} snap={(p, end, evt) => snapPoint(p, w[end === 'a' ? 'b' : 'a'], evt, w.id, w[end])} />
+              </>
+            ) : null;
           })()}
         </Layer>
 
@@ -507,6 +515,7 @@ export const Editor2D = memo(function Editor2D() {
             <>
               <Line points={flat([wallStart, preview])} stroke="#0058a3" strokeWidth={defaultWallThickness} opacity={0.5} perfectDrawEnabled={false} />
               <Text x={(wallStart.x + preview.x) / 2} y={(wallStart.y + preview.y) / 2 - 18 * px} text={fmt(dist(wallStart, preview))} fontSize={12 * px} fill="#0058a3" fontStyle="bold" perfectDrawEnabled={false} />
+              <WallAngleMark wall={{ id: '__preview', a: wallStart, b: preview, thickness: defaultWallThickness }} walls={walls} px={px} />
             </>
           )}
           {tool === 'wall' && cursor && !wallStart && <Circle {...snapPoint(cursor, null)} radius={4 * px} fill="#0058a3" perfectDrawEnabled={false} />}
@@ -744,7 +753,41 @@ const WallShape = memo(function WallShape({ wall, extA, extB, px, selected, inte
   );
 });
 
-function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec2) => Vec2 }) {
+/** the angle a wall makes with the wall it joins: an arc at the joint and its value in degrees */
+function WallAngleMark({ wall, walls, px }: { wall: Wall; walls: Wall[]; px: number }) {
+  const joint = useMemo(() => wallJoint(wall, walls), [wall, walls]);
+  if (!joint) return null;
+  const L = dist(wall.a, wall.b);
+  const r = Math.min(0.4, L * 0.35, 40 * px);
+  if (r < 8 * px) return null;
+  const refDeg = deg(Math.atan2(joint.ref.y, joint.ref.x));
+  const sweep = deg(joint.angle);
+  const start = sweep >= 0 ? refDeg : refDeg + sweep;
+  const mid = ((start + Math.abs(sweep) / 2) * Math.PI) / 180;
+  const label = `${Math.round(Math.abs(sweep) * 10) / 10}°`;
+  const lr = r + 14 * px;
+  const square = Math.abs(Math.abs(sweep) - 90) < 0.05;
+  return (
+    <Group listening={false}>
+      <Arc x={joint.at.x} y={joint.at.y} innerRadius={r} outerRadius={r} angle={Math.abs(sweep)} rotation={start} stroke="#d64b2a" strokeWidth={1.6 * px} perfectDrawEnabled={false} />
+      <Text
+        x={joint.at.x + Math.cos(mid) * lr}
+        y={joint.at.y + Math.sin(mid) * lr}
+        width={60 * px}
+        offsetX={30 * px}
+        offsetY={6 * px}
+        align="center"
+        text={label}
+        fontSize={11 * px}
+        fontStyle={square ? 'normal' : 'bold'}
+        fill="#d64b2a"
+        perfectDrawEnabled={false}
+      />
+    </Group>
+  );
+}
+
+function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec2, end: 'a' | 'b', evt?: MouseEvent) => Vec2 }) {
   const { moveWallEndpoint, checkpoint } = useScene.getState();
   const pc = usePlanColors();
   return (
@@ -765,7 +808,7 @@ function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec
           }}
           onDragMove={(e) => {
             e.cancelBubble = true;
-            const p = snap({ x: e.target.x(), y: e.target.y() });
+            const p = snap({ x: e.target.x(), y: e.target.y() }, end, e.evt);
             moveWallEndpoint(wall.id, end, p);
             e.target.position(p);
           }}

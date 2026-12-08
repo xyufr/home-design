@@ -7,7 +7,7 @@ import { detectWallsFromPlan, removeWallClutter } from '../lib/autoDetect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import { downloadUrl, formatArticle, ikeaFranceUrl } from '../lib/catalog';
-import { wallLength, wallDir, add, mul } from '../lib/geometry';
+import { wallLength, wallDir, add, mul, wallJoint, wallEndAtJointAngle } from '../lib/geometry';
 import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
@@ -312,6 +312,8 @@ function WallProps({ w }: { w: Wall }) {
   const openingCount = useScene((s) => s.scene.openings.reduce((n, o) => n + (o.wallId === w.id ? 1 : 0), 0));
   const L = wallLength(w);
   const tr = useT();
+  const walls = useScene((s) => s.scene.walls);
+  const joint = useMemo(() => wallJoint(w, walls), [w, walls]);
   return (
     <>
       <div className="panel-head"><h2>{tr('props.wall')}</h2></div>
@@ -320,6 +322,22 @@ function WallProps({ w }: { w: Wall }) {
           checkpoint();
           moveWallEndpoint(w.id, 'b', add(w.a, mul(wallDir(w), v)));
         }} />
+        {joint && (
+          <>
+            <NumField
+              label={tr('props.jointAngle')}
+              value={Math.round(Math.abs(joint.angle) * (180 / Math.PI) * 10) / 10}
+              unit="°"
+              factor={1}
+              min={1}
+              onCommit={(v) => {
+                checkpoint();
+                moveWallEndpoint(w.id, joint.end === 'a' ? 'b' : 'a', wallEndAtJointAngle(w, joint, Math.min(180, v)));
+              }}
+            />
+            <div className="muted small">{tr('props.jointHint')}</div>
+          </>
+        )}
         <div className="grid2">
           <NumField label={tr('props.thickness')} value={w.thickness} min={2} onCommit={(v) => updateWall(w.id, { thickness: v })} />
           <NumField label={tr('props.height')} value={w.height ?? defaultH} min={50} onCommit={(v) => updateWall(w.id, { height: v })} />

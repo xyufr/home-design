@@ -23,6 +23,11 @@ const isTyping = (e: KeyboardEvent) => {
   return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
 };
 
+
+/** plan directions of the arrow keys (y grows down the plan) */
+const ARROW_STEPS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+let lastNudge = { key: '', t: 0 };
+
 export default function App() {
   const layout = useScene((s) => s.layout);
   const [split, setSplit] = useState(savedSplitRatio);
@@ -113,6 +118,17 @@ export default function App() {
       if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), st.deleteSelection());
       if (e.key === 'Escape') return (st.select(null), st.setTool('select'));
       if (mod || e.altKey) return;
+      const arrow = ARROW_STEPS[e.key];
+      if (arrow && st.selection) {
+        // 1 cm a press, 10 cm with Shift; a quick run of presses is one undo step
+        e.preventDefault();
+        const step = e.shiftKey ? 0.1 : 0.01;
+        const key = `${st.selection.kind}:${st.selection.id}`;
+        const now = performance.now();
+        const history = key !== lastNudge.key || now - lastNudge.t > 800;
+        lastNudge = { key, t: now };
+        return st.nudgeSelection(arrow[0] * step, arrow[1] * step, history);
+      }
       if (e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         return useRuntime.getState().togglePerfOpen();

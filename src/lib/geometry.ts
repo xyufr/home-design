@@ -422,19 +422,94 @@ export function snapValue(value: number, step: number) {
   return Math.round(value / step) * step;
 }
 
-/** Snap a point to existing wall endpoints, then to 15° increments from `from`. */
-export function snapWallPoint(p: Vec2, walls: Wall[], from: Vec2 | null, opts: { endpointRadius: number; grid: number | null; angle: boolean }): Vec2 {
+/**
+ * Directions a wall leaning on point `at` should be measured against: a wall
+ * ending there points away from it, a wall passing through it (a T joint)
+ * gives its own line. `excludeId` leaves out the wall being drawn or dragged.
+ */
+export function wallRefDirections(at: Vec2, walls: Wall[], excludeId?: string): Vec2[] {
+  const out: Vec2[] = [];
+  for (const o of walls) {
+    if (o.id === excludeId || wallLength(o) < 1e-6) continue;
+    if (dist(at, o.a) < 1e-3) out.push(wallDir(o));
+    else if (dist(at, o.b) < 1e-3) out.push(mul(wallDir(o), -1));
+    else if (projectOnSegment(at, o.a, o.b).distance <= o.thickness / 2 + 1e-3) out.push(wallDir(o));
+  }
+  return out;
+}
+
+/** a wall's joint with a neighbour (end a first): where, the neighbour's direction there, and the signed angle from it to the wall (radians, y-down) */
+export interface WallJoint {
+  end: 'a' | 'b';
+  at: Vec2;
+  ref: Vec2;
+  angle: number;
+}
+
+export function wallJoint(wall: Wall, walls: Wall[]): WallJoint | null {
+  if (wallLength(wall) < 1e-6) return null;
+  for (const end of ['a', 'b'] as const) {
+    const at = wall[end];
+    const refs = wallRefDirections(at, walls, wall.id);
+    if (!refs.length) continue;
+    const u = end === 'a' ? wallDir(wall) : mul(wallDir(wall), -1);
+    // of the neighbour's two senses, measure from the one giving the smaller angle
+    let best: WallJoint | null = null;
+    for (const r of refs) {
+      for (const ref of [r, mul(r, -1)]) {
+        const angle = Math.atan2(ref.x * u.y - ref.y * u.x, dot(ref, u));
+        if (!best || Math.abs(angle) < Math.abs(best.angle)) best = { end, at, ref, angle };
+      }
+    }
+    return best;
+  }
+  return null;
+}
+
+/** where a wall's far end goes so it meets its joint at `deg` degrees (keeping its length and turning side) */
+export function wallEndAtJointAngle(wall: Wall, joint: WallJoint, deg: number): Vec2 {
+  const L = wallLength(wall);
+  const a = Math.atan2(joint.ref.y, joint.ref.x) + (joint.angle < 0 ? -1 : 1) * ((deg * Math.PI) / 180);
+  return add(joint.at, v(Math.cos(a) * L, Math.sin(a) * L));
+}
+
+/**
+ * Snap a point for a wall end: to existing wall endpoints, then (from the
+ * wall's other end `from`) square or straight to the walls it joins there,
+ * otherwise to 15° increments of the plan axes.
+ */
+export function snapWallPoint(
+  p: Vec2,
+  walls: Wall[],
+  from: Vec2 | null,
+  opts: { endpointRadius: number; grid: number | null; angle: boolean; excludeId?: string; skipPoint?: Vec2 },
+): Vec2 {
   for (const w of walls) {
-    for (const q of [w.a, w.b]) if (dist(p, q) < opts.endpointRadius) return { ...q };
+    if (w.id === opts.excludeId) continue;
+    for (const q of [w.a, w.b]) {
+      // the corner being dragged (joined walls' ends move with it) is not a target
+      if (opts.skipPoint && dist(q, opts.skipPoint) < 1e-6) continue;
+      if (dist(p, q) < opts.endpointRadius) return { ...q };
+    }
   }
   let out = p;
   if (from && opts.angle) {
     const d = sub(p, from);
     const L = len(d);
-    const step = Math.PI / 12;
-    const ang = Math.round(Math.atan2(d.y, d.x) / step) * step;
-    const snapped = add(from, v(Math.cos(ang) * L, Math.sin(ang) * L));
-    if (dist(snapped, p) < Math.max(0.15, L * 0.05)) out = snapped;
+    if (L > 1e-6) {
+      const pa = Math.atan2(d.y, d.x);
+      for (const r of wallRefDirections(from, walls, opts.excludeId)) {
+        const ra = Math.atan2(r.y, r.x);
+        const ang = ra + Math.round((pa - ra) / (Math.PI / 2)) * (Math.PI / 2);
+        const q = add(from, v(Math.cos(ang) * L, Math.sin(ang) * L));
+        // a square (or straight) joint wins, even off the grid
+        if (dist(q, p) < Math.max(0.2, L * 0.1)) return q;
+      }
+      const step = Math.PI / 12;
+      const ang = Math.round(pa / step) * step;
+      const snapped = add(from, v(Math.cos(ang) * L, Math.sin(ang) * L));
+      if (dist(snapped, p) < Math.max(0.15, L * 0.05)) out = snapped;
+    }
   }
   if (opts.grid) out = v(snapValue(out.x, opts.grid), snapValue(out.y, opts.grid));
   return out;

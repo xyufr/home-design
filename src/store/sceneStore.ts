@@ -13,7 +13,7 @@ import {
   type Wall,
 } from '../types/scene';
 import { inLockedRoom, isIndoors, sceneRooms } from '../lib/rooms';
-import { clampOpeningOffset, computeAllCollisions, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallLength } from '../lib/geometry';
+import { clampOpeningOffset, computeAllCollisions, dot, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallDir, wallLength } from '../lib/geometry';
 import { t } from '../i18n';
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
@@ -101,6 +101,8 @@ interface SceneState {
   updateRoom: (index: number, p: Partial<Pick<RoomMeta, 'name' | 'locked'>>) => void;
   duplicateSelection: () => void;
   deleteSelection: () => void;
+  /** move the selection by (dx, dy) metres: furniture and walls move (a wall's joined corners follow), a door or window slides along its wall */
+  nudgeSelection: (dx: number, dy: number, history?: boolean) => void;
 }
 
 function touch(scene: Scene): Scene {
@@ -362,6 +364,35 @@ export const useScene = create<SceneState>((set, get) => {
       const { id: _omit, ...rest } = f;
       void _omit;
       get().addFurniture({ ...rest, position: { x: f.position.x + 0.3, y: f.position.y + 0.3 } });
+    },
+    nudgeSelection: (dx, dy, history = true) => {
+      const { selection, scene } = get();
+      if (!selection) return;
+      if (selection.kind === 'furniture') {
+        const f = scene.furniture.find((x) => x.id === selection.id);
+        if (f) get().updateFurniture(f.id, { position: { x: f.position.x + dx, y: f.position.y + dy } }, { history });
+        return;
+      }
+      if (wallsLocked()) return;
+      if (selection.kind === 'opening') {
+        const o = scene.openings.find((x) => x.id === selection.id);
+        const w = o && scene.walls.find((x) => x.id === o.wallId);
+        if (o && w) get().updateOpening(o.id, { offset: o.offset + dot({ x: dx, y: dy }, wallDir(w)) }, { history });
+        return;
+      }
+      const w = scene.walls.find((x) => x.id === selection.id);
+      if (!w) return;
+      const ends = [w.a, w.b];
+      const moves = (q: { x: number; y: number }) => ends.some((e) => Math.abs(q.x - e.x) < 1e-6 && Math.abs(q.y - e.y) < 1e-6);
+      const shift = (q: { x: number; y: number }) => (moves(q) ? { x: q.x + dx, y: q.y + dy } : q);
+      commit((s) => {
+        const walls = s.walls.map((x) => ({ ...x, a: shift(x.a), b: shift(x.b) }));
+        const openings = s.openings.map((o) => {
+          const ow = walls.find((x) => x.id === o.wallId);
+          return ow ? { ...o, offset: clampOpeningOffset(o, o.offset, ow) } : o;
+        });
+        return { ...s, walls, openings };
+      }, history);
     },
     deleteSelection: () => {
       const { selection } = get();

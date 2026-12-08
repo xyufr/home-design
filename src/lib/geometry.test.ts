@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wallEndExtensions, findCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
+import { wallEndExtensions, wallJoint, wallEndAtJointAngle, snapWallPoint, findCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
 import { wallSegments } from '../components/wallSegments';
 import type { FurnitureItem, Wall } from '../types/scene';
 
@@ -82,5 +82,51 @@ describe('wallEndExtensions', () => {
     expect(ext.get('v')).toEqual({ a: 0.1, b: 0 });
     // a T: the stem meets the body of h
     expect(ext.get('t')).toEqual({ a: 0.1, b: 0 });
+  });
+});
+
+describe('wall joints', () => {
+  const top: Wall = { id: 'top', a: { x: 0, y: 0 }, b: { x: 9, y: 0 }, thickness: 0.2 };
+  const bottom: Wall = { id: 'bot', a: { x: 0, y: 2.3 }, b: { x: 9, y: 2.3 }, thickness: 0.2 };
+  const opts = { endpointRadius: 0.1, grid: null, angle: true };
+
+  it('measures a T joint against the wall it leans on', () => {
+    const cross: Wall = { id: 'x', a: { x: 4, y: 0 }, b: { x: 4.2, y: 2.3 }, thickness: 0.15 };
+    const j = wallJoint(cross, [top, bottom, cross])!;
+    expect(j.end).toBe('a');
+    expect(Math.abs((j.angle * 180) / Math.PI)).toBeCloseTo(85.03, 1);
+  });
+
+  it('snaps a dragged end square to the wall at its other end, off the plan axes too', () => {
+    // nearly vertical: snaps to exactly 90° from the top wall
+    const q = snapWallPoint({ x: 4.15, y: 2.3 }, [top, bottom], { x: 4, y: 0 }, { ...opts, excludeId: 'x' });
+    expect(q.x).toBeCloseTo(4);
+    expect(q.y).toBeCloseTo(Math.hypot(0.15, 2.3));
+    // a wall at 30° gets a perpendicular at 120°
+    const tilted: Wall = { id: 't', a: { x: 0, y: 0 }, b: { x: Math.cos(Math.PI / 6) * 3, y: Math.sin(Math.PI / 6) * 3 }, thickness: 0.2 };
+    const r = snapWallPoint({ x: -1.05, y: 1.8 }, [tilted], { x: 0, y: 0 }, opts);
+    expect((Math.atan2(r.y, r.x) * 180) / Math.PI).toBeCloseTo(120, 5);
+  });
+
+  it('leaves the angle free with snapping off, and skips the dragged corner as a target', () => {
+    const p = { x: 4.15, y: 2.3 };
+    expect(snapWallPoint(p, [top], { x: 4, y: 0 }, { ...opts, angle: false })).toEqual(p);
+    const corner: Wall = { id: 'c', a: { x: 9, y: 0 }, b: { x: 9, y: 2.3 }, thickness: 0.2 };
+    const q = snapWallPoint({ x: 9.02, y: 0.03 }, [top, corner], null, { ...opts, excludeId: 'c', skipPoint: { x: 9, y: 0 } });
+    expect(q).toEqual({ x: 9.02, y: 0.03 });
+  });
+
+  it('turns a wall to a typed angle about its joint, keeping length and side', () => {
+    const cross: Wall = { id: 'x', a: { x: 4, y: 0 }, b: { x: 4.2, y: 2.3 }, thickness: 0.15 };
+    const j = wallJoint(cross, [top, cross])!;
+    const b = wallEndAtJointAngle(cross, j, 90);
+    expect(b.x).toBeCloseTo(4);
+    expect(b.y).toBeCloseTo(Math.hypot(0.2, 2.3));
+    const b60 = wallEndAtJointAngle(cross, j, 60);
+    expect(wallJoint({ ...cross, b: b60 }, [top, cross])!.angle * (180 / Math.PI)).toBeCloseTo((j.angle < 0 ? -1 : 1) * 60);
+  });
+
+  it('finds no joint for a free-standing wall', () => {
+    expect(wallJoint({ id: 'f', a: { x: 20, y: 20 }, b: { x: 21, y: 20 }, thickness: 0.1 }, [top])).toBeNull();
   });
 });
