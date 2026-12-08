@@ -7,6 +7,7 @@ import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { sceneBounds } from '../../lib/geometry';
 import { catalogMatches, missingGroups, type AddKind } from './catalogMatch';
 import type { Segment } from './segment';
+import { useReference } from './store';
 import { useT } from '../../i18n';
 
 export interface AddedPiece {
@@ -22,6 +23,8 @@ interface Props {
   pixels: { data: Uint8ClampedArray; width: number; height: number };
   /** reads the 3D view into the studio again, once added items have loaded there */
   onReloadScene: () => void;
+  /** opens live 3D view to adjust an added piece's position */
+  onAdjust?: (id: string) => void;
 }
 
 const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -31,7 +34,7 @@ const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Ma
  * IKEA products that could stand in. Nothing is added until the user clicks;
  * an added item is one step of the editor's undo, and can be taken out here.
  */
-export function MissingFurniture({ added, onAdded, segments, pixels, onReloadScene }: Props) {
+export function MissingFurniture({ added, onAdded, segments, pixels, onReloadScene, onAdjust }: Props) {
   const t = useT();
   const furniture = useScene((s) => s.scene.furniture);
   const items = useCatalog((s) => s.items);
@@ -68,6 +71,7 @@ export function MissingFurniture({ added, onAdded, segments, pixels, onReloadSce
     const st = useScene.getState();
     st.select({ kind: 'furniture', id });
     st.deleteSelection();
+    useReference.getState().removeFurnitureId(id);
   };
 
   return (
@@ -104,6 +108,7 @@ export function MissingFurniture({ added, onAdded, segments, pixels, onReloadSce
           {present.map((a) => (
             <div key={a.id} className="studio-row">
               <span>{t('ref.missing.added', { label: a.label })}</span>
+              {onAdjust && <button className="small-btn" onClick={() => onAdjust(a.id)} title={t('ref.adjust.open3dTitle')}>{t('ref.adjust.open3d')}</button>}
               <button className="small-btn" onClick={() => remove(a.id)} title={t('ref.missing.removeTitle')}>{t('ref.missing.remove')}</button>
             </div>
           ))}

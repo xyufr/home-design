@@ -850,7 +850,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
                 />
 
                 <section>
-                  <h3>Photo Reference Studio</h3>
+                  <h3>{t('studio.refTitle')}</h3>
                   <div className="muted small">
                     {t('studio.refSummary', { photos: reference.photos.length, bindings: reference.bindings.filter((b) => b.enabled).length })}{reference.lightApplied ? t('studio.refLightApplied') : ''}
                     {settings.material.mode === 'original' && reference.bindings.length > 0 ? t('studio.refHiddenOriginal') : ''}

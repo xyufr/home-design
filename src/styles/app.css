@@ -690,6 +690,45 @@ html[data-theme="dark"] {
 .refstudio-target-btns { display: inline-flex; align-items: center; gap: 4px; }
 .refstudio-placing-bar { background: var(--s-accent-soft); color: var(--s-accent); font-weight: 600; }
 .refstudio-quickadd-btns { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.refstudio-status-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.refstudio-adjust-card {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--s-line-strong);
+  background: var(--s-panel2);
+}
+.refstudio-adjust-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.refstudio-dpad {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.refstudio-dpad .refstudio-dpad-up,
+.refstudio-dpad .refstudio-dpad-down {
+  grid-column: 1 / -1;
+}
+.refstudio-dpad button {
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.refstudio-adjust-rot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.refstudio-adjust-rot .studio-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.studio .refstudio-adjust-card .small-btn.danger { color: var(--red); }
+.studio .refstudio-adjust-card .small-btn.danger:hover:not(:disabled) { background: rgba(214, 75, 42, .12); border-color: rgba(214, 75, 42, .35); }
 .studio .refstudio-target-head .small-btn.on, .studio .refstudio-target-head .small-btn.on:hover { background: var(--s-accent); border-color: var(--s-accent); color: #fff; }
 .refstudio-quickadd {
   display: flex;

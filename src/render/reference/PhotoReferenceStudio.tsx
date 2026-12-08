@@ -27,7 +27,7 @@ import { useReference } from './store';
 import { MissingFurniture, type AddedPiece } from './MissingFurniture';
 import { catalogMatches, missingGroups } from './catalogMatch';
 import { photoRoom, placePieces, type PlaceRequest } from './autoPlace';
-import { placeFromSourceClick } from './sourcePlace';
+import { nudgeFurniture, placeFromSourceClick, type NudgeDir } from './sourcePlace';
 import { useCatalog } from '../../store/catalogStore';
 import { loadLocalIndex, searchCatalog, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
@@ -163,13 +163,27 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     localStorage.setItem('ref-panel-tab', t);
   };
   const [autoAdd, setAutoAdd] = useState(() => localStorage.getItem('ref-auto-add') !== '0');
-  /** pieces added to the scene from this studio (by hand or after recognition), for 移除 */
+  /** pieces added to the scene from this studio (by hand or after recognition), for 移除 & 位置调整 */
   const [added, setAddedState] = useState<AddedPiece[]>(() => addedThisSession);
   const setAdded = (fn: (l: AddedPiece[]) => AddedPiece[]) => setAddedState((l) => (addedThisSession = fn(l)));
+  const recordAdded = (items: AddedPiece[]) => {
+    if (!items.length) return;
+    setAdded((l) => [...l, ...items]);
+    useReference.getState().addFurnitureIds(items.map((x) => x.id));
+  };
+  const studioAddedIds = useMemo(
+    () => new Set([...ref.addedFurnitureIds, ...added.map((a) => a.id)]),
+    [ref.addedFurnitureIds, added],
+  );
+  const studioAddedFurniture = useMemo(
+    () => scene.furniture.filter((f) => studioAddedIds.has(f.id)).sort((a, b) => itemName(a).localeCompare(itemName(b))),
+    [scene.furniture, studioAddedIds],
+  );
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
   const [placing, setPlacing] = useState<PendingPlace | null>(null);
   const [placeStatus, setPlaceStatus] = useState<string | null>(null);
+  const [nudgeStep, setNudgeStep] = useState<number>(0.05);
   const [exportSize, setExportSize] = useState(EXPORT_SIZES[0].id);
   const [comfy, setComfy] = useState<ComfyOptions>(() => defaultComfyOptions([]));
   const [server, setServer] = useState('http://127.0.0.1:8188');
@@ -488,25 +502,112 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
     if (placing.kind === 'add') {
       const id = st.addFurniture({ ...placing.piece, position: res.position, rotation: res.rotation, elevation: res.elevation });
-      setAdded((l) => [...l, { id, label: placing.displayName }]);
+      recordAdded([{ id, label: placing.displayName }]);
       chooseTarget({ kind: 'furniture', id, slots: 'main' });
+      setPicked(placing.displayName);
     } else {
+      if (!studioAddedIds.has(placing.id)) {
+        setPlacing(null);
+        return;
+      }
       st.updateFurniture(placing.id, { position: res.position, rotation: res.rotation, elevation: res.elevation });
+      setPicked(placing.displayName);
     }
     const msg =
       res.surface === 'wall'
         ? tr('ref.placedWall', { name: placing.displayName, cm: String(Math.round(res.elevation * 100)) })
         : tr('ref.placedFloor', { name: placing.displayName });
     const ret = placing.returnView;
+    const movedLive =
+      placing.kind === 'move' && engine
+        ? engine.moveFurniture(placing.id, res.position.x, res.elevation, res.position.y, res.rotation)
+        : false;
     setPlacing(null);
     setPlaceStatus(msg);
     if (!stayIn3d && ret) setView(ret);
+    if (movedLive) {
+      scheduleLivePaint();
+    } else {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(async () => {
+          await onReloadScene();
+          if (engine && live3dRef.current) engine.paintPreview(live3dRef.current);
+        }),
+      );
+    }
+  };
+
+  const selectedSceneItem = target?.kind === 'furniture' ? scene.furniture.find((f) => f.id === target.id) ?? null : null;
+  const selectedEditableItem = selectedSceneItem && studioAddedIds.has(selectedSceneItem.id) ? selectedSceneItem : null;
+
+  const syncItemTransform = (
+    item: FurnitureItem,
+    patch: { position?: { x: number; y: number }; elevation?: number; rotation?: number },
+    recordHistory = true,
+  ) => {
+    if (!studioAddedIds.has(item.id)) return;
+    const nextPos = patch.position ?? item.position;
+    const nextElev = patch.elevation ?? item.elevation;
+    const nextRot = patch.rotation ?? item.rotation;
+    useScene.getState().updateFurniture(item.id, patch, { history: recordHistory });
+    if (engine) {
+      const moved = engine.moveFurniture(item.id, nextPos.x, nextElev, nextPos.y, nextRot);
+      if (moved) {
+        scheduleLivePaint();
+        return;
+      }
+    }
+    void onReloadScene();
+  };
+
+  const nudgeSelected = (dir: NudgeDir) => {
+    if (!selectedEditableItem) return;
+    const next = nudgeFurniture(selectedEditableItem, dir, nudgeStep, {
+      wallMount: isWallHanging(selectedEditableItem),
+      wallHeight: scene.settings.wallHeight,
+      cameraMatrix: engine?.liveCameraInfo.matrix,
+    });
+    syncItemTransform(selectedEditableItem, next, true);
+  };
+
+  const rotateSelected = (deltaDeg: number) => {
+    if (!selectedEditableItem) return;
+    const nextRot = selectedEditableItem.rotation + (deltaDeg * Math.PI) / 180;
+    syncItemTransform(selectedEditableItem, { rotation: nextRot }, true);
+  };
+
+  const elevateSelected = (nextElev: number, recordHistory = false) => {
+    if (!selectedEditableItem) return;
+    const maxElev = Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height);
+    const clamped = Math.max(0, Math.min(maxElev, nextElev));
+    syncItemTransform(selectedEditableItem, { elevation: clamped }, recordHistory);
+  };
+
+  const deleteSelected = () => {
+    if (!selectedEditableItem) return;
+    const id = selectedEditableItem.id;
+    const st = useScene.getState();
+    st.select({ kind: 'furniture', id });
+    st.deleteSelection();
+    setAdded((l) => l.filter((x) => x.id !== id));
+    useReference.getState().removeFurnitureId(id);
+    setTarget(null);
+    setPicked(null);
     requestAnimationFrame(() =>
       requestAnimationFrame(async () => {
         await onReloadScene();
         if (engine && live3dRef.current) engine.paintPreview(live3dRef.current);
       }),
     );
+  };
+
+  const openAdjustIn3d = (id?: string) => {
+    if (id && studioAddedIds.has(id)) {
+      const f = useScene.getState().scene.furniture.find((x) => x.id === id);
+      chooseTarget({ kind: 'furniture', id, slots: 'main' });
+      if (f) setPicked(itemName(f));
+    }
+    setView({ kind: 'source' });
   };
 
   const placeAtSource = (x: number, y: number) => {
@@ -592,6 +693,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   };
 
   const beginPlaceOnSource = async (req: PendingPlaceInput) => {
+    if (req.kind === 'move' && !studioAddedIds.has(req.id)) return;
     const returnView = view;
     if (engine) {
       setView({ kind: 'source' });
@@ -904,7 +1006,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (!pieces.length) return tr('ref.added.noRoom');
     const ids = useScene.getState().addFurnitureBatch(pieces);
     const label = (f: (typeof pieces)[number]) => `${f.name} ${f.type}`;
-    setAdded((l) => [...l, ...ids.map((id, i) => ({ id, label: label(pieces[i]) }))]);
+    recordAdded(ids.map((id, i) => ({ id, label: label(pieces[i]) })));
     for (const f of pieces) {
       const n = label(f);
       if (!names.includes(n)) names.push(n);
@@ -1101,6 +1203,24 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         else if (draft) setDraft(null);
         else onClose();
       } else if (e.key === 'Enter' && poly.length >= 3) closePolygon();
+      else if (view?.kind === 'source' && !placing && selectedEditableItem && !mod && !e.altKey) {
+        const dirMap: Record<string, NudgeDir> = {
+          ArrowLeft: 'left',
+          ArrowRight: 'right',
+          ArrowUp: 'up',
+          ArrowDown: 'down',
+        };
+        const dir = dirMap[e.key];
+        if (dir) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          nudgeSelected(dir);
+        } else if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          rotateSelected(e.shiftKey ? 15 : 90);
+        }
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -1115,7 +1235,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   return (
     <div className="refstudio">
       <header className="refstudio-bar">
-        <strong>Photo Reference Studio</strong>
+        <strong>{tr('ref.title')}</strong>
         <span className="muted small">{tr('ref.subtitle')}</span>
         <div className="spacer" />
         <button onClick={undo} disabled={!canUndo} title={tr('ref.undoTitle')}>{tr('ref.undo')}</button>
@@ -1277,6 +1397,139 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
         <aside className="studio-panel refstudio-panel">
           <div className="refstudio-tabbody">
+            {view?.kind === 'source' && (
+              <section className="refstudio-section refstudio-adjust-card">
+                <div className="refstudio-sec-head">
+                  <h3>{tr('ref.adjust.title')}</h3>
+                  {selectedEditableItem && (
+                    <span className="muted small mono">
+                      {Math.round(selectedEditableItem.elevation * 100)} cm · {Math.round(((((selectedEditableItem.rotation * 180) / Math.PI) % 360) + 360) % 360)}°
+                    </span>
+                  )}
+                </div>
+                <div className="muted small">{tr('ref.adjust.onlyAdded')}</div>
+                {studioAddedFurniture.length > 0 ? (
+                  <label className="studio-field">
+                    <span>{tr('ref.adjust.item')}</span>
+                    <select
+                      value={selectedEditableItem?.id ?? ''}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (!id) {
+                          setTarget(null);
+                          setPicked(null);
+                          return;
+                        }
+                        const f = studioAddedFurniture.find((x) => x.id === id);
+                        chooseTarget({ kind: 'furniture', id, slots: 'main' });
+                        if (f) setPicked(itemName(f));
+                      }}
+                    >
+                      <option value="">{tr('ref.chooseTarget')}</option>
+                      {studioAddedFurniture.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {itemName(f)} · {f.type}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <div className="muted small">{tr('ref.adjust.noneAdded')}</div>
+                )}
+                {selectedEditableItem ? (() => {
+                  const hanging = isWallHanging(selectedEditableItem);
+                  const maxElev = Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height);
+                  const deg = Math.round(((((selectedEditableItem.rotation * 180) / Math.PI) % 360) + 360) % 360);
+                  return (
+                    <>
+                      <div className="refstudio-adjust-step">
+                        <span className="muted small">{tr('ref.adjust.step')}</span>
+                        <div className="seg studio-seg">
+                          {([0.02, 0.05, 0.15] as const).map((step) => (
+                            <button
+                              key={step}
+                              type="button"
+                              className={nudgeStep === step ? 'active' : ''}
+                              onClick={() => setNudgeStep(step)}
+                            >
+                              {Math.round(step * 100)} cm
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="refstudio-dpad">
+                        <button type="button" className="refstudio-dpad-up" onClick={() => nudgeSelected('up')}>
+                          ↑ {hanging ? tr('ref.adjust.up') : tr('ref.adjust.forward')}
+                        </button>
+                        <button type="button" className="refstudio-dpad-left" onClick={() => nudgeSelected('left')}>
+                          ← {tr('ref.adjust.left')}
+                        </button>
+                        <button type="button" className="refstudio-dpad-right" onClick={() => nudgeSelected('right')}>
+                          {tr('ref.adjust.right')} →
+                        </button>
+                        <button type="button" className="refstudio-dpad-down" onClick={() => nudgeSelected('down')}>
+                          ↓ {hanging ? tr('ref.adjust.down') : tr('ref.adjust.back')}
+                        </button>
+                      </div>
+                      {maxElev > 0.01 && (
+                        <label className="studio-field">
+                          <span>
+                            {tr('ref.adjust.elevation')} <b className="mono">{Math.round(selectedEditableItem.elevation * 100)} cm</b>
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={maxElev}
+                            step={0.01}
+                            value={Math.min(maxElev, selectedEditableItem.elevation)}
+                            onPointerDown={() => useScene.getState().checkpoint()}
+                            onChange={(e) => elevateSelected(+e.target.value, false)}
+                          />
+                        </label>
+                      )}
+                      <div className="refstudio-adjust-rot">
+                        <span className="muted small">
+                          {tr('ref.adjust.rotation')} <b className="mono">{deg}°</b>
+                        </span>
+                        <div className="studio-row">
+                          <button type="button" className="small-btn" onClick={() => rotateSelected(-90)}>−90°</button>
+                          <button type="button" className="small-btn" onClick={() => rotateSelected(-15)}>−15°</button>
+                          <button type="button" className="small-btn" onClick={() => rotateSelected(15)}>+15°</button>
+                          <button type="button" className="small-btn" onClick={() => rotateSelected(90)}>+90°</button>
+                        </div>
+                      </div>
+                      <div className="studio-row">
+                        <button
+                          type="button"
+                          className="small-btn"
+                          onClick={() =>
+                            beginPlaceOnSource({
+                              kind: 'move',
+                              id: selectedEditableItem.id,
+                              dims: selectedEditableItem.dims,
+                              wallMount: isWallMountedFurniture(selectedEditableItem),
+                              defaultElevation: selectedEditableItem.elevation,
+                              displayName: itemName(selectedEditableItem),
+                            })
+                          }
+                        >
+                          {tr('ref.adjust.reclick')}
+                        </button>
+                        <button type="button" className="small-btn danger" onClick={deleteSelected}>
+                          {tr('ref.adjust.delete')}
+                        </button>
+                      </div>
+                      <div className="muted small">{tr('ref.adjust.keysHint')}</div>
+                    </>
+                  );
+                })() : selectedSceneItem ? (
+                  <div className="refstudio-ai-status">{tr('ref.adjust.lockedItem', { name: itemName(selectedSceneItem) })}</div>
+                ) : studioAddedFurniture.length > 0 ? (
+                  <div className="muted small">{tr('ref.adjust.pickItem')}</div>
+                ) : null}
+                {placeStatus && !placing && <div className="refstudio-ai-status ok" role="status">{placeStatus}</div>}
+              </section>
+            )}
             {panelTab === 'bind' && (
               <>
               {view?.kind === 'photo' && (
@@ -1295,8 +1548,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     report={report}
                     bindings={photoBindings}
                     onReloadScene={onReloadScene}
-                    onAdded={(a) => setAdded((l) => [...l, ...a])}
+                    onAdded={recordAdded}
                     onPickSpot={engine ? beginPlaceOnSource : undefined}
+                    onAdjustIn3d={engine ? openAdjustIn3d : undefined}
+                    editableIds={studioAddedIds}
                     placeStatus={placing ? null : placeStatus}
                   />
                   {picked && <div className="muted small">{tr('ref.pickedOnSource', { name: picked })}</div>}
@@ -1563,7 +1818,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </section>
               )}
 
-              {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={(a) => setAdded((l) => [...l, ...a])} onReloadScene={onReloadScene} />}
+              {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={recordAdded} onReloadScene={onReloadScene} onAdjust={engine ? openAdjustIn3d : undefined} />}
                 {view?.kind !== 'photo' && <div className="muted small">{tr('ref.pickPhotoFirst')}</div>}
               </>
               );
@@ -1709,6 +1964,15 @@ const isWallMountedFurniture = (f: FurnitureItem) => {
   return f.elevation > 0.2;
 };
 
+/** Items that hang on a wall (vs stand on the floor) use up/down nudges for elevation. */
+const isWallHanging = (f: FurnitureItem) => {
+  if (f.source === 'appliance') {
+    const def = applianceDef(f.catalogId);
+    if (def) return def.group === 'wallDecor' || def.elevation > 0.05;
+  }
+  return f.elevation > 0.15;
+};
+
 function TargetPicker({
   target,
   onChange,
@@ -1717,6 +1981,8 @@ function TargetPicker({
   onReloadScene,
   onAdded,
   onPickSpot,
+  onAdjustIn3d,
+  editableIds,
   placeStatus,
 }: {
   target: BindingTarget | null;
@@ -1726,6 +1992,8 @@ function TargetPicker({
   onReloadScene: () => void;
   onAdded: (list: AddedPiece[]) => void;
   onPickSpot?: (req: PendingPlaceInput) => void;
+  onAdjustIn3d?: (id?: string) => void;
+  editableIds: Set<string>;
   placeStatus?: string | null;
 }) {
   const furniture = useScene((s) => s.scene.furniture);
@@ -1818,6 +2086,7 @@ function TargetPicker({
   };
 
   const selectedFurniture = target?.kind === 'furniture' ? furniture.find((f) => f.id === target.id) ?? null : null;
+  const selectedEditable = selectedFurniture && editableIds.has(selectedFurniture.id) ? selectedFurniture : null;
   const value = target ? targetKey(target) : '';
   const item = target?.kind === 'furniture' ? report?.items.find((i) => i.id === target.id) : undefined;
   const slots = target?.kind === 'furniture' ? target.slots : 'main';
@@ -1829,7 +2098,17 @@ function TargetPicker({
         <span className="refstudio-target-head">
           <span>{tr('ref.bindTo')}</span>
           <span className="refstudio-target-btns">
-            {selectedFurniture && onPickSpot && (
+            {selectedEditable && onAdjustIn3d && (
+              <button
+                type="button"
+                className="small-btn"
+                title={tr('ref.adjust.open3dTitle')}
+                onClick={() => onAdjustIn3d(selectedEditable.id)}
+              >
+                {tr('ref.adjust.open3d')}
+              </button>
+            )}
+            {selectedEditable && onPickSpot && (
               <button
                 type="button"
                 className="small-btn"
@@ -1837,11 +2116,11 @@ function TargetPicker({
                 onClick={() =>
                   onPickSpot({
                     kind: 'move',
-                    id: selectedFurniture.id,
-                    dims: selectedFurniture.dims,
-                    wallMount: isWallMountedFurniture(selectedFurniture),
-                    defaultElevation: selectedFurniture.elevation,
-                    displayName: itemName(selectedFurniture),
+                    id: selectedEditable.id,
+                    dims: selectedEditable.dims,
+                    wallMount: isWallMountedFurniture(selectedEditable),
+                    defaultElevation: selectedEditable.elevation,
+                    displayName: itemName(selectedEditable),
                   })
                 }
               >
@@ -1941,7 +2220,16 @@ function TargetPicker({
           </div>
         </div>
       )}
-      {statusMsg && <div className="refstudio-ai-status ok" role="status">{statusMsg}</div>}
+      {statusMsg && (
+        <div className="refstudio-ai-status ok refstudio-status-row" role="status">
+          <span>{statusMsg}</span>
+          {selectedEditable && onAdjustIn3d && (
+            <button type="button" className="small-btn" onClick={() => onAdjustIn3d(selectedEditable.id)}>
+              {tr('ref.adjust.open3d')}
+            </button>
+          )}
+        </div>
+      )}
       {target?.kind === 'furniture' && (
         <label className="studio-field">
           <span>{tr('ref.part')}</span>

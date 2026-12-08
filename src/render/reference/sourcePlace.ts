@@ -134,3 +134,69 @@ export function placeFromSourceClick(
   }
   return null;
 }
+
+export type NudgeDir = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * Computes the next position / elevation when nudging a furniture item from
+ * the 3D preview camera's perspective:
+ * - Wall-mounted items slide left/right along their wall (visually matching the
+ *   camera's horizontal axis) and move up/down in elevation.
+ * - Floor items slide on the horizontal XZ plane aligned with the camera.
+ */
+export function nudgeFurniture(
+  item: { position: Vec2; rotation: number; elevation: number; dims: Dimensions },
+  dir: NudgeDir,
+  stepMeters: number,
+  opts: { wallMount: boolean; wallHeight: number; cameraMatrix?: number[] },
+): { position: Vec2; elevation: number } {
+  let rx = 1;
+  let rz = 0;
+  let fx = 0;
+  let fz = -1;
+  const m = opts.cameraMatrix;
+  if (m && m.length === 16) {
+    const rLen = Math.hypot(m[0], m[2]);
+    if (rLen > 1e-4) {
+      rx = m[0] / rLen;
+      rz = m[2] / rLen;
+    }
+    const fLen = Math.hypot(-m[8], -m[10]);
+    if (fLen > 1e-4) {
+      fx = -m[8] / fLen;
+      fz = -m[10] / fLen;
+    } else {
+      fx = rz;
+      fz = -rx;
+    }
+  }
+
+  if (opts.wallMount) {
+    if (dir === 'up' || dir === 'down') {
+      const maxElev = Math.max(0, opts.wallHeight - item.dims.height);
+      const delta = dir === 'up' ? stepMeters : -stepMeters;
+      return {
+        position: { ...item.position },
+        elevation: Math.max(0, Math.min(maxElev, item.elevation + delta)),
+      };
+    }
+    let tx = Math.cos(item.rotation);
+    let tz = Math.sin(item.rotation);
+    if (tx * rx + tz * rz < 0) {
+      tx = -tx;
+      tz = -tz;
+    }
+    const sign = dir === 'right' ? 1 : -1;
+    return {
+      position: { x: item.position.x + tx * stepMeters * sign, y: item.position.y + tz * stepMeters * sign },
+      elevation: item.elevation,
+    };
+  }
+
+  const dx = dir === 'left' ? -rx : dir === 'right' ? rx : dir === 'up' ? fx : -fx;
+  const dz = dir === 'left' ? -rz : dir === 'right' ? rz : dir === 'up' ? fz : -fz;
+  return {
+    position: { x: item.position.x + dx * stepMeters, y: item.position.y + dz * stepMeters },
+    elevation: item.elevation,
+  };
+}

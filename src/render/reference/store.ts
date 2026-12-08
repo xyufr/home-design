@@ -24,6 +24,10 @@ interface ReferenceStore {
   redo: () => void;
   /** removes every binding and the light change in one step (restores original materials and light) */
   resetAll: () => void;
+  /** records furniture IDs added from Photo Reference Studio (persisted without touching material undo stack) */
+  addFurnitureIds: (ids: string[]) => void;
+  /** unmarks a furniture ID after it is deleted in Photo Reference Studio */
+  removeFurnitureId: (id: string) => void;
 }
 
 let saveTimer = 0;
@@ -65,4 +69,20 @@ export const useReference = create<ReferenceStore>((set, get) => ({
     persist(next);
   },
   resetAll: () => get().change((s) => ({ ...s, bindings: [], lightApplied: null })),
+  addFurnitureIds: (ids) => {
+    if (!ids.length) return;
+    const prev = get().state;
+    const merged = Array.from(new Set([...prev.addedFurnitureIds, ...ids]));
+    if (merged.length === prev.addedFurnitureIds.length) return;
+    const next = { ...prev, addedFurnitureIds: merged };
+    set({ state: next });
+    persist(next);
+  },
+  removeFurnitureId: (id) => {
+    const prev = get().state;
+    if (!prev.addedFurnitureIds.includes(id)) return;
+    const next = { ...prev, addedFurnitureIds: prev.addedFurnitureIds.filter((x) => x !== id) };
+    set({ state: next });
+    persist(next);
+  },
 }));

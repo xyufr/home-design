@@ -280,10 +280,11 @@ describe('targets and labels', () => {
   });
 
   it('restores saved state with defaults', () => {
-    const s = restoreReference({ strength: 0.3, channels: { sheen: false } });
+    const s = restoreReference({ strength: 0.3, channels: { sheen: false }, addedFurnitureIds: ['f1', 42] });
     expect(s.strength).toBe(0.3);
     expect(s.channels.sheen).toBe(false);
     expect(s.channels.color).toBe(true);
+    expect(s.addedFurnitureIds).toEqual(['f1']);
     expect(restoreReference(null)).toEqual(emptyReference());
   });
 

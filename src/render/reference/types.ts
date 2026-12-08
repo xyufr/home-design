@@ -194,12 +194,14 @@ export interface ReferenceState {
   /** 0 – 1 */
   strength: number;
   channels: ReferenceChannels;
+  /** IDs of furniture items added from Photo Reference Studio (only these may be moved/deleted here) */
+  addedFurnitureIds: string[];
 }
 
 export const DEFAULT_CHANNELS: ReferenceChannels = { color: true, normal: true, roughness: true, metalness: true, sheen: true, clearcoat: true };
 
 export function emptyReference(): ReferenceState {
-  return { version: 1, photos: [], bindings: [], light: null, lightApplied: null, enabled: true, strength: 0.75, channels: { ...DEFAULT_CHANNELS } };
+  return { version: 1, photos: [], bindings: [], light: null, lightApplied: null, enabled: true, strength: 0.75, channels: { ...DEFAULT_CHANNELS }, addedFurnitureIds: [] };
 }
 
 /** saved state, checked */
@@ -216,6 +218,7 @@ export function restoreReference(saved: unknown): ReferenceState {
     enabled: s.enabled ?? true,
     strength: typeof s.strength === 'number' ? s.strength : base.strength,
     channels: { ...DEFAULT_CHANNELS, ...(s.channels ?? {}) },
+    addedFurnitureIds: Array.isArray(s.addedFurnitureIds) ? s.addedFurnitureIds.filter((x): x is string => typeof x === 'string') : [],
   };
 }
 

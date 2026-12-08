@@ -864,6 +864,29 @@ export class RenderEngine {
     this.onCameraSettled?.();
   }
 
+  /**
+   * Moves an existing furniture group in the live 3D studio scene immediately
+   * (world coordinates matching Viewer3D: position=[x, elevation, y], rotation.y=-rotation).
+   * Returns true if the mesh was found and updated without needing a full reload.
+   */
+  moveFurniture(id: string, x: number, elevation: number, y: number, rotation: number): boolean {
+    if (!this.room) return false;
+    let moved = false;
+    this.room.traverse((o) => {
+      if (o.userData.furnitureId === id) {
+        o.position.set(x, elevation, y);
+        o.rotation.y = -rotation;
+        o.updateMatrixWorld(true);
+        moved = true;
+      }
+    });
+    if (moved) {
+      this.dirty = true;
+      this.trace('move', (pt) => pt.updateTransforms());
+    }
+    return moved;
+  }
+
   /** render one raster frame and blit it synchronously into an external 2D preview canvas */
   paintPreview(dst: HTMLCanvasElement) {
     if (!this.renderer || this.exporting) return;
