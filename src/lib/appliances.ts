@@ -9,7 +9,7 @@ import { pick, t } from '../i18n';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
 /** 'other', 'furniture' and 'wallDecor' items (fittings, furniture, wall art) live in the 其他 tab */
 export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'wallDecor';
@@ -101,6 +101,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'furniture', name: '折叠桌柜 (双翻板)', nameEn: 'Gateleg table cabinet (2 drop leaves)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
   { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'furniture', name: '四门储物柜 (白色)', nameEn: '4-door storage cabinet (white)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
   { id: 'hall-tree', kind: 'hallTree', group: 'furniture', name: '鞋凳衣帽架 (带镜)', nameEn: 'Hall tree (with mirror)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
+  { id: 'bonsai', kind: 'bonsai', group: 'furniture', name: '绿植 (人参榕盆景)', nameEn: 'Potted plant (ficus bonsai)', type: 'Ficus ginseng bonsai in black ceramic pot', dims: d(38, 32, 45), elevation: 0, color: '#1f2023' },
   { id: 'bathtub', kind: 'bathtub', group: 'other', name: '浴缸 (嵌入式，瓷砖面板)', nameEn: 'Bathtub (built-in, tiled panel)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
   { id: 'vanity', kind: 'vanity', group: 'other', name: '洗漱台 (台盆+双抽屉)', nameEn: 'Vanity (basin + 2 drawers)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
   { id: 'picture-frame', kind: 'pictureFrame', group: 'wallDecor', name: '画框 (油画布)', nameEn: 'Picture frame (canvas)', type: 'Wall art, stretched canvas print, garden painting', dims: d(60, 3, 90), elevation: 1.05, color: '#2a2722' },

@@ -335,6 +335,18 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-l" d="M11 60h58" />
       </>
     ),
+    bonsai: (
+      <>
+        {shadow(13)}
+        <rect className="ai-p" x="28" y="63" width="24" height="3" rx="1" />
+        <path className="ai-o" d="M30 44h20l-1 19H31z" />
+        <path className="ai-o" d="M35 45c-2-5 0-9 3-11 2-2 2-5 1-9l3 .5c-1 3 0 6 2 8 3 3 4 8 2 12z" />
+        <path className="ai-l" d="M40 26c-3-3-9-5-14-6M41 25c3-4 9-6 15-6M40 25c0-4 1-8 0-12" />
+        {[[18, 22], [24, 17], [31, 14], [38, 10], [45, 12], [52, 15], [59, 19], [63, 24], [21, 27], [28, 23], [35, 19], [43, 17], [50, 21], [57, 26], [33, 27], [47, 26]].map(([x, y], i) => (
+          <ellipse key={i} className="ai-a-soft" cx={x} cy={y} rx="4.2" ry="2.6" transform={`rotate(${(i % 3 - 1) * 25} ${x} ${y})`} />
+        ))}
+      </>
+    ),
     pictureFrame: (
       <>
         <path className="ai-fd" d="M6 4v64" />

@@ -39,6 +39,12 @@ describe('appliances', () => {
     expect(isOtherGroup(applianceDef('fridge'))).toBe(false);
   });
 
+  it('offers a potted ficus bonsai standing on the floor in 其他 > 家具', () => {
+    const b = applianceDef('bonsai');
+    expect(b).toMatchObject({ kind: 'bonsai', group: 'furniture', elevation: 0 });
+    expect(isOtherGroup(b)).toBe(true);
+  });
+
   it('hangs the picture frame on the wall in 墙上装饰', () => {
     const p = applianceDef('picture-frame');
     expect(p).toMatchObject({ kind: 'pictureFrame', group: 'wallDecor' });

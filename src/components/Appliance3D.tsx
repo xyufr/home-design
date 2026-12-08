@@ -493,6 +493,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'bonsai':
+      return <Bonsai w={w} d={d} h={h} color={color} />;
     case 'wallPlant':
       return <WallPlant w={w} d={d} h={h} color={color} />;
     case 'wallLamp':
@@ -1033,6 +1035,152 @@ function WallPlant({ w, d, h, color }: { w: number; d: number; h: number; color:
       <mesh geometry={stemsGeo} material={stemMat} castShadow />
       {leafBatches.map((b) => (
         <mesh key={b.color} geometry={b.geo} castShadow material={stdMaterial(b.color, 0.55)} />
+      ))}
+    </group>
+  );
+}
+
+const FICUS_GREENS = ['#1d3a1c', '#244723', '#2c5329', '#355f2e', '#41702f'];
+
+/** a tube along `curve` whose radius goes from r0 at the start to r1 at the end */
+function taperedTube(curve: THREE.Curve<THREE.Vector3>, r0: number, r1: number, segs = 16, radial = 8): THREE.BufferGeometry {
+  const frames = curve.computeFrenetFrames(segs, false);
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const idx: number[] = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const c = curve.getPointAt(t);
+    const r = r0 + (r1 - r0) * t;
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      v.copy(frames.normals[i]).multiplyScalar(-Math.cos(a)).addScaledVector(frames.binormals[i], Math.sin(a));
+      nrm.push(v.x, v.y, v.z);
+      pos.push(c.x + v.x * r, c.y + v.y * r, c.z + v.z * r);
+    }
+  }
+  for (let i = 0; i < segs; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j;
+      const b = a + radial + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** ficus "ginseng" bonsai: swollen pale root-trunk, a slim leaning stem and a flat dome of glossy leaves, in a black pot on a saucer */
+function Bonsai({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const parts = useMemo(() => {
+    const r = seeded(20261208);
+    const potR = Math.min(0.075, Math.min(w, d) * 0.24);
+    const potH = Math.min(0.16, h * 0.34);
+    const soil = potH - 0.012;
+    const k = potR / 0.075;
+    // the swollen root-trunk, turned on a lathe
+    const profile = [[0, 0], [0.031, 0], [0.037, 0.012], [0.035, 0.034], [0.028, 0.058], [0.019, 0.082], [0.013, 0.102], [0.011, 0.118]].map(
+      ([x, y]) => new THREE.Vector2(x * k, y * k),
+    );
+    const lean = 0.08;
+    const bulbTop = soil + 0.118 * k;
+    const bulbTopX = -Math.sin(lean) * 0.118 * k;
+    const trunkTop = Math.max(bulbTop + 0.04, h * 0.55);
+    const tl = trunkTop - bulbTop;
+    const trunk = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(bulbTopX, bulbTop - 0.006, 0),
+      new THREE.Vector3(bulbTopX - 0.004, bulbTop + tl * 0.4, 0.003),
+      new THREE.Vector3(bulbTopX + 0.004, bulbTop + tl * 0.75, -0.002),
+      new THREE.Vector3(bulbTopX + 0.008, trunkTop, 0),
+    ]);
+    const cx = w / 2 - 0.03;
+    const cz = d / 2 - 0.03;
+    const clamp = (x: number, y: number, z: number): [number, number, number] => [
+      Math.max(-cx, Math.min(cx, x)),
+      Math.min(h - 0.015, y),
+      Math.max(-cz, Math.min(cz, z)),
+    ];
+    type Leaf = { p: [number, number, number]; rot: [number, number, number]; s: number; c: number };
+    const leaves: Leaf[] = [];
+    const leaf = (x: number, y: number, z: number, s: number) =>
+      leaves.push({ p: clamp(x, y, z), rot: [(r() - 0.5) * 1.1, r() * Math.PI * 2, (r() - 0.5) * 1.1], s, c: Math.floor(r() * FICUS_GREENS.length) });
+    // branches fan out from the top of the trunk; leaf clusters at their tips
+    const branches: THREE.CatmullRomCurve3[] = [];
+    const nb = 7;
+    const canopyLow = trunkTop + (h - trunkTop) * 0.15;
+    // height of the crown's dome at a fraction rr (0 centre … 1 rim) of its radius
+    const dome = (rr: number) => canopyLow + (h - canopyLow) * Math.sqrt(Math.max(0, 1 - rr * rr * 0.92));
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + r() * 0.5;
+      const reach = 0.55 + r() * 0.3;
+      const ex = Math.cos(a) * (w / 2) * reach;
+      const ez = Math.sin(a) * (d / 2) * reach;
+      const ey = dome(reach) - 0.035;
+      const start = trunk.getPointAt(0.82 + r() * 0.18);
+      const end = new THREE.Vector3(...clamp(ex, ey, ez));
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y += 0.02;
+      branches.push(new THREE.CatmullRomCurve3([start, mid, end]));
+      for (let j = 0; j < 14; j++) {
+        const rr = 0.06 * Math.sqrt(r());
+        const t = r() * Math.PI * 2;
+        leaf(end.x + Math.cos(t) * rr, end.y + (r() - 0.5) * 0.04, end.z + Math.sin(t) * rr, 0.85 + r() * 0.3);
+      }
+      for (let j = 0; j < 4; j++) {
+        const p = branches[i].getPointAt(0.45 + r() * 0.4);
+        leaf(p.x, p.y + 0.01, p.z, 0.8 + r() * 0.3);
+      }
+    }
+    // fill the crown so it reads as one dome
+    // leaves on the dome's surface, a little depth below it, and under the rim
+    for (let i = 0; i < 150; i++) {
+      const t = r() * Math.PI * 2;
+      const rr = Math.sqrt(r()) * 0.98;
+      const y = dome(rr) - r() * r() * 0.06;
+      leaf(Math.cos(t) * rr * (w / 2 - 0.02), y, Math.sin(t) * rr * (d / 2 - 0.02), 0.8 + r() * 0.35);
+    }
+    for (let i = 0; i < 30; i++) {
+      const t = r() * Math.PI * 2;
+      const rr = 0.45 + r() * 0.45;
+      leaf(Math.cos(t) * rr * (w / 2 - 0.02), canopyLow - r() * 0.03, Math.sin(t) * rr * (d / 2 - 0.02), 0.8 + r() * 0.3);
+    }
+    return { potR, potH, soil, profile, trunk, branches, leaves, k, lean };
+  }, [w, d, h]);
+  const trunkGeo = useMemo(() => taperedTube(parts.trunk, 0.011 * parts.k, 0.006, 20, 10), [parts]);
+  const branchGeo = useMemo(() => mergeAndDispose(parts.branches.map((c) => taperedTube(c, 0.005, 0.0022, 10, 6))), [parts]);
+  const leafBatches = useMemo(() => {
+    const byColor: TransformedPart[][] = FICUS_GREENS.map(() => []);
+    for (const l of parts.leaves) byColor[l.c].push({ p: l.p, rot: l.rot, s: [0.012 * l.s, 0.0035 * l.s, 0.022 * l.s] });
+    const tpl = unitSphere(10, 6);
+    return byColor
+      .map((list, ci) => (list.length ? { color: FICUS_GREENS[ci], geo: mergeTemplateParts(tpl, list) } : null))
+      .filter((x): x is { color: string; geo: THREE.BufferGeometry } => x !== null);
+  }, [parts]);
+  useEffect(() => () => trunkGeo.dispose(), [trunkGeo]);
+  useEffect(() => () => branchGeo.dispose(), [branchGeo]);
+  useEffect(() => () => leafBatches.forEach((b) => b.geo.dispose()), [leafBatches]);
+  const { potR, potH, soil, profile, k, lean } = parts;
+  const bark = stdMaterial('#bfa780', 0.85);
+  const potMat = stdMaterial(color, 0.28, 0.05, { side: THREE.DoubleSide });
+  return (
+    <group>
+      {/* saucer, pot (open at the top so the rim shows) and soil */}
+      <mesh position={[0, 0.007, 0]} scale={[potR * 1.03, 0.014, potR * 1.03]} geometry={unitCylinder(32)} castShadow receiveShadow material={stdMaterial(color, 0.3, 0.05)} />
+      <mesh position={[0, 0.014 + (potH - 0.014) / 2, 0]} scale={[potR, potH - 0.014, potR]} geometry={unitCylinder(32, true)} castShadow receiveShadow material={potMat} />
+      <mesh position={[0, soil, 0]} rotation-x={-Math.PI / 2} scale={[potR - 0.004, potR - 0.004, 1]} geometry={unitCircle(32)} receiveShadow material={stdMaterial('#3e2e20', 0.95)} />
+      {/* swollen root-trunk with a second root lobe, then the slim stem */}
+      <mesh position={[0, soil, 0]} rotation-z={lean} castShadow receiveShadow material={stdMaterial('#c8b28b', 0.85)}>
+        <latheGeometry args={[profile, 20]} />
+      </mesh>
+      <mesh position={[-0.02 * k, soil + 0.02 * k, 0.012 * k]} scale={[0.022 * k, 0.03 * k, 0.02 * k]} geometry={unitSphere(14, 10)} castShadow material={stdMaterial('#c8b28b', 0.85)} />
+      <mesh geometry={trunkGeo} material={bark} castShadow />
+      <mesh geometry={branchGeo} material={stdMaterial('#8c7552', 0.8)} castShadow />
+      {leafBatches.map((b) => (
+        <mesh key={b.color} geometry={b.geo} castShadow material={stdMaterial(b.color, 0.32)} />
       ))}
     </group>
   );
