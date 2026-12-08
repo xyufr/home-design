@@ -29,7 +29,7 @@ import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingSt
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
 import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
-import { EditableDims } from './EditableDims';
+import { EditableDims, EditableElevation } from './EditableDims';
 import { useT } from '../i18n';
 import { useTheme, type Theme } from '../lib/theme';
 import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
@@ -1136,7 +1136,11 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
               onCommit={(dims) => st.updateFurniture(item.id, { dims, scaleModel: true, fittedToModel: true })}
             />
           )}
-          {item.elevation > 0.005 && <span className="dims">{t('item.aboveFloor', { cm: Math.round(item.elevation * 100) })}</span>}
+          <EditableElevation
+            elevation={item.elevation}
+            maxElevation={Math.max(0, wallHeight - item.dims.height)}
+            onCommit={(elevation) => st.updateFurniture(item.id, { elevation })}
+          />
           <button title={t('item.rotateCcw')} aria-label={t('item.rotateCcw')} onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>
             <RotateCcwIcon />
           </button>

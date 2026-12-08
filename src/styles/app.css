@@ -326,6 +326,7 @@ body.split-dragging .pane { pointer-events: none; }
 .dims-edit { display: inline-flex; align-items: center; gap: 2px; user-select: text; }
 .dims-part { display: inline-flex; align-items: center; gap: 2px; }
 .dims-sep { opacity: .55; font-weight: 500; pointer-events: none; }
+.dims-label { margin-right: 2px; font-weight: 600; pointer-events: none; }
 .dims-unit { margin-left: 2px; opacity: .75; font-weight: 600; pointer-events: none; }
 .dims-input {
   min-width: 2.6ch;

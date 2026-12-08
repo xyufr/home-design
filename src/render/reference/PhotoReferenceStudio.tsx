@@ -4,7 +4,7 @@ import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useSc
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
-import { EditableDims } from '../../components/EditableDims';
+import { EditableDims, EditableElevation } from '../../components/EditableDims';
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
 import { roomIndexAt, sceneRooms } from '../../lib/rooms';
@@ -699,6 +699,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       cameraMatrix: engine?.liveCameraInfo.matrix,
     });
     syncItemTransform(selectedEditableItem, next, true);
+  };
+
+  const elevateSelected = (elevation: number) => {
+    if (!selectedEditableItem) return;
+    syncItemTransform(selectedEditableItem, { elevation }, true);
   };
 
   const rotateSelected = (deltaDeg: number) => {
@@ -1808,9 +1813,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     onClick={(e) => e.stopPropagation()}
                   >
                     <EditableDims dims={selectedEditableItem.dims} onCommit={resizeSelected} />
-                    {selectedEditableItem.elevation > 0.005 && (
-                      <span className="dims">{tr('item.aboveFloor', { cm: Math.round(selectedEditableItem.elevation * 100) })}</span>
-                    )}
+                    <EditableElevation
+                      elevation={selectedEditableItem.elevation}
+                      maxElevation={Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height)}
+                      onCommit={elevateSelected}
+                    />
                     <button type="button" title={tr('item.rotateCcw')} aria-label={tr('item.rotateCcw')} onClick={() => rotateSelected(-90)}>
                       <RotateCcwIcon />
                     </button>
@@ -1893,10 +1900,21 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                   <div className="muted small">{tr('ref.adjust.noneAdded')}</div>
                 )}
                 {selectedEditableItem ? (
-                  <div className="refstudio-dims-row">
-                    <span className="muted small">{tr('props.size')}</span>
-                    <EditableDims dims={selectedEditableItem.dims} onCommit={resizeSelected} />
-                  </div>
+                  <>
+                    <div className="refstudio-dims-row">
+                      <span className="muted small">{tr('props.size')}</span>
+                      <EditableDims dims={selectedEditableItem.dims} onCommit={resizeSelected} />
+                    </div>
+                    <div className="refstudio-dims-row">
+                      <span className="muted small">{tr('props.elevation')}</span>
+                      <EditableElevation
+                        elevation={selectedEditableItem.elevation}
+                        maxElevation={Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height)}
+                        showLabel={false}
+                        onCommit={elevateSelected}
+                      />
+                    </div>
+                  </>
                 ) : selectedSceneItem ? (
                   <div className="refstudio-ai-status">{tr('ref.adjust.lockedItem', { name: itemName(selectedSceneItem) })}</div>
                 ) : studioAddedFurniture.length > 0 ? (
