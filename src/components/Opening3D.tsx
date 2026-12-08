@@ -1,5 +1,5 @@
 import { NO_EXPORT } from '../lib/exportGlb';
-import { memo, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
@@ -9,6 +9,7 @@ import type { Opening, Wall } from '../types/scene';
 import { projectOnSegment, wallLength } from '../lib/geometry';
 import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { basicMaterial, glassMaterial, stdMaterial } from '../lib/sharedMaterials';
+import { mergeBoxes, unitBox, type BoxPart } from '../lib/sharedGeometries';
 
 /*
  * Doors and windows in 3D, drawn in the wall's local frame: x along the wall
@@ -24,29 +25,45 @@ const COLORS = { frame: '#f4f2ee', leaf: '#fbfaf7', glass: '#bcd6ea', handle: '#
 const noRaycast = () => null;
 
 function Glass({ w, h, ghost }: { w: number; h: number; ghost?: boolean }) {
-  return (
-    <mesh material={glassMaterial(COLORS.glass, ghost ? 0.25 : 0.35)}>
-      <boxGeometry args={[w, h, 0.01]} />
-    </mesh>
-  );
+  return <mesh geometry={unitBox()} scale={[w, h, 0.01]} material={glassMaterial(COLORS.glass, ghost ? 0.25 : 0.35)} />;
 }
 
 /** box with its min-x edge at x0, centred in y on yc (wall-local) */
 function Bar({ x0, w, yc, h, d, color }: { x0: number; w: number; yc: number; h: number; d: number; color: string }) {
-  return (
-    <mesh position={[x0 + w / 2, yc, 0]} castShadow material={stdMaterial(color, 0.6)}>
-      <boxGeometry args={[w, h, d]} />
-    </mesh>
-  );
+  return <mesh position={[x0 + w / 2, yc, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow material={stdMaterial(color, 0.6)} />;
 }
 
 /** a door leaf extending along +x from its hinge at x=0, bottom at y=0 */
 function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'glazed' | 'french' | 'panel'; color: string }) {
   const stile = Math.min(0.11, w * 0.18);
+  const rail = stile;
+  const gw = w - 2 * stile;
+  const gh = h - rail - Math.min(0.25, h * 0.12);
+  const gy = Math.min(0.25, h * 0.12) + gh / 2;
+
+  // Merge frame stiles/rails (+ French mullions) into 1 draw call for glazed / french leaves
+  const glazedFrameGeo = useMemo(() => {
+    if (kind !== 'glazed' && kind !== 'french') return null;
+    const parts: BoxPart[] = [
+      { p: [stile / 2, h / 2, 0], s: [stile, h, LEAF_T] },
+      { p: [w - stile / 2, h / 2, 0], s: [stile, h, LEAF_T] },
+      { p: [stile + gw / 2, h - rail / 2, 0], s: [gw, rail, LEAF_T] },
+      { p: [stile + gw / 2, (gy - gh / 2) / 2, 0], s: [gw, gy - gh / 2, LEAF_T] },
+    ];
+    if (kind === 'french') {
+      for (const i of [1, 2]) {
+        parts.push({ p: [stile + (gw / 3) * i, gy, 0], s: [0.024, gh, LEAF_T * 0.7] });
+      }
+      for (const i of [1, 2, 3, 4]) {
+        parts.push({ p: [stile + gw / 2, gy - gh / 2 + (gh / 5) * i, 0], s: [gw, 0.024, LEAF_T * 0.7] });
+      }
+    }
+    return mergeBoxes(parts);
+  }, [kind, w, h, stile, rail, gw, gh, gy]);
+  useEffect(() => () => glazedFrameGeo?.dispose(), [glazedFrameGeo]);
+
   const handle = (
-    <mesh position={[w - 0.07, 1.0, 0]} material={stdMaterial(COLORS.handle, 0.35, 0.6)}>
-      <boxGeometry args={[0.03, 0.12, LEAF_T + 0.05]} />
-    </mesh>
+    <mesh position={[w - 0.07, 1.0, 0]} scale={[0.03, 0.12, LEAF_T + 0.05]} geometry={unitBox()} material={stdMaterial(COLORS.handle, 0.35, 0.6)} />
   );
   if (kind === 'solid' || kind === 'panel') {
     const pw = w - 2 * stile;
@@ -65,30 +82,12 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
       </group>
     );
   }
-  // glazed: a frame of stiles / rails around glass (+ glazing bars for French doors)
-  const rail = stile;
-  const gw = w - 2 * stile;
-  const gh = h - rail - Math.min(0.25, h * 0.12);
-  const gy = Math.min(0.25, h * 0.12) + gh / 2;
   return (
     <group>
-      <Bar x0={0} w={stile} yc={h / 2} h={h} d={LEAF_T} color={color} />
-      <Bar x0={w - stile} w={stile} yc={h / 2} h={h} d={LEAF_T} color={color} />
-      <Bar x0={stile} w={gw} yc={h - rail / 2} h={rail} d={LEAF_T} color={color} />
-      <Bar x0={stile} w={gw} yc={(gy - gh / 2) / 2} h={gy - gh / 2} d={LEAF_T} color={color} />
+      {glazedFrameGeo && <mesh geometry={glazedFrameGeo} castShadow material={stdMaterial(color, 0.6)} />}
       <group position={[w / 2, gy, 0]}>
         <Glass w={gw} h={gh} />
       </group>
-      {kind === 'french' && (
-        <>
-          {[1, 2].map((i) => (
-            <Bar key={`v${i}`} x0={stile + (gw / 3) * i - 0.012} w={0.024} yc={gy} h={gh} d={LEAF_T * 0.7} color={color} />
-          ))}
-          {[1, 2, 3, 4].map((i) => (
-            <Bar key={`h${i}`} x0={stile} w={gw} yc={gy - gh / 2 + (gh / 5) * i} h={0.024} d={LEAF_T * 0.7} color={color} />
-          ))}
-        </>
-      )}
       {handle}
     </group>
   );
@@ -167,52 +166,63 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   const h = o.height - CASING;
   const bar = 0.05;
   const sashDepth = Math.min(0.06, t * 0.5);
-  const sash = (sw: number, sh: number, key: string, z = 0, x = 0, y = 0) => (
-    <group key={key} position={[x, y, z]}>
-      <Bar x0={-sw / 2} w={bar} yc={0} h={sh} d={sashDepth} color={color} />
-      <Bar x0={sw / 2 - bar} w={bar} yc={0} h={sh} d={sashDepth} color={color} />
-      <Bar x0={-sw / 2 + bar} w={sw - 2 * bar} yc={sh / 2 - bar / 2} h={bar} d={sashDepth} color={color} />
-      <Bar x0={-sw / 2 + bar} w={sw - 2 * bar} yc={-sh / 2 + bar / 2} h={bar} d={sashDepth} color={color} />
-      <Glass w={sw - 2 * bar} h={sh - 2 * bar} />
-    </group>
-  );
+  const single = style === 'sash';
+  const sashGeo = useMemo(() => {
+    const parts: BoxPart[] = [];
+    const addSash = (sw: number, sh: number, cx: number) => {
+      parts.push(
+        { p: [cx - sw / 2 + bar / 2, 0, 0], s: [bar, sh, sashDepth] },
+        { p: [cx + sw / 2 - bar / 2, 0, 0], s: [bar, sh, sashDepth] },
+        { p: [cx, sh / 2 - bar / 2, 0], s: [sw - 2 * bar, bar, sashDepth] },
+        { p: [cx, -sh / 2 + bar / 2, 0], s: [sw - 2 * bar, bar, sashDepth] },
+      );
+    };
+    if (single) addSash(w, h, 0);
+    else {
+      addSash(w / 2, h, -w / 4);
+      addSash(w / 2, h, w / 4);
+    }
+    return mergeBoxes(parts);
+  }, [w, h, sashDepth, single]);
+  useEffect(() => () => sashGeo.dispose(), [sashGeo]);
   return (
     <group position={[0, o.sill + o.height / 2, 0]}>
-      {/* single window: one sash, one pane; two-pane: two casements side by side */}
-      {style === 'sash' ? sash(w, h, 'one') : [sash(w / 2, h, 'l', 0, -w / 4), sash(w / 2, h, 'r', 0, w / 4)]}
+      <mesh geometry={sashGeo} castShadow material={stdMaterial(color, 0.6)} />
+      {single ? (
+        <Glass w={w - 2 * bar} h={h - 2 * bar} />
+      ) : (
+        <>
+          <group position={[-w / 4, 0, 0]}>
+            <Glass w={w / 2 - 2 * bar} h={h - 2 * bar} />
+          </group>
+          <group position={[w / 4, 0, 0]}>
+            <Glass w={w / 2 - 2 * bar} h={h - 2 * bar} />
+          </group>
+        </>
+      )}
       {/* sill board, proud of both wall faces */}
-      <mesh position={[0, -o.height / 2 - 0.015, 0]} castShadow material={stdMaterial(COLORS.frame, 0.6)}>
-        <boxGeometry args={[o.width + 0.08, 0.03, t + 0.06]} />
-      </mesh>
+      <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow material={stdMaterial(COLORS.frame, 0.6)} />
     </group>
   );
 }
 
-/** casing round the opening, through the full wall thickness */
+/** casing round the opening, merged into a single draw call through the full wall thickness */
 function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
   const d = t + 0.02;
   const top = o.sill + o.height;
   const bottom = o.type === 'window' ? o.sill : 0;
   const ch = top - bottom;
-  const mat = stdMaterial(color, 0.6);
-  return (
-    <>
-      <mesh position={[-o.width / 2 + CASING / 2, bottom + ch / 2, 0]} material={mat}>
-        <boxGeometry args={[CASING, ch, d]} />
-      </mesh>
-      <mesh position={[o.width / 2 - CASING / 2, bottom + ch / 2, 0]} material={mat}>
-        <boxGeometry args={[CASING, ch, d]} />
-      </mesh>
-      <mesh position={[0, top - CASING / 2, 0]} material={mat}>
-        <boxGeometry args={[o.width, CASING, d]} />
-      </mesh>
-      {o.type === 'window' && (
-        <mesh position={[0, bottom + CASING / 2, 0]} material={mat}>
-          <boxGeometry args={[o.width, CASING, d]} />
-        </mesh>
-      )}
-    </>
-  );
+  const geo = useMemo(() => {
+    const parts: BoxPart[] = [
+      { p: [-o.width / 2 + CASING / 2, bottom + ch / 2, 0], s: [CASING, ch, d] },
+      { p: [o.width / 2 - CASING / 2, bottom + ch / 2, 0], s: [CASING, ch, d] },
+      { p: [0, top - CASING / 2, 0], s: [o.width, CASING, d] },
+    ];
+    if (o.type === 'window') parts.push({ p: [0, bottom + CASING / 2, 0], s: [o.width, CASING, d] });
+    return mergeBoxes(parts);
+  }, [o.width, o.type, bottom, top, ch, d]);
+  useEffect(() => () => geo.dispose(), [geo]);
+  return <mesh geometry={geo} material={stdMaterial(color, 0.6)} />;
 }
 
 const _openingDragHit = new THREE.Vector3();
@@ -226,6 +236,9 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
   const frame = selected || ghost ? '#cfe0f1' : COLORS.frame;
   const leaf = selected || ghost ? '#dde9f5' : COLORS.leaf;
   const drag = useRef(false);
+  const dragRaf = useRef(0);
+  const dragPending = useRef<number | null>(null);
+  useEffect(() => () => cancelAnimationFrame(dragRaf.current), []);
   // the wall's vertical plane, for dragging along it
   const plane = useMemo(() => {
     const n = new THREE.Vector3(-(wall.b.y - wall.a.y), 0, wall.b.x - wall.a.x).normalize();
@@ -249,13 +262,25 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
     const p = e.ray.intersectPlane(plane, _openingDragHit);
     if (!p) return;
     const { t: tt } = projectOnSegment({ x: p.x, y: p.z }, wall.a, wall.b);
-    const st = useScene.getState();
-    const offset = freeOffset(o.width, tt * wallLength(wall), wall, wallOpenings(st.scene, wall.id, o.id));
-    if (offset !== null) st.updateOpening(o.id, { offset }, { history: false });
+    dragPending.current = tt;
+    if (!dragRaf.current) {
+      dragRaf.current = requestAnimationFrame(() => {
+        dragRaf.current = 0;
+        const tVal = dragPending.current;
+        if (tVal === null) return;
+        dragPending.current = null;
+        const st = useScene.getState();
+        const offset = freeOffset(o.width, tVal * wallLength(wall), wall, wallOpenings(st.scene, wall.id, o.id));
+        if (offset !== null) st.updateOpening(o.id, { offset }, { history: false });
+      });
+    }
   };
   const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
     if (!drag.current) return;
     drag.current = false;
+    cancelAnimationFrame(dragRaf.current);
+    dragRaf.current = 0;
+    dragPending.current = null;
     (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
     setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
   };

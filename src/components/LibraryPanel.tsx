@@ -28,8 +28,9 @@ function placementPoint() {
 export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   const [tab, setTab] = useState<'furniture' | 'appliances' | 'other' | 'openings' | 'style'>('furniture');
   const t = useT();
+  if (collapsed) return null;
   return (
-    <aside className="panel library" hidden={collapsed}>
+    <aside className="panel library">
       <div className="library-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'furniture'} className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>{t('lib.tab.furniture')}</button>
         <button role="tab" aria-selected={tab === 'appliances'} className={tab === 'appliances' ? 'active' : ''} onClick={() => setTab('appliances')}>{t('lib.tab.appliances')}</button>

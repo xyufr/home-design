@@ -204,6 +204,7 @@ function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onC
 
 function SettingsMenu() {
   const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang, theme, setTheme } = usePrefs();
+  const perfOpen = useRuntime((s) => s.perfOpen);
   const lang = useLang();
   const t = useT();
   return (
@@ -226,6 +227,10 @@ function SettingsMenu() {
       </div>
       <hr />
       <label className="check"><input type="checkbox" checked={showDimensions} onChange={(e) => setShowDimensions(e.target.checked)} /> {t('settings.showDims')}</label>
+      <label className="check">
+        <input type="checkbox" checked={perfOpen} onChange={(e) => useRuntime.getState().setPerfOpen(e.target.checked)} />
+        {t('settings.perfMonitor')} <kbd>Shift D</kbd>
+      </label>
       <div className="menu-field">
         <span>{t('settings.frontWalls')}</span>
         <div className="seg">

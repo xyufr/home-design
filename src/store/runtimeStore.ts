@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Dimensions } from '../types/scene';
+import { hasDebugQuery } from '../lib/perfMonitor';
 
 /** Transient, non-serialised UI state shared between views. */
 interface RuntimeState {
@@ -17,6 +18,10 @@ interface RuntimeState {
   /** Render Studio is open: the editor's 3D view stops rendering meanwhile */
   studioOpen: boolean;
   setStudioOpen: (v: boolean) => void;
+  /** Performance monitor overlay (Shift+D or ?debug) */
+  perfOpen: boolean;
+  setPerfOpen: (v: boolean) => void;
+  togglePerfOpen: () => void;
   setMeshSize: (id: string, d: Dimensions) => void;
   setModelError: (id: string, err: string | null) => void;
 }
@@ -32,6 +37,9 @@ export const useRuntime = create<RuntimeState>((set) => ({
   setDragging3D: (dragging3D) => set({ dragging3D }),
   studioOpen: false,
   setStudioOpen: (studioOpen) => set({ studioOpen }),
+  perfOpen: hasDebugQuery(),
+  setPerfOpen: (perfOpen) => set({ perfOpen }),
+  togglePerfOpen: () => set((s) => ({ perfOpen: !s.perfOpen })),
   setMeshSize: (id, d) => set((s) => ({ meshSizes: { ...s.meshSizes, [id]: d } })),
   setModelError: (id, err) =>
     set((s) => {

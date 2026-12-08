@@ -6,6 +6,7 @@ import { LibraryPanel } from './components/LibraryPanel';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { Editor2D } from './components/Editor2D';
 import { Viewer3D } from './components/Viewer3D';
+import { PerfMonitor } from './components/PerfMonitor';
 import { loadLastProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 import { studioTheme } from './render/theme';
@@ -31,6 +32,7 @@ export default function App() {
   const [leftW, setLeftW] = usePanelWidth('left');
   const [rightW, setRightW] = usePanelWidth('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
+  const perfOpen = useRuntime((s) => s.perfOpen);
   const t = useT();
   const lang = useLang();
   useEffect(() => {
@@ -111,6 +113,10 @@ export default function App() {
       if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), st.deleteSelection());
       if (e.key === 'Escape') return (st.select(null), st.setTool('select'));
       if (mod || e.altKey) return;
+      if (e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        return useRuntime.getState().togglePerfOpen();
+      }
       if (e.key.toLowerCase() === 'r' && st.selection?.kind === 'furniture') {
         return st.rotateFurniture(st.selection.id, ((e.shiftKey ? 15 : 90) * Math.PI) / 180);
       }
@@ -135,10 +141,17 @@ export default function App() {
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
               <span className="pane-label">{t('app.pane2d')}</span>
               <Editor2D />
+              {perfOpen && layout === '2d' && <PerfMonitor />}
             </div>
           )}
           {layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
-          {layout !== '2d' && <div className="pane pane-3d"><span className="pane-label">3D</span><Viewer3D /></div>}
+          {layout !== '2d' && (
+            <div className="pane pane-3d">
+              <span className="pane-label">3D</span>
+              <Viewer3D />
+              {perfOpen && <PerfMonitor />}
+            </div>
+          )}
         </section>
         <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
         {rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}

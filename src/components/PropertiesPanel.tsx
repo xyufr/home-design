@@ -41,6 +41,13 @@ function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCo
 }
 
 export const PropertiesPanel = memo(function PropertiesPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
+  const [tab, setTab] = useState<'props' | 'placed'>('props');
+  // Avoid subscribing to scene state or rendering children while collapsed
+  if (collapsed) return null;
+  return <PropertiesPanelBody tab={tab} setTab={setTab} onCollapse={onCollapse} />;
+});
+
+function PropertiesPanelBody({ tab, setTab, onCollapse }: { tab: 'props' | 'placed'; setTab: (t: 'props' | 'placed') => void; onCollapse: () => void }) {
   const selection = useScene((s) => s.selection);
   const item = useScene((s) =>
     s.selection?.kind === 'furniture' ? s.scene.furniture.find((f) => f.id === s.selection!.id)
@@ -50,13 +57,12 @@ export const PropertiesPanel = memo(function PropertiesPanel({ collapsed, onColl
   );
   const count = useScene((s) => s.scene.furniture.length + s.scene.openings.length);
 
-  const [tab, setTab] = useState<'props' | 'placed'>('props');
   const t = useT();
   const propsLabel =
     selection?.kind === 'furniture' && item ? t('props.tab.furniture') : selection?.kind === 'wall' && item ? t('props.tab.wall') : selection?.kind === 'opening' && item ? t('props.tab.opening') : t('props.tab.project');
 
   return (
-    <aside className="panel props" hidden={collapsed}>
+    <aside className="panel props">
       <div className="library-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'props'} className={tab === 'props' ? 'active' : ''} onClick={() => setTab('props')}>{propsLabel}</button>
         <button role="tab" aria-selected={tab === 'placed'} className={tab === 'placed' ? 'active' : ''} onClick={() => setTab('placed')}>
@@ -71,7 +77,7 @@ export const PropertiesPanel = memo(function PropertiesPanel({ collapsed, onColl
         : <SceneProps />}
     </aside>
   );
-});
+}
 
 /** Transparency of auto-hidden front walls in 3D perspective mode (0% solid … 100% invisible). */
 function HiddenWallsTransparency() {

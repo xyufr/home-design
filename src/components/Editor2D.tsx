@@ -672,16 +672,20 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
 const WallShape = memo(function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
   const select = useScene((s) => s.select);
   const pc = usePlanColors();
-  const L = wallLength(wall);
-  const mid = mul(add(wall.a, wall.b), 0.5);
-  const n = perp(wallDir(wall));
+  const geom = useMemo(() => {
+    const L = wallLength(wall);
+    const mid = mul(add(wall.a, wall.b), 0.5);
+    const n = perp(wallDir(wall));
+    let angle = deg(wallAngle(wall));
+    if (angle > 90 || angle < -90) angle += 180;
+    return { L, mid, n, angle, points: flat(wallPolygon(wall)) };
+  }, [wall]);
+  const { L, mid, n, angle, points } = geom;
   const labelPos = add(mid, mul(n, wall.thickness / 2 + 10 * px));
-  let angle = deg(wallAngle(wall));
-  if (angle > 90 || angle < -90) angle += 180;
   return (
     <Group>
       <Line
-        points={flat(wallPolygon(wall))}
+        points={points}
         closed
         fill={selected ? '#0058a3' : pc.wall}
         stroke={selected ? '#003e73' : pc.wallLine}
@@ -896,11 +900,25 @@ const RoomHighlight = memo(function RoomHighlight({ map, index }: { map: RoomMap
 
 const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, colliding, interactive, locked, showDims }: { item: FurnitureItem; px: number; selected: boolean; colliding: boolean; interactive: boolean; locked: boolean; showDims: boolean }) {
   const { select, dragFurniture, checkpoint, updateFurniture } = useScene.getState();
+  const dragRaf = useRef(0);
+  const dragPending = useRef<{ pos: Vec2; node: Konva.Node } | null>(null);
+  useEffect(() => () => cancelAnimationFrame(dragRaf.current), []);
   useLang(); // re-render the name on a language switch
   const name = itemName(f);
   const { width: w, depth: d } = f.dims;
   const stroke = colliding ? '#e4572e' : selected ? '#0058a3' : '#5b6270';
   const fontSize = Math.min(12 * px, w / 6, d / 2.5);
+  const flushDrag = () => {
+    const pending = dragPending.current;
+    if (!pending) return;
+    dragPending.current = null;
+    dragFurniture(f.id, pending.pos);
+    const now = useScene.getState().scene.furniture.find((x) => x.id === f.id);
+    if (now) {
+      pending.node.position(now.position);
+      pending.node.rotation(deg(now.rotation));
+    }
+  };
   return (
     <Group
       x={f.position.x}
@@ -919,14 +937,20 @@ const FurnitureShape = memo(function FurnitureShape({ item: f, px, selected, col
       }}
       onDragMove={(e) => {
         e.cancelBubble = true;
-        dragFurniture(f.id, { x: e.target.x(), y: e.target.y() });
-        const now = useScene.getState().scene.furniture.find((x) => x.id === f.id);
-        if (now) {
-          e.target.position(now.position);
-          e.target.rotation(deg(now.rotation));
+        dragPending.current = { pos: { x: e.target.x(), y: e.target.y() }, node: e.target };
+        if (!dragRaf.current) {
+          dragRaf.current = requestAnimationFrame(() => {
+            dragRaf.current = 0;
+            flushDrag();
+          });
         }
       }}
-      onDragEnd={(e) => (e.cancelBubble = true)}
+      onDragEnd={(e) => {
+        e.cancelBubble = true;
+        cancelAnimationFrame(dragRaf.current);
+        dragRaf.current = 0;
+        flushDrag();
+      }}
     >
       <Rect
         x={-w / 2}

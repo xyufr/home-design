@@ -8,25 +8,20 @@ import { paintingTexture } from '../lib/paintingTexture';
 import { mirrorTexture } from '../lib/mirrorTexture';
 import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTextures';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
+import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
 import type { ApplianceKind } from '../lib/appliances';
 import { NO_EXPORT } from '../lib/exportGlb';
 import type { Dimensions } from '../types/scene';
 
+const noRaycast = () => null;
+
 function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c: string; rough?: number; metal?: number }) {
-  return (
-    <mesh position={p} castShadow receiveShadow material={stdMaterial(c, rough, metal)}>
-      <boxGeometry args={s} />
-    </mesh>
-  );
+  return <mesh position={p} scale={s} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(c, rough, metal)} />;
 }
 
 /** flat dark panel on the front face */
 function Panel({ s, p, front, c = GLASS }: { s: [number, number]; p: [number, number]; front: number; c?: string }) {
-  return (
-    <mesh position={[p[0], p[1], front]} material={stdMaterial(c, 0.15, 0.2)}>
-      <planeGeometry args={s} />
-    </mesh>
-  );
+  return <mesh position={[p[0], p[1], front]} scale={[s[0], s[1], 1]} geometry={unitPlane()} material={stdMaterial(c, 0.15, 0.2)} />;
 }
 
 function Handle({ s, p, d }: { s: [number, number, number]; p: [number, number]; d: number }) {
@@ -36,12 +31,8 @@ function Handle({ s, p, d }: { s: [number, number, number]; p: [number, number];
 function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
   return (
     <group position={[0, y, d / 2]} rotation-x={Math.PI / 2}>
-      <mesh position={[0, 0.012, 0]} material={stdMaterial('#d9dcde', 0.3, 0.5)}>
-        <cylinderGeometry args={[r, r, 0.024, 40]} />
-      </mesh>
-      <mesh position={[0, 0.026, 0]} material={stdMaterial(GLASS, 0.1, 0.3)}>
-        <cylinderGeometry args={[r * 0.74, r * 0.74, 0.006, 40]} />
-      </mesh>
+      <mesh position={[0, 0.012, 0]} scale={[r, 0.024, r]} geometry={unitCylinder(28)} material={stdMaterial('#d9dcde', 0.3, 0.5)} />
+      <mesh position={[0, 0.026, 0]} scale={[r * 0.74, 0.006, r * 0.74]} geometry={unitCylinder(28)} material={stdMaterial(GLASS, 0.1, 0.3)} />
     </group>
   );
 }
@@ -188,18 +179,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
-    case 'radiator': {
-      const n = Math.max(4, Math.round(w / 0.06));
-      const step = w / n;
-      return (
-        <group>
-          {Array.from({ length: n }, (_, i) => (
-            <Box key={i} s={[step * 0.7, h, d]} p={[-w / 2 + step * (i + 0.5), h / 2, 0]} c={color} rough={0.5} />
-          ))}
-          {[0.06, h - 0.06].map((y) => <Box key={y} s={[w, 0.03, d * 0.5]} p={[0, y, 0]} c={color} rough={0.5} />)}
-        </group>
-      );
-    }
+    case 'radiator':
+      return <Radiator w={w} d={d} h={h} color={color} />;
     case 'barCounter': {
       // half-height counter: dark worktop overhanging a flat white panel,
       // a white skirting board at the foot and a wooden end strip
@@ -536,12 +517,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const r = Math.min(w, d) / 2;
       return (
         <group>
-          <mesh position={[0, h / 2, 0]} castShadow receiveShadow material={stdMaterial(color, 0.4)}>
-            <cylinderGeometry args={[r, r, h, 40]} />
-          </mesh>
-          <mesh position={[0, h + 0.008, -r * 0.2]} material={stdMaterial('#5a5e64', 0.4)}>
-            <cylinderGeometry args={[r * 0.25, r * 0.25, 0.016, 30]} />
-          </mesh>
+          <mesh position={[0, h / 2, 0]} scale={[r, h, r]} geometry={unitCylinder(32)} castShadow receiveShadow material={stdMaterial(color, 0.4)} />
+          <mesh position={[0, h + 0.008, -r * 0.2]} scale={[r * 0.25, 0.016, r * 0.25]} geometry={unitCylinder(20)} material={stdMaterial('#5a5e64', 0.4)} />
         </group>
       );
     }
@@ -789,25 +766,41 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
   );
 }
 
+/** Radiator with all vertical fins and horizontal bars merged into 1 draw call. */
+function Radiator({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const geo = useMemo(() => {
+    const n = Math.max(4, Math.round(w / 0.06));
+    const step = w / n;
+    const parts: BoxPart[] = [];
+    for (let i = 0; i < n; i++) {
+      parts.push({ p: [-w / 2 + step * (i + 0.5), h / 2, 0], s: [step * 0.7, h, d] });
+    }
+    parts.push({ p: [0, 0.06, 0], s: [w, 0.03, d * 0.5] });
+    parts.push({ p: [0, h - 0.06, 0], s: [w, 0.03, d * 0.5] });
+    return mergeBoxes(parts);
+  }, [w, d, h]);
+  useEffect(() => () => geo.dispose(), [geo]);
+  return <mesh geometry={geo} castShadow receiveShadow material={stdMaterial(color, 0.5)} />;
+}
+
 /** framed-panel (shaker) door: stiles and rails around a recessed flat panel */
 function ShakerDoor({ w, h, t, p, c }: { w: number; h: number; t: number; p: [number, number, number]; c: string }) {
   const f = Math.min(0.06, w * 0.16);
   const panelT = t * 0.45;
   const mat = stdMaterial(c, 0.55);
-  const piece = (s: [number, number, number], q: [number, number, number], k: string) => (
-    <mesh key={k} position={q} castShadow receiveShadow material={mat}>
-      <boxGeometry args={s} />
-    </mesh>
+  const geo = useMemo(
+    () =>
+      mergeBoxes([
+        { p: [0, 0, -t / 2 + panelT / 2], s: [w - f * 2, h - f * 2, panelT] },
+        { p: [-w / 2 + f / 2, 0, 0], s: [f, h, t] },
+        { p: [w / 2 - f / 2, 0, 0], s: [f, h, t] },
+        { p: [0, h / 2 - f / 2, 0], s: [w - f * 2, f, t] },
+        { p: [0, -h / 2 + f / 2, 0], s: [w - f * 2, f, t] },
+      ]),
+    [w, h, t, f, panelT],
   );
-  return (
-    <group position={p}>
-      {piece([w - f * 2, h - f * 2, panelT], [0, 0, -t / 2 + panelT / 2], 'panel')}
-      {piece([f, h, t], [-w / 2 + f / 2, 0, 0], 'l')}
-      {piece([f, h, t], [w / 2 - f / 2, 0, 0], 'r')}
-      {piece([w - f * 2, f, t], [0, h / 2 - f / 2, 0], 't')}
-      {piece([w - f * 2, f, t], [0, -h / 2 + f / 2, 0], 'b')}
-    </group>
-  );
+  useEffect(() => () => geo.dispose(), [geo]);
+  return <mesh position={p} geometry={geo} castShadow receiveShadow material={mat} />;
 }
 
 /** box faced with the birch stave texture, the staves running along its longest side */
@@ -831,22 +824,44 @@ function Birch({ s, p }: { s: [number, number, number]; p: [number, number, numb
   );
 }
 
+let paintingMat: THREE.MeshStandardMaterial | null = null;
+function getPaintingMaterial() {
+  if (!paintingMat) {
+    const map = paintingTexture();
+    paintingMat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.1 });
+  }
+  return paintingMat;
+}
+
 /**
  * Gallery-wrapped canvas print: a stretcher box hung flat on the wall (back
  * at -d/2), the painting on its front face and the item colour on its edges.
  */
 function Painting({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
-  const map = paintingTexture();
   return (
     <group>
       <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.85} />
-      <mesh position={[0, h / 2, d / 2 + 0.001]} receiveShadow>
-        <planeGeometry args={[w, h]} />
-        {/* faint self-light keeps the colours from going muddy on a wall in shade */}
-        <meshStandardMaterial map={map} roughness={0.8} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.1} />
-      </mesh>
+      <mesh position={[0, h / 2, d / 2 + 0.001]} scale={[w, h, 1]} geometry={unitPlane()} receiveShadow material={getPaintingMaterial()} />
     </group>
   );
+}
+
+let clockTicksGeo: THREE.BufferGeometry | null = null;
+function getClockTicksGeometry(): THREE.BufferGeometry {
+  if (!clockTicksGeo) {
+    const r = 0.5;
+    const rimT = 0.045;
+    const parts: TransformedPart[] = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const big = i % 3 === 0;
+      const len = big ? 0.09 : 0.05;
+      const rr = r - rimT - 0.03 - len / 2;
+      parts.push({ p: [Math.sin(a) * rr, Math.cos(a) * rr, 0], s: [big ? 0.024 : 0.012, len, 1], rot: [0, 0, -a] });
+    }
+    clockTicksGeo = mergeTemplateParts(unitPlane(), parts);
+  }
+  return clockTicksGeo;
 }
 
 /**
@@ -860,41 +875,35 @@ function WallClock({ w, d, h, color }: { w: number; d: number; h: number; color:
   const faceZ = d / 2 + 0.001;
   const ink = basicMaterial('#26282b');
   const hand = (len: number, wid: number, angle: number, z: number, c = '#26282b') => (
-    <mesh position={[(Math.sin(angle) * len * w) / 2, (Math.cos(angle) * len * h) / 2, z]} rotation-z={-angle} material={basicMaterial(c)}>
-      <boxGeometry args={[wid * w, len * h, 0.002]} />
-    </mesh>
+    <mesh position={[(Math.sin(angle) * len * w) / 2, (Math.cos(angle) * len * h) / 2, z]} rotation-z={-angle} scale={[wid * w, len * h, 0.002]} geometry={unitBox()} material={basicMaterial(c)} />
   );
+  const pinR = Math.min(w, h) * 0.025;
   return (
     <group position={[0, h / 2, 0]}>
       <group scale={[w, h, 1]}>
         {/* rim, axis turned to face +z */}
-        <mesh rotation-x={Math.PI / 2} castShadow receiveShadow material={stdMaterial(color, 0.4, 0.3)}>
-          <cylinderGeometry args={[r, r, d, 64]} />
-        </mesh>
-        <mesh position={[0, 0, faceZ]} material={stdMaterial('#f7f6f2', 0.6, 0, { emissive: '#ffffff', emissiveIntensity: 0.08 })}>
-          <circleGeometry args={[r - rimT, 64]} />
-        </mesh>
-        {Array.from({ length: 12 }, (_, i) => {
-          const a = (i / 12) * Math.PI * 2;
-          const big = i % 3 === 0;
-          const len = big ? 0.09 : 0.05;
-          const rr = r - rimT - 0.03 - len / 2;
-          return (
-            <mesh key={i} position={[Math.sin(a) * rr, Math.cos(a) * rr, faceZ + 0.001]} rotation-z={-a} material={ink}>
-              <planeGeometry args={[big ? 0.024 : 0.012, len]} />
-            </mesh>
-          );
-        })}
+        <mesh rotation-x={Math.PI / 2} scale={[r, d, r]} geometry={unitCylinder(36)} castShadow receiveShadow material={stdMaterial(color, 0.4, 0.3)} />
+        <mesh position={[0, 0, faceZ]} scale={[r - rimT, r - rimT, 1]} geometry={unitCircle(36)} material={stdMaterial('#f7f6f2', 0.6, 0, { emissive: '#ffffff', emissiveIntensity: 0.08 })} />
+        <mesh position={[0, 0, faceZ + 0.001]} geometry={getClockTicksGeometry()} material={ink} />
       </group>
       {/* hands at 10:10 (hour, minute) and a red second hand */}
       {hand(0.42, 0.03, (-55 / 360) * Math.PI * 2, faceZ + 0.003)}
       {hand(0.66, 0.022, (60 / 360) * Math.PI * 2, faceZ + 0.005)}
       {hand(0.72, 0.008, (200 / 360) * Math.PI * 2, faceZ + 0.007, '#c0392b')}
-      <mesh position={[0, 0, faceZ + 0.009]} rotation-x={Math.PI / 2} material={basicMaterial('#26282b')}>
-        <cylinderGeometry args={[Math.min(w, h) * 0.025, Math.min(w, h) * 0.025, 0.004, 20]} />
-      </mesh>
+      <mesh position={[0, 0, faceZ + 0.009]} rotation-x={Math.PI / 2} scale={[pinR, 0.004, pinR]} geometry={unitCylinder(16)} material={ink} />
     </group>
   );
+}
+
+const mirrorFaceMatCache = new Map<string, THREE.MeshStandardMaterial>();
+function getMirrorFaceMaterial(color: string) {
+  let mat = mirrorFaceMatCache.get(color);
+  if (!mat) {
+    const map = mirrorTexture();
+    mat = new THREE.MeshStandardMaterial({ map, color, roughness: 0.06, metalness: 0.3, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.28 });
+    mirrorFaceMatCache.set(color, mat);
+  }
+  return mat;
 }
 
 /**
@@ -905,7 +914,6 @@ function WallClock({ w, d, h, color }: { w: number; d: number; h: number; color:
  * photoreal renderer reads the item's 'mirror' type as chrome.
  */
 function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y: number; color: string }) {
-  const map = mirrorTexture();
   const glassT = Math.min(0.006, d / 2);
   const bevel = Math.min(0.012, w * 0.03, h * 0.03);
   const z = d / 2 - glassT / 2;
@@ -914,24 +922,15 @@ function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y:
   return (
     <group position={[0, y, 0]}>
       {/* glass body: its sides show the green glass edge */}
-      <mesh position={[0, 0, z]} castShadow receiveShadow material={edge}>
-        <boxGeometry args={[w, h, glassT]} />
-      </mesh>
+      <mesh position={[0, 0, z]} scale={[w, h, glassT]} geometry={unitBox()} castShadow receiveShadow material={edge} />
       {/* silvered face */}
-      <mesh position={[0, 0, d / 2 + 0.0006]}>
-        <planeGeometry args={[w - bevel * 2, h - bevel * 2]} />
-        <meshStandardMaterial map={map} color={color} roughness={0.06} metalness={0.3} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.28} />
-      </mesh>
+      <mesh position={[0, 0, d / 2 + 0.0006]} scale={[w - bevel * 2, h - bevel * 2, 1]} geometry={unitPlane()} material={getMirrorFaceMaterial(color)} />
       {/* polished bevel: four light strips round the face */}
       {[-1, 1].map((sy) => (
-        <mesh key={`h${sy}`} position={[0, sy * (h / 2 - bevel / 2), d / 2 + 0.0004]} material={rim}>
-          <planeGeometry args={[w, bevel]} />
-        </mesh>
+        <mesh key={`h${sy}`} position={[0, sy * (h / 2 - bevel / 2), d / 2 + 0.0004]} scale={[w, bevel, 1]} geometry={unitPlane()} material={rim} />
       ))}
       {[-1, 1].map((sx) => (
-        <mesh key={`v${sx}`} position={[sx * (w / 2 - bevel / 2), 0, d / 2 + 0.0004]} material={rim}>
-          <planeGeometry args={[bevel, h - bevel * 2]} />
-        </mesh>
+        <mesh key={`v${sx}`} position={[sx * (w / 2 - bevel / 2), 0, d / 2 + 0.0004]} scale={[bevel, h - bevel * 2, 1]} geometry={unitPlane()} material={rim} />
       ))}
       <Box s={[w * 0.8, h * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
     </group>
@@ -1006,9 +1005,20 @@ function WallPlant({ w, d, h, color }: { w: number; d: number; h: number; color:
     }
     return { leaves, vines, potH, potTop, potW, potD, back };
   }, [w, d, h]);
-  const stems = useMemo(() => parts.vines.map((c) => new THREE.TubeGeometry(c, 24, 0.0025, 5, false)), [parts]);
-  useEffect(() => () => stems.forEach((g) => g.dispose()), [stems]);
-  const { leaves, potH, potTop, potW, potD, back } = parts;
+  const stemsGeo = useMemo(() => mergeAndDispose(parts.vines.map((c) => new THREE.TubeGeometry(c, 20, 0.0025, 5, false))), [parts]);
+  const leafBatches = useMemo(() => {
+    const byColor: TransformedPart[][] = LEAF_GREENS.map(() => []);
+    for (const l of parts.leaves) {
+      byColor[l.c].push({ p: l.p, rot: l.rot, s: [0.026 * l.s, 0.006 * l.s, 0.04 * l.s] });
+    }
+    const tpl = unitSphere(8, 5);
+    return byColor
+      .map((list, ci) => (list.length ? { color: LEAF_GREENS[ci], geo: mergeTemplateParts(tpl, list) } : null))
+      .filter((x): x is { color: string; geo: THREE.BufferGeometry } => x !== null);
+  }, [parts]);
+  useEffect(() => () => stemsGeo.dispose(), [stemsGeo]);
+  useEffect(() => () => leafBatches.forEach((b) => b.geo.dispose()), [leafBatches]);
+  const { potH, potTop, potW, potD, back } = parts;
   const potMat = stdMaterial(color, 0.45, 0, { side: THREE.DoubleSide });
   const stemMat = stdMaterial('#4d6b33', 0.7);
   return (
@@ -1016,44 +1026,40 @@ function WallPlant({ w, d, h, color }: { w: number; d: number; h: number; color:
       {/* wall plate and half-round pot */}
       <Box s={[potW * 0.6, potH * 0.9, 0.008]} p={[0, potTop - potH / 2, back + 0.004]} c={color} rough={0.5} />
       <mesh position={[0, potTop - potH / 2, back]} scale={[potW / 2, 1, potD]} castShadow receiveShadow material={potMat}>
-        <cylinderGeometry args={[1, 0.8, potH, 32, 1, true, -Math.PI / 2, Math.PI]} />
+        <cylinderGeometry args={[1, 0.8, potH, 24, 1, true, -Math.PI / 2, Math.PI]} />
       </mesh>
-      <mesh position={[0, potTop - 0.012, back]} rotation-x={-Math.PI / 2} scale={[potW / 2 - 0.006, potD - 0.006, 1]} material={stdMaterial('#3b2d22', 0.95)}>
-        <circleGeometry args={[1, 32, Math.PI, Math.PI]} />
-      </mesh>
-      <mesh position={[0, potTop - potH, back]} rotation-x={Math.PI / 2} scale={[(potW / 2) * 0.8, potD * 0.8, 1]} material={potMat}>
-        <circleGeometry args={[1, 32, 0, Math.PI]} />
-      </mesh>
-      {stems.map((g, i) => (
-        <mesh key={i} geometry={g} material={stemMat} castShadow />
-      ))}
-      {leaves.map((l, i) => (
-        <mesh key={i} position={l.p} rotation={l.rot} scale={[0.026 * l.s, 0.006 * l.s, 0.04 * l.s]} castShadow material={stdMaterial(LEAF_GREENS[l.c], 0.55)}>
-          <sphereGeometry args={[1, 10, 6]} />
-        </mesh>
+      <mesh position={[0, potTop - 0.012, back]} rotation-x={-Math.PI / 2} scale={[potW / 2 - 0.006, potD - 0.006, 1]} geometry={unitCircle(24, Math.PI, Math.PI)} material={stdMaterial('#3b2d22', 0.95)} />
+      <mesh position={[0, potTop - potH, back]} rotation-x={Math.PI / 2} scale={[(potW / 2) * 0.8, potD * 0.8, 1]} geometry={unitCircle(24, 0, Math.PI)} material={potMat} />
+      <mesh geometry={stemsGeo} material={stemMat} castShadow />
+      {leafBatches.map((b) => (
+        <mesh key={b.color} geometry={b.geo} castShadow material={stdMaterial(b.color, 0.55)} />
       ))}
     </group>
   );
 }
 
 let haloTex: THREE.CanvasTexture | null = null;
+let haloMat: THREE.MeshBasicMaterial | null = null;
 /** soft warm pool of light, transparent at the edge (shared by all wall lamps) */
-function lampHalo(): THREE.CanvasTexture {
-  if (haloTex) return haloTex;
-  const S = 128;
-  const c = document.createElement('canvas');
-  c.width = S;
-  c.height = S;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  grad.addColorStop(0, 'rgba(255,214,150,0.75)');
-  grad.addColorStop(0.35, 'rgba(255,200,130,0.32)');
-  grad.addColorStop(1, 'rgba(255,190,120,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, S, S);
-  haloTex = new THREE.CanvasTexture(c);
-  haloTex.colorSpace = THREE.SRGBColorSpace;
-  return haloTex;
+function lampHaloMaterial(): THREE.MeshBasicMaterial {
+  if (haloMat) return haloMat;
+  if (!haloTex) {
+    const S = 128;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(255,214,150,0.75)');
+    grad.addColorStop(0.35, 'rgba(255,200,130,0.32)');
+    grad.addColorStop(1, 'rgba(255,190,120,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    haloTex = new THREE.CanvasTexture(c);
+    haloTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  haloMat = new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  return haloMat;
 }
 
 /**
@@ -1073,6 +1079,7 @@ function WallLamp({ w, d, h, color }: { w: number; d: number; h: number; color: 
   const bulbY = shadeY - sh * 0.1;
   const plateY = h * 0.3;
   const plateR = Math.min(0.045, w * 0.22);
+  const bulbR = Math.min(0.028, rt * 0.6);
   const arm = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, plateY, back + 0.012),
@@ -1080,30 +1087,23 @@ function WallLamp({ w, d, h, color }: { w: number; d: number; h: number; color: 
       new THREE.Vector3(0, plateY + (bulbY - plateY) * 0.55, shadeZ - 0.005),
       new THREE.Vector3(0, bulbY - 0.03, shadeZ),
     ]);
-    return new THREE.TubeGeometry(curve, 24, 0.006, 8, false);
+    return new THREE.TubeGeometry(curve, 20, 0.006, 8, false);
   }, [plateY, back, shadeZ, bulbY]);
   useEffect(() => () => arm.dispose(), [arm]);
   const brass = stdMaterial('#b08d57', 0.3, 0.75, { emissive: '#3a2a14', emissiveIntensity: 0.25 });
-  const halo = lampHalo();
+  const shadeMat = stdMaterial(color, 0.9, 0, { side: THREE.DoubleSide, emissive: '#ffc98a', emissiveIntensity: 0.55 });
   const haloS = Math.min(0.9, Math.max(w, h) * 2.2);
   return (
     <group>
       {/* wall plate */}
-      <mesh position={[0, plateY, back + 0.006]} rotation-x={Math.PI / 2} castShadow material={brass}>
-        <cylinderGeometry args={[plateR, plateR, 0.012, 32]} />
-      </mesh>
+      <mesh position={[0, plateY, back + 0.006]} rotation-x={Math.PI / 2} scale={[plateR, 0.012, plateR]} geometry={unitCylinder(24)} castShadow material={brass} />
       <mesh geometry={arm} material={brass} castShadow />
       {/* bulb holder and lit bulb */}
-      <mesh position={[0, bulbY - 0.03, shadeZ]} material={brass}>
-        <cylinderGeometry args={[0.014, 0.014, 0.035, 16]} />
-      </mesh>
-      <mesh position={[0, bulbY + 0.012, shadeZ]} material={basicMaterial('#fff4dc')}>
-        <sphereGeometry args={[Math.min(0.028, rt * 0.6), 20, 14]} />
-      </mesh>
+      <mesh position={[0, bulbY - 0.03, shadeZ]} scale={[0.014, 0.035, 0.014]} geometry={unitCylinder(14)} material={brass} />
+      <mesh position={[0, bulbY + 0.012, shadeZ]} scale={[bulbR, bulbR, bulbR]} geometry={unitSphere(16, 10)} material={basicMaterial('#fff4dc')} />
       {/* fabric shade glowing from inside */}
-      <mesh position={[0, shadeY, shadeZ]} castShadow>
-        <cylinderGeometry args={[rt, rb, sh, 40, 1, true]} />
-        <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} emissive="#ffc98a" emissiveIntensity={0.55} />
+      <mesh position={[0, shadeY, shadeZ]} castShadow material={shadeMat}>
+        <cylinderGeometry args={[rt, rb, sh, 32, 1, true]} />
       </mesh>
       {/* thin brass rims top and bottom */}
       {[
@@ -1111,17 +1111,25 @@ function WallLamp({ w, d, h, color }: { w: number; d: number; h: number; color: 
         [shadeY - sh / 2, rb],
       ].map(([y, r]) => (
         <mesh key={y} position={[0, y, shadeZ]} rotation-x={Math.PI / 2} material={brass}>
-          <torusGeometry args={[r, 0.0025, 6, 40]} />
+          <torusGeometry args={[r, 0.0025, 6, 32]} />
         </mesh>
       ))}
       {/* light pool on the wall */}
       {/* a view-only effect: not exported, not clickable */}
-      <mesh position={[0, bulbY, back + 0.002]} renderOrder={1} userData={NO_EXPORT} raycast={() => null}>
-        <planeGeometry args={[haloS, haloS * 1.3]} />
-        <meshBasicMaterial map={halo} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-      </mesh>
+      <mesh position={[0, bulbY, back + 0.002]} scale={[haloS, haloS * 1.3, 1]} geometry={unitPlane()} renderOrder={1} userData={NO_EXPORT} raycast={noRaycast} material={lampHaloMaterial()} />
     </group>
   );
+}
+
+const galleryPrintMatCache = new Map<number, THREE.MeshStandardMaterial>();
+function getGalleryPrintMaterial(print: number) {
+  let mat = galleryPrintMatCache.get(print);
+  if (!mat) {
+    const map = galleryPrint(print);
+    mat = new THREE.MeshStandardMaterial({ map, roughness: 0.85, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.1 });
+    galleryPrintMatCache.set(print, mat);
+  }
+  return mat;
 }
 
 /** a thin frame (item colour) with a white mat round a print; centred at p, back on the wall */
@@ -1130,23 +1138,22 @@ function FramedPrint({ fw, fh, d, p, print, color }: { fw: number; fh: number; d
   const mat = Math.min(0.05, fw * 0.14);
   const frameMat = stdMaterial(color, 0.5, 0.1);
   const z = d / 2;
+  const frameGeo = useMemo(
+    () =>
+      mergeBoxes([
+        { p: [0, fh / 2 - bar / 2, 0], s: [fw, bar, d] },
+        { p: [0, -(fh / 2 - bar / 2), 0], s: [fw, bar, d] },
+        { p: [fw / 2 - bar / 2, 0, 0], s: [bar, fh - bar * 2, d] },
+        { p: [-(fw / 2 - bar / 2), 0, 0], s: [bar, fh - bar * 2, d] },
+      ]),
+    [fw, fh, d, bar],
+  );
+  useEffect(() => () => frameGeo.dispose(), [frameGeo]);
   return (
     <group position={p}>
       <Box s={[fw, fh, d * 0.6]} p={[0, 0, -d * 0.2]} c="#f6f4ef" rough={0.9} />
-      {[-1, 1].map((s) => (
-        <mesh key={`h${s}`} position={[0, s * (fh / 2 - bar / 2), 0]} castShadow material={frameMat}>
-          <boxGeometry args={[fw, bar, d]} />
-        </mesh>
-      ))}
-      {[-1, 1].map((s) => (
-        <mesh key={`v${s}`} position={[s * (fw / 2 - bar / 2), 0, 0]} castShadow material={frameMat}>
-          <boxGeometry args={[bar, fh - bar * 2, d]} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0, z * 0.2 + 0.001]}>
-        <planeGeometry args={[fw - (bar + mat) * 2, fh - (bar + mat) * 2]} />
-        <meshStandardMaterial map={galleryPrint(print)} roughness={0.85} emissive="#ffffff" emissiveMap={galleryPrint(print)} emissiveIntensity={0.1} />
-      </mesh>
+      <mesh geometry={frameGeo} castShadow material={frameMat} />
+      <mesh position={[0, 0, z * 0.2 + 0.001]} scale={[fw - (bar + mat) * 2, fh - (bar + mat) * 2, 1]} geometry={unitPlane()} material={getGalleryPrintMaterial(print)} />
     </group>
   );
 }
@@ -1186,16 +1193,25 @@ function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color
   let x = -w / 2 + 0.04;
   const vaseR = Math.min(0.045, d * 0.25);
   const potR = Math.min(0.05, d * 0.25);
-  const r = seeded(77);
-  const leaves = Array.from({ length: 14 }, () => ({
-    p: [(r() - 0.5) * potR * 2.2, room * 0.45 + r() * room * 0.25, (r() - 0.5) * potR * 1.6] as [number, number, number],
-    rot: [(r() - 0.5) * 1.5, r() * Math.PI * 2, (r() - 0.5) * 1.5] as [number, number, number],
-  }));
+  const leafBatches = useMemo(() => {
+    const r = seeded(77);
+    const byColor: TransformedPart[][] = LEAF_GREENS.map(() => []);
+    for (let i = 0; i < 14; i++) {
+      byColor[i % LEAF_GREENS.length].push({
+        p: [(r() - 0.5) * potR * 2.2, room * 0.45 + r() * room * 0.25, (r() - 0.5) * potR * 1.6],
+        rot: [(r() - 0.5) * 1.5, r() * Math.PI * 2, (r() - 0.5) * 1.5],
+        s: [0.02, 0.005, 0.035],
+      });
+    }
+    const tpl = unitSphere(8, 5);
+    return byColor
+      .map((list, ci) => (list.length ? { color: LEAF_GREENS[ci], geo: mergeTemplateParts(tpl, list) } : null))
+      .filter((x): x is { color: string; geo: THREE.BufferGeometry } => x !== null);
+  }, [potR, room]);
+  useEffect(() => () => leafBatches.forEach((b) => b.geo.dispose()), [leafBatches]);
   return (
     <group>
-      <mesh position={[0, t / 2, 0]} castShadow receiveShadow material={stdMaterial(color, 0.6)}>
-        <boxGeometry args={[w, t, d]} />
-      </mesh>
+      <mesh position={[0, t / 2, 0]} scale={[w, t, d]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(color, 0.6)} />
       {books.map((b, i) => {
         const bh = Math.min(0.24, room) * b.hh;
         const bx = x + b.ww / 2;
@@ -1208,25 +1224,21 @@ function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color
       </group>
       {/* vase */}
       <group position={[w * 0.08, t, 0]}>
-        <mesh position={[0, room * 0.28, 0]} castShadow material={stdMaterial('#f2efe8', 0.3)}>
-          <sphereGeometry args={[vaseR, 24, 16]} />
-        </mesh>
+        <mesh position={[0, room * 0.28, 0]} scale={[vaseR, vaseR, vaseR]} geometry={unitSphere(18, 12)} castShadow material={stdMaterial('#f2efe8', 0.3)} />
         <mesh position={[0, room * 0.28 + vaseR * 0.9 + room * 0.12, 0]} castShadow material={stdMaterial('#f2efe8', 0.3)}>
-          <cylinderGeometry args={[vaseR * 0.32, vaseR * 0.42, room * 0.24, 20]} />
+          <cylinderGeometry args={[vaseR * 0.32, vaseR * 0.42, room * 0.24, 16]} />
         </mesh>
         <mesh position={[0, room * 0.06, 0]} material={stdMaterial('#f2efe8', 0.3)}>
-          <cylinderGeometry args={[vaseR * 0.7, vaseR * 0.6, room * 0.12, 20]} />
+          <cylinderGeometry args={[vaseR * 0.7, vaseR * 0.6, room * 0.12, 16]} />
         </mesh>
       </group>
       {/* potted plant */}
       <group position={[w * 0.28, t, d * 0.05]}>
         <mesh position={[0, room * 0.17, 0]} castShadow material={stdMaterial('#c96f4a', 0.75)}>
-          <cylinderGeometry args={[potR, potR * 0.78, room * 0.34, 20]} />
+          <cylinderGeometry args={[potR, potR * 0.78, room * 0.34, 16]} />
         </mesh>
-        {leaves.map((l, i) => (
-          <mesh key={i} position={l.p} rotation={l.rot} scale={[0.02, 0.005, 0.035]} castShadow material={stdMaterial(LEAF_GREENS[i % LEAF_GREENS.length], 0.55)}>
-            <sphereGeometry args={[1, 10, 6]} />
-          </mesh>
+        {leafBatches.map((b) => (
+          <mesh key={b.color} geometry={b.geo} castShadow material={stdMaterial(b.color, 0.55)} />
         ))}
       </group>
       {/* small framed photo leaning on the wall */}
@@ -1237,33 +1249,42 @@ function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color
   );
 }
 
+let macrameMat: THREE.MeshStandardMaterial | null = null;
+function getMacrameMaterial() {
+  if (!macrameMat) {
+    macrameMat = new THREE.MeshStandardMaterial({ map: macrameTexture(), alphaTest: 0.4, transparent: false, side: THREE.DoubleSide, roughness: 0.95 });
+  }
+  return macrameMat;
+}
+
 /** macramé hanging: a wooden rod (item colour) and a cut-out cord texture below it */
 function Macrame({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
-  const map = macrameTexture();
   const rodR = Math.min(0.012, d * 0.4);
   const rodY = h - rodR * 2;
   const clothW = w * 0.82;
   const clothH = rodY - 0.005;
   return (
     <group>
-      <mesh position={[0, rodY, 0]} rotation-z={Math.PI / 2} castShadow material={stdMaterial(color, 0.6)}>
-        <cylinderGeometry args={[rodR, rodR, w, 16]} />
-      </mesh>
+      <mesh position={[0, rodY, 0]} rotation-z={Math.PI / 2} scale={[rodR, w, rodR]} geometry={unitCylinder(14)} castShadow material={stdMaterial(color, 0.6)} />
       {/* string the rod hangs from */}
       <mesh position={[0, rodY + rodR, -d / 4]} rotation-z={Math.PI / 2} material={stdMaterial('#e8dfcc', 0.9)}>
-        <torusGeometry args={[Math.min(w * 0.3, h - rodY), 0.0015, 4, 24, Math.PI]} />
+        <torusGeometry args={[Math.min(w * 0.3, h - rodY), 0.0015, 4, 20, Math.PI]} />
       </mesh>
-      <mesh position={[0, rodY - clothH / 2, 0.004]} castShadow>
-        <planeGeometry args={[clothW, clothH]} />
-        <meshStandardMaterial map={map} alphaTest={0.4} transparent={false} side={THREE.DoubleSide} roughness={0.95} />
-      </mesh>
+      <mesh position={[0, rodY - clothH / 2, 0.004]} scale={[clothW, clothH, 1]} geometry={unitPlane()} castShadow material={getMacrameMaterial()} />
     </group>
   );
 }
 
+let rattanMat: THREE.MeshStandardMaterial | null = null;
+function getRattanMaterial() {
+  if (!rattanMat) {
+    rattanMat = new THREE.MeshStandardMaterial({ map: rattanTexture(), roughness: 0.9 });
+  }
+  return rattanMat;
+}
+
 /** three round woven rattan baskets of different sizes hung flat on the wall */
 function WallBaskets({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
-  const map = rattanTexture();
   const r1 = Math.min(h / 2, w * 0.28);
   const r2 = r1 * 0.62;
   const r3 = r1 * 0.45;
@@ -1279,17 +1300,14 @@ function WallBaskets({ w, d, h, color }: { w: number; d: number; h: number; colo
       {discs.map(([x, y, r], i) => (
         <group key={i} position={[x, y, -d / 2]}>
           {/* woven base against the wall */}
-          <mesh position={[0, 0, 0.003]} receiveShadow>
-            <circleGeometry args={[r * 0.86, 40]} />
-            <meshStandardMaterial map={map} roughness={0.9} />
-          </mesh>
+          <mesh position={[0, 0, 0.003]} scale={[r * 0.86, r * 0.86, 1]} geometry={unitCircle(28)} receiveShadow material={getRattanMaterial()} />
           {/* shallow flared side */}
           <mesh position={[0, 0, depth / 2]} rotation-x={Math.PI / 2} castShadow material={wall}>
-            <cylinderGeometry args={[r, r * 0.86, depth, 40, 1, true]} />
+            <cylinderGeometry args={[r, r * 0.86, depth, 28, 1, true]} />
           </mesh>
           {/* rolled rim */}
           <mesh position={[0, 0, depth]} material={stdMaterial('#a97c46', 0.8)}>
-            <torusGeometry args={[r, Math.min(0.008, r * 0.06), 8, 48]} />
+            <torusGeometry args={[r, Math.min(0.008, r * 0.06), 6, 32]} />
           </mesh>
         </group>
       ))}

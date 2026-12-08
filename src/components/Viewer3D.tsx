@@ -16,10 +16,12 @@ import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
 import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
-import { applianceDef, cabinetDoors, shelfCount } from '../lib/appliances';
+import { applianceDef, cabinetDoors, isOtherGroup, shelfCount } from '../lib/appliances';
 import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
+import { mergeBoxes, unitBox, unitCylinder, unitPlane } from '../lib/sharedGeometries';
+import { setPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
 import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
@@ -46,6 +48,10 @@ const _walkFwd = new THREE.Vector3();
 const _walkRight = new THREE.Vector3();
 const _walkMove = new THREE.Vector3();
 const _pointerHit = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+
+const FLOOR_USER_DATA = { ...NO_EXPORT, perfKind: 'floor' };
+const DECOR_NO_EXPORT = { ...NO_EXPORT, perfKind: 'helpers' };
 
 /** The 3D view's surround; repaints when the theme changes (the canvas only renders on demand). */
 function ThemeBackground({ dark }: { dark: boolean }) {
@@ -167,17 +173,7 @@ export const Viewer3D = memo(function Viewer3D() {
       >
         <ThemeBackground dark={theme === 'dark'} />
         <hemisphereLight args={['#ffffff', '#c9c2b5', 0.9]} />
-        <directionalLight
-          position={[6, 10, 4]}
-          intensity={1.6}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-15}
-          shadow-camera-right={15}
-          shadow-camera-top={15}
-          shadow-camera-bottom={-15}
-          shadow-bias={-0.0004}
-        />
+        <ShadowRig />
         <ambientLight intensity={0.25} />
         <ThreeBridge target={three} />
         <SceneContent ghost={ghost} />
@@ -199,15 +195,97 @@ interface ThreeHandles {
   scene: THREE.Scene;
 }
 
-/** exposes the live camera / scene to DOM handlers outside the Canvas (HTML5 drop) */
+/**
+ * Directional sun with a scene-fitted shadow frustum and on-demand shadow map
+ * caching: `gl.shadowMap.autoUpdate = false` skips the expensive 2048×2048
+ * shadow render pass during pure camera orbit/pan/walk frames, rebuilding the
+ * shadow map only when scene geometry, models, or wall cutaway states change.
+ */
+function ShadowRig() {
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  const lightRef = useRef<THREE.DirectionalLight>(null);
+  const targetRef = useRef<THREE.Object3D>(null);
+  const { cx, cz, span } = useBounds();
+  const walls = useScene((s) => s.scene.walls);
+  const openings = useScene((s) => s.scene.openings);
+  const furniture = useScene((s) => s.scene.furniture);
+  const wallHeight = useScene((s) => s.scene.settings.wallHeight);
+  const viewMode = useScene((s) => s.viewMode);
+  const frontWalls = usePrefs((s) => s.frontWalls);
+
+  // Enable on-demand shadow map caching
+  useEffect(() => {
+    const prev = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    shadowTelemetry.size = 2048;
+    shadowTelemetry.reset();
+    invalidate();
+    return () => {
+      gl.shadowMap.autoUpdate = prev;
+    };
+  }, [gl, invalidate]);
+
+  // Fit the directional light & shadow frustum tightly around the room bounds
+  useEffect(() => {
+    const light = lightRef.current;
+    const tgt = targetRef.current;
+    if (!light || !tgt) return;
+    tgt.position.set(cx, 0, cz);
+    tgt.updateMatrixWorld();
+    light.target = tgt;
+    const half = Math.max(4, span * 0.72 + 1.5);
+    light.position.set(cx + Math.max(6, span * 0.55), Math.max(10, span * 0.9), cz + Math.max(4, span * 0.4));
+    const cam = light.shadow.camera;
+    cam.left = -half;
+    cam.right = half;
+    cam.top = half;
+    cam.bottom = -half;
+    cam.near = 0.5;
+    cam.far = Math.max(40, span * 3.5);
+    cam.updateProjectionMatrix();
+    shadowTelemetry.markDirty(gl);
+    invalidate();
+  }, [cx, cz, span, gl, invalidate]);
+
+  // Rebuild shadow map whenever scene geometry / layout / cutaway mode changes
+  useEffect(() => {
+    shadowTelemetry.markDirty(gl);
+    invalidate();
+  }, [walls, openings, furniture, wallHeight, viewMode, frontWalls, gl, invalidate]);
+
+  return (
+    <>
+      <object3D ref={targetRef} position={[cx, 0, cz]} userData={NO_EXPORT} />
+      <directionalLight
+        ref={lightRef}
+        position={[cx + 6, 10, cz + 4]}
+        intensity={1.6}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.015}
+      />
+    </>
+  );
+}
+
+/** exposes the live camera / scene to DOM handlers outside the Canvas (HTML5 drop) and PerfMonitor */
 function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles | null> }) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
     target.current = { camera, scene };
     setLiveView(scene, camera);
-    return () => setLiveView(null);
-  }, [camera, scene, target]);
+    setPerfTarget({ gl, scene, invalidate });
+    return () => {
+      setLiveView(null);
+      setPerfTarget(null);
+    };
+  }, [camera, scene, gl, invalidate, target]);
   return null;
 }
 
@@ -215,7 +293,7 @@ function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles |
 function FurnitureGhost({ item }: { item: Omit<FurnitureItem, 'id'> }) {
   const { width, depth, height } = item.dims;
   return (
-    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={noRaycast} userData={NO_EXPORT}>
+    <group position={[item.position.x, item.elevation, item.position.y]} rotation-y={-item.rotation} raycast={noRaycast} userData={DECOR_NO_EXPORT}>
       <mesh
         position={[0, height / 2, 0]}
         raycast={noRaycast}
@@ -336,11 +414,8 @@ const Floor = memo(function Floor() {
   const { cx, cz, span } = useBounds();
   const size = span + 6;
   return (
-    <group userData={NO_EXPORT}>
-      <mesh rotation-x={-Math.PI / 2} position={[cx, -0.001, cz]} receiveShadow>
-        <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color={GROUND_COLOR} roughness={0.95} />
-      </mesh>
+    <group userData={FLOOR_USER_DATA}>
+      <mesh rotation-x={-Math.PI / 2} position={[cx, -0.001, cz]} scale={[size, size, 1]} geometry={unitPlane()} receiveShadow material={stdMaterial(GROUND_COLOR, 0.95)} />
       <gridHelper args={[size, Math.round(size * 2), '#c9c4b8', '#d6d2c8']} position={[cx, 0.001, cz]} />
     </group>
   );
@@ -475,8 +550,21 @@ const Wall3D = memo(function Wall3D({
   const seeThrough = usePrefs((s) => s.frontWallOpacity);
   const allWallsOpacity = usePrefs((s) => s.allWallsOpacity);
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
   // a palette ghost already cuts its hole so the drop preview reads true
   const segs = useMemo(() => wallSegments(wall, ghost ? [...openings, ghost] : openings, height), [wall, openings, ghost, height]);
+  // Merge all segments of this wall into 1 BufferGeometry (1 draw call per wall)
+  const wallGeo = useMemo(
+    () =>
+      mergeBoxes(
+        segs.map((s) => ({
+          p: [(s.from + s.to) / 2, (s.bottom + s.top) / 2, 0] as [number, number, number],
+          s: [s.to - s.from, s.top - s.bottom, wall.thickness] as [number, number, number],
+        })),
+      ),
+    [segs, wall.thickness],
+  );
+  useEffect(() => () => wallGeo.dispose(), [wallGeo]);
   const angle = wallAngle(wall);
   const ref = useRef<THREE.Group>(null);
   const segsRef = useRef<THREE.Group>(null);
@@ -556,11 +644,14 @@ const Wall3D = memo(function Wall3D({
     if (segsRef.current && segsRef.current.visible !== segsVisible) segsRef.current.visible = segsVisible;
     if (openingsRef.current && openingsRef.current.visible !== !hidden) openingsRef.current.visible = !hidden;
     if (state !== faded.current && segsRef.current) {
+      const prevCast = faded.current === 0;
+      const nextCast = state === 0;
       faded.current = state;
       for (const m of segsRef.current.children as THREE.Mesh[]) {
-        m.castShadow = state === 0;
+        m.castShadow = nextCast;
         m.raycast = state === 2 ? noRaycast : THREE.Mesh.prototype.raycast;
       }
+      if (prevCast !== nextCast) shadowTelemetry.markDirty(gl);
     }
     // keep requesting frames only while this wall is still easing
     if (nextScale !== targetScale || nextOpacity !== targetOpacity) inv();
@@ -569,10 +660,9 @@ const Wall3D = memo(function Wall3D({
   return (
     <group ref={ref} position={[wall.a.x, 0, wall.a.y]} rotation-y={-angle} userData={{ wallId: wall.id }}>
       <group ref={segsRef}>
-        {segs.map((s, i) => (
+        {segs.length > 0 && (
           <mesh
-            key={i}
-            position={[(s.from + s.to) / 2, (s.bottom + s.top) / 2, 0]}
+            geometry={wallGeo}
             castShadow={faded.current === 0}
             receiveShadow
             material={material}
@@ -581,10 +671,8 @@ const Wall3D = memo(function Wall3D({
               e.stopPropagation();
               select({ kind: 'wall', id: wall.id });
             }}
-          >
-            <boxGeometry args={[s.to - s.from, s.top - s.bottom, wall.thickness]} />
-          </mesh>
-        ))}
+          />
+        )}
       </group>
       <group ref={openingsRef}>
         {openings.map((o) => (
@@ -632,9 +720,7 @@ function Mattress({ deck, id }: { deck: { x: number; z: number; width: number; d
       </mesh>
       {/* piped edges top and bottom */}
       {[band / 2, t - band / 2].map((y) => (
-        <mesh key={y} position={[0, y, 0]} material={pipeMat}>
-          <boxGeometry args={[w + 0.006, 0.008, d + 0.006]} />
-        </mesh>
+        <mesh key={y} position={[0, y, 0]} scale={[w + 0.006, 0.008, d + 0.006]} geometry={unitBox()} material={pipeMat} />
       ))}
     </group>
   );
@@ -644,8 +730,13 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const remote = usePrefs((s) => s.remoteIkeaAssets);
   const showDims = usePrefs((s) => s.showDimensions);
   const viewMode = useScene((s) => s.viewMode);
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
   const [model, setModel] = useState<THREE.Group | null>(null);
   const dragRef = useRef<{ dx: number; dz: number } | null>(null);
+  const dragRaf = useRef(0);
+  const dragPending = useRef<Vec2 | null>(null);
+  useEffect(() => () => cancelAnimationFrame(dragRaf.current), []);
   // drag on the plane at the item's own height (wall units, worktop items)
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.elevation), [item.elevation]);
 
@@ -662,14 +753,18 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
         useRuntime.getState().setMeshSize(item.id, m);
         fitDimsToModel(item.id, m);
         useRuntime.getState().setModelError(item.id, null);
+        shadowTelemetry.markDirty(gl);
+        invalidate();
       })
       .catch((err: Error) => !cancelled && useRuntime.getState().setModelError(item.id, err.message));
     return () => {
       cancelled = true;
     };
-  }, [url, item.id]);
+  }, [url, item.id, gl, invalidate]);
 
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
+  const perfKind = appliance ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';
+  const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
   const { width, depth, height } = item.dims;
   const wantMattress = showsMattress(item);
   const lowerDeck = hasLowerDeck(item);
@@ -706,11 +801,27 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
     if (!dragRef.current) return;
     e.stopPropagation();
     const p = hit(e);
-    if (p) useScene.getState().dragFurniture(item.id, { x: p.x + dragRef.current.dx, y: p.z + dragRef.current.dz });
+    if (!p) return;
+    dragPending.current = { x: p.x + dragRef.current.dx, y: p.z + dragRef.current.dz };
+    if (!dragRaf.current) {
+      dragRaf.current = requestAnimationFrame(() => {
+        dragRaf.current = 0;
+        const next = dragPending.current;
+        if (!next) return;
+        dragPending.current = null;
+        useScene.getState().dragFurniture(item.id, next);
+      });
+    }
   };
   const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
     if (!dragRef.current) return;
     dragRef.current = null;
+    cancelAnimationFrame(dragRaf.current);
+    dragRaf.current = 0;
+    if (dragPending.current) {
+      useScene.getState().dragFurniture(item.id, dragPending.current);
+      dragPending.current = null;
+    }
     (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
     // defer so onPointerMissed of this same click sees dragging=true
     setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
@@ -722,7 +833,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       position={[item.position.x, item.elevation, item.position.y]}
       rotation-y={-item.rotation}
       // Render Studio's material engine finds the item by this tag
-      userData={{ furnitureId: item.id }}
+      userData={userData}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -737,18 +848,16 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
           {decks.map((d, i) => <Mattress key={i} deck={d} id={`${item.id}#mattress`} />)}
         </>
       ) : (
-        <mesh position={[0, height / 2, 0]} castShadow receiveShadow material={stdMaterial(item.color ?? '#c9b79c', 0.8)}>
-          <boxGeometry args={[width, height, depth]} />
-        </mesh>
+        <mesh position={[0, height / 2, 0]} scale={[width, height, depth]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(item.color ?? '#c9b79c', 0.8)} />
       )}
       {!model && !appliance && (
         <mesh
           position={[0, height * 0.5, depth / 2 + 0.002]}
+          scale={[width * 0.6, Math.min(0.04, height * 0.2), 1]}
+          geometry={unitPlane()}
           userData={NO_EXPORT}
           material={basicMaterial('#ffffff', { opacity: 0.7, transparent: true })}
-        >
-          <planeGeometry args={[width * 0.6, Math.min(0.04, height * 0.2)]} />
-        </mesh>
+        />
       )}
       {(selected || colliding) && (
         <mesh
@@ -894,7 +1003,9 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
     if (a === null) return;
     let r = drag.current.r0 + (a - drag.current.a0);
     if (!e.shiftKey) r = Math.round(r / ROTATE_STEP) * ROTATE_STEP;
-    useScene.getState().updateFurniture(item.id, { rotation: normaliseAngle(r) }, { history: false });
+    const normR = normaliseAngle(r);
+    if (Math.abs(normR - item.rotation) < 1e-6) return;
+    useScene.getState().updateFurniture(item.id, { rotation: normR }, { history: false });
   };
   const up = (e: ThreeEvent<PointerEvent>) => {
     if (!drag.current) return;
@@ -917,19 +1028,23 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
         {/* invisible ring band: grab anywhere along the ring without blocking the furniture body */}
         <mesh
           rotation-x={-Math.PI / 2}
+          material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
           onPointerOver={() => setHover(true)}
           onPointerOut={() => setHover(false)}
         >
-          <ringGeometry args={[Math.max(0.12, radius - 0.14), radius + 0.14, 64]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+          <ringGeometry args={[Math.max(0.12, radius - 0.14), radius + 0.14, 48]} />
         </mesh>
         {/* sleek guide ring on the floor */}
-        <mesh rotation-x={-Math.PI / 2} renderOrder={10} raycast={noRaycast}>
-          <ringGeometry args={[radius - (active ? 0.022 : 0.014), radius + (active ? 0.022 : 0.014), 96]} />
-          <meshBasicMaterial color="#0058a3" transparent opacity={active ? 0.85 : 0.45} side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
+        <mesh
+          rotation-x={-Math.PI / 2}
+          renderOrder={10}
+          raycast={noRaycast}
+          material={basicMaterial('#0058a3', { transparent: true, opacity: active ? 0.85 : 0.45, side: THREE.DoubleSide, depthTest: false, depthWrite: false })}
+        >
+          <ringGeometry args={[radius - (active ? 0.022 : 0.014), radius + (active ? 0.022 : 0.014), 64]} />
         </mesh>
         {/* camera-facing circular rotate icon handle at the item's front */}
         <sprite
@@ -1019,7 +1134,9 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
     let el = d.e0 + (y - d.y0);
     if (!e.shiftKey) el = Math.round(el / HEIGHT_STEP) * HEIGHT_STEP;
     el = Math.min(Math.max(0, el), Math.max(maxElevation, d.e0));
-    useScene.getState().updateFurniture(item.id, { elevation: Number(el.toFixed(3)) }, { history: false });
+    const rounded = Number(el.toFixed(3));
+    if (rounded === item.elevation) return;
+    useScene.getState().updateFurniture(item.id, { elevation: rounded }, { history: false });
   };
   const up = (e: ThreeEvent<PointerEvent>) => {
     if (!drag.current) return;
@@ -1032,22 +1149,26 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
   const on = hover || dragging;
   const color = on ? '#0a6fd1' : '#0058a3';
   const L = 0.34; // shaft length
+  const shaftMat = basicMaterial(color, { depthTest: false });
   return (
     <group position={at} userData={NO_EXPORT}>
       {/* generous invisible grab volume */}
-      <mesh onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerOver={() => setHover(true)} onPointerOut={() => setHover(false)} onClick={(e) => e.stopPropagation()}>
-        <cylinderGeometry args={[0.09, 0.09, L + 0.2, 12]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      <mesh
+        scale={[0.09, L + 0.2, 0.09]}
+        geometry={unitCylinder(12)}
+        material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false })}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerOver={() => setHover(true)}
+        onPointerOut={() => setHover(false)}
+        onClick={(e) => e.stopPropagation()}
+      />
       <group raycast={noRaycast} scale={on ? 1.15 : 1}>
-        <mesh renderOrder={11} raycast={noRaycast}>
-          <cylinderGeometry args={[0.016, 0.016, L, 12]} />
-          <meshBasicMaterial color={color} depthTest={false} />
-        </mesh>
+        <mesh scale={[0.016, L, 0.016]} geometry={unitCylinder(12)} renderOrder={11} raycast={noRaycast} material={shaftMat} />
         {[1, -1].map((s) => (
-          <mesh key={s} position={[0, (s * L) / 2, 0]} rotation-x={s > 0 ? 0 : Math.PI} renderOrder={11} raycast={noRaycast}>
-            <coneGeometry args={[0.05, 0.1, 16]} />
-            <meshBasicMaterial color={color} depthTest={false} />
+          <mesh key={s} position={[0, (s * L) / 2, 0]} rotation-x={s > 0 ? 0 : Math.PI} renderOrder={11} raycast={noRaycast} material={shaftMat}>
+            <coneGeometry args={[0.05, 0.1, 14]} />
           </mesh>
         ))}
       </group>
@@ -1085,10 +1206,10 @@ function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boo
   const fov = 45;
   const aspect = size.width / Math.max(1, size.height);
   const dist = ((span * 0.75) / Math.tan((fov * Math.PI) / 360)) / Math.min(1, aspect);
-  const dir = new THREE.Vector3(0.55, 0.8, 1).normalize().multiplyScalar(dist);
+  _camDir.set(0.55, 0.8, 1).normalize().multiplyScalar(dist);
   return (
     <>
-      <PerspectiveCamera key={`persp-${key}`} makeDefault position={[cx + dir.x, dir.y, cz + dir.z]} fov={fov} near={0.05} far={300} />
+      <PerspectiveCamera key={`persp-${key}`} makeDefault position={[cx + _camDir.x, _camDir.y, cz + _camDir.z]} fov={fov} near={0.05} far={300} />
       <OrbitControls key={`persp-c-${key}`} makeDefault target={[cx, 0.6, cz]} enabled={!dragging} maxPolarAngle={Math.PI / 2.02} minDistance={0.5} maxDistance={80} />
     </>
   );
