@@ -363,7 +363,13 @@ export const useScene = create<SceneState>((set, get) => {
       if (!f) return;
       const { id: _omit, ...rest } = f;
       void _omit;
-      get().addFurniture({ ...rest, position: { x: f.position.x + 0.3, y: f.position.y + 0.3 } });
+      const pos = duplicatePosition(f, scene, { respectLock: true });
+      get().addFurniture({
+        ...rest,
+        dims: { ...rest.dims },
+        materials: rest.materials ? { ...rest.materials } : undefined,
+        position: pos,
+      });
     },
     nudgeSelection: (dx, dy, history = true) => {
       const { selection, scene } = get();
@@ -438,6 +444,53 @@ export function fitInsideWalls<T extends Pick<FurnitureItem, 'position' | 'rotat
   if (!pos) return null;
   if (from && isIndoors(scene.walls, from) && !isIndoors(scene.walls, pos)) return null;
   return pos === f.position ? f : { ...f, position: pos };
+}
+
+/**
+ * Picks a clean non-overlapping position for a duplicated furniture item.
+ * Slides side-by-side along the item's local width axis first (so wall-mounted
+ * mirrors, frames, shelves, and wall-aligned cabinets stay flush on the same
+ * wall instead of punching through it), falling back to front/back offsets
+ * while keeping the copy inside walls.
+ */
+export function duplicatePosition(
+  f: FurnitureItem,
+  scene: Pick<Scene, 'walls' | 'furniture' | 'rooms' | 'settings'>,
+  opts?: { respectLock?: boolean },
+): Vec2 {
+  const c = Math.cos(f.rotation);
+  const s = Math.sin(f.rotation);
+  // local +X (width / parallel to wall) and local +Y (front / into room)
+  const right = { x: c, y: s };
+  const front = { x: -s, y: c };
+  const sideStep = Math.max(0.25, f.dims.width + 0.08);
+  const depthStep = Math.max(0.25, f.dims.depth + 0.08);
+  const minSep = Math.min(0.12, sideStep * 0.35);
+
+  const candidates: Vec2[] = [
+    { x: f.position.x + right.x * sideStep, y: f.position.y + right.y * sideStep },
+    { x: f.position.x - right.x * sideStep, y: f.position.y - right.y * sideStep },
+    { x: f.position.x + front.x * depthStep, y: f.position.y + front.y * depthStep },
+    { x: f.position.x - front.x * depthStep, y: f.position.y - front.y * depthStep },
+    { x: f.position.x + 0.25, y: f.position.y + 0.25 },
+  ];
+
+  const valid: FurnitureItem[] = [];
+  for (const cand of candidates) {
+    const fitted = fitInsideWalls({ ...f, position: cand }, scene, f.position);
+    if (!fitted) continue;
+    if (opts?.respectLock && inLockedRoom(scene, fitted.position)) continue;
+    const moved = Math.hypot(fitted.position.x - f.position.x, fitted.position.y - f.position.y);
+    if (moved < minSep) continue;
+    // Prefer a spot with zero collisions against walls and other items (including the original)
+    const probe: FurnitureItem = { ...fitted, id: '__dup_probe__' };
+    if (findCollisions(probe, scene.furniture, scene.walls).length === 0) {
+      return fitted.position;
+    }
+    valid.push(fitted);
+  }
+  if (valid.length > 0) return valid[0].position;
+  return candidates[0];
 }
 
 export function normaliseAngle(a: number) {

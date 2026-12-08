@@ -131,4 +131,46 @@ describe('nudgeSelection (arrow keys)', () => {
     st().undo();
     expect(st().scene.furniture[0].dims).toEqual({ width: 1, depth: 1, height: 1 });
   });
+
+  it('duplicates a wall-mounted mirror side-by-side along the wall and flips left near a corner', () => {
+    const mirror = {
+      id: 'm1',
+      catalogId: 'wall-mirror',
+      name: 'Mirror',
+      type: 'mirror',
+      dims: { width: 0.4, depth: 0.03, height: 0.4 },
+      position: { x: 2.0, y: 0.095 },
+      rotation: 0,
+      elevation: 1.01,
+      source: 'appliance' as const,
+    };
+    useScene.getState().loadScene({
+      ...createEmptyScene(),
+      walls: [
+        { id: 'w1', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, thickness: 0.15 },
+        { id: 'w2', a: { x: 4, y: 0 }, b: { x: 4, y: 3 }, thickness: 0.15 },
+        { id: 'w3', a: { x: 4, y: 3 }, b: { x: 0, y: 3 }, thickness: 0.15 },
+        { id: 'w4', a: { x: 0, y: 3 }, b: { x: 0, y: 0 }, thickness: 0.15 },
+      ],
+      furniture: [mirror],
+    });
+    st().select({ kind: 'furniture', id: 'm1' });
+    st().duplicateSelection();
+
+    expect(st().scene.furniture).toHaveLength(2);
+    const copy1 = st().scene.furniture[1];
+    // Stays flush on the exact same north wall (y ≈ 0.095), shifted 48 cm to the right
+    expect(copy1.position.y).toBeCloseTo(0.095, 3);
+    expect(copy1.position.x).toBeCloseTo(2.48, 3);
+    expect(copy1.elevation).toBe(1.01);
+    expect(copy1.dims).not.toBe(mirror.dims);
+
+    // Near the right corner, duplicating flips cleanly to the left along the same wall
+    st().updateFurniture('m1', { position: { x: 3.65, y: 0.095 } });
+    st().select({ kind: 'furniture', id: 'm1' });
+    st().duplicateSelection();
+    const copy2 = st().scene.furniture[2];
+    expect(copy2.position.y).toBeCloseTo(0.095, 3);
+    expect(copy2.position.x).toBeCloseTo(3.17, 3);
+  });
 });

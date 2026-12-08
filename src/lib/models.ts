@@ -24,6 +24,7 @@ const loader = new GLTFLoader().setDRACOLoader(draco);
 interface CachedModel {
   promise: Promise<THREE.Group>;
   root: THREE.Group | null;
+  size: { width: number; height: number; depth: number } | null;
   refs: number;
   lastUsed: number;
 }
@@ -145,7 +146,7 @@ export async function loadModel(url: string): Promise<THREE.Group> {
   let entry = parsed.get(url);
   if (!entry) {
     loadingCount++;
-    const rec: CachedModel = { promise: null as unknown as Promise<THREE.Group>, root: null, refs: 0, lastUsed: Date.now() };
+    const rec: CachedModel = { promise: null as unknown as Promise<THREE.Group>, root: null, size: null, refs: 0, lastUsed: Date.now() };
     const p = getBytes(url)
       .then(parse)
       .then((gltf) => {
@@ -175,6 +176,7 @@ export async function loadModel(url: string): Promise<THREE.Group> {
         const g = new THREE.Group();
         g.add(root);
         rec.root = g;
+        rec.size = measure(g);
         loadedCount++;
         return g;
       })
@@ -190,6 +192,15 @@ export async function loadModel(url: string): Promise<THREE.Group> {
   }
   entry.lastUsed = Date.now();
   return (await entry.promise).clone(true);
+}
+
+/** Synchronously returns a fresh clone + natural size if the model URL is already parsed in memory. */
+export function getCachedModel(url: string): { group: THREE.Group; size: { width: number; height: number; depth: number } } | null {
+  const entry = parsed.get(url);
+  if (!entry?.root) return null;
+  entry.lastUsed = Date.now();
+  const size = entry.size ?? (entry.size = measure(entry.root));
+  return { group: entry.root.clone(true), size };
 }
 
 export function measure(obj: THREE.Object3D) {

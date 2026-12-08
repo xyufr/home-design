@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kv } from '../../lib/db';
-import { fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
+import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
@@ -737,12 +737,19 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (!selectedEditableItem) return;
     const { id: _id, ...rest } = selectedEditableItem;
     void _id;
-    const copyPos = { x: selectedEditableItem.position.x + 0.25, y: selectedEditableItem.position.y + 0.25 };
-    const newId = useScene.getState().addFurniture({ ...rest, position: copyPos });
+    const st = useScene.getState();
+    const copyPos = duplicatePosition(selectedEditableItem, st.scene, { respectLock: false });
+    const newId = st.addFurniture({
+      ...rest,
+      dims: { ...rest.dims },
+      materials: rest.materials ? { ...rest.materials } : undefined,
+      position: copyPos,
+    });
     const display = itemName(selectedEditableItem);
     recordAdded([{ id: newId, label: display }]);
     chooseTarget({ kind: 'furniture', id: newId, slots: 'main' });
     setPicked(display);
+    window.clearTimeout(resizeReloadRef.current);
     requestAnimationFrame(() =>
       requestAnimationFrame(async () => {
         await onReloadScene();

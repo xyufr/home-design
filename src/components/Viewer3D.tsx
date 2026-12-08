@@ -9,7 +9,7 @@ import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { BackgroundImage, FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
 import { sceneBounds, wallAngle } from '../lib/geometry';
-import { loadModel, measure, releaseModel, retainModel } from '../lib/models';
+import { getCachedModel, loadModel, measure, releaseModel, retainModel } from '../lib/models';
 import { wallSegments } from './wallSegments';
 import { Opening3D } from './Opening3D';
 import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
@@ -762,8 +762,10 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const viewMode = useScene((s) => s.viewMode);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
-  const [model, setModel] = useState<THREE.Group | null>(null);
-  const [naturalSize, setNaturalSize] = useState<{ width: number; depth: number; height: number } | null>(null);
+  const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && remote)) ? item.modelUrl : null;
+  const initialCached = useMemo(() => (url ? getCachedModel(url) : null), [url]);
+  const [model, setModel] = useState<THREE.Group | null>(() => initialCached?.group ?? null);
+  const [naturalSize, setNaturalSize] = useState<{ width: number; depth: number; height: number } | null>(() => initialCached?.size ?? null);
   const dragRef = useRef<{ dx: number; dz: number } | null>(null);
   const dragRaf = useRef(0);
   const dragPending = useRef<Vec2 | null>(null);
@@ -771,13 +773,30 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   // drag on the plane at the item's own height (wall units, worktop items)
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.elevation), [item.elevation]);
 
-  const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && remote)) ? item.modelUrl : null;
   useEffect(() => {
     let cancelled = false;
     let retained = false;
+    if (!url) {
+      setModel(null);
+      setNaturalSize(null);
+      return;
+    }
+    if (initialCached) {
+      retainModel(url);
+      retained = true;
+      setModel(initialCached.group);
+      setNaturalSize(initialCached.size);
+      useRuntime.getState().setMeshSize(item.id, initialCached.size);
+      fitDimsToModel(item.id, initialCached.size);
+      useRuntime.getState().setModelError(item.id, null);
+      shadowTelemetry.markDirty(gl);
+      invalidate();
+      return () => {
+        if (retained) releaseModel(url);
+      };
+    }
     setModel(null);
     setNaturalSize(null);
-    if (!url) return;
     loadModel(url)
       .then((g) => {
         if (cancelled) return;
@@ -797,7 +816,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       cancelled = true;
       if (retained) releaseModel(url);
     };
-  }, [url, item.id, gl, invalidate]);
+  }, [url, initialCached, item.id, gl, invalidate]);
 
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
   const perfKind = appliance ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';

@@ -323,6 +323,7 @@ export class RenderEngine {
   private enhanceTimer = 0;
   private enhanceRun: Promise<void> | null = null;
   private enhanceAbort: AbortController | null = null;
+  private contentGen = 0;
   private hdris = new Map<string, Promise<THREE.Texture>>();
   private loadedHdri = new Map<string, THREE.Texture>();
   private hdriSun = new Map<string, boolean>();
@@ -547,6 +548,7 @@ export class RenderEngine {
    * now on). `mask` is the enclosed floor, for the ceiling.
    */
   async setContent(room: THREE.Object3D, lights: RoomLight[], wallHeight: number, mask: FloorMask | null, furniture: Map<string, FurnitureMeta> = new Map()) {
+    const gen = ++this.contentGen;
     this.enhanceAbort?.abort();
     this.batcher.dispose();
     if (this.room) this.content.remove(this.room);
@@ -563,7 +565,9 @@ export class RenderEngine {
     this.wallHeight = wallHeight;
     this.mask = mask && !mask.fallback ? mask : null;
     await this.upgradeFloor();
+    if (gen !== this.contentGen) return;
     await this.enhance(false);
+    if (gen !== this.contentGen) return;
     this.buildCeiling();
     this.placeRoomLights(lights, wallHeight);
     this.buildWindowPortals(room);
@@ -573,8 +577,10 @@ export class RenderEngine {
     this.measureScene(downscaled);
     this.pathScene = false;
     if (this.settings.environment !== 'sky') await this.loadEnvironment(this.settings.environment).catch(() => undefined);
+    if (gen !== this.contentGen) return;
     this.applyLighting(true);
     if (this.settings.mode === 'photo') await this.startPath();
+    if (gen !== this.contentGen) return;
     this.dirty = true;
   }
 
