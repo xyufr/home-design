@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid';
 import { assetsDb, kv } from '../../lib/db';
 import type { Pixels } from './features';
+import type { Cutaway } from '../views';
 import type { Mask } from './regions';
 import { maskToPng, pngToMask } from './regions';
 import type { ReferencePhoto } from './types';
@@ -74,6 +75,8 @@ export interface SourceRenderMeta {
   height: number;
   /** studio camera: world matrix, vertical fov, horizontal viewing azimuth (sun convention) */
   camera: { matrix: number[]; fov: number; azimuth: number };
+  /** walls lowered or hidden when this Source Render was captured */
+  cutaway?: { ids: string[]; mode: Cutaway };
   takenAt: number;
   legend: IdLegendEntry[];
 }

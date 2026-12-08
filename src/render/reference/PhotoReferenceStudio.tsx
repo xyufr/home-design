@@ -25,6 +25,7 @@ import { useReference } from './store';
 import { MissingFurniture, type AddedPiece } from './MissingFurniture';
 import { catalogMatches, missingGroups } from './catalogMatch';
 import { photoRoom, placePieces, type PlaceRequest } from './autoPlace';
+import { placeFromSourceClick } from './sourcePlace';
 import { useCatalog } from '../../store/catalogStore';
 import { loadLocalIndex, searchCatalog, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
@@ -32,7 +33,7 @@ import { getLiveView } from '../../lib/exportGlb';
 import { furnitureKind, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
 import { t as tr, useLang } from '../../i18n';
-import { APPLIANCES, applianceName, furnitureFromAppliance, itemName, type ApplianceDef, type ApplianceGroup } from '../../lib/appliances';
+import { APPLIANCES, applianceDef, applianceName, furnitureFromAppliance, itemName, type ApplianceDef, type ApplianceGroup } from '../../lib/appliances';
 import { guessReasonText } from './guess';
 
 /**
@@ -48,6 +49,27 @@ import { guessReasonText } from './guess';
  * models keep their geometry, size and position.
  */
 type Tool = 'rect' | 'polygon' | 'brush' | 'wand' | 'grabcut' | 'light' | 'pick';
+
+/** a photo region and the scene items it fits */
+type PendingPlaceInput =
+  | {
+      kind: 'add';
+      piece: Omit<FurnitureItem, 'id' | 'position' | 'rotation'>;
+      wallMount: boolean;
+      displayName: string;
+    }
+  | {
+      kind: 'move';
+      id: string;
+      dims: FurnitureItem['dims'];
+      wallMount: boolean;
+      defaultElevation: number;
+      displayName: string;
+    };
+
+type PendingPlace = PendingPlaceInput & {
+  returnView: { kind: 'photo'; id: string } | { kind: 'source' } | null;
+};
 
 /** an AI-recognised region and the scene items it fits */
 type Suggestion = { region: RegionLabel; name: string; mask: Mask; targets: BindingTarget[]; on: boolean };
@@ -142,6 +164,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const setAdded = (fn: (l: AddedPiece[]) => AddedPiece[]) => setAddedState((l) => (addedThisSession = fn(l)));
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
+  const [placing, setPlacing] = useState<PendingPlace | null>(null);
+  const [placeStatus, setPlaceStatus] = useState<string | null>(null);
   const [exportSize, setExportSize] = useState(EXPORT_SIZES[0].id);
   const [comfy, setComfy] = useState<ComfyOptions>(() => defaultComfyOptions([]));
   const [server, setServer] = useState('http://127.0.0.1:8188');
@@ -325,7 +349,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const onDown = async (e: React.PointerEvent) => {
     if (!pixels || busy) return;
     const [x, y] = at(e);
-    if (view?.kind === 'source') return pickOnSource(x, y);
+    if (view?.kind === 'source') {
+      if (placing) return placeAtSource(x, y);
+      return pickOnSource(x, y);
+    }
     (e.target as Element).setPointerCapture(e.pointerId);
     if (tool === 'rect' || tool === 'grabcut') setDrag({ x0: x, y0: y, x1: x, y1: y });
     else if (tool === 'brush') {
@@ -394,6 +421,54 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   };
 
   const [picked, setPicked] = useState<string | null>(null);
+  const placeAtSource = (x: number, y: number) => {
+    if (!placing || !source || !pixels) return;
+    const sx = (x / pixels.width) * source.meta.width;
+    const sy = (y / pixels.height) * source.meta.height;
+    const dims = placing.kind === 'add' ? placing.piece.dims : placing.dims;
+    const defaultElevation = placing.kind === 'add' ? placing.piece.elevation : placing.defaultElevation;
+    const st = useScene.getState();
+    const res = placeFromSourceClick(
+      st.scene,
+      { ...source.meta.camera, width: source.meta.width, height: source.meta.height, cutaway: source.meta.cutaway },
+      { x: sx, y: sy },
+      dims,
+      { wallMount: placing.wallMount, defaultElevation },
+    );
+    if (!res) {
+      setPlaceStatus(tr('ref.placingMiss'));
+      return;
+    }
+    if (placing.kind === 'add') {
+      const id = st.addFurniture({ ...placing.piece, position: res.position, rotation: res.rotation, elevation: res.elevation });
+      setAdded((l) => [...l, { id, label: placing.displayName }]);
+      chooseTarget({ kind: 'furniture', id, slots: 'main' });
+    } else {
+      st.updateFurniture(placing.id, { position: res.position, rotation: res.rotation, elevation: res.elevation });
+    }
+    const msg =
+      res.surface === 'wall'
+        ? tr('ref.placedWall', { name: placing.displayName, cm: String(Math.round(res.elevation * 100)) })
+        : tr('ref.placedFloor', { name: placing.displayName });
+    const ret = placing.returnView;
+    setPlacing(null);
+    setPlaceStatus(msg);
+    if (ret) setView(ret);
+    requestAnimationFrame(() => requestAnimationFrame(() => onReloadScene()));
+  };
+
+  const beginPlaceOnSource = async (req: PendingPlaceInput) => {
+    const returnView = view;
+    if (!source) {
+      const ok = await takeSource();
+      if (!ok) return;
+    } else {
+      setView({ kind: 'source' });
+    }
+    setPlaceStatus(null);
+    setPlacing({ ...req, returnView });
+  };
+
   const pickOnSource = (x: number, y: number) => {
     if (!source?.id || !pixels) return onError(tr('ref.err.noObjectId'));
     const id = source.id;
@@ -435,8 +510,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
   const removePhoto = (id: string) => change((s) => ({ ...s, photos: s.photos.filter((p) => p.id !== id), bindings: s.bindings.filter((b) => b.photoId !== id), light: s.light?.photoId === id ? null : s.light }));
 
-  const takeSource = async () => {
-    if (!engine) return;
+  const takeSource = async (): Promise<boolean> => {
+    if (!engine) return false;
     setBusy(tr('ref.busy.source'));
     try {
       await engine.waitForImage(60_000);
@@ -447,13 +522,22 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       bmp.close();
       const passes = await engine.renderPasses(w, h, ['id']);
       const idPng = new Blob([(await floatToPng(passes.id, w, h, passes.bottomUp, (r, g, b, a) => (a > 0 ? [linearToSrgb(r), linearToSrgb(g), linearToSrgb(b), 1] : [0, 0, 0, 1]))) as BlobPart], { type: 'image/png' });
-      const meta: SourceRenderMeta = { width: w, height: h, camera: { matrix: engine.camera.matrixWorld.toArray(), fov: engine.camera.fov, azimuth: engine.cameraAzimuth }, takenAt: Date.now(), legend: passes.legend };
+      const meta: SourceRenderMeta = {
+        width: w,
+        height: h,
+        camera: { matrix: engine.camera.matrixWorld.toArray(), fov: engine.camera.fov, azimuth: engine.cameraAzimuth },
+        cutaway: engine.cutawayState,
+        takenAt: Date.now(),
+        legend: passes.legend,
+      };
       await saveSource(scene.id, png, idPng, meta);
       if (source) URL.revokeObjectURL(source.url);
       setSource({ url: URL.createObjectURL(png), meta, id: await blobPixels(idPng) });
       setView({ kind: 'source' });
+      return true;
     } catch (e) {
       onError(tr('ref.err.source', { msg: (e as Error).message }));
+      return false;
     } finally {
       setBusy(null);
     }
@@ -810,6 +894,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       } else if (e.key === 'Escape') {
         e.stopImmediatePropagation();
         if (abortRef.current) abortRef.current.abort();
+        else if (placing) {
+          const ret = placing.returnView;
+          setPlacing(null);
+          if (ret) setView(ret);
+        }
         else if (poly.length) setPoly([]);
         else if (draft) setDraft(null);
         else onClose();
@@ -886,12 +975,37 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               </label>
             </div>
           )}
-          {view?.kind === 'source' && <div className="refstudio-tools muted small">{tr('ref.sourceHint')}{picked ? tr('ref.sourcePicked', { name: picked }) : ''}</div>}
+          {view?.kind === 'source' && (
+            <div className={`refstudio-tools${placing ? ' refstudio-placing-bar' : ' muted small'}`}>
+              {placing ? (
+                <>
+                  <span>{tr('ref.placingHint', { name: placing.displayName })}</span>
+                  {placeStatus && <span className="muted">{placeStatus}</span>}
+                  <button
+                    type="button"
+                    className="small-btn"
+                    onClick={() => {
+                      const ret = placing.returnView;
+                      setPlacing(null);
+                      if (ret) setView(ret);
+                    }}
+                  >
+                    {tr('ref.cancel')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {tr('ref.sourceHint')}
+                  {picked ? tr('ref.sourcePicked', { name: picked }) : ''}
+                </>
+              )}
+            </div>
+          )}
           <div className="refstudio-stage">
             {pixels ? (
               <canvas
                 ref={canvasRef}
-                className={`tool-${view?.kind === 'source' ? 'pick' : tool}`}
+                className={`tool-${view?.kind === 'source' ? (placing ? 'rect' : 'pick') : tool}`}
                 onPointerDown={onDown}
                 onPointerMove={onMove}
                 onPointerUp={onUp}
@@ -929,6 +1043,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     bindings={photoBindings}
                     onReloadScene={onReloadScene}
                     onAdded={(a) => setAdded((l) => [...l, ...a])}
+                    onPickSpot={engine ? beginPlaceOnSource : undefined}
+                    placeStatus={placing ? null : placeStatus}
                   />
                   {picked && <div className="muted small">{tr('ref.pickedOnSource', { name: picked })}</div>}
                   <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>{tr('ref.bindDraft')}</button>
@@ -1246,6 +1362,17 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
 const QUICK_GROUP_ORDER: ApplianceGroup[] = ['wallDecor', 'furniture', 'other', 'living', 'kitchen', 'laundry', 'climate'];
 const ORDERED_BUILTIN = [...APPLIANCES].sort((a, b) => QUICK_GROUP_ORDER.indexOf(a.group) - QUICK_GROUP_ORDER.indexOf(b.group));
 
+const isWallMountedBuiltIn = (a: ApplianceDef) =>
+  a.group === 'wallDecor' || a.elevation > 0 || /wall|cabinet|shelf|wardrobe|radiator|ac|hood/i.test(a.kind);
+
+const isWallMountedFurniture = (f: FurnitureItem) => {
+  if (f.source === 'appliance') {
+    const def = applianceDef(f.catalogId);
+    if (def) return isWallMountedBuiltIn(def);
+  }
+  return f.elevation > 0.2;
+};
+
 function TargetPicker({
   target,
   onChange,
@@ -1253,6 +1380,8 @@ function TargetPicker({
   bindings,
   onReloadScene,
   onAdded,
+  onPickSpot,
+  placeStatus,
 }: {
   target: BindingTarget | null;
   onChange: (t: BindingTarget | null) => void;
@@ -1260,6 +1389,8 @@ function TargetPicker({
   bindings: Binding[];
   onReloadScene: () => void;
   onAdded: (list: AddedPiece[]) => void;
+  onPickSpot?: (req: PendingPlaceInput) => void;
+  placeStatus?: string | null;
 }) {
   const furniture = useScene((s) => s.scene.furniture);
   const catalogItemsList = useCatalog((s) => s.items);
@@ -1315,8 +1446,17 @@ function TargetPicker({
     const { position: _p, rotation: _r, ...piece } = furnitureFromAppliance(a, { x: 0, y: 0 });
     void _p;
     void _r;
-    const wallMount = a.group === 'wallDecor' || a.elevation > 0 || /wall|cabinet|shelf|wardrobe|radiator|ac|hood/i.test(a.kind);
-    commitAdded(placeInRoom(piece, wallMount), applianceName(a));
+    commitAdded(placeInRoom(piece, isWallMountedBuiltIn(a)), applianceName(a));
+  };
+
+  const pickBuiltin = (a: ApplianceDef) => {
+    if (!onPickSpot) return addBuiltin(a);
+    const { position: _p, rotation: _r, ...piece } = furnitureFromAppliance(a, { x: 0, y: 0 });
+    void _p;
+    void _r;
+    setQuickOpen(false);
+    setQuery('');
+    onPickSpot({ kind: 'add', piece, wallMount: isWallMountedBuiltIn(a), displayName: applianceName(a) });
   };
 
   const addIkea = (it: CatalogItem) => {
@@ -1327,23 +1467,56 @@ function TargetPicker({
     commitAdded(placeInRoom(piece, wallMount), `${it.name} · ${it.type}`);
   };
 
+  const pickIkea = (it: CatalogItem) => {
+    if (!onPickSpot) return addIkea(it);
+    const { position: _p, rotation: _r, ...piece } = furnitureFromCatalog(it, { x: 0, y: 0 });
+    void _p;
+    void _r;
+    setQuickOpen(false);
+    setQuery('');
+    onPickSpot({ kind: 'add', piece, wallMount: false, displayName: `${it.name} · ${it.type}` });
+  };
+
+  const selectedFurniture = target?.kind === 'furniture' ? furniture.find((f) => f.id === target.id) ?? null : null;
   const value = target ? targetKey(target) : '';
   const item = target?.kind === 'furniture' ? report?.items.find((i) => i.id === target.id) : undefined;
   const slots = target?.kind === 'furniture' ? target.slots : 'main';
   const sorted = [...furniture].sort((a, b) => itemName(a).localeCompare(itemName(b)));
+  const statusMsg = placeStatus ?? addedNote;
   return (
     <>
       <div className="studio-field">
         <span className="refstudio-target-head">
           <span>{tr('ref.bindTo')}</span>
-          <button
-            type="button"
-            className={`small-btn${quickOpen ? ' on' : ''}`}
-            title={tr('ref.quickAddTitle')}
-            onClick={() => setQuickOpen((v) => !v)}
-          >
-            {quickOpen ? tr('ref.quickAddClose') : tr('ref.quickAdd')}
-          </button>
+          <span className="refstudio-target-btns">
+            {selectedFurniture && onPickSpot && (
+              <button
+                type="button"
+                className="small-btn"
+                title={tr('ref.moveTargetTitle')}
+                onClick={() =>
+                  onPickSpot({
+                    kind: 'move',
+                    id: selectedFurniture.id,
+                    dims: selectedFurniture.dims,
+                    wallMount: isWallMountedFurniture(selectedFurniture),
+                    defaultElevation: selectedFurniture.elevation,
+                    displayName: itemName(selectedFurniture),
+                  })
+                }
+              >
+                {tr('ref.moveTarget')}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`small-btn${quickOpen ? ' on' : ''}`}
+              title={tr('ref.quickAddTitle')}
+              onClick={() => setQuickOpen((v) => !v)}
+            >
+              {quickOpen ? tr('ref.quickAddClose') : tr('ref.quickAdd')}
+            </button>
+          </span>
         </span>
         <select aria-label={tr('ref.bindTo')} value={value} onChange={(e) => {
           const v = e.target.value;
@@ -1383,13 +1556,20 @@ function TargetPicker({
               <>
                 <div className="refstudio-quickadd-group">{tr('ref.quickAddBuiltin')}</div>
                 {builtinHits.map((a) => (
-                  <div key={a.id} className="refstudio-quickadd-row" onClick={() => addBuiltin(a)}>
+                  <div key={a.id} className="refstudio-quickadd-row" onClick={() => (onPickSpot ? pickBuiltin(a) : addBuiltin(a))}>
                     <span className="refstudio-quickadd-ico"><ApplianceIcon kind={a.kind} /></span>
                     <span className="refstudio-quickadd-info">
                       <b>{applianceName(a)}</b>
                       <small>{tr(`appGroup.${a.group}`)} · {Math.round(a.dims.width * 100)}×{Math.round(a.dims.depth * 100)}×{Math.round(a.dims.height * 100)} cm</small>
                     </span>
-                    <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addBuiltin(a); }}>{tr('ref.quickAddBtn')}</button>
+                    <span className="refstudio-quickadd-btns">
+                      {onPickSpot && (
+                        <button type="button" className="small-btn" title={tr('ref.quickAddPickTitle')} onClick={(e) => { e.stopPropagation(); pickBuiltin(a); }}>
+                          {tr('ref.quickAddPick')}
+                        </button>
+                      )}
+                      <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addBuiltin(a); }}>{tr('ref.quickAddBtn')}</button>
+                    </span>
                   </div>
                 ))}
               </>
@@ -1398,12 +1578,19 @@ function TargetPicker({
               <>
                 <div className="refstudio-quickadd-group">{tr('ref.quickAddIkea')}</div>
                 {ikeaHits.map((it) => (
-                  <div key={it.id} className="refstudio-quickadd-row" onClick={() => addIkea(it)}>
+                  <div key={it.id} className="refstudio-quickadd-row" onClick={() => (onPickSpot ? pickIkea(it) : addIkea(it))}>
                     <span className="refstudio-quickadd-info">
                       <b>{it.name}</b>
                       <small>{it.variant || it.type} · {Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</small>
                     </span>
-                    <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addIkea(it); }}>{tr('ref.quickAddBtn')}</button>
+                    <span className="refstudio-quickadd-btns">
+                      {onPickSpot && (
+                        <button type="button" className="small-btn" title={tr('ref.quickAddPickTitle')} onClick={(e) => { e.stopPropagation(); pickIkea(it); }}>
+                          {tr('ref.quickAddPick')}
+                        </button>
+                      )}
+                      <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addIkea(it); }}>{tr('ref.quickAddBtn')}</button>
+                    </span>
                   </div>
                 ))}
               </>
@@ -1414,7 +1601,7 @@ function TargetPicker({
           </div>
         </div>
       )}
-      {addedNote && <div className="refstudio-ai-status ok" role="status">{addedNote}</div>}
+      {statusMsg && <div className="refstudio-ai-status ok" role="status">{statusMsg}</div>}
       {target?.kind === 'furniture' && (
         <label className="studio-field">
           <span>{tr('ref.part')}</span>

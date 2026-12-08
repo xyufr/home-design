@@ -651,6 +651,9 @@ html[data-theme="dark"] {
 .refstudio-light dd { margin: 0; color: var(--s-text2); }
 .refstudio textarea, .refstudio-input { font: inherit; font-size: 12px; background: var(--s-control); color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 6px; padding: 4px 6px; resize: vertical; }
 .refstudio-target-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.refstudio-target-btns { display: inline-flex; align-items: center; gap: 4px; }
+.refstudio-placing-bar { background: var(--s-accent-soft); color: var(--s-accent); font-weight: 600; }
+.refstudio-quickadd-btns { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .studio .refstudio-target-head .small-btn.on, .studio .refstudio-target-head .small-btn.on:hover { background: var(--s-accent); border-color: var(--s-accent); color: #fff; }
 .refstudio-quickadd {
   display: flex;

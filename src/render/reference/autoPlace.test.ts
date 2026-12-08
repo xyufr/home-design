@@ -65,4 +65,32 @@ describe('placing pieces from a photo', () => {
     expect(photoRoom(s, [{ kind: 'furniture', id: 'a', slots: 'main' }, { kind: 'furniture', id: 'b', slots: 'main' }])).toBe(1);
     expect(photoRoom(s, [])).toBe(0);
   });
+
+  it('preserves wall decor elevation and lets high wall items mount above low furniture while avoiding windows', () => {
+    // surround room 0 walls with low furniture (height 0.9 m)
+    const lowBench = (id: string, x: number, y: number, bw: number, bd: number): FurnitureItem =>
+      ({ ...piece(id, 'TV bench', x, y, bw, bd), dims: { width: bw, depth: bd, height: 0.9 } });
+    const s: Scene = {
+      ...scene([
+        lowBench('n1', 2, 0.35, 3.6, 0.5),
+        lowBench('s1', 2, 3.65, 3.6, 0.5),
+        lowBench('w1', 0.35, 2, 0.5, 3.6),
+        lowBench('e1', 3.65, 2, 0.5, 3.6),
+      ]),
+      openings: [{ id: 'win', wallId: 'n', type: 'window', offset: 2, width: 3.4, height: 1.4, sill: 0.9 }],
+    };
+    const clock: PlaceRequest['piece'] = {
+      catalogId: 'appliance:wall-clock',
+      name: '挂钟 (圆形)',
+      type: 'Round wall clock',
+      dims: { width: 0.3, depth: 0.045, height: 0.3 },
+      elevation: 1.75,
+      source: 'appliance',
+    };
+    const [f] = placePieces(s, [{ kind: 'wall', piece: clock, count: 1 }], 0);
+    expect(f).toBeDefined();
+    expect(f.elevation).toBeCloseTo(1.75);
+    // should not be placed across the north window (y near 0.08 with x in [0.3, 3.7])
+    expect(f.position.y < 0.2 && f.position.x > 0.2 && f.position.x < 3.8).toBe(false);
+  });
 });

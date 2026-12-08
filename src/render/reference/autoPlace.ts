@@ -18,7 +18,9 @@ export interface PlaceRequest {
   count: number;
 }
 
-type Footprint = Pick<FurnitureItem, 'position' | 'rotation' | 'dims' | 'type'>;
+type Footprint = Pick<FurnitureItem, 'position' | 'rotation' | 'dims' | 'type' | 'elevation'>;
+
+const verticalOverlap = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 - 0.02 && b0 < a1 - 0.02;
 
 const isBar = (f: FurnitureItem) => /bar counter|barcounter|island|吧台|岛台/i.test(`${f.type} ${f.name} ${f.catalogId}`);
 const isRug = (f: { type: string }) => /\brug\b|carpet|地毯/i.test(f.type);
@@ -53,9 +55,15 @@ export function placePieces(scene: Scene, requests: PlaceRequest[], room: number
     if (map && room !== null && [...corners, f.position].some((p) => roomIndexAt(map, p) !== room)) return false;
     if (inLockedRoom(scene, f.position)) return false;
     if (walls.some((w) => polygonsOverlap(corners, w))) return false;
-    // a rug lies under furniture: it only keeps clear of other rugs
+    // a rug lies under furniture; wall-mounted items above low furniture only collide if vertical spans overlap
     const others = [...scene.furniture, ...placed].filter((o) => (isRug(f) ? isRug(o) : !isRug(o)));
-    return !others.some((o) => polygonsOverlap(corners, furnitureCorners(o)));
+    const f0 = f.elevation ?? 0;
+    const f1 = f0 + f.dims.height;
+    return !others.some((o) => {
+      const o0 = o.elevation ?? 0;
+      const o1 = o0 + o.dims.height;
+      return verticalOverlap(f0, f1, o0, o1) && polygonsOverlap(corners, furnitureCorners(o));
+    });
   };
 
   /** seats along the front (or back) of a counter or table, facing it */
@@ -82,6 +90,7 @@ export function placePieces(scene: Scene, requests: PlaceRequest[], room: number
             rotation: a.rotation + (side > 0 ? Math.PI : 0),
             dims: req.piece.dims,
             type: req.piece.type,
+            elevation: req.piece.elevation ?? 0,
           };
           if (free(f)) seats.push(f);
         }
@@ -101,7 +110,7 @@ export function placePieces(scene: Scene, requests: PlaceRequest[], room: number
       for (let k = 0; k < steps; k++) {
         const t = (2 * Math.PI * k) / steps;
         for (const rotation of [0, Math.PI / 2]) {
-          const f: Footprint = { position: v(c.x + r * Math.cos(t), c.y + r * Math.sin(t)), rotation, dims: req.piece.dims, type: req.piece.type };
+          const f: Footprint = { position: v(c.x + r * Math.cos(t), c.y + r * Math.sin(t)), rotation, dims: req.piece.dims, type: req.piece.type, elevation: req.piece.elevation ?? 0 };
           if (free(f)) return f;
         }
       }
@@ -112,22 +121,34 @@ export function placePieces(scene: Scene, requests: PlaceRequest[], room: number
   /** back to a wall of the room, the spot nearest the room's middle first */
   const byWall = (req: PlaceRequest): Footprint | null => {
     const c = centre();
-    const { width: w, depth: d } = req.piece.dims;
+    const { width: w, depth: d, height: h } = req.piece.dims;
+    const elev = req.piece.elevation ?? 0;
     const options: { f: Footprint; dist: number }[] = [];
     for (const wall of realWalls) {
       const L = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
       if (L < w) continue;
+      const wallH = wall.height ?? scene.settings.wallHeight;
+      if (elev + h > wallH + 0.02) continue;
       const dir = v((wall.b.x - wall.a.x) / L, (wall.b.y - wall.a.y) / L);
+      const wallOpenings = scene.openings.filter((o) => o.wallId === wall.id);
       for (const side of [1, -1]) {
         const n = v(-dir.y * side, dir.x * side);
         const gap = wall.thickness / 2 + d / 2 + 0.01;
         for (let t = w / 2; t <= L - w / 2 + 1e-6; t += 0.1) {
+          // avoid placing wall-mounted decor or cabinets across doors / windows
+          const hitsOpening = wallOpenings.some(
+            (o) =>
+              Math.abs(t - o.offset) < o.width / 2 + w / 2 + 0.02 &&
+              verticalOverlap(elev, elev + h, o.sill, o.sill + o.height),
+          );
+          if (hitsOpening) continue;
           const f: Footprint = {
             position: v(wall.a.x + dir.x * t + n.x * gap, wall.a.y + dir.y * t + n.y * gap),
             // front (+local y) away from the wall
             rotation: Math.atan2(-n.x, n.y),
             dims: req.piece.dims,
             type: req.piece.type,
+            elevation: elev,
           };
           options.push({ f, dist: Math.hypot(f.position.x - c.x, f.position.y - c.y) });
         }
@@ -148,12 +169,12 @@ export function placePieces(scene: Scene, requests: PlaceRequest[], room: number
     else if (req.kind === 'chair') spots = atAnchor(req, 'table', 'table');
     for (const f of spots.slice(0, req.count)) placed.push(f);
     for (let i = spots.length; i < req.count; i++) {
-      const f = (req.kind === 'wall' ? byWall(req) : null) ?? spot(req);
+      const f = (req.kind === 'wall' ? byWall(req) : null) ?? ((req.piece.elevation ?? 0) > 0.2 ? null : spot(req));
       if (!f) break;
       placed.push(f);
       spots.push(f);
     }
-    for (const f of spots.slice(0, req.count)) out.push({ ...req.piece, position: f.position, rotation: f.rotation, elevation: 0 });
+    for (const f of spots.slice(0, req.count)) out.push({ ...req.piece, position: f.position, rotation: f.rotation, elevation: req.piece.elevation ?? 0 });
   }
   return out;
 }

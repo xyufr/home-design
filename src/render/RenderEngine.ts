@@ -802,6 +802,11 @@ export class RenderEngine {
     this.dirty = true;
   }
 
+  /** current wall cutaway state (used by Source Render 3D raycast placement) */
+  get cutawayState(): { ids: string[]; mode: Cutaway } {
+    return { ids: [...this.walls.cut], mode: this.settings.cutaway };
+  }
+
   private cameraMoved() {
     this.dirty = true;
     const ceiling = this.updateCeiling();
