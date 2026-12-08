@@ -834,13 +834,6 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           <input type="checkbox" checked={ref.enabled} onChange={(e) => change((s) => ({ ...s, enabled: e.target.checked }))} />{tr('ref.enhance')}
         </label>
         <button onClick={onCompare} disabled={!ref.bindings.length && !ref.lightApplied} title={tr('ref.compareTitle')}>{tr('ref.compare')}</button>
-        <button
-          className={perfOpen ? 'active' : ''}
-          onClick={() => useRuntime.getState().togglePerfOpen()}
-          title={`${tr('settings.perfMonitor')} (Shift+D)`}
-        >
-          {tr('settings.perfMonitor')}
-        </button>
         <button onClick={onClose} title="Esc">{tr('ref.back')}</button>
       </header>
 
@@ -876,7 +869,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             <div className="refstudio-tools">
               <div className="seg studio-seg">
                 {TOOLS.map((id) => (
-                  <button key={id} className={tool === id ? 'active' : ''} title={tr(`ref.toolHint.${id}`)} onClick={() => { setTool(id); setPoly([]); }}>{tr(`ref.tool.${id}`)}</button>
+                  <button key={id} className={tool === id ? 'active' : ''} title={tr(`ref.toolHint.${id}`)} onClick={() => { setTool(id); setPoly([]); if (id === 'light') choosePanelTab('light'); }}>{tr(`ref.tool.${id}`)}</button>
                 ))}
               </div>
               {tool === 'brush' && <label className="small">{tr('ref.brushSize')} <input type="range" min={3} max={60} value={brush} onChange={(e) => setBrush(+e.target.value)} /></label>}
@@ -917,9 +910,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             {panelTab === 'bind' && (
               <>
               {view?.kind === 'photo' && (
-                <section>
+                <section className="refstudio-section">
                   <h3>{tr('ref.selectionBind')}</h3>
-                  <div className="muted small">{draft ? tr('ref.selectionArea', { px: draftArea.toLocaleString(), pct: Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100) }) : tr('ref.selectionNone')}</div>
+                  <div className="refstudio-pill muted small">{draft ? tr('ref.selectionArea', { px: draftArea.toLocaleString(), pct: Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100) }) : tr('ref.selectionNone')}</div>
                   <label className="studio-field">
                     <span>{tr('ref.regionType')}</span>
                     <select value={label} onChange={(e) => chooseLabel(e.target.value as RegionLabel)}>
@@ -932,56 +925,73 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </section>
               )}
 
-              <section>
-                <h3>{tr('ref.bindings', { n: photoBindings.length })}</h3>
-                {!photoBindings.length && <div className="muted small">{tr('ref.noBindings')}</div>}
-                <div className="refstudio-bindings">
-                  {photoBindings.map((b) => (
-                    <div key={b.id} className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
-                      <div className="row1">
-                        <i className="sw" style={{ background: b.features.observedHex }} title={tr('ref.observedColour', { hex: b.features.observedHex })} />
-                        <i className="sw" style={{ background: b.features.albedoHex }} title={tr('ref.albedoColour', { hex: b.features.albedoHex })} />
-                        <b>{LABEL_TEXT[b.label]}</b>
-                        <span className="muted" title={targetName(b.target, scene.furniture)}>→ {targetName(b.target, scene.furniture)}</span>
-                      </div>
-                      <div className="muted small">
-                        {CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}% · {guessReasonText(b.guess.reason)}
-                        <br />
-                        {tr('ref.features', { r: b.features.roughness.toFixed(2), m: b.features.metalness.toFixed(2), d: Math.round(b.features.directionality * 100), c: b.features.fineContrast.toFixed(2) })}
-                        {b.features.palette.length > 1 && (
-                          <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
-                        )}
-                      </div>
-                      <label className="studio-field">
-                        <span>{tr('ref.pbr')} <b className="muted">{b.manual ? tr('ref.manual') : tr('ref.match', { n: Math.round((b.candidates[0]?.score ?? 0) * 100) })}</b></span>
-                        <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
-                          {b.candidates.length > 0 && (
-                            <optgroup label={tr('ref.bestMatches')}>
-                              {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
-                            </optgroup>
-                          )}
-                          {[...groups].map(([cls, list]) => (
-                            <optgroup key={cls} label={CLASS_LABEL[cls]}>
-                              {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                            </optgroup>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="studio-row">
-                        <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />{tr('ref.enabled')}</label>
-                        <label className="check small" title={tr('ref.transferColourTitle')}><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />{tr('ref.transferColour')}</label>
-                      </div>
-                      <div className="studio-row">
-                        <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title={tr('ref.viewTitle')}>{focusId === b.id ? tr('ref.unview') : tr('ref.view')}</button>
-                        <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title={tr('ref.aiCheckTitle')}>{tr('ref.aiCheck')}</button>
-                        <button className="small-btn" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title={tr('ref.deleteBindingTitle')}>{tr('ref.delete')}</button>
-                      </div>
-                    </div>
-                  ))}
+              <section className="refstudio-section">
+                <div className="refstudio-sec-head">
+                  <h3>{tr('ref.bindings', { n: photoBindings.length })}</h3>
                 </div>
+                {!photoBindings.length && <div className="refstudio-pill muted small">{tr('ref.noBindings')}</div>}
+                {photoBindings.length > 0 && (
+                  <div className="refstudio-bindings">
+                    {photoBindings.map((b, idx) => (
+                      <div key={b.id} className="refstudio-binding-wrap">
+                        {idx > 0 && <hr className="refstudio-divider" />}
+                        <div className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
+                          <div className="row1 refstudio-binding-head">
+                            <span className="sw-pair">
+                              <i className="sw" style={{ background: b.features.observedHex }} title={tr('ref.observedColour', { hex: b.features.observedHex })} />
+                              <i className="sw" style={{ background: b.features.albedoHex }} title={tr('ref.albedoColour', { hex: b.features.albedoHex })} />
+                            </span>
+                            <b className="refstudio-kind">{LABEL_TEXT[b.label]}</b>
+                            <span className="refstudio-arrow" aria-hidden="true">→</span>
+                            <span className="refstudio-target" title={targetName(b.target, scene.furniture)}>{targetName(b.target, scene.furniture)}</span>
+                          </div>
+                          <div className="refstudio-binding-meta muted small">
+                            <div className="refstudio-meta-line">
+                              <span className="refstudio-chip">{CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}%</span>
+                              <span className="refstudio-reason">{guessReasonText(b.guess.reason)}</span>
+                            </div>
+                            <div className="refstudio-feat-line">
+                              {tr('ref.features', { r: b.features.roughness.toFixed(2), m: b.features.metalness.toFixed(2), d: Math.round(b.features.directionality * 100), c: b.features.fineContrast.toFixed(2) })}
+                            </div>
+                            {b.features.palette.length > 1 && (
+                              <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
+                            )}
+                          </div>
+                          <label className="studio-field">
+                            <span>
+                              {tr('ref.pbr')}
+                              <b className="refstudio-badge">{b.manual ? tr('ref.manual') : tr('ref.match', { n: Math.round((b.candidates[0]?.score ?? 0) * 100) })}</b>
+                            </span>
+                            <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
+                              {b.candidates.length > 0 && (
+                                <optgroup label={tr('ref.bestMatches')}>
+                                  {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
+                                </optgroup>
+                              )}
+                              {[...groups].map(([cls, list]) => (
+                                <optgroup key={cls} label={CLASS_LABEL[cls]}>
+                                  {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                                </optgroup>
+                              ))}
+                            </select>
+                          </label>
+                          <div className="studio-row refstudio-binding-toggles">
+                            <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />{tr('ref.enabled')}</label>
+                            <label className="check small" title={tr('ref.transferColourTitle')}><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />{tr('ref.transferColour')}</label>
+                          </div>
+                          <div className="studio-row refstudio-binding-actions">
+                            <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title={tr('ref.viewTitle')}>{focusId === b.id ? tr('ref.unview') : tr('ref.view')}</button>
+                            <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title={tr('ref.aiCheckTitle')}>{tr('ref.aiCheck')}</button>
+                            <button className="small-btn danger" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title={tr('ref.deleteBindingTitle')}>{tr('ref.delete')}</button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
 
-              <section>
+              <section className="refstudio-section">
                 <h3>{tr('ref.enhancement')}</h3>
                 <label className="studio-field">
                   <span>{tr('ref.strength')} <b className="mono">{ref.strength.toFixed(2)}</b></span>
@@ -989,7 +999,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </label>
                 <div className="refstudio-channels">
                   {(['color', 'normal', 'roughness', 'metalness', 'sheen', 'clearcoat'] as const).map((k) => (
-                    <label key={k} className="check small">
+                    <label key={k} className={`check small refstudio-channel${ref.channels[k] ? ' on' : ''}`}>
                       <input type="checkbox" checked={ref.channels[k]} onChange={(e) => change((s) => ({ ...s, channels: { ...s.channels, [k]: e.target.checked } }))} />
                       {{ color: tr('ref.channel.color'), normal: 'Normal', roughness: 'Roughness', metalness: 'Metalness', sheen: 'Sheen', clearcoat: 'Clearcoat' }[k]}
                     </label>
@@ -997,7 +1007,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </div>
                 <button onClick={resetAll} disabled={!ref.bindings.length && !ref.lightApplied} title={tr('ref.resetAllTitle')}>{tr('ref.resetAll')}</button>
               </section>
-
+              </>
+            )}
+            {panelTab === 'light' && (
               <section>
                 <h3>{tr('ref.naturalLight')}</h3>
                 <div className="studio-row">
@@ -1025,7 +1037,6 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                   </div>
                 )}
               </section>
-              </>
             )}
             {panelTab === 'ai' && (
               <>
@@ -1259,9 +1270,9 @@ function useThumbs(photos: ReferencePhoto[]) {
   return urls;
 }
 
-type PanelTab = 'bind' | 'ai' | 'export';
+type PanelTab = 'bind' | 'light' | 'ai' | 'export';
 /** the right panel's tabs, along its bottom edge */
-const PANEL_TABS: PanelTab[] = ['bind', 'ai', 'export'];
+const PANEL_TABS: PanelTab[] = ['bind', 'light', 'ai', 'export'];
 
 /** pieces added from the studio, kept while the page is open so 移除 still works after reopening it */
 let addedThisSession: AddedPiece[] = [];

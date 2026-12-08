@@ -685,13 +685,6 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         {device && <span className="muted small" title={device.reduced ? t('studio.reducedTitle') : undefined}>{t('studio.deviceTier', { tier: TIER_LABEL[device.tier] })}{device.reduced ? t('studio.deviceReduced') : ''}{device.webgpu ? '' : t('studio.noWebgpu')}</span>}
         <div className="spacer" />
         <button
-          className={perfOpen ? 'active' : ''}
-          onClick={() => useRuntime.getState().togglePerfOpen()}
-          title={`${t('settings.perfMonitor')} (Shift+D)`}
-        >
-          {t('settings.perfMonitor')}
-        </button>
-        <button
           onClick={() => {
             const next = theme === 'dark' ? 'light' : 'dark';
             setTheme(next);
