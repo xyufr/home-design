@@ -13,6 +13,7 @@ import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
 import { PanelResizer, usePanelWidth } from './components/PanelResizer';
 import { HTML_LANG, t as translateNow, useLang, useT } from './i18n';
+import { useTheme } from './lib/theme';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
 const RenderStudio = lazy(() => import('./render/RenderStudio'));
@@ -35,6 +36,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = HTML_LANG[lang];
   }, [lang]);
+  const theme = useTheme();
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(0);
   const notify = useCallback((msg: string) => {

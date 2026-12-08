@@ -1,7 +1,6 @@
 {
-  // DIY Room Planner SPA, served as static assets by a Cloudflare Worker that
-  // puts the site behind an access key (site/worker.ts).
-  // Set the key once: npx wrangler secret put ACCESS_KEY
+  // DIY Room Planner SPA, served as static assets by a Cloudflare Worker
+  // (site/worker.ts).
   // Deploy: npm run deploy
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "diyhome",

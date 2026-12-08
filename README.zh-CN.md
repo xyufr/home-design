@@ -37,7 +37,7 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 - 仓库里不提交任何 IKEA 模型或图片。
 - 默认情况下，家具画成**按目录尺寸生成的占位方块**，只下载目录元数据。
 - **设置 → 按需加载 IKEA 3D 模型与商品图片** 是用于个人预览的明确授权开关。打开后，每个 GLB 只在放置对应家具时才下载，然后缓存到 IndexedDB。
-- **服务器副本（`npm run fetch:ikea`，`npm run deploy` 会自动运行）**：把家具目录以及最多约 2,500 件室内设计常用家具的模型和图片下载到 `public/ikea/`（已加入 git-ignore，少于 5,000 个文件，约 0.9 GB），随网站一起部署在访问密钥之后。挑选规则是每件商品一个尺寸、每个尺寸一种颜色，不含户外 / 办公 / 餐饮家具（`src/lib/ikeaLocal.ts`）。之后再运行时只下载缺少的文件。应用读取 `/ikea/local.json`，列在里面的文件从 `/ikea/` 加载，其余仍从 Hugging Face 下载。
+- **服务器副本（`npm run fetch:ikea`，`npm run deploy` 会自动运行）**：把家具目录以及最多约 2,500 件室内设计常用家具的模型和图片下载到 `public/ikea/`（已加入 git-ignore，少于 5,000 个文件，约 0.9 GB），随网站一起部署。挑选规则是每件商品一个尺寸、每个尺寸一种颜色，不含户外 / 办公 / 餐饮家具（`src/lib/ikeaLocal.ts`）。之后再运行时只下载缺少的文件。应用读取 `/ikea/local.json`，列在里面的文件从 `/ikea/` 加载，其余仍从 Hugging Face 下载。
 - 测试 GLB 流程可以用 `public/models/test-chair.glb`（由 `scripts/gen-test-model.mjs` 生成，CC0），或者通过 **导入自有 GLB 模型** 导入自己的 GLB。
 
 ## Scene JSON

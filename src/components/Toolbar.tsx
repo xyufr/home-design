@@ -100,7 +100,6 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
           />
         )}
       </div>
-      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S">{dirty ? t('toolbar.save') : t('toolbar.saved')}</button>
       <button onClick={() => planRef.current?.click()}>{t('toolbar.uploadPlan')}</button>
       <input ref={planRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { if (e.target.files?.[0]) onPlanFile(e.target.files[0]); e.target.value = ''; }} />
       <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
@@ -128,6 +127,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         <button disabled={!canUndo} onClick={undo} title={t('toolbar.undo')}>↶</button>
         <button disabled={!canRedo} onClick={redo} title={t('toolbar.redo')}>↷</button>
       </div>
+      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S">{dirty ? t('toolbar.save') : t('toolbar.saved')}</button>
 
       <div className="spacer" />
       <div className="seg">
@@ -151,29 +151,9 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>{t('toolbar.settings')}</button>
         {menu === 'settings' && <SettingsMenu />}
       </div>
-      <SignOutButton />
     </header>
   );
 });
-
-/** Shown only when the diyhome site Worker reports a session (not in `vite dev`). */
-function SignOutButton() {
-  const [signedIn, setSignedIn] = useState(false);
-  const t = useT();
-  useEffect(() => {
-    fetch('/api/session')
-      .then((r) => r.json())
-      .then((b: { signedIn?: boolean }) => setSignedIn(b.signedIn === true))
-      .catch(() => setSignedIn(false));
-  }, []);
-  if (!signedIn) return null;
-  const signOut = async () => {
-    if (useScene.getState().dirty && !confirm(t('toolbar.confirmSignOut'))) return;
-    await fetch('/api/session', { method: 'DELETE' });
-    location.reload();
-  };
-  return <button onClick={signOut} title={t('toolbar.signOutTitle')}>{t('toolbar.signOut')}</button>;
-}
 
 function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
   const [list, setList] = useState<{ id: string; name: string; updatedAt: number }[] | null>(null);
@@ -223,7 +203,7 @@ function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onC
 }
 
 function SettingsMenu() {
-  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang } = usePrefs();
+  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang, theme, setTheme } = usePrefs();
   const lang = useLang();
   const t = useT();
   return (
@@ -233,6 +213,14 @@ function SettingsMenu() {
         <div className="seg" role="group" aria-label={t('settings.language')}>
           {LANGS.map((l) => (
             <button key={l.id} lang={HTML_LANG[l.id]} className={lang === l.id ? 'active' : ''} onClick={() => setLang(l.id)}>{l.label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="menu-field">
+        <span>{t('settings.theme')}</span>
+        <div className="seg" role="group" aria-label={t('settings.theme')}>
+          {(['light', 'dark', 'system'] as const).map((v) => (
+            <button key={v} className={(theme ?? 'light') === v ? 'active' : ''} onClick={() => setTheme(v)}>{t(`settings.theme.${v}`)}</button>
           ))}
         </div>
       </div>

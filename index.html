@@ -7,6 +7,13 @@
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>DIY Room Planner</title>
+    <script>
+      // apply the saved theme before first paint (App.tsx keeps it in sync afterwards)
+      try {
+        var t = (JSON.parse(localStorage.getItem('irp-prefs') || '{}').state || {}).theme;
+        if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -25,12 +25,29 @@ import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 import { useLang, useT } from '../i18n';
 import { itemName } from '../lib/appliances';
+import { useTheme, type Theme } from '../lib/theme';
 
 const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
 const fmt = (m: number) => (m >= 1 ? `${m.toFixed(2)} m` : `${Math.round(m * 100)} cm`);
 const deg = (r: number) => (r * 180) / Math.PI;
 
 const EMPTY_LOCKED = new Set<string>();
+
+/** Plan colours that follow the UI theme (the pane background itself comes from app.css). */
+const PLAN_COLORS: Record<Theme, {
+  gridMinor: string; gridMajor: string; wall: string; wallLine: string; ink: string; cut: string;
+  dimText: string; roomLabel: string; roomLabelOn: string; roomLabelLocked: string; handle: string;
+}> = {
+  light: {
+    gridMinor: 'rgba(20,30,50,0.06)', gridMajor: 'rgba(20,30,50,0.14)', wall: '#2b3038', wallLine: '#1b1e23', ink: '#2b3038',
+    cut: '#fafaf7', dimText: '#5b6270', roomLabel: '#9aa0a8', roomLabelOn: '#0058a3', roomLabelLocked: '#9a6b00', handle: '#fff',
+  },
+  dark: {
+    gridMinor: 'rgba(200,215,235,0.06)', gridMajor: 'rgba(200,215,235,0.15)', wall: '#c3c8d0', wallLine: '#e6e8ec', ink: '#c3c8d0',
+    cut: '#121418', dimText: '#9098a5', roomLabel: '#7d8390', roomLabelOn: '#5aa2ea', roomLabelLocked: '#e0aa40', handle: '#1d2127',
+  },
+};
+const usePlanColors = () => PLAN_COLORS[useTheme()];
 const labelWidthCache = new Map<string, number>();
 let measureCtx: CanvasRenderingContext2D | null = null;
 function measureRoomLabel(text: string): number {
@@ -519,6 +536,7 @@ const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: 
   const label = `${r.locked ? '🔒 ' : ''}${r.name}`;
   const fontSize = 11 * px;
   const offsetX = (measureRoomLabel(label) / 2) * px;
+  const pc = usePlanColors();
   return (
     <Text
       offsetX={offsetX}
@@ -540,7 +558,7 @@ const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: 
       y={r.centre.y - 7 * px}
       text={label}
       fontSize={fontSize}
-      fill={highlighted ? '#0058a3' : r.locked ? '#9a6b00' : '#9aa0a8'}
+      fill={highlighted ? pc.roomLabelOn : r.locked ? pc.roomLabelLocked : pc.roomLabel}
       fontStyle="bold"
       perfectDrawEnabled={false}
     />
@@ -618,6 +636,7 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
   // choose a grid spacing that stays >= 12px on screen
   const minor = [step, 0.1, 0.25, 0.5, 1, 2, 5].find((s) => s * view.scale >= 12) ?? 5;
   const major = minor < 1 ? 1 : minor * 5;
+  const pc = usePlanColors();
   return (
     <Shape
       perfectDrawEnabled={false}
@@ -629,8 +648,8 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
         const c = ctx._context;
         const lw = 1 / view.scale;
         for (const [s, color] of [
-          [minor, 'rgba(20,30,50,0.06)'],
-          [major, 'rgba(20,30,50,0.14)'],
+          [minor, pc.gridMinor],
+          [major, pc.gridMajor],
         ] as const) {
           c.beginPath();
           for (let x = Math.floor(x0 / s) * s; x <= x1; x += s) {
@@ -652,6 +671,7 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
 
 const WallShape = memo(function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
   const select = useScene((s) => s.select);
+  const pc = usePlanColors();
   const L = wallLength(wall);
   const mid = mul(add(wall.a, wall.b), 0.5);
   const n = perp(wallDir(wall));
@@ -663,8 +683,8 @@ const WallShape = memo(function WallShape({ wall, px, selected, interactive, sho
       <Line
         points={flat(wallPolygon(wall))}
         closed
-        fill={selected ? '#0058a3' : '#2b3038'}
-        stroke={selected ? '#003e73' : '#1b1e23'}
+        fill={selected ? '#0058a3' : pc.wall}
+        stroke={selected ? '#003e73' : pc.wallLine}
         strokeWidth={1 * px}
         hitStrokeWidth={8 * px}
         perfectDrawEnabled={false}
@@ -686,7 +706,7 @@ const WallShape = memo(function WallShape({ wall, px, selected, interactive, sho
           align="center"
           text={fmt(L)}
           fontSize={11 * px}
-          fill="#5b6270"
+          fill={pc.dimText}
           listening={false}
           perfectDrawEnabled={false}
         />
@@ -697,6 +717,7 @@ const WallShape = memo(function WallShape({ wall, px, selected, interactive, sho
 
 function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec2) => Vec2 }) {
   const { moveWallEndpoint, checkpoint } = useScene.getState();
+  const pc = usePlanColors();
   return (
     <>
       {(['a', 'b'] as const).map((end) => (
@@ -705,7 +726,7 @@ function WallHandles({ wall, px, snap }: { wall: Wall; px: number; snap: (p: Vec
           x={wall[end].x}
           y={wall[end].y}
           radius={6 * px}
-          fill="#fff"
+          fill={pc.handle}
           stroke="#0058a3"
           strokeWidth={2 * px}
           draggable
@@ -734,7 +755,8 @@ const OpeningShape = memo(function OpeningShape({ opening: o, wall, px, selected
   const c = add(wall.a, mul(d, o.offset));
   const angle = deg(wallAngle(wall));
   const t = wall.thickness;
-  const color = selected ? '#0058a3' : '#2b3038';
+  const pc = usePlanColors();
+  const color = selected ? '#0058a3' : pc.ink;
   return (
     <Group
       x={c.x}
@@ -762,7 +784,7 @@ const OpeningShape = memo(function OpeningShape({ opening: o, wall, px, selected
       onDragEnd={(e) => (e.cancelBubble = true)}
     >
       {/* cut the wall */}
-      <Rect x={-o.width / 2} y={-t / 2 - 0.5 * px} width={o.width} height={t + px} fill="#fafaf7" perfectDrawEnabled={false} listening={false} />
+      <Rect x={-o.width / 2} y={-t / 2 - 0.5 * px} width={o.width} height={t + px} fill={pc.cut} perfectDrawEnabled={false} listening={false} />
       <Group listening={false}>
         <OpeningSymbol opening={o} t={t} px={px} color={color} />
       </Group>

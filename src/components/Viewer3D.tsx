@@ -27,6 +27,7 @@ import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/wal
 import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
 import { useT } from '../i18n';
+import { useTheme } from '../lib/theme';
 
 const GROUND_COLOR = '#e3e0d8';
 const EYE_HEIGHT = 1.6;
@@ -46,6 +47,13 @@ const _walkRight = new THREE.Vector3();
 const _walkMove = new THREE.Vector3();
 const _pointerHit = new THREE.Vector3();
 
+/** The 3D view's surround; repaints when the theme changes (the canvas only renders on demand). */
+function ThemeBackground({ dark }: { dark: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [dark, invalidate]);
+  return <color key={dark ? 'dark' : 'light'} attach="background" args={[dark ? '#1a1e24' : '#eef1f4']} />;
+}
+
 export const Viewer3D = memo(function Viewer3D() {
   const viewMode = useScene((s) => s.viewMode);
   const select = useScene((s) => s.select);
@@ -55,6 +63,7 @@ export const Viewer3D = memo(function Viewer3D() {
   const [ghost, setGhost] = useState<Opening | null>(null);
   const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
   const studioOpen = useRuntime((s) => s.studioOpen);
+  const theme = useTheme();
 
   const rayAt = (e: React.DragEvent) => {
     const h = three.current;
@@ -156,7 +165,7 @@ export const Viewer3D = memo(function Viewer3D() {
           if (e.button === 0 && !useRuntime.getState().dragging3D) select(null);
         }}
       >
-        <color attach="background" args={['#eef1f4']} />
+        <ThemeBackground dark={theme === 'dark'} />
         <hemisphereLight args={['#ffffff', '#c9c2b5', 0.9]} />
         <directionalLight
           position={[6, 10, 4]}
