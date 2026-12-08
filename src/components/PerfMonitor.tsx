@@ -5,6 +5,7 @@ import {
   getPerfTarget,
   PerfCollector,
   subscribePerfTarget,
+  type PassStats,
   type PerfCategory,
   type PerfSnapshot,
   type PerfTarget,
@@ -102,6 +103,27 @@ export const PerfMonitor = memo(function PerfMonitor() {
     ? `${snap.heapDeltaMBs >= 0 ? '+' : ''}${snap.heapDeltaMBs.toFixed(2)} MB/s`
     : 'n/a';
 
+  const gpuMemText = snap.gpuMemMB !== null ? `${Math.round(snap.gpuMemMB)} MB` : 'n/a';
+
+  const trendText = (() => {
+    const parts: string[] = [];
+    if (snap.memTrend.gpuSlopeMBMin !== null) {
+      const s = snap.memTrend.gpuSlopeMBMin;
+      parts.push(`GPU ${s >= 0 ? '+' : ''}${s.toFixed(1)}`);
+    }
+    if (snap.memTrend.heapSlopeMBMin !== null) {
+      const s = snap.memTrend.heapSlopeMBMin;
+      parts.push(`Heap ${s >= 0 ? '+' : ''}${s.toFixed(1)}`);
+    }
+    return parts.length ? `${parts.join(' · ')} MB/m` : 'sampling…';
+  })();
+
+  const formatPass = (p: PassStats) => {
+    const base = `${p.calls}dc · ${formatCount(p.triangles)}t`;
+    if (p.gpuMs !== null && p.gpuMs > 0) return `${base} · ${p.gpuMs.toFixed(2)}ms`;
+    return base;
+  };
+
   const meshesText = snap.visibleInstances > 0
     ? `${snap.visibleMeshes} (${formatCount(snap.visibleInstances)} inst)`
     : `${snap.visibleMeshes}`;
@@ -140,6 +162,11 @@ export const PerfMonitor = memo(function PerfMonitor() {
         <Row label="Pixel Ratio" value={dprText} />
         <Row label="JS Heap" value={heapText} muted={snap.heapUsedMB === null} />
         <Row label="Heap Δ" value={heapDeltaText} muted={snap.heapDeltaMBs === null} />
+        <Row label="GPU Mem" value={gpuMemText} muted={snap.gpuMemMB === null} />
+        <Row label="Mem Trend" value={trendText} muted={snap.memTrend.gpuSlopeMBMin === null && snap.memTrend.heapSlopeMBMin === null} />
+        {(snap.memTrend.gpuMB.length >= 2 || snap.memTrend.heapMB.length >= 2) && (
+          <MemorySparkline gpu={snap.memTrend.gpuMB} heap={snap.memTrend.heapMB} />
+        )}
       </div>
 
       <div className="perf-hud-section">
@@ -151,6 +178,13 @@ export const PerfMonitor = memo(function PerfMonitor() {
         <Row label="Geo / Tex" value={`${snap.geometries} / ${snap.textures} (${snap.programs}p)`} />
         <Row label="Shadow Map" value={shadowText} />
         <Row label="Models / BVH" value={modelsText} />
+      </div>
+
+      <div className="perf-hud-section">
+        <div className="perf-hud-sub">PASSES</div>
+        <Row label="Main Pass" value={formatPass(snap.passes.main)} muted={snap.passes.main.calls === 0} />
+        <Row label="Shadow Pass" value={formatPass(snap.passes.shadow)} muted={snap.passes.shadow.calls === 0} />
+        <Row label="Other Passes" value={formatPass(snap.passes.other)} muted={snap.passes.other.calls === 0} />
       </div>
 
       <div className="perf-hud-section">
@@ -173,6 +207,32 @@ function Row({ label, value, muted }: { label: string; value: string; muted?: bo
     <div className="perf-hud-row">
       <span className="perf-hud-k">{label}</span>
       <span className={`perf-hud-v${muted ? ' muted' : ''}`}>{value}</span>
+    </div>
+  );
+}
+
+function MemorySparkline({ gpu, heap }: { gpu: number[]; heap: number[] }) {
+  const w = 256;
+  const h = 28;
+  const all = [...gpu, ...heap];
+  const min = Math.min(...all);
+  const max = Math.max(...all, min + 1);
+  const toPath = (arr: number[]) => {
+    if (arr.length < 2) return '';
+    return arr
+      .map((v, i) => {
+        const x = (i / (arr.length - 1)) * w;
+        const y = h - 2 - ((v - min) / (max - min)) * (h - 4);
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  };
+  return (
+    <div className="perf-hud-spark" title={`Memory range: ${Math.round(min)}–${Math.round(max)} MB (cyan: GPU, gold: JS Heap)`}>
+      <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none">
+        {gpu.length >= 2 && <path d={toPath(gpu)} fill="none" stroke="#62d4e8" strokeWidth="1.5" />}
+        {heap.length >= 2 && <path d={toPath(heap)} fill="none" stroke="#e6cf7e" strokeWidth="1.5" />}
+      </svg>
     </div>
   );
 }

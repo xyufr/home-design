@@ -130,7 +130,22 @@ describe('perfMonitor helpers', () => {
     scene.add(wall);
 
     tracker.setActive(true);
-    tracker.recordFrame(6.5, { calls: 42, triangles: 12000, points: 0, lines: 4 }, true);
+    tracker.recordFrame(
+      6.5,
+      {
+        calls: 42,
+        triangles: 12000,
+        points: 0,
+        lines: 4,
+        passes: {
+          main: { count: 1, calls: 24, triangles: 7000, gpuMs: null },
+          shadow: { count: 1, calls: 18, triangles: 5000, gpuMs: null },
+          other: { count: 0, calls: 0, triangles: 0, gpuMs: null },
+        },
+      },
+      true,
+    );
+    tracker.recordGpuTime(2.4, { main: 1.5, shadow: 0.9, other: 0 });
     const snap = tracker.sample({
       scene,
       pixelRatio: 1.5,
@@ -140,10 +155,18 @@ describe('perfMonitor helpers', () => {
       textures: 9,
       programs: 5,
       shadowSize: 2048,
+      gpuMemMB: 210,
     });
 
     expect(snap.cpuMs).toBeCloseTo(6.5);
+    expect(snap.gpuMs).toBeCloseTo(2.4);
+    expect(snap.gpuMemMB).toBe(210);
     expect(snap.drawCalls).toBe(42);
+    expect(snap.passes.main.calls).toBe(24);
+    expect(snap.passes.shadow.calls).toBe(18);
+    expect(snap.passes.main.gpuMs).toBeCloseTo(1.5);
+    expect(snap.passes.shadow.gpuMs).toBeCloseTo(0.9);
+    expect(snap.memTrend.gpuMB).toEqual([210]);
     expect(snap.triangles).toBe(12000);
     expect(snap.lines).toBe(4);
     expect(snap.geometries).toBe(18);

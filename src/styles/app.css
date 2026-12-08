@@ -930,6 +930,12 @@ html[data-theme="dark"] {
 .perf-hud-v.muted {
   color: rgba(215, 226, 220, 0.45);
 }
+.perf-hud-spark {
+  margin-top: 4px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+}
 
 /* ───────────────────────── Polish layer ─────────────────────────
    One visual pass over every page: softer neutrals, layered shadows,

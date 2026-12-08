@@ -46,6 +46,10 @@ export interface BakeOptions {
   bevel: number;
   /** output size, pixels per side */
   size: number;
+  /** optional per-channel output sizes (defaults to `size`) */
+  colorSize?: number;
+  normalSize?: number;
+  ormSize?: number;
   /** class metalness to blend towards, or null to keep the original */
   metalness: number | null;
 }
@@ -352,11 +356,29 @@ export class Baker {
     mesh.frustumCulled = false;
     const scene = new THREE.Scene();
     scene.add(mesh);
-    this.renderer.setSize(size, size, false);
-    const rt = [0, 1].map(() => new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
+    const passSizes = [
+      Math.min(o.colorSize ?? size, this.maxSize),
+      Math.min(o.normalSize ?? size, this.maxSize),
+      Math.min(o.ormSize ?? size, this.maxSize),
+    ];
+    const rtBySize = new Map<number, [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]>();
+    const getRtPair = (sz: number) => {
+      let pair = rtBySize.get(sz);
+      if (!pair) {
+        pair = [
+          new THREE.WebGLRenderTarget(sz, sz, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
+          new THREE.WebGLRenderTarget(sz, sz, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
+        ];
+        rtBySize.set(sz, pair);
+      }
+      return pair;
+    };
     const out: ImageBitmap[] = [];
     try {
       for (let output = 0; output < 3; output++) {
+        const passSize = passSizes[output];
+        const rt = getRtPair(passSize);
+        this.renderer.setSize(passSize, passSize, false);
         set('uOutput', output);
         // 1. triangles into a cleared target (alpha 0 = not covered)
         this.renderer.setRenderTarget(rt[0]);
@@ -367,7 +389,7 @@ export class Baker {
         let src2 = 0;
         for (let i = 0; i < 2; i++) {
           this.dilateMat.uniforms.uSrc.value = rt[src2].texture;
-          (this.dilateMat.uniforms.uTexel.value as THREE.Vector2).set(1 / size, 1 / size);
+          (this.dilateMat.uniforms.uTexel.value as THREE.Vector2).set(1 / passSize, 1 / passSize);
           this.quad.material = this.dilateMat;
           this.renderer.setRenderTarget(rt[1 - src2]);
           this.renderer.render(this.quadScene, this.camera);
@@ -384,11 +406,14 @@ export class Baker {
         out.push(await createImageBitmap(this.canvas));
       }
     } finally {
-      for (const r of rt) r.dispose();
+      for (const pair of rtBySize.values()) {
+        pair[0].dispose();
+        pair[1].dispose();
+      }
       for (const t of temp) t.dispose();
       scene.remove(mesh);
     }
-    return { color: out[0], normal: out[1], orm: out[2], size, ms: performance.now() - t0 };
+    return { color: out[0], normal: out[1], orm: out[2], size: passSizes[0], ms: performance.now() - t0 };
   }
 
   dispose() {

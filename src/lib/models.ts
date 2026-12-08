@@ -21,15 +21,101 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const draco = new DRACOLoader().setDecoderPath('/draco/');
 const loader = new GLTFLoader().setDRACOLoader(draco);
 
-const parsed = new Map<string, Promise<THREE.Group>>();
+interface CachedModel {
+  promise: Promise<THREE.Group>;
+  root: THREE.Group | null;
+  refs: number;
+  lastUsed: number;
+}
+
+const parsed = new Map<string, CachedModel>();
 const bvhGeometries = new WeakSet<THREE.BufferGeometry>();
 let loadedCount = 0;
 let loadingCount = 0;
 let bvhCount = 0;
+const MAX_IDLE_MODELS = 24;
+
+/** Attaches a KTX2Loader (once configured with a renderer) so GLBs with KHR_texture_basisu decode directly to GPU compressed formats. */
+export function setModelKtx2Loader(ktx2: Parameters<GLTFLoader['setKTX2Loader']>[0] | null) {
+  if (ktx2) loader.setKTX2Loader(ktx2);
+}
 
 /** Live model & BVH cache counters for the performance monitor. */
 export function getModelStats() {
   return { loaded: loadedCount, loading: loadingCount, cached: parsed.size, bvh: bvhCount };
+}
+
+function disposeModelTree(root: THREE.Object3D) {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  const texs = new Set<THREE.Texture>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry) geos.add(mesh.geometry);
+    const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const m of list) {
+      mats.add(m);
+      for (const v of Object.values(m)) {
+        if ((v as THREE.Texture)?.isTexture) texs.add(v as THREE.Texture);
+      }
+    }
+  });
+  for (const g of geos) {
+    if (bvhGeometries.has(g)) {
+      g.disposeBoundsTree?.();
+      bvhGeometries.delete(g);
+      bvhCount = Math.max(0, bvhCount - 1);
+    }
+    g.dispose();
+  }
+  for (const t of texs) t.dispose();
+  for (const m of mats) m.dispose();
+}
+
+function evictIdleModels() {
+  const idle = [...parsed.entries()].filter(([, e]) => e.refs <= 0 && e.root !== null);
+  if (idle.length <= MAX_IDLE_MODELS) return;
+  idle.sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+  const drop = idle.length - MAX_IDLE_MODELS;
+  for (let i = 0; i < drop; i++) {
+    const [url, entry] = idle[i];
+    if (entry.root) disposeModelTree(entry.root);
+    parsed.delete(url);
+    loadedCount = Math.max(0, loadedCount - 1);
+  }
+}
+
+/** Increments active reference count for a loaded model URL. */
+export function retainModel(url: string) {
+  const entry = parsed.get(url);
+  if (entry) {
+    entry.refs++;
+    entry.lastUsed = Date.now();
+  }
+}
+
+/** Decrements active reference count for a model URL and trims idle LRU cache. */
+export function releaseModel(url: string) {
+  const entry = parsed.get(url);
+  if (!entry) return;
+  entry.refs = Math.max(0, entry.refs - 1);
+  entry.lastUsed = Date.now();
+  evictIdleModels();
+}
+
+/** Immediately disposes all 0-ref cached models (e.g. when switching projects). */
+export function purgeUnusedModels(): number {
+  let count = 0;
+  for (const [url, entry] of [...parsed.entries()]) {
+    if (entry.refs <= 0 && entry.root) {
+      disposeModelTree(entry.root);
+      parsed.delete(url);
+      loadedCount = Math.max(0, loadedCount - 1);
+      count++;
+    }
+  }
+  return count;
 }
 
 /** Minimum triangle count to bother building a raycast BVH. */
@@ -56,10 +142,11 @@ function parse(buf: ArrayBuffer): Promise<GLTF> {
 
 /** Returns a fresh clone of the model scene, normalised to sit on y=0 centred on x/z. */
 export async function loadModel(url: string): Promise<THREE.Group> {
-  let p = parsed.get(url);
-  if (!p) {
+  let entry = parsed.get(url);
+  if (!entry) {
     loadingCount++;
-    p = getBytes(url)
+    const rec: CachedModel = { promise: null as unknown as Promise<THREE.Group>, root: null, refs: 0, lastUsed: Date.now() };
+    const p = getBytes(url)
       .then(parse)
       .then((gltf) => {
         const root = gltf.scene;
@@ -87,16 +174,22 @@ export async function loadModel(url: string): Promise<THREE.Group> {
         root.position.set(-c.x, -box.min.y, -c.z);
         const g = new THREE.Group();
         g.add(root);
+        rec.root = g;
         loadedCount++;
         return g;
       })
       .finally(() => {
         loadingCount = Math.max(0, loadingCount - 1);
       });
-    parsed.set(url, p);
-    p.catch(() => parsed.delete(url));
+    rec.promise = p;
+    parsed.set(url, rec);
+    p.catch(() => {
+      if (parsed.get(url) === rec) parsed.delete(url);
+    });
+    entry = rec;
   }
-  return (await p).clone(true);
+  entry.lastUsed = Date.now();
+  return (await entry.promise).clone(true);
 }
 
 export function measure(obj: THREE.Object3D) {

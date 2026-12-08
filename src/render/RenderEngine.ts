@@ -20,8 +20,11 @@ import { loadLibrary } from './materials/library';
 import { DEFAULT_ENHANCE, type EnhanceSettings } from './materials/types';
 import { blenderMatrix, CYCLES_SCRIPT, encodeRgbe, flattenFactors, floatToPng, linearToSrgb, readme, toBlender, type BundleSceneJson } from './blenderBundle';
 import { zip, type ZipEntry } from '../lib/zip';
-import { FramePerfTracker, registerPerfTarget } from '../lib/perfMonitor';
+import { createEmptyPasses, FramePerfTracker, registerPerfTarget, type PassBreakdown, type PerfPassKind } from '../lib/perfMonitor';
+import { estimateTextureBytes, initKtx2Support } from '../lib/ktx2';
+import { purgeUnusedResources } from '../lib/resourceCache';
 import { ReferenceSurfaces } from './reference/surfaces';
+import { SceneBatcher } from './sceneBatcher';
 import type { ResolvedReference } from './reference/types';
 import type { IdLegendEntry } from './reference/storage';
 import { t } from '../i18n';
@@ -285,8 +288,10 @@ export class RenderEngine {
   private roomPanels = new THREE.Group();
   private windowPortals = new THREE.Group();
   private floorMesh: THREE.Mesh | null = null;
+  private floorRaw: THREE.MeshStandardMaterial | null = null;
   private floorOriginal: THREE.Material | null = null;
   private floorEnhanced: THREE.Material | null = null;
+  private floorPbrSize = 0;
   private ceiling: THREE.Mesh | null = null;
   private ceilingShown = false;
   private mask: FloorMask | null = null;
@@ -302,6 +307,11 @@ export class RenderEngine {
   private aoEnabled: boolean;
   private perf = new FramePerfTracker();
   private unregisterPerf: (() => void) | null = null;
+  private passStack: { kind: PerfPassKind; uid: string; startCalls: number; startTris: number; childCalls: number; childTris: number }[] = [];
+  private framePasses: PassBreakdown = createEmptyPasses();
+  private framePassUids: { kind: PerfPassKind; uid: string }[] = [];
+  private gpuResolveInFlight = false;
+  private lastShadowSize = 2048;
   /** called when the camera stops moving, to recompute the wall cutaway */
   onCameraSettled: (() => void) | null = null;
   /** called with what the material engine did, after each run */
@@ -318,6 +328,7 @@ export class RenderEngine {
   private hdriSun = new Map<string, boolean>();
   /** Photo Reference Studio: floor and wall layer, and the resolved bindings */
   private surfaces = new ReferenceSurfaces();
+  private batcher = new SceneBatcher();
   private reference: ResolvedReference | null = null;
   /** Preview-only 3D selection gizmo (only visible during paintPreview, never in Render Studio or exports) */
   private gizmoGroup: THREE.Group | null = null;
@@ -337,8 +348,11 @@ export class RenderEngine {
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.sun.castShadow = true;
-    const size = device.limits.shadowMapSize;
-    this.sun.shadow.mapSize.set(size, size);
+    const initShadowSize = Math.min(device.limits.shadowMapSize, 2048);
+    this.lastShadowSize = initShadowSize;
+    this.sun.shadow.mapSize.set(initShadowSize, initShadowSize);
+    this.sun.shadow.autoUpdate = false;
+    this.sun.shadow.needsUpdate = true;
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.02;
     // the editor's lights, for the realtime mode
@@ -356,7 +370,12 @@ export class RenderEngine {
     // lookup textures; without them the raster pass fails to build its
     // shaders ("Cannot read properties of null (reading 'LTC_FLOAT_1')")
     ensureRectAreaLtc();
-    this.renderer = new THREE.WebGPURenderer({ canvas: this.canvas, antialias: true, forceWebGL: !this.device.webgpu });
+    this.renderer = new THREE.WebGPURenderer({
+      canvas: this.canvas,
+      antialias: true,
+      forceWebGL: !this.device.webgpu,
+      trackTimestamp: true,
+    } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
     // three.js only logs a lost device: stop drawing and let the studio start a new engine
     this.renderer.onDeviceLost = (info: { message?: string; reason?: string | null }) => {
       this.renderer.setAnimationLoop(null);
@@ -365,6 +384,9 @@ export class RenderEngine {
       this.onDeviceLost?.([info.message, info.reason].filter(Boolean).join(' · '));
     };
     await this.renderer.init();
+    initKtx2Support(this.renderer);
+    this.enhancer.setRenderer(this.renderer);
+    this.attachPassInspector();
     this.renderer.toneMapping = TONE_MAPPING[this.settings.toneMapping];
     this.renderer.shadowMap.enabled = true;
     this.controls = new OrbitControls(this.camera, this.canvas);
@@ -394,10 +416,124 @@ export class RenderEngine {
           geometries: info.memory?.geometries ?? 0,
           textures: info.memory?.textures ?? 0,
           programs: typeof info.memory?.programs === 'number' ? info.memory.programs : 0,
-          shadowSize: this.sun.shadow.mapSize.width || this.device.limits.shadowMapSize,
+          shadowSize: this.sun.shadow.mapSize.width || this.lastShadowSize,
+          gpuMemMB: this.estimateMB(),
         });
       },
     });
+  }
+
+  /** Marks cached shadow maps dirty so they re-render once on the next raster frame. */
+  private markShadowsDirty() {
+    this.sun.shadow.needsUpdate = true;
+    for (const l of this.roomLights.children as THREE.PointLight[]) {
+      if (l.castShadow) l.shadow.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Hooks WebGPURenderer's built-in inspector (`beginRender`/`finishRender`) to measure
+   * exact per-pass Draw Calls, Triangles, and GPU timestamp durations with near-zero
+   * overhead when PerfMonitor is closed.
+   */
+  private attachPassInspector() {
+    const inspector = (this.renderer as unknown as {
+      inspector?: {
+        beginRender: (uid: string, scene: THREE.Object3D, camera: THREE.Camera, rt: THREE.RenderTarget | null) => void;
+        finishRender: (uid: string) => void;
+      };
+    }).inspector;
+    if (!inspector) return;
+    const origBegin = inspector.beginRender.bind(inspector);
+    const origFinish = inspector.finishRender.bind(inspector);
+    const readInfo = () => {
+      const ri = (this.renderer.info as unknown as {
+        render?: { drawCalls?: number; calls?: number; triangles?: number };
+      }).render;
+      return { calls: ri?.drawCalls ?? ri?.calls ?? 0, tris: ri?.triangles ?? 0 };
+    };
+    inspector.beginRender = (uid, scene, camera, rt) => {
+      origBegin(uid, scene, camera, rt);
+      if (!this.perf.isActive()) return;
+      const isShadow =
+        (typeof scene.name === 'string' && scene.name.startsWith('Shadow Map')) ||
+        Boolean((scene as THREE.Scene).overrideMaterial);
+      const isMain = !isShadow && scene === this.scene && !this.renderer.getMRT();
+      const kind: PerfPassKind = isShadow ? 'shadow' : isMain ? 'main' : 'other';
+      const cur = readInfo();
+      this.passStack.push({ kind, uid, startCalls: cur.calls, startTris: cur.tris, childCalls: 0, childTris: 0 });
+    };
+    inspector.finishRender = (uid) => {
+      origFinish(uid);
+      if (!this.perf.isActive() || this.passStack.length === 0) return;
+      const top = this.passStack.pop()!;
+      const cur = readInfo();
+      // Guard against renderer.info.reset() resetting counters mid-pipeline
+      const rawCalls = cur.calls >= top.startCalls ? cur.calls - top.startCalls : cur.calls;
+      const rawTris = cur.tris >= top.startTris ? cur.tris - top.startTris : cur.tris;
+      const exclCalls = Math.max(0, rawCalls - top.childCalls);
+      const exclTris = Math.max(0, rawTris - top.childTris);
+      const bucket = this.framePasses[top.kind];
+      bucket.count++;
+      bucket.calls += exclCalls;
+      bucket.triangles += exclTris;
+      if (top.uid) this.framePassUids.push({ kind: top.kind, uid: top.uid });
+      if (this.passStack.length > 0) {
+        const parent = this.passStack[this.passStack.length - 1];
+        parent.childCalls += rawCalls;
+        parent.childTris += rawTris;
+      }
+    };
+  }
+
+  /** Asynchronously resolves WebGPU/WebGL2 render timestamp queries into FramePerfTracker. */
+  private scheduleGpuTimestampRead(uids: { kind: PerfPassKind; uid: string }[]) {
+    if (this.gpuResolveInFlight || !this.renderer) return;
+    const backend = this.renderer.backend as unknown as {
+      trackTimestamp?: boolean;
+      getTimestamp?: (uid: string) => number;
+    };
+    if (!backend?.trackTimestamp) return;
+    this.gpuResolveInFlight = true;
+    const snapUids = uids.slice();
+    void this.renderer
+      .resolveTimestampsAsync('render')
+      .then(() => {
+        if (!this.perf.isActive()) return;
+        const total = (this.renderer.info as unknown as { render?: { timestamp?: number } }).render?.timestamp;
+        let mainMs = 0;
+        let shadowMs = 0;
+        let otherMs = 0;
+        let hasPerPass = false;
+        if (typeof backend.getTimestamp === 'function') {
+          for (const entry of snapUids) {
+            const ms = backend.getTimestamp(entry.uid);
+            if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) {
+              hasPerPass = true;
+              if (entry.kind === 'main') mainMs += ms;
+              else if (entry.kind === 'shadow') shadowMs += ms;
+              else otherMs += ms;
+            }
+          }
+        }
+        const resolvedTotal = hasPerPass ? mainMs + shadowMs + otherMs : typeof total === 'number' && total > 0 ? total : null;
+        if (resolvedTotal !== null && resolvedTotal > 0) {
+          this.perf.recordGpuTime(
+            resolvedTotal,
+            hasPerPass
+              ? {
+                  main: mainMs > 0 ? mainMs : null,
+                  shadow: shadowMs,
+                  other: otherMs,
+                }
+              : undefined,
+          );
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.gpuResolveInFlight = false;
+      });
   }
 
   get pathTracingAvailable() {
@@ -412,11 +548,14 @@ export class RenderEngine {
    */
   async setContent(room: THREE.Object3D, lights: RoomLight[], wallHeight: number, mask: FloorMask | null, furniture: Map<string, FurnitureMeta> = new Map()) {
     this.enhanceAbort?.abort();
+    this.batcher.dispose();
     if (this.room) this.content.remove(this.room);
     this.disposeOwned();
     this.floorMesh = null;
+    this.floorRaw = null;
     this.floorOriginal = null;
     this.floorEnhanced = null;
+    this.floorPbrSize = 0;
     const downscaled = this.prepareMaterials(room);
     this.room = room;
     this.furniture = furniture;
@@ -430,12 +569,19 @@ export class RenderEngine {
     this.buildWindowPortals(room);
     this.fitSunAndGround();
     applyCutaway(room, this.walls.cut, this.settings.cutaway);
+    this.rebuildBatches();
     this.measureScene(downscaled);
     this.pathScene = false;
     if (this.settings.environment !== 'sky') await this.loadEnvironment(this.settings.environment).catch(() => undefined);
     this.applyLighting(true);
     if (this.settings.mode === 'photo') await this.startPath();
     this.dirty = true;
+  }
+
+  private rebuildBatches() {
+    if (!this.room) return;
+    this.batcher.build(this.room, { mergeWalls: this.settings.mode !== 'photo' });
+    this.markShadowsDirty();
   }
 
   /**
@@ -445,7 +591,8 @@ export class RenderEngine {
    * IKEA materials are otherwise kept as they are.
    */
   private prepareMaterials(root: THREE.Object3D): number {
-    const cap = this.device.limits.textureSize;
+    // Cap raster/studio texture dimension at <=2048 px (4096² RGBA8 costs 85 MB per texture!)
+    const cap = Math.min(this.device.limits.textureSize, 2048);
     let downscaled = 0;
     const smaller = (tex: THREE.Texture): THREE.Texture => {
       const img = tex.image as { width?: number; height?: number } | null;
@@ -503,31 +650,68 @@ export class RenderEngine {
       }
       return out;
     };
+    const wallMats = new Map<string, THREE.MeshStandardMaterial>();
+    const fixWallMat = (m: THREE.Material): THREE.Material => {
+      const std = m as THREE.MeshStandardMaterial;
+      if (!std.isMeshStandardMaterial || std.map) return fix(m);
+      const key = `${std.color.getHexString()}|${std.roughness}|${std.metalness}|${std.side}`;
+      let shared = wallMats.get(key);
+      if (!shared) {
+        shared = std;
+        wallMats.set(key, shared);
+        this.owned.push(shared);
+      } else if (shared !== std) {
+        // Dispose redundant clone created by exportableCopy().solidWall()
+        std.dispose();
+      }
+      return shared;
+    };
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fix) : fix(mesh.material);
+      const isWallSeg = !!(o.parent && o.parent.parent?.userData.wallId && o.parent === o.parent.parent.children[0]);
+      if (isWallSeg && !Array.isArray(mesh.material)) {
+        mesh.material = fixWallMat(mesh.material);
+      } else {
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fix) : fix(mesh.material);
+      }
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       if (mats.some((m) => m.name === 'glass')) mesh.castShadow = false;
       if (mesh.name === 'room-floor' && !Array.isArray(mesh.material)) {
-        const orig = this.floorWithDetail(mesh.material as THREE.MeshStandardMaterial, mesh.userData.floorMaterial);
-        mesh.material = orig;
+        // Defer building floorWithDetail (3 extra textures) until user actually switches to Original mode
         this.floorMesh = mesh;
-        this.floorOriginal = orig;
+        this.floorRaw = mesh.material as THREE.MeshStandardMaterial;
+        if (this.settings.material.mode === 'original') {
+          const orig = this.floorWithDetail(this.floorRaw, mesh.userData.floorMaterial);
+          mesh.material = orig;
+          this.floorOriginal = orig;
+        }
       }
     });
     return downscaled;
   }
 
+  /** Lazily builds the detailed procedural floor material only when Original mode is shown. */
+  private ensureFloorOriginal(): THREE.Material | null {
+    if (this.floorOriginal) return this.floorOriginal;
+    if (!this.floorMesh || !this.floorRaw) return null;
+    this.floorOriginal = this.floorWithDetail(this.floorRaw, this.floorMesh.userData.floorMaterial);
+    return this.floorOriginal;
+  }
+
   /**
    * Builds a real-world-scale CC0 PBR wood / stone floor material for the
    * enhanced mode, keeping the procedural floor for Original Material comparison.
+   * Real-time mode uses 1024² floor maps; Enhanced / Photo upgrade to 2048² on high tier.
    */
   private async upgradeFloor() {
     const mesh = this.floorMesh;
-    const base = this.floorOriginal as THREE.MeshStandardMaterial | null;
+    const base = this.floorRaw;
     if (!mesh || !base) return;
-    const pbr = await buildFloorPbr(mesh.userData.floorMaterial, this.device.limits.textureSize);
+    const targetMax = this.settings.mode === 'realtime' ? 1024 : this.device.limits.textureSize;
+    const wantSize = targetMax >= 2048 ? 2048 : 1024;
+    if (this.floorEnhanced && this.floorPbrSize === wantSize) return;
+    const pbr = await buildFloorPbr(mesh.userData.floorMaterial, targetMax);
     if (!pbr) return;
     const g = mesh.geometry as THREE.PlaneGeometry;
     const w = g.parameters?.width ?? (this.mask ? this.mask.cols * this.mask.res : 4);
@@ -553,9 +737,23 @@ export class RenderEngine {
       alphaMap: base.alphaMap,
       alphaTest: base.alphaTest,
     });
+    if (this.floorEnhanced) {
+      const prev = this.floorEnhanced as THREE.MeshPhysicalMaterial;
+      for (const k of ['map', 'normalMap', 'roughnessMap'] as const) {
+        const oldTex = prev[k];
+        if (oldTex && this.ownedTextures.has(oldTex.uuid)) {
+          oldTex.dispose();
+          this.ownedTextures.delete(oldTex.uuid);
+        }
+      }
+      prev.dispose();
+      const idx = this.owned.indexOf(prev);
+      if (idx >= 0) this.owned.splice(idx, 1);
+    }
     this.owned.push(mat);
     this.floorEnhanced = mat;
-    mesh.material = this.settings.material.mode === 'enhanced' ? mat : base;
+    this.floorPbrSize = wantSize;
+    mesh.material = this.settings.material.mode === 'enhanced' ? mat : (this.ensureFloorOriginal() ?? base);
   }
 
   /**
@@ -680,18 +878,25 @@ export class RenderEngine {
 
   private measureScene(downscaled = this.stats.downscaled) {
     const geos = new Set<THREE.BufferGeometry>();
-    const texs = new Set<THREE.Texture>();
+    const sources = new Map<object, THREE.Texture>();
     let triangles = 0;
     let meshes = 0;
     this.room?.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
+      if (!mesh.isMesh || !mesh.visible) return;
       meshes++;
       const g = mesh.geometry;
       geos.add(g);
-      triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+      const instCount = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
+      triangles += ((g.index ? g.index.count : g.attributes.position.count) / 3) * instCount;
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        for (const v of Object.values(m)) if ((v as THREE.Texture)?.isTexture) texs.add(v as THREE.Texture);
+        for (const v of Object.values(m)) {
+          const t = v as THREE.Texture | null;
+          if (t?.isTexture) {
+            const srcKey = (t.source as object | undefined) ?? t;
+            if (!sources.has(srcKey)) sources.set(srcKey, t);
+          }
+        }
       }
     });
     let geoBytes = 0;
@@ -700,14 +905,12 @@ export class RenderEngine {
       if (g.index) geoBytes += g.index.array.byteLength;
     }
     let texBytes = 0;
-    for (const t of texs) {
-      const img = t.image as { width?: number; height?: number } | null;
-      const bpp = t.type === THREE.FloatType ? 16 : t.type === THREE.HalfFloatType ? 8 : 4;
-      if (img?.width && img.height) texBytes += img.width * img.height * bpp * (t.generateMipmaps ? 4 / 3 : 1);
+    for (const t of sources.values()) {
+      texBytes += estimateTextureBytes(t);
     }
     this.stats.triangles = Math.round(triangles);
     this.stats.meshes = meshes;
-    this.stats.textures = texs.size;
+    this.stats.textures = sources.size;
     this.stats.downscaled = downscaled;
     this.stats.memory.scene = (geoBytes + texBytes) / 2 ** 20;
     // path tracer: BVH (~2 nodes per triangle, 32 B) + triangle data (~96 B) + texture atlas (~ the textures again)
@@ -724,6 +927,8 @@ export class RenderEngine {
       p.position.set(l.x, wallHeight - 0.25, l.y);
       p.castShadow = shadows;
       p.shadow.mapSize.set(512, 512);
+      p.shadow.autoUpdate = false;
+      p.shadow.needsUpdate = true;
       p.shadow.bias = -0.002;
       this.roomLights.add(p);
       // path tracing: a round ceiling downlight, 40 cm across, just under the ceiling, facing down
@@ -764,6 +969,7 @@ export class RenderEngine {
     Object.assign(cam, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 4 });
     cam.updateProjectionMatrix();
     this.sun.target.position.copy(center);
+    this.markShadowsDirty();
   }
 
   // ---------------------------------------------------------------- camera
@@ -814,6 +1020,8 @@ export class RenderEngine {
     this.walls.cut = ids;
     if (!this.room || (same && !force)) return;
     applyCutaway(this.room, ids, this.settings.cutaway);
+    this.batcher.syncCutaway();
+    this.markShadowsDirty();
     this.trace(t('engine.reason.cutaway'), (pt) => pt.updateTransforms());
     this.dirty = true;
   }
@@ -897,6 +1105,8 @@ export class RenderEngine {
       }
     });
     if (moved) {
+      this.batcher.syncFurniture(id);
+      this.markShadowsDirty();
       this.dirty = true;
       this.trace('move', (pt) => pt.updateTransforms());
     }
@@ -1176,6 +1386,15 @@ export class RenderEngine {
     const hits = ray.intersectObjects(this.content.children, true);
     for (const h of hits) {
       if (h.point.y < -50) continue; // hidden cutaway wall parked at AWAY
+      const batched = this.batcher.resolveHit(h);
+      if (batched) {
+        if (batched.furnitureId) {
+          const clean = batched.furnitureId.replace(/#mattress$/, '');
+          const meta = this.furniture.get(clean) ?? this.furniture.get(batched.furnitureId);
+          return { kind: 'furniture', id: clean, name: meta?.name ?? clean };
+        }
+        if (batched.wallId) return { kind: 'wall', id: batched.wallId, name: t('engine.part.walls') };
+      }
       let wall: string | null = null;
       for (let p: THREE.Object3D | null = h.object; p; p = p.parent) {
         if (!p.visible || p.position.y < -50) {
@@ -1199,7 +1418,10 @@ export class RenderEngine {
   private cameraMoved() {
     this.dirty = true;
     const ceiling = this.updateCeiling();
-    if (ceiling) this.syncWindowPortals();
+    if (ceiling) {
+      this.syncWindowPortals();
+      this.markShadowsDirty();
+    }
     this.trace(t('engine.reason.camera'), (pt) => {
       if (ceiling) {
         pt.updateTransforms();
@@ -1244,6 +1466,7 @@ export class RenderEngine {
     if (changed('cutaway') && this.room) this.setCutWalls(this.walls.cut, true);
     if (changed('ceiling') && this.updateCeiling()) {
       this.syncWindowPortals();
+      this.markShadowsDirty();
       this.trace(t('engine.reason.ceiling'), (pt) => {
         pt.updateTransforms();
         pt.updateLights();
@@ -1263,6 +1486,7 @@ export class RenderEngine {
     if (changed('environment')) await this.loadEnvironment(s.environment);
     if (changed('ground')) {
       this.ground.position.y = s.ground ? -0.002 : AWAY;
+      this.markShadowsDirty();
       this.trace(t('engine.reason.ground'), (pt) => pt.updateTransforms());
     }
     // the sky depends only on the preset and the sun's direction (the sun itself is a light)
@@ -1282,6 +1506,10 @@ export class RenderEngine {
       if (changed('samples') && s.mode === 'photo') this.setStatus({ ...this.status, target: s.samples, stage: this.pathTracer.pause ? 'paused' : 'rendering' });
     }
     if (changed('mode')) {
+      if (this.floorMesh && this.settings.material.mode === 'enhanced') {
+        await this.upgradeFloor();
+        this.measureScene();
+      }
       if (s.mode === 'photo') await this.startPath();
       else this.setStatus({ stage: 'idle', samples: 0, target: 0, progress: null });
     }
@@ -1304,10 +1532,20 @@ export class RenderEngine {
     const s = this.settings;
     const realtime = s.mode === 'realtime';
     this.editorLights.visible = realtime;
-    this.renderer.shadowMap.type = realtime ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    this.sun.shadow.radius = realtime ? 1 : 4;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.sun.shadow.radius = realtime ? 1.5 : 4;
+    // Real-time mode uses 2048² shadow map for fast interactive frames; Enhanced preserves up to 4096²
+    const targetShadowSize = realtime
+      ? Math.min(this.device.limits.shadowMapSize, 2048)
+      : this.device.limits.shadowMapSize;
+    if (this.sun.shadow.mapSize.width !== targetShadowSize || this.sun.shadow.mapSize.height !== targetShadowSize) {
+      this.sun.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+      this.lastShadowSize = targetShadowSize;
+      this.markShadowsDirty();
+    }
     this.renderer.setPixelRatio(s.mode === 'enhanced' ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1.5));
     if (s.mode === 'enhanced' && this.aoEnabled && !this.pipeline) this.buildPipeline();
+    if (this.room) this.rebuildBatches();
   }
 
   private buildPipeline() {
@@ -1370,6 +1608,7 @@ export class RenderEngine {
       l.intensity = (4 * 9 * s.roomLightIntensity * THREE.MathUtils.clamp(l.userData.area / 12, 0.6, 2.2)) / panelArea;
     }
     this.syncWindowPortals();
+    this.markShadowsDirty();
 
     if (rebuildSky) {
       // a whole sky takes a moment to build: wait for sliders to settle
@@ -1427,6 +1666,8 @@ export class RenderEngine {
       this.enhanceAbort?.abort();
       const ctrl = new AbortController();
       this.enhanceAbort = ctrl;
+      // Restore original meshes before MaterialEnhancer walks the scene graph
+      this.batcher.dispose();
       const before = new Map<THREE.Mesh, THREE.BufferGeometry>();
       this.room.traverse((o) => (o as THREE.Mesh).isMesh && before.set(o as THREE.Mesh, (o as THREE.Mesh).geometry));
       const prevStage = this.status;
@@ -1445,6 +1686,7 @@ export class RenderEngine {
       } finally {
         if (this.enhanceAbort === ctrl) this.enhanceAbort = null;
       }
+      if (restart) this.rebuildBatches();
       this.measureScene();
       this.dirty = true;
       if (!restart) {
@@ -1524,15 +1766,18 @@ export class RenderEngine {
 
   /** original ↔ enhanced: swaps materials, no bake */
   private applyMaterialMode() {
+    this.batcher.dispose();
     const enhanced = this.settings.material.mode === 'enhanced';
     this.enhancer.apply(this.settings.material.mode);
-    if (this.floorMesh && this.floorOriginal && this.floorEnhanced) {
-      this.floorMesh.material = enhanced ? this.floorEnhanced : this.floorOriginal;
+    const origFloor = enhanced ? this.floorOriginal : this.ensureFloorOriginal();
+    if (this.floorMesh && this.floorEnhanced) {
+      this.floorMesh.material = enhanced ? this.floorEnhanced : (origFloor ?? this.floorRaw ?? this.floorMesh.material);
     }
     this.surfaces.apply(enhanced);
-    if (!enhanced && this.floorMesh && this.floorOriginal) {
-      this.floorMesh.material = this.floorOriginal;
+    if (!enhanced && this.floorMesh && origFloor) {
+      this.floorMesh.material = origFloor;
     }
+    this.rebuildBatches();
     this.measureScene();
     this.trace(t('engine.reason.materialSwitch'), (pt) => pt.updateMaterials());
     this.dirty = true;
@@ -1879,6 +2124,11 @@ export class RenderEngine {
     this.controls.update();
     const trackPerf = this.perf.isActive();
     const perfT0 = trackPerf ? performance.now() : 0;
+    if (trackPerf) {
+      this.passStack.length = 0;
+      this.framePasses = createEmptyPasses();
+      this.framePassUids.length = 0;
+    }
     let drew = false;
     if (this.settings.mode === 'photo') {
       const pt = this.pathTracer;
@@ -1902,19 +2152,27 @@ export class RenderEngine {
       const ri = (this.renderer.info as unknown as {
         render?: { drawCalls?: number; calls?: number; triangles?: number; points?: number; lines?: number };
       }).render;
-      const rawTris = ri?.triangles ?? 0;
+      const p = this.framePasses;
+      const passCalls = p.main.calls + p.shadow.calls + p.other.calls;
+      const passTris = p.main.triangles + p.shadow.triangles + p.other.triangles;
+      const calls = passCalls > 0 ? passCalls : (ri?.drawCalls ?? ri?.calls ?? 0);
+      const rawTris = passTris > 0 ? passTris : (ri?.triangles ?? 0);
       const triangles = this.settings.mode === 'photo' && rawTris <= 2 ? this.stats.triangles : rawTris;
-      const shadowUpdated = this.settings.mode !== 'photo' && this.renderer.shadowMap.enabled && this.sun.castShadow;
+      const shadowUpdated = p.shadow.count > 0;
       this.perf.recordFrame(
         cpuMs,
         {
-          calls: ri?.drawCalls ?? ri?.calls ?? 0,
+          calls,
           triangles,
           points: ri?.points ?? 0,
           lines: ri?.lines ?? 0,
+          passes: p,
         },
         shadowUpdated,
       );
+      if (this.framePassUids.length > 0) {
+        this.scheduleGpuTimestampRead(this.framePassUids);
+      }
     }
     this.countFrame(drew);
   }
@@ -1940,9 +2198,10 @@ export class RenderEngine {
       }
     } else this.slowSeconds = 0;
     const size = this.renderer.getDrawingBufferSize(_scratchSize);
-    // colour + depth, plus the AO pre-pass or the path tracer's float buffers
+    // colour + depth, plus the AO pre-pass or the path tracer's float buffers, plus active shadow map
     const perPixel = this.settings.mode === 'photo' ? 4 + 4 + 16 * 3 : this.settings.mode === 'enhanced' && this.aoEnabled ? 4 + 4 + 8 + 4 + 2 : 8;
-    this.stats.memory.buffers = (size.x * size.y * perPixel) / 2 ** 20;
+    const shadowPx = this.settings.mode === 'photo' ? 0 : this.sun.shadow.mapSize.width * this.sun.shadow.mapSize.height * 4;
+    this.stats.memory.buffers = (size.x * size.y * perPixel + shadowPx) / 2 ** 20;
     this.stats.ceiling = this.ceilingShown;
     this.onStats({ ...this.stats, memory: { ...this.stats.memory, pathTracer: this.pathScene ? this.stats.memory.pathTracer : 0 } });
   }
@@ -2259,6 +2518,7 @@ export class RenderEngine {
       hiddenGround = false;
     };
     const out: Record<K, Float32Array> = {} as never;
+    this.batcher.setSuspended(true);
     try {
       this.scene.background = null;
       this.camera.aspect = width / height;
@@ -2292,6 +2552,7 @@ export class RenderEngine {
       for (const m of made) m.dispose();
       this.dirty = true;
       this.presentDirty = true;
+      this.batcher.setSuspended(false);
     }
     const bottomUp = !(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
     return { ...out, bottomUp, legend };
@@ -2300,6 +2561,7 @@ export class RenderEngine {
   /** the rendered scene as GLB: walls as cut, the ceiling when shown, the materials in use */
   private async sceneGlb(): Promise<ArrayBuffer> {
     if (!this.room) throw new Error(t('engine.noScene'));
+    this.batcher.setSuspended(true);
     const roots: THREE.Object3D[] = [this.room];
     if (this.ceiling && this.ceilingShown) roots.push(this.ceiling);
     const hidden: THREE.Object3D[] = [];
@@ -2342,6 +2604,7 @@ export class RenderEngine {
       if (this.ceiling && ceilingY !== undefined) this.ceiling.position.y = ceilingY;
       for (const m of clones) m.dispose();
       for (const t of flat.values()) t.dispose();
+      this.batcher.setSuspended(false);
     }
   }
 
@@ -2369,6 +2632,7 @@ export class RenderEngine {
     clearTimeout(this.skyTimer);
     clearTimeout(this.enhanceTimer);
     this.enhanceAbort?.abort();
+    this.batcher.dispose();
     this.enhancer.dispose();
     this.surfaces.dispose();
     for (const t of this.loadedHdri.values()) t.dispose();
@@ -2399,6 +2663,11 @@ export class RenderEngine {
     this.gizmoBadgeActive?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as THREE.Material).dispose();
+    this.sun.shadow.map?.dispose();
+    for (const l of this.roomLights.children as THREE.PointLight[]) {
+      l.shadow.map?.dispose();
+    }
     this.renderer?.dispose();
+    purgeUnusedResources();
   }
 }

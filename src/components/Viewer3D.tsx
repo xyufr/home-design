@@ -9,7 +9,7 @@ import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { BackgroundImage, FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
 import { sceneBounds, wallAngle } from '../lib/geometry';
-import { loadModel, measure } from '../lib/models';
+import { loadModel, measure, releaseModel, retainModel } from '../lib/models';
 import { wallSegments } from './wallSegments';
 import { Opening3D } from './Opening3D';
 import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
@@ -22,6 +22,7 @@ import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type Bed
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { mergeBoxes, unitBox, unitCylinder, unitPlane } from '../lib/sharedGeometries';
 import { registerPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
+import { initKtx2Support } from '../lib/ktx2';
 import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
@@ -307,6 +308,7 @@ function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles |
   useEffect(() => {
     target.current = { camera, scene };
     setLiveView(scene, camera);
+    initKtx2Support(gl);
     const unregisterPerf = registerPerfTarget({ kind: 'webgl', gl, scene, invalidate });
     return () => {
       setLiveView(null);
@@ -770,11 +772,14 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && remote)) ? item.modelUrl : null;
   useEffect(() => {
     let cancelled = false;
+    let retained = false;
     setModel(null);
     if (!url) return;
     loadModel(url)
       .then((g) => {
         if (cancelled) return;
+        retainModel(url);
+        retained = true;
         setModel(g);
         const m = measure(g);
         useRuntime.getState().setMeshSize(item.id, m);
@@ -786,6 +791,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       .catch((err: Error) => !cancelled && useRuntime.getState().setModelError(item.id, err.message));
     return () => {
       cancelled = true;
+      if (retained) releaseModel(url);
     };
   }, [url, item.id, gl, invalidate]);
 

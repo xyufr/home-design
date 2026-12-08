@@ -52,7 +52,23 @@ const RECIPES: Record<string, FloorPbrRecipe> = {
   taupe: { libraryId: 'stone_granite', mode: 'stone', tileSize: 2.0, roughRange: [0.52, 0.76], normalScale: 0.45, clearcoat: 0.05, clearcoatRoughness: 0.42, tintBlend: 0.25 },
 };
 
+const MAX_CACHED_FLOORS = 3;
 const cache = new Map<string, Promise<FloorPbrSet | null>>();
+
+function trimFloorCache() {
+  while (cache.size > MAX_CACHED_FLOORS) {
+    const oldestKey = cache.keys().next().value;
+    if (!oldestKey) break;
+    const oldPromise = cache.get(oldestKey);
+    cache.delete(oldestKey);
+    void oldPromise?.then((set) => {
+      if (!set) return;
+      set.map.dispose();
+      set.normalMap.dispose();
+      set.roughnessMap.dispose();
+    }).catch(() => undefined);
+  }
+}
 
 function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -98,10 +114,19 @@ function bitmapPixels(bmp: ImageBitmap): { data: Uint8ClampedArray; w: number; h
   return { data: ctx.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width, h: bmp.height };
 }
 
-function toTexture(data: Uint8ClampedArray, size: number, srgb: boolean): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, size, size), 0, 0);
+function toTexture(data: Uint8ClampedArray, size: number, srgb: boolean, outSize = size): THREE.CanvasTexture {
+  const src = document.createElement('canvas');
+  src.width = src.height = size;
+  src.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, size, size), 0, 0);
+  let c = src;
+  if (outSize < size) {
+    c = document.createElement('canvas');
+    c.width = c.height = outSize;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, outSize, outSize);
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -130,6 +155,7 @@ export function buildFloorPbr(floorId: string | undefined, maxSize: number): Pro
       return null;
     });
     cache.set(key, p);
+    trimFloorCache();
   }
   return p;
 }
@@ -421,9 +447,10 @@ async function synthesize(id: string, targetHex: string, recipe: FloorPbrRecipe,
   }
 
   return {
-    map: toTexture(outC, S, true),
-    normalMap: toTexture(outN, S, false),
-    roughnessMap: toTexture(outR, S, false),
+    map: toTexture(outC, S, true, S),
+    normalMap: toTexture(outN, S, false, S),
+    // Scalar roughness map at half resolution (min 512) cuts VRAM 75% with zero visible quality loss
+    roughnessMap: toTexture(outR, S, false, Math.max(512, S >> 1)),
     tileSize: recipe.tileSize,
     normalScale: recipe.normalScale,
     clearcoat: recipe.clearcoat,

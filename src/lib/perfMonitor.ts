@@ -26,6 +26,56 @@ export type PerfCategory =
   | 'floor'
   | 'helpers';
 
+export type PerfPassKind = 'main' | 'shadow' | 'other';
+
+export interface PassStats {
+  /** Number of render passes of this kind executed in the frame */
+  count: number;
+  /** Draw calls attributed exclusively to this pass kind */
+  calls: number;
+  /** Triangles attributed exclusively to this pass kind */
+  triangles: number;
+  /** GPU duration (ms) if timestamp query is available, else null */
+  gpuMs: number | null;
+}
+
+export interface PassBreakdown {
+  main: PassStats;
+  shadow: PassStats;
+  other: PassStats;
+}
+
+export interface MemTrend {
+  /** Rolling JS heap samples (MB), oldest → newest */
+  heapMB: number[];
+  /** Rolling GPU memory estimate samples (MB), oldest → newest */
+  gpuMB: number[];
+  /** Linear trend slope in MB/min (null until enough samples) */
+  heapSlopeMBMin: number | null;
+  gpuSlopeMBMin: number | null;
+}
+
+export function emptyPassStats(): PassStats {
+  return { count: 0, calls: 0, triangles: 0, gpuMs: null };
+}
+
+export function createEmptyPasses(): PassBreakdown {
+  return {
+    main: emptyPassStats(),
+    shadow: emptyPassStats(),
+    other: emptyPassStats(),
+  };
+}
+
+export function createEmptyMemTrend(): MemTrend {
+  return {
+    heapMB: [],
+    gpuMB: [],
+    heapSlopeMBMin: null,
+    gpuSlopeMBMin: null,
+  };
+}
+
 export interface PerfSnapshot {
   /** Smoothed FPS while rendering frames; 0 when idle in demand mode */
   fps: number;
@@ -53,12 +103,18 @@ export interface PerfSnapshot {
   heapTotalMB: number | null;
   /** Heap allocation rate (MB/s), null outside Chromium */
   heapDeltaMBs: number | null;
-  /** WebGL render stats from the last rendered frame */
+  /** Estimated GPU memory usage (MB), null if unavailable */
+  gpuMemMB: number | null;
+  /** Memory history & trend (JS Heap + GPU MB) */
+  memTrend: MemTrend;
+  /** WebGL/WebGPU render stats from the last rendered frame */
   drawCalls: number;
   triangles: number;
   points: number;
   lines: number;
-  /** WebGL memory stats */
+  /** Per-pass breakdown (main / shadow / other) */
+  passes: PassBreakdown;
+  /** WebGL/WebGPU memory stats */
   geometries: number;
   textures: number;
   programs: number;
@@ -104,10 +160,13 @@ export function createEmptySnapshot(): PerfSnapshot {
     heapUsedMB: null,
     heapTotalMB: null,
     heapDeltaMBs: null,
+    gpuMemMB: null,
+    memTrend: createEmptyMemTrend(),
     drawCalls: 0,
     triangles: 0,
     points: 0,
     lines: 0,
+    passes: createEmptyPasses(),
     geometries: 0,
     textures: 0,
     programs: 0,
@@ -330,6 +389,98 @@ interface WindowSample {
 const PEAK_WINDOW_MS = 3000;
 const IDLE_THRESHOLD_MS = 420;
 const SCENE_SCAN_INTERVAL_MS = 500;
+const MEM_TREND_INTERVAL_MS = 1000;
+const MEM_TREND_MAX_SAMPLES = 40;
+
+function computeSlopeMBPerMin(samples: WindowSample[]): number | null {
+  if (samples.length < 4) return null;
+  const n = samples.length;
+  const t0 = samples[0].t;
+  let sumX = 0;
+  let sumY = 0;
+  let sumXY = 0;
+  let sumXX = 0;
+  for (let i = 0; i < n; i++) {
+    const x = (samples[i].t - t0) / 60000; // minutes
+    const y = samples[i].v;
+    sumX += x;
+    sumY += y;
+    sumXY += x * y;
+    sumXX += x * x;
+  }
+  const denom = n * sumXX - sumX * sumX;
+  if (denom < 1e-9) return null;
+  return (n * sumXY - sumX * sumY) / denom;
+}
+
+class MemTrendTracker {
+  private lastSampleAt = -Infinity;
+  private heapSamples: WindowSample[] = [];
+  private gpuSamples: WindowSample[] = [];
+
+  record(now: number, heapMB: number | null, gpuMB: number | null): MemTrend {
+    if (now - this.lastSampleAt >= MEM_TREND_INTERVAL_MS) {
+      this.lastSampleAt = now;
+      if (heapMB !== null && Number.isFinite(heapMB)) {
+        this.heapSamples.push({ t: now, v: heapMB });
+        if (this.heapSamples.length > MEM_TREND_MAX_SAMPLES) this.heapSamples.shift();
+      }
+      if (gpuMB !== null && Number.isFinite(gpuMB)) {
+        this.gpuSamples.push({ t: now, v: gpuMB });
+        if (this.gpuSamples.length > MEM_TREND_MAX_SAMPLES) this.gpuSamples.shift();
+      }
+    }
+    return {
+      heapMB: this.heapSamples.map((s) => s.v),
+      gpuMB: this.gpuSamples.map((s) => s.v),
+      heapSlopeMBMin: computeSlopeMBPerMin(this.heapSamples),
+      gpuSlopeMBMin: computeSlopeMBPerMin(this.gpuSamples),
+    };
+  }
+}
+
+/** Rough GPU VRAM estimate (MB) for a WebGL scene (geometries + unique texture sources + shadow map). */
+export function estimateWebGLMemoryMB(scene: THREE.Object3D, shadowSize: number, bufferW: number, bufferH: number): number {
+  const geos = new Set<THREE.BufferGeometry>();
+  const sources = new Set<object>();
+  let bytes = 0;
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry && !geos.has(mesh.geometry)) {
+      geos.add(mesh.geometry);
+      for (const a of Object.values(mesh.geometry.attributes)) {
+        const attr = a as THREE.BufferAttribute;
+        if (attr.array) bytes += attr.array.byteLength;
+      }
+      if (mesh.geometry.index?.array) bytes += mesh.geometry.index.array.byteLength;
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const m of mats) {
+      for (const v of Object.values(m)) {
+        const t = v as THREE.Texture | null;
+        if (!t || !t.isTexture) continue;
+        const srcKey = (t.source as object | undefined) ?? t;
+        if (sources.has(srcKey)) continue;
+        sources.add(srcKey);
+        if ((t as THREE.CompressedTexture).isCompressedTexture && Array.isArray(t.mipmaps) && t.mipmaps.length > 0) {
+          for (const mip of t.mipmaps) {
+            if ((mip as { data?: ArrayBufferView }).data) bytes += (mip as { data: ArrayBufferView }).data.byteLength;
+          }
+        } else {
+          const img = t.image as { width?: number; height?: number } | null;
+          if (img?.width && img.height) {
+            const bpp = t.type === THREE.FloatType ? 16 : t.type === THREE.HalfFloatType ? 8 : 4;
+            bytes += img.width * img.height * bpp * (t.generateMipmaps ? 4 / 3 : 1);
+          }
+        }
+      }
+    }
+  });
+  // Shadow map (4 bytes depth) + main framebuffer (color + depth = 8 bytes/px)
+  bytes += shadowSize * shadowSize * 4 + bufferW * bufferH * 8;
+  return bytes / (1024 * 1024);
+}
 
 function recordPeak(samples: WindowSample[], now: number, value: number): number {
   samples.push({ t: now, v: value });
@@ -375,6 +526,7 @@ export interface FramePerfRenderInfo {
   triangles: number;
   points: number;
   lines: number;
+  passes?: PassBreakdown;
 }
 
 export interface FramePerfSampleInput {
@@ -387,6 +539,7 @@ export interface FramePerfSampleInput {
   programs: number;
   shadowSize: number;
   gpuMs?: number | null;
+  gpuMemMB?: number | null;
 }
 
 /**
@@ -402,8 +555,10 @@ export class FramePerfTracker {
   private cpuSamples: WindowSample[] = [];
   private gpuSamples: WindowSample[] = [];
   private heap = new HeapSampler();
+  private memTrend = new MemTrendTracker();
   private lastSceneScanAt = -Infinity;
   private lastRenderInfo: FramePerfRenderInfo = { calls: 0, triangles: 0, points: 0, lines: 0 };
+  private lastPasses: PassBreakdown = createEmptyPasses();
   private shadowUpdates = 0;
   private shadowUpdatedLastFrame = false;
   private cachedScene = {
@@ -421,6 +576,20 @@ export class FramePerfTracker {
 
   isActive(): boolean {
     return this.active;
+  }
+
+  /** Updates smoothed GPU timing asynchronously when WebGPU timestamp queries resolve. */
+  recordGpuTime(totalMs: number, passGpu?: Partial<Record<PerfPassKind, number | null>>) {
+    if (!Number.isFinite(totalMs) || totalMs < 0) return;
+    const now = performance.now();
+    this.gpuEma = this.gpuEma === null ? totalMs : this.gpuEma * 0.8 + totalMs * 0.2;
+    recordPeak(this.gpuSamples, now, totalMs);
+    if (passGpu) {
+      for (const k of ['main', 'shadow', 'other'] as const) {
+        const v = passGpu[k];
+        if (v !== undefined) this.lastPasses[k].gpuMs = v;
+      }
+    }
   }
 
   recordFrame(cpuMs: number, info: FramePerfRenderInfo, shadowUpdated = false, gpuMs: number | null = null) {
@@ -441,6 +610,19 @@ export class FramePerfTracker {
     if (shadowUpdated) this.shadowUpdates++;
     this.shadowUpdatedLastFrame = shadowUpdated;
     this.lastRenderInfo = info;
+    if (info.passes) {
+      this.lastPasses = {
+        main: { ...info.passes.main, gpuMs: info.passes.main.gpuMs ?? this.lastPasses.main.gpuMs },
+        shadow: { ...info.passes.shadow, gpuMs: info.passes.shadow.gpuMs ?? (info.passes.shadow.count > 0 ? this.lastPasses.shadow.gpuMs : 0) },
+        other: { ...info.passes.other, gpuMs: info.passes.other.gpuMs ?? (info.passes.other.count > 0 ? this.lastPasses.other.gpuMs : 0) },
+      };
+    } else {
+      this.lastPasses = {
+        main: { count: 1, calls: info.calls, triangles: info.triangles, gpuMs: this.lastPasses.main.gpuMs },
+        shadow: { count: shadowUpdated ? 1 : 0, calls: 0, triangles: 0, gpuMs: null },
+        other: emptyPassStats(),
+      };
+    }
   }
 
   sample(input: FramePerfSampleInput): PerfSnapshot {
@@ -459,6 +641,8 @@ export class FramePerfTracker {
     }
 
     const { heapUsedMB, heapTotalMB, heapDeltaMBs } = this.heap.sample(now);
+    const gpuMemMB = input.gpuMemMB ?? null;
+    const memTrend = this.memTrend.record(now, heapUsedMB, gpuMemMB);
 
     if (now - this.lastSceneScanAt >= SCENE_SCAN_INTERVAL_MS) {
       this.lastSceneScanAt = now;
@@ -482,10 +666,17 @@ export class FramePerfTracker {
       heapUsedMB,
       heapTotalMB,
       heapDeltaMBs,
+      gpuMemMB,
+      memTrend,
       drawCalls: this.lastRenderInfo.calls,
       triangles: this.lastRenderInfo.triangles,
       points: this.lastRenderInfo.points,
       lines: this.lastRenderInfo.lines,
+      passes: {
+        main: { ...this.lastPasses.main },
+        shadow: { ...this.lastPasses.shadow },
+        other: { ...this.lastPasses.other },
+      },
       geometries: input.geometries,
       textures: input.textures,
       programs: input.programs,
@@ -525,6 +716,9 @@ export class PerfCollector {
   private heapDeltaEma: number | null = null;
   private lastSceneScanAt = -Infinity;
   private lastRenderInfo = { calls: 0, triangles: 0, points: 0, lines: 0 };
+  private lastPasses: PassBreakdown = createEmptyPasses();
+  private memTrend = new MemTrendTracker();
+  private cachedGpuMemMB: number | null = null;
   private cachedScene = {
     visibleMeshes: 0,
     visibleInstances: 0,
@@ -568,12 +762,33 @@ export class PerfCollector {
         this.endGpuQuery(now);
         this.cpuEma = this.cpuEma > 0 ? this.cpuEma * 0.8 + cpuMs * 0.2 : cpuMs;
         recordPeak(this.cpuSamples, now, cpuMs);
+        const totalCalls = renderer.info.render.calls;
+        const totalTris = renderer.info.render.triangles;
         this.lastRenderInfo = {
-          calls: renderer.info.render.calls,
-          triangles: renderer.info.render.triangles,
+          calls: totalCalls,
+          triangles: totalTris,
           points: renderer.info.render.points,
           lines: renderer.info.render.lines,
         };
+        // WebGLRenderer counts shadow pass + main pass together in info.render when shadowMap updates
+        if (shadowWasDirty) {
+          const shadowCalls = Math.max(0, totalCalls - this.cachedScene.visibleMeshes);
+          const mainCalls = Math.max(0, totalCalls - shadowCalls);
+          const visTris = Object.values(this.cachedScene.trisByType).reduce((a, b) => a + b, 0);
+          const shadowTris = Math.max(0, totalTris - visTris);
+          const mainTris = Math.max(0, totalTris - shadowTris);
+          this.lastPasses = {
+            main: { count: 1, calls: mainCalls, triangles: mainTris, gpuMs: null },
+            shadow: { count: 1, calls: shadowCalls, triangles: shadowTris, gpuMs: null },
+            other: emptyPassStats(),
+          };
+        } else {
+          this.lastPasses = {
+            main: { count: 1, calls: totalCalls, triangles: totalTris, gpuMs: this.gpuEma },
+            shadow: { count: 0, calls: 0, triangles: 0, gpuMs: 0 },
+            other: emptyPassStats(),
+          };
+        }
       }
     }) as THREE.WebGLRenderer['render'];
   }
@@ -661,13 +876,15 @@ export class PerfCollector {
       }
     }
 
-    // Scene breakdown (throttled to ~2 Hz)
+    const dom = this.renderer.domElement;
+    // Scene breakdown & GPU memory estimate (throttled to ~2 Hz)
     if (now - this.lastSceneScanAt >= SCENE_SCAN_INTERVAL_MS) {
       this.lastSceneScanAt = now;
       this.cachedScene = measureVisibleScene(this.scene);
+      this.cachedGpuMemMB = estimateWebGLMemoryMB(this.scene, shadowTelemetry.size, dom.width, dom.height);
     }
 
-    const dom = this.renderer.domElement;
+    const memTrend = this.memTrend.record(now, heapUsedMB, this.cachedGpuMemMB);
     const models = getModelStats();
 
     return {
@@ -685,10 +902,17 @@ export class PerfCollector {
       heapUsedMB,
       heapTotalMB,
       heapDeltaMBs: this.heapDeltaEma,
+      gpuMemMB: this.cachedGpuMemMB,
+      memTrend,
       drawCalls: this.lastRenderInfo.calls,
       triangles: this.lastRenderInfo.triangles,
       points: this.lastRenderInfo.points,
       lines: this.lastRenderInfo.lines,
+      passes: {
+        main: { ...this.lastPasses.main },
+        shadow: { ...this.lastPasses.shadow },
+        other: { ...this.lastPasses.other },
+      },
       geometries: this.renderer.info.memory.geometries,
       textures: this.renderer.info.memory.textures,
       programs: this.renderer.info.programs?.length ?? 0,

@@ -10,6 +10,7 @@ import { projectOnSegment, wallLength } from '../lib/geometry';
 import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { basicMaterial, glassMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { mergeBoxes, unitBox, type BoxPart } from '../lib/sharedGeometries';
+import { qmm, useCachedGeometry } from '../lib/resourceCache';
 
 /*
  * Doors and windows in 3D, drawn in the wall's local frame: x along the wall
@@ -41,9 +42,9 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
   const gh = h - rail - Math.min(0.25, h * 0.12);
   const gy = Math.min(0.25, h * 0.12) + gh / 2;
 
-  // Merge frame stiles/rails (+ French mullions) into 1 draw call for glazed / french leaves
-  const glazedFrameGeo = useMemo(() => {
-    if (kind !== 'glazed' && kind !== 'french') return null;
+  // Merge frame stiles/rails (+ French mullions) into 1 cached draw call for glazed / french leaves
+  const glazedKey = kind === 'glazed' || kind === 'french' ? `leaf-frame|${kind}|${qmm(w)}|${qmm(h)}` : null;
+  const glazedFrameGeo = useCachedGeometry(glazedKey, () => {
     const parts: BoxPart[] = [
       { p: [stile / 2, h / 2, 0], s: [stile, h, LEAF_T] },
       { p: [w - stile / 2, h / 2, 0], s: [stile, h, LEAF_T] },
@@ -59,8 +60,7 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
       }
     }
     return mergeBoxes(parts);
-  }, [kind, w, h, stile, rail, gw, gh, gy]);
-  useEffect(() => () => glazedFrameGeo?.dispose(), [glazedFrameGeo]);
+  });
 
   const handle = (
     <mesh position={[w - 0.07, 1.0, 0]} scale={[0.03, 0.12, LEAF_T + 0.05]} geometry={unitBox()} material={stdMaterial(COLORS.handle, 0.35, 0.6)} />
@@ -93,6 +93,40 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
   );
 }
 
+function SlidingDoorBody({ inner, h, t, color }: { inner: number; h: number; t: number; color: string }) {
+  // two glass panels on parallel tracks; one slid part-way open — merged into 2 cached geometries (frame + glass)
+  const pw = inner / 2 + 0.04;
+  const z = t / 6;
+  const x2 = inner - pw - inner * 0.3;
+  const frameGeo = useCachedGeometry(`door-slide-frame|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () => {
+    const parts: BoxPart[] = [];
+    for (const [x0, zz] of [
+      [0, -z],
+      [x2, z],
+    ] as const) {
+      parts.push(
+        { p: [x0 + 0.025, h / 2, zz], s: [0.05, h, 0.05] },
+        { p: [x0 + pw - 0.025, h / 2, zz], s: [0.05, h, 0.05] },
+        { p: [x0 + pw / 2, h - 0.04, zz], s: [pw - 0.1, 0.08, 0.05] },
+        { p: [x0 + pw / 2, 0.05, zz], s: [pw - 0.1, 0.1, 0.05] },
+      );
+    }
+    return mergeBoxes(parts);
+  });
+  const glassGeo = useCachedGeometry(`door-slide-glass|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () =>
+    mergeBoxes([
+      { p: [pw / 2, h / 2, -z], s: [pw - 0.1, h - 0.18, 0.01] },
+      { p: [x2 + pw / 2, h / 2, z], s: [pw - 0.1, h - 0.18, 0.01] },
+    ]),
+  );
+  return (
+    <group position={[-inner / 2, 0, 0]}>
+      {frameGeo && <mesh geometry={frameGeo} castShadow material={stdMaterial(color, 0.6)} />}
+      {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.35)} />}
+    </group>
+  );
+}
+
 function DoorBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   const style = openingStyle(o);
   const s = o.swing ?? 1;
@@ -101,26 +135,7 @@ function DoorBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   const inner = w - 2 * CASING * 0.5;
   const leafKind = style === 'glazed' ? 'glazed' : style === 'french' ? 'french' : style === 'double' ? 'panel' : 'solid';
   if (style === 'sliding') {
-    // two glass panels on parallel tracks; one slid part-way open
-    const pw = inner / 2 + 0.04;
-    const z = t / 6;
-    const panel = (x0: number, zz: number) => (
-      <group position={[x0, 0, zz]}>
-        <Bar x0={0} w={0.05} yc={h / 2} h={h} d={0.05} color={color} />
-        <Bar x0={pw - 0.05} w={0.05} yc={h / 2} h={h} d={0.05} color={color} />
-        <Bar x0={0.05} w={pw - 0.1} yc={h - 0.04} h={0.08} d={0.05} color={color} />
-        <Bar x0={0.05} w={pw - 0.1} yc={0.05} h={0.1} d={0.05} color={color} />
-        <group position={[pw / 2, h / 2, 0]}>
-          <Glass w={pw - 0.1} h={h - 0.18} />
-        </group>
-      </group>
-    );
-    return (
-      <group position={[-inner / 2, 0, 0]}>
-        {panel(0, -z)}
-        {panel(inner - pw - inner * 0.3, z)}
-      </group>
-    );
+    return <SlidingDoorBody inner={inner} h={h} t={t} color={color} />;
   }
   if (style === 'bifold') {
     // each half: two panels folded in a V beside its jamb
@@ -167,7 +182,7 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   const bar = 0.05;
   const sashDepth = Math.min(0.06, t * 0.5);
   const single = style === 'sash';
-  const sashGeo = useMemo(() => {
+  const sashGeo = useCachedGeometry(`win-sash|${single ? 1 : 0}|${qmm(w)}|${qmm(h)}|${qmm(sashDepth)}`, () => {
     const parts: BoxPart[] = [];
     const addSash = (sw: number, sh: number, cx: number) => {
       parts.push(
@@ -183,36 +198,32 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
       addSash(w / 2, h, w / 4);
     }
     return mergeBoxes(parts);
-  }, [w, h, sashDepth, single]);
-  useEffect(() => () => sashGeo.dispose(), [sashGeo]);
+  });
+  const glassGeo = useCachedGeometry(`win-glass|${single ? 1 : 0}|${qmm(w)}|${qmm(h)}`, () =>
+    single
+      ? mergeBoxes([{ p: [0, 0, 0], s: [w - 2 * bar, h - 2 * bar, 0.01] }])
+      : mergeBoxes([
+          { p: [-w / 4, 0, 0], s: [w / 2 - 2 * bar, h - 2 * bar, 0.01] },
+          { p: [w / 4, 0, 0], s: [w / 2 - 2 * bar, h - 2 * bar, 0.01] },
+        ]),
+  );
   return (
     <group position={[0, o.sill + o.height / 2, 0]}>
-      <mesh geometry={sashGeo} castShadow material={stdMaterial(color, 0.6)} />
-      {single ? (
-        <Glass w={w - 2 * bar} h={h - 2 * bar} />
-      ) : (
-        <>
-          <group position={[-w / 4, 0, 0]}>
-            <Glass w={w / 2 - 2 * bar} h={h - 2 * bar} />
-          </group>
-          <group position={[w / 4, 0, 0]}>
-            <Glass w={w / 2 - 2 * bar} h={h - 2 * bar} />
-          </group>
-        </>
-      )}
+      {sashGeo && <mesh geometry={sashGeo} castShadow material={stdMaterial(color, 0.6)} />}
+      {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.35)} />}
       {/* sill board, proud of both wall faces */}
       <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow material={stdMaterial(COLORS.frame, 0.6)} />
     </group>
   );
 }
 
-/** casing round the opening, merged into a single draw call through the full wall thickness */
+/** casing round the opening, merged into a single cached draw call through the full wall thickness */
 function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
   const d = t + 0.02;
   const top = o.sill + o.height;
   const bottom = o.type === 'window' ? o.sill : 0;
   const ch = top - bottom;
-  const geo = useMemo(() => {
+  const geo = useCachedGeometry(`casing|${o.type}|${qmm(o.width)}|${qmm(bottom)}|${qmm(top)}|${qmm(d)}`, () => {
     const parts: BoxPart[] = [
       { p: [-o.width / 2 + CASING / 2, bottom + ch / 2, 0], s: [CASING, ch, d] },
       { p: [o.width / 2 - CASING / 2, bottom + ch / 2, 0], s: [CASING, ch, d] },
@@ -220,9 +231,8 @@ function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
     ];
     if (o.type === 'window') parts.push({ p: [0, bottom + CASING / 2, 0], s: [o.width, CASING, d] });
     return mergeBoxes(parts);
-  }, [o.width, o.type, bottom, top, ch, d]);
-  useEffect(() => () => geo.dispose(), [geo]);
-  return <mesh geometry={geo} material={stdMaterial(color, 0.6)} />;
+  });
+  return geo ? <mesh geometry={geo} material={stdMaterial(color, 0.6)} /> : null;
 }
 
 const _openingDragHit = new THREE.Vector3();

@@ -9,6 +9,7 @@ import { mirrorTexture } from '../lib/mirrorTexture';
 import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTextures';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
+import { qmm, useCachedGeometry } from '../lib/resourceCache';
 import type { ApplianceKind } from '../lib/appliances';
 import { NO_EXPORT } from '../lib/exportGlb';
 import type { Dimensions } from '../types/scene';
@@ -17,6 +18,44 @@ const noRaycast = () => null;
 
 function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c: string; rough?: number; metal?: number }) {
   return <mesh position={p} scale={s} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(c, rough, metal)} />;
+}
+
+/** Static same-material boxes merged into 1 shared, ref-counted BufferGeometry (1 draw call). */
+function MergedBoxes({
+  cacheKey,
+  parts,
+  material,
+  castShadow = true,
+  receiveShadow = true,
+}: {
+  cacheKey: string;
+  parts: readonly BoxPart[];
+  material: THREE.Material;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}) {
+  const geo = useCachedGeometry(cacheKey, () => mergeBoxes(parts));
+  return geo ? <mesh geometry={geo} castShadow={castShadow} receiveShadow={receiveShadow} material={material} /> : null;
+}
+
+/** Static same-material cylinders merged into 1 shared, ref-counted BufferGeometry. */
+function MergedCylinders({
+  cacheKey,
+  parts,
+  segments = 16,
+  material,
+  castShadow = false,
+  receiveShadow = false,
+}: {
+  cacheKey: string;
+  parts: readonly TransformedPart[];
+  segments?: number;
+  material: THREE.Material;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}) {
+  const geo = useCachedGeometry(cacheKey, () => mergeTemplateParts(unitCylinder(segments), parts));
+  return geo ? <mesh geometry={geo} castShadow={castShadow} receiveShadow={receiveShadow} material={material} /> : null;
 }
 
 /** flat dark panel on the front face */
@@ -65,24 +104,31 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
     case 'fridge': {
       const split = h * 0.62;
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const handles: BoxPart[] = [
+        { p: [w / 2 - 0.06, split + 0.25, d / 2 + 0.025], s: [0.025, 0.35, 0.03] },
+        { p: [w / 2 - 0.06, split - 0.22, d / 2 + 0.025], s: [0.025, 0.3, 0.03] },
+      ];
       return (
         <group>
           <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} />
           <Panel s={[w, 0.006]} p={[0, split]} front={front} c={SEAM} />
-          <Handle s={[0.025, 0.35, 0.03]} p={[w / 2 - 0.06, split + 0.25]} d={d} />
-          <Handle s={[0.025, 0.3, 0.03]} p={[w / 2 - 0.06, split - 0.22]} d={d} />
+          <MergedBoxes cacheKey={`frdg-hdl|${dimKey}`} parts={handles} material={stdMaterial(HANDLE, 0.3, 0.6)} />
         </group>
       );
     }
-    case 'fridgeSxs':
+    case 'fridgeSxs': {
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const handles: BoxPart[] = [-1, 1].map((s) => ({ p: [s * 0.05, h * 0.55, d / 2 + 0.0275], s: [0.025, h * 0.55, 0.035] }));
       return (
         <group>
           <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.3} metal={0.5} />
           <Panel s={[0.006, h - 0.04]} p={[0, h / 2]} front={front} c={SEAM} />
-          {[-1, 1].map((s) => <Handle key={s} s={[0.025, h * 0.55, 0.035]} p={[s * 0.05, h * 0.55]} d={d} />)}
+          <MergedBoxes cacheKey={`fsxs-hdl|${dimKey}`} parts={handles} material={stdMaterial(HANDLE, 0.3, 0.6)} />
           <Panel s={[0.12, 0.2]} p={[-w * 0.22, h * 0.7]} front={front} c="#3b4148" />
         </group>
       );
+    }
     case 'washer':
     case 'dryer':
       return (
@@ -107,7 +153,13 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
           <Panel s={[w, 0.1]} p={[0, 0.05]} front={front} c="#cfd1d3" />
         </group>
       );
-    case 'oven':
+    case 'oven': {
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const knobs = [-0.3, -0.1, 0.1, 0.3].map((x): TransformedPart => ({
+        p: [x * w, h - 0.07, front + 0.01],
+        s: [0.018, 0.02, 0.018],
+        rot: [Math.PI / 2, 0, 0],
+      }));
       return (
         <group>
           <Box s={[w, h - 0.02, d]} p={[0, (h - 0.02) / 2, 0]} c={color} rough={0.3} metal={0.5} />
@@ -115,13 +167,10 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
           <Hob w={w} d={d} y={h} />
           <Panel s={[w * 0.8, h * 0.45]} p={[0, h * 0.4]} front={front} />
           <Handle s={[w * 0.7, 0.02, 0.03]} p={[0, h * 0.7]} d={d} />
-          {[-0.3, -0.1, 0.1, 0.3].map((x) => (
-            <mesh key={x} position={[x * w, h - 0.07, front + 0.01]} rotation-x={Math.PI / 2} material={stdMaterial(BLACK, 0.5)}>
-              <cylinderGeometry args={[0.018, 0.018, 0.02, 20]} />
-            </mesh>
-          ))}
+          <MergedCylinders cacheKey={`oven-knobs|${dimKey}`} parts={knobs} segments={16} material={stdMaterial(BLACK, 0.5)} />
         </group>
       );
+    }
     case 'cooktop':
       return (
         <group>
@@ -201,7 +250,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
     case 'wallCabinet': {
       // hollow carcass with two shelves, seen through frosted glass doors in
-      // aluminium frames; handles meet at the seam of each pair of doors
+      // aluminium frames; handles meet at the seam of each pair of doors — merged by material (19 → 4 draw calls)
       const t = 0.016; // board
       const fd = 0.02; // door thickness
       const cd = d - fd;
@@ -212,33 +261,46 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const dw = colW - 0.004;
       const f = Math.min(0.035, dw * 0.12); // frame width
       const z = d / 2 - fd / 2;
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${n}`;
+      const carcassParts: BoxPart[] = [
+        { p: [0, h / 2, cz - cd / 2 + t / 2], s: [w, h, t] },
+        { p: [-(w / 2 - t / 2), h / 2, cz], s: [t, h, cd] },
+        { p: [w / 2 - t / 2, h / 2, cz], s: [t, h, cd] },
+        ...[t / 2, h - t / 2, h / 3, (2 * h) / 3].map((y): BoxPart => ({ p: [0, y, cz + t / 2], s: [w - 2 * t, t, cd - t] })),
+      ];
+      const frameParts: BoxPart[] = [];
+      const glassParts: BoxPart[] = [];
+      const handleParts: BoxPart[] = [];
+      for (let i = 0; i < n; i++) {
+        const x = -w / 2 + colW * (i + 0.5);
+        const hx = x + handleSide(i, n) * (dw / 2 - Math.max(0.03, f + 0.01));
+        frameParts.push(
+          { p: [x, h - f / 2, z], s: [dw, f, fd] },
+          { p: [x, f / 2, z], s: [dw, f, fd] },
+          { p: [x - dw / 2 + f / 2, h / 2, z], s: [f, h - 2 * f, fd] },
+          { p: [x + dw / 2 - f / 2, h / 2, z], s: [f, h - 2 * f, fd] },
+        );
+        glassParts.push({ p: [x, h / 2, z], s: [dw - 2 * f, h - 2 * f, 0.005] });
+        handleParts.push({ p: [hx, h / 2, d / 2 + 0.012], s: [0.012, Math.min(0.09, h * 0.2), 0.02] });
+      }
       return (
         <group>
-          <Box s={[w, h, t]} p={[0, h / 2, cz - cd / 2 + t / 2]} c={carcass} rough={0.8} />
-          {[-1, 1].map((sx) => <Box key={sx} s={[t, h, cd]} p={[sx * (w / 2 - t / 2), h / 2, cz]} c={carcass} rough={0.8} />)}
-          {[t / 2, h - t / 2, h / 3, (2 * h) / 3].map((y) => <Box key={y} s={[w - 2 * t, t, cd - t]} p={[0, y, cz + t / 2]} c={carcass} rough={0.8} />)}
-          {Array.from({ length: n }, (_, i) => {
-            const x = -w / 2 + colW * (i + 0.5);
-            const hx = x + handleSide(i, n) * (dw / 2 - Math.max(0.03, f + 0.01));
-            return (
-              <group key={i}>
-                <Box s={[dw, f, fd]} p={[x, h - f / 2, z]} c={ALU} rough={0.45} metal={0.15} />
-                <Box s={[dw, f, fd]} p={[x, f / 2, z]} c={ALU} rough={0.45} metal={0.15} />
-                <Box s={[f, h - 2 * f, fd]} p={[x - dw / 2 + f / 2, h / 2, z]} c={ALU} rough={0.45} metal={0.15} />
-                <Box s={[f, h - 2 * f, fd]} p={[x + dw / 2 - f / 2, h / 2, z]} c={ALU} rough={0.45} metal={0.15} />
-                <mesh position={[x, h / 2, z]} material={stdMaterial('#e6ecef', 0.9, 0, { transparent: true, opacity: 0.72, depthWrite: false })}>
-                  <boxGeometry args={[dw - 2 * f, h - 2 * f, 0.005]} />
-                </mesh>
-                <Box s={[0.012, Math.min(0.09, h * 0.2), 0.02]} p={[hx, h / 2, d / 2 + 0.012]} c={HANDLE} rough={0.35} metal={0.25} />
-              </group>
-            );
-          })}
+          <MergedBoxes cacheKey={`wcab-carc|${dimKey}`} parts={carcassParts} material={stdMaterial(carcass, 0.8)} />
+          <MergedBoxes cacheKey={`wcab-frm|${dimKey}`} parts={frameParts} material={stdMaterial(ALU, 0.45, 0.15)} />
+          <MergedBoxes
+            cacheKey={`wcab-gls|${dimKey}`}
+            parts={glassParts}
+            material={stdMaterial('#e6ecef', 0.9, 0, { transparent: true, opacity: 0.72, depthWrite: false })}
+            castShadow={false}
+            receiveShadow={false}
+          />
+          <MergedBoxes cacheKey={`wcab-hdl|${dimKey}`} parts={handleParts} material={stdMaterial(HANDLE, 0.35, 0.25)} />
         </group>
       );
     }
     case 'baseCabinet': {
       // recessed dark plinth, carcass, per door a wooden drawer above a
-      // wooden door, bar handles, dark worktop overhanging the front
+      // wooden door, bar handles, dark worktop overhanging the front — merged by material (11 → 5 draw calls)
       const plinth = 0.1;
       const top = 0.035;
       const fd = 0.019;
@@ -254,57 +316,59 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const colW = w / n;
       const fw = colW - gap * 2;
       const barH = Math.min(0.2, doorH * 0.35);
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${n}`;
+      const frontParts: BoxPart[] = [];
+      const handleParts: BoxPart[] = [];
+      for (let i = 0; i < n; i++) {
+        const x = -w / 2 + colW * (i + 0.5);
+        const hx = x + handleSide(i, n) * (fw / 2 - Math.min(0.05, fw * 0.12));
+        frontParts.push(
+          { p: [x, plinth + doorH + gap + drawerH / 2, fz], s: [fw, drawerH - gap, fd] },
+          { p: [x, plinth + doorH / 2, fz], s: [fw, doorH - gap, fd] },
+        );
+        handleParts.push(
+          { p: [x, plinth + doorH + gap + drawerH * 0.55, hz], s: [Math.min(0.3, fw * 0.5), 0.012, 0.02] },
+          { p: [hx, plinth + doorH - barH / 2 - 0.06, hz], s: [0.012, barH, 0.02] },
+        );
+      }
       return (
         <group>
           <Box s={[w - 0.01, plinth, cd - 0.05]} p={[0, plinth / 2, cz - 0.025]} c="#2b2b2c" rough={0.8} />
           <Box s={[w, bodyH, cd]} p={[0, plinth + bodyH / 2, cz]} c="#ecebe7" rough={0.8} />
-          {Array.from({ length: n }, (_, i) => {
-            const x = -w / 2 + colW * (i + 0.5);
-            const hx = x + handleSide(i, n) * (fw / 2 - Math.min(0.05, fw * 0.12));
-            return (
-              <group key={i}>
-                <Box s={[fw, drawerH - gap, fd]} p={[x, plinth + doorH + gap + drawerH / 2, fz]} c={color} rough={0.55} />
-                <Box s={[fw, doorH - gap, fd]} p={[x, plinth + doorH / 2, fz]} c={color} rough={0.55} />
-                <Box s={[Math.min(0.3, fw * 0.5), 0.012, 0.02]} p={[x, plinth + doorH + gap + drawerH * 0.55, hz]} c={HANDLE} rough={0.35} metal={0.25} />
-                <Box s={[0.012, barH, 0.02]} p={[hx, plinth + doorH - barH / 2 - 0.06, hz]} c={HANDLE} rough={0.35} metal={0.25} />
-              </group>
-            );
-          })}
+          <MergedBoxes cacheKey={`bcab-frt|${dimKey}`} parts={frontParts} material={stdMaterial(color, 0.55)} />
+          <MergedBoxes cacheKey={`bcab-hdl|${dimKey}`} parts={handleParts} material={stdMaterial(HANDLE, 0.35, 0.25)} />
           <Box s={[w, top, d]} p={[0, h - top / 2, 0]} c="#232425" rough={0.35} />
         </group>
       );
     }
     case 'wallShelves': {
       // white boards on two metal wall rails, a bracket under each board at
-      // each rail; boards evenly spaced, the top one at the full height
+      // each rail — merged into 2 cached geometries (14 → 2 draw calls)
       const n = shelves;
       const board = 0.018;
       const railX = Math.max(0.05, Math.min(0.15, w * 0.15));
       const rails = [-(w / 2 - railX), w / 2 - railX];
       const railZ = -d / 2 + 0.008;
       const bd = d - 0.02;
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${n}`;
+      const metalParts: BoxPart[] = rails.map((x) => ({ p: [x, 0.05 + (h - 0.05) / 2, railZ], s: [0.025, h - 0.05, 0.016] }));
+      const boardParts: BoxPart[] = [];
+      for (let i = 0; i < n; i++) {
+        const y = (h * (i + 1)) / n - board / 2;
+        boardParts.push({ p: [0, y, -d / 2 + 0.016 + bd / 2], s: [w, board, bd] });
+        for (const x of rails) {
+          metalParts.push({ p: [x, y - board / 2 - 0.0175, -d / 2 + 0.016 + (bd - 0.03) / 2], s: [0.012, 0.035, bd - 0.03] });
+        }
+      }
       return (
         <group>
-          {rails.map((x) => (
-            <Box key={x} s={[0.025, h - 0.05, 0.016]} p={[x, 0.05 + (h - 0.05) / 2, railZ]} c={RAIL} rough={0.5} metal={0.2} />
-          ))}
-          {Array.from({ length: n }, (_, i) => {
-            const y = (h * (i + 1)) / n - board / 2;
-            return (
-              <group key={i}>
-                <Box s={[w, board, bd]} p={[0, y, -d / 2 + 0.016 + bd / 2]} c={color} rough={0.6} />
-                {rails.map((x) => (
-                  <Box key={x} s={[0.012, 0.035, bd - 0.03]} p={[x, y - board / 2 - 0.0175, -d / 2 + 0.016 + (bd - 0.03) / 2]} c={RAIL} rough={0.5} metal={0.2} />
-                ))}
-              </group>
-            );
-          })}
+          <MergedBoxes cacheKey={`wshlf-mtl|${dimKey}`} parts={metalParts} material={stdMaterial(RAIL, 0.5, 0.2)} />
+          <MergedBoxes cacheKey={`wshlf-brd|${dimKey}`} parts={boardParts} material={stdMaterial(color, 0.6)} />
         </group>
       );
     }
     case 'slidingWardrobe': {
-      // built-in wardrobe: white carcass, top and bottom tracks, patterned
-      // sliding doors alternating between a front and a back track
+      // built-in wardrobe: white carcass, merged tracks & door edge trims, patterned sliding doors
       const topRail = 0.045;
       const botRail = 0.03;
       const dh = h - topRail - botRail;
@@ -312,23 +376,36 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const overlap = 0.03;
       const dw = w / n + (n > 1 ? overlap : 0);
       const back = d - 0.09;
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${n}`;
+      const trackParts: BoxPart[] = [
+        { p: [0, h - topRail / 2, d / 2 - (d - back) / 2], s: [w, topRail, d - back] },
+        { p: [0, botRail / 2, d / 2 - (d - back) / 2], s: [w, botRail, d - back] },
+      ];
+      const edge = 0.022;
+      const dt = 0.012;
+      const trimParts: BoxPart[] = [];
+      for (let i = 0; i < n; i++) {
+        const x = -w / 2 + (w / n) * (i + 0.5);
+        const z = d / 2 - (i % 2 === 0 ? 0.022 : 0.058);
+        for (const s of [-1, 1]) {
+          trimParts.push({ p: [x + s * (dw / 2 - edge / 2), botRail + dh / 2, z + 0.002], s: [edge, dh, dt + 0.008] });
+        }
+      }
       return (
         <group>
           <Box s={[w, h, back]} p={[0, h / 2, -d / 2 + back / 2]} c={color} rough={0.8} />
-          <Box s={[w, topRail, d - back]} p={[0, h - topRail / 2, d / 2 - (d - back) / 2]} c={TRACK} rough={0.5} />
-          <Box s={[w, botRail, d - back]} p={[0, botRail / 2, d / 2 - (d - back) / 2]} c={TRACK} rough={0.5} />
+          <MergedBoxes cacheKey={`sw-track|${dimKey}`} parts={trackParts} material={stdMaterial(TRACK, 0.5)} />
+          <MergedBoxes cacheKey={`sw-trim|${dimKey}`} parts={trimParts} material={stdMaterial(TRACK, 0.45, 0.1)} receiveShadow={false} />
           {Array.from({ length: n }, (_, i) => {
             const x = -w / 2 + (w / n) * (i + 0.5);
             const z = d / 2 - (i % 2 === 0 ? 0.022 : 0.058);
-            return <SlidingDoor key={i} w={dw} h={dh} x={x} y={botRail + dh / 2} z={z} />;
+            return <SlidingDoorPanel key={i} w={dw - edge * 2} h={dh} t={dt} x={x} y={botRail + dh / 2} z={z} />;
           })}
         </group>
       );
     }
     case 'gatelegCabinet': {
-      // folded drop-leaf table: narrow fixed top on a recessed carcass, a
-      // butcher-block birch leaf hanging from hinges on each long side, and
-      // at each end the fixed leg beside the folded gate leg
+      // folded drop-leaf table — merged legs & hinges (12 → 6 draw calls)
       const top = 0.028;
       const leafT = 0.02;
       const cd = d - 2 * (leafT + 0.004);
@@ -337,29 +414,33 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const leafH = leafTop - foot;
       const bodyH = h - top - 0.03;
       const lx = w / 2 - 0.035;
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const legParts: BoxPart[] = [];
+      for (const sx of [-1, 1]) {
+        for (const dx of [-0.05, 0]) {
+          legParts.push({ p: [sx * (lx + dx), (h - top) / 2, dx < 0 ? 0.03 : -0.03], s: [0.045, h - top, 0.045] });
+        }
+      }
+      const hingeParts: BoxPart[] = [];
+      for (const sz of [-1, 1]) {
+        for (const sx of [-1, 1]) {
+          hingeParts.push({ p: [sx * (w / 2 - 0.12), leafTop + 0.006, sz * (cd / 2 + 0.002)], s: [0.07, 0.014, 0.004] });
+        }
+      }
       return (
         <group>
           <Box s={[w - 0.06, bodyH, cd - 0.03]} p={[0, 0.03 + bodyH / 2, 0]} c="#d6c19e" rough={0.7} />
-          {[-1, 1].map((sx) => [-0.05, 0].map((dx) => (
-            <Box key={`${sx}${dx}`} s={[0.045, h - top, 0.045]} p={[sx * (lx + dx), (h - top) / 2, dx < 0 ? 0.03 : -0.03]} c="#dcc6a2" rough={0.65} />
-          )))}
+          <MergedBoxes cacheKey={`gate-legs|${dimKey}`} parts={legParts} material={stdMaterial('#dcc6a2', 0.65)} />
           <Birch s={[w, top, cd]} p={[0, h - top / 2, 0]} />
           {[-1, 1].map((sz) => (
-            <group key={sz}>
-              <Birch s={[w - 0.01, leafH, leafT]} p={[0, foot + leafH / 2, sz * (cd / 2 + 0.004 + leafT / 2)]} />
-              {[-1, 1].map((sx) => (
-                <Box key={sx} s={[0.07, 0.014, 0.004]} p={[sx * (w / 2 - 0.12), leafTop + 0.006, sz * (cd / 2 + 0.002)]} c="#2c2a28" rough={0.5} metal={0.4} />
-              ))}
-            </group>
+            <Birch key={sz} s={[w - 0.01, leafH, leafT]} p={[0, foot + leafH / 2, sz * (cd / 2 + 0.004 + leafT / 2)]} />
           ))}
+          <MergedBoxes cacheKey={`gate-hng|${dimKey}`} parts={hingeParts} material={stdMaterial('#2c2a28', 0.5, 0.4)} />
         </group>
       );
     }
     case 'shakerCabinet': {
-      // painted cabinet: sides down to the floor as feet, a raised bottom rail,
-      // two pairs of framed-panel doors (tall pair above, shorter pair below)
-      // split by a fixed rail, block knobs at the centre seam, small dark
-      // hinges on the outer edges, and a slightly overhanging top
+      // painted cabinet: merged by material (23 → 5 draw calls)
       const cap = 0.025;
       const side = 0.035;
       const base = 0.07;
@@ -378,39 +459,52 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const upperY = base + lowerH + midRail + upperH / 2;
       const gap = 0.004;
       const dw = inner / 2 - gap * 1.5;
-      const doorsAt = (y: number, dh: number, knobY: number) =>
-        [-1, 1].map((s) => {
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const bodyParts: BoxPart[] = [
+        { p: [-(w / 2 - side / 2), bodyTop / 2, cz], s: [side, bodyTop, cd] },
+        { p: [w / 2 - side / 2, bodyTop / 2, cz], s: [side, bodyTop, cd] },
+        { p: [0, base - 0.025, fz], s: [inner, 0.05, fd] },
+        { p: [0, base + lowerH + midRail / 2, fz + 0.002], s: [inner, midRail, fd + 0.004] },
+        { p: [0, bodyTop - topRail / 2, fz], s: [inner, topRail, fd] },
+        { p: [0, h - cap / 2, -0.003 + 0.006], s: [w + 0.02, cap, d + 0.006] },
+      ];
+      const doorParts: BoxPart[] = [];
+      const knobParts: BoxPart[] = [];
+      const hingeParts: BoxPart[] = [];
+      const addDoorRow = (y: number, dh: number, knobY: number) => {
+        const dH = dh - gap * 2;
+        const f = Math.min(0.06, dw * 0.16);
+        const panelT = fd * 0.45;
+        for (const s of [-1, 1]) {
           const x = s * (gap / 2 + dw / 2);
-          return (
-            <group key={`${y}${s}`}>
-              <ShakerDoor w={dw} h={dh - gap * 2} t={fd} p={[x, y, fz]} c={color} />
-              <Box s={[0.022, 0.04, 0.02]} p={[s * (gap / 2 + 0.03), y + knobY, fz + fd / 2 + 0.01]} c="#c9c5bc" rough={0.35} metal={0.55} />
-              {[-1, 1].map((v) => (
-                <Box key={v} s={[0.006, 0.05, 0.004]} p={[s * (inner / 2 - 0.003), y + v * (dh / 2 - 0.12), fz + fd / 2 + 0.002]} c="#4a4744" rough={0.5} metal={0.4} />
-              ))}
-            </group>
+          doorParts.push(
+            { p: [x, y, fz - fd / 2 + panelT / 2], s: [dw - f * 2, dH - f * 2, panelT] },
+            { p: [x - dw / 2 + f / 2, y, fz], s: [f, dH, fd] },
+            { p: [x + dw / 2 - f / 2, y, fz], s: [f, dH, fd] },
+            { p: [x, y + dH / 2 - f / 2, fz], s: [dw - f * 2, f, fd] },
+            { p: [x, y - dH / 2 + f / 2, fz], s: [dw - f * 2, f, fd] },
           );
-        });
+          knobParts.push({ p: [s * (gap / 2 + 0.03), y + knobY, fz + fd / 2 + 0.01], s: [0.022, 0.04, 0.02] });
+          for (const v of [-1, 1]) {
+            hingeParts.push({ p: [s * (inner / 2 - 0.003), y + v * (dh / 2 - 0.12), fz + fd / 2 + 0.002], s: [0.006, 0.05, 0.004] });
+          }
+        }
+      };
+      addDoorRow(upperY, upperH, -upperH * 0.22);
+      addDoorRow(lowerY, lowerH, lowerH * 0.28);
       return (
         <group>
           {/* back and carcass interior */}
           <Box s={[inner, bodyTop - base, cd - fd]} p={[0, base + (bodyTop - base) / 2, cz - fd / 2]} c="#e7e4dd" rough={0.85} />
-          {[-1, 1].map((s) => (
-            <Box key={s} s={[side, bodyTop, cd]} p={[s * (w / 2 - side / 2), bodyTop / 2, cz]} c={color} rough={0.6} />
-          ))}
-          <Box s={[inner, 0.05, fd]} p={[0, base - 0.025, fz]} c={color} rough={0.6} />
-          <Box s={[inner, midRail, fd + 0.004]} p={[0, base + lowerH + midRail / 2, fz + 0.002]} c={color} rough={0.6} />
-          <Box s={[inner, topRail, fd]} p={[0, bodyTop - topRail / 2, fz]} c={color} rough={0.6} />
-          <Box s={[w + 0.02, cap, d + 0.006]} p={[0, h - cap / 2, -0.003 + 0.006]} c={color} rough={0.6} />
-          {doorsAt(upperY, upperH, -upperH * 0.22)}
-          {doorsAt(lowerY, lowerH, lowerH * 0.28)}
+          <MergedBoxes cacheKey={`shkr-body|${dimKey}`} parts={bodyParts} material={stdMaterial(color, 0.6)} />
+          <MergedBoxes cacheKey={`shkr-door|${dimKey}`} parts={doorParts} material={stdMaterial(color, 0.55)} />
+          <MergedBoxes cacheKey={`shkr-knob|${dimKey}`} parts={knobParts} material={stdMaterial('#c9c5bc', 0.35, 0.55)} />
+          <MergedBoxes cacheKey={`shkr-hng|${dimKey}`} parts={hingeParts} material={stdMaterial('#4a4744', 0.5, 0.4)} />
         </group>
       );
     }
     case 'hallTree': {
-      // black square-tube frame: a bench with a wooden seat and two mesh shoe
-      // shelves; behind it a tall frame split by a post, a mirror in the narrow
-      // left bay and a hook rail across the wider right bay
+      // black square-tube frame + shoe shelves + seat + mirror — merged by material (32 → 4 draw calls)
       const t = 0.025;
       const seatT = 0.03;
       const seatY = Math.min(0.48, h * 0.3);
@@ -422,58 +516,53 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const mirrorBot = h * 0.56;
       const mirrorTop = h - t - 0.015;
       const hookY = h * 0.88;
-      const shelves = [0.06, legH * 0.52];
+      const shelfYs = [0.06, legH * 0.52];
       const right0 = midX + t;
       const right1 = w / 2 - t;
       const hooks = 5;
-      const metal = { c: FRAME_BLACK, rough: 0.55, metal: 0.4 };
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const metalParts: BoxPart[] = [
+        { p: [-bx, legH / 2, bz], s: [t, legH, t] },
+        { p: [bx, legH / 2, bz], s: [t, legH, t] },
+        { p: [-bx, h / 2, backZ], s: [t, h, t] },
+        { p: [bx, h / 2, backZ], s: [t, h, t] },
+        { p: [midX, seatY + (h - seatY) / 2, backZ], s: [t, h - seatY, t] },
+        { p: [0, h - t / 2, backZ], s: [w, t, t] },
+        { p: [(-w / 2 + t + midX) / 2, mirrorBot - t / 2, backZ], s: [midX + w / 2 - t, t * 0.8, t] },
+        { p: [(right0 + right1) / 2, hookY, backZ], s: [right1 - right0, t * 0.8, t * 0.8] },
+      ];
+      for (const y of [legH - t / 2, ...shelfYs]) {
+        metalParts.push(
+          { p: [0, y, -bz], s: [w - t * 2, t * 0.8, t * 0.8] },
+          { p: [0, y, bz], s: [w - t * 2, t * 0.8, t * 0.8] },
+          { p: [-bx, y, 0], s: [t * 0.8, t * 0.8, d - t * 2] },
+          { p: [bx, y, 0], s: [t * 0.8, t * 0.8, d - t * 2] },
+        );
+      }
+      for (let i = 0; i < hooks; i++) {
+        const x = right0 + ((right1 - right0) * (i + 0.5)) / hooks;
+        metalParts.push(
+          { p: [x, hookY, backZ + t / 2 + 0.035], s: [0.006, 0.006, 0.07] },
+          { p: [x, hookY + 0.025, backZ + t / 2 + 0.07], s: [0.006, 0.05, 0.006] },
+        );
+      }
+      const shelfParts: BoxPart[] = shelfYs.map((y) => ({ p: [0, y + t * 0.4, 0], s: [w - t * 2, 0.004, d - t * 2] }));
       return (
         <group>
-          {/* bench legs (back ones are the tall posts) */}
-          {[-1, 1].map((sx) => (
-            <Box key={sx} s={[t, legH, t]} p={[sx * bx, legH / 2, bz]} {...metal} />
-          ))}
-          {[-bx, bx].map((x) => (
-            <Box key={x} s={[t, h, t]} p={[x, h / 2, backZ]} {...metal} />
-          ))}
-          <Box s={[t, h - seatY, t]} p={[midX, seatY + (h - seatY) / 2, backZ]} {...metal} />
-          <Box s={[w, t, t]} p={[0, h - t / 2, backZ]} {...metal} />
-          {/* rails under the seat and round each shelf */}
-          {[legH - t / 2, ...shelves].map((y) => (
-            <group key={y}>
-              {[-1, 1].map((sz) => (
-                <Box key={sz} s={[w - t * 2, t * 0.8, t * 0.8]} p={[0, y, sz * bz]} {...metal} />
-              ))}
-              {[-1, 1].map((sx) => (
-                <Box key={sx} s={[t * 0.8, t * 0.8, d - t * 2]} p={[sx * bx, y, 0]} {...metal} />
-              ))}
-            </group>
-          ))}
-          {shelves.map((y) => (
-            <mesh key={y} position={[0, y + t * 0.4, 0]} receiveShadow material={stdMaterial('#303133', 0.6, 0.3, { transparent: true, opacity: 0.75 })}>
-              <boxGeometry args={[w - t * 2, 0.004, d - t * 2]} />
-            </mesh>
-          ))}
+          <MergedBoxes cacheKey={`htree-mtl|${dimKey}`} parts={metalParts} material={stdMaterial(FRAME_BLACK, 0.55, 0.4)} />
+          <MergedBoxes
+            cacheKey={`htree-shlf|${dimKey}`}
+            parts={shelfParts}
+            material={stdMaterial('#303133', 0.6, 0.3, { transparent: true, opacity: 0.75 })}
+            castShadow={false}
+          />
           <Box s={[w, seatT, d]} p={[0, seatY - seatT / 2, 0]} c={color} rough={0.65} />
-          {/* mirror bay */}
-          <Box s={[midX + w / 2 - t, t * 0.8, t]} p={[(-w / 2 + t + midX) / 2, mirrorBot - t / 2, backZ]} {...metal} />
           <mesh
             position={[(-w / 2 + t + midX) / 2, (mirrorBot + mirrorTop) / 2, backZ + t / 2 + 0.002]}
+            scale={[midX + w / 2 - t - 0.01, mirrorTop - mirrorBot - 0.01, 0.004]}
+            geometry={unitBox()}
             material={stdMaterial('#d3dee3', 0.12, 0.15, { emissive: '#b8c6cc', emissiveIntensity: 0.25 })}
-          >
-            <boxGeometry args={[midX + w / 2 - t - 0.01, mirrorTop - mirrorBot - 0.01, 0.004]} />
-          </mesh>
-          {/* hook rail with hooks hanging forward */}
-          <Box s={[right1 - right0, t * 0.8, t * 0.8]} p={[(right0 + right1) / 2, hookY, backZ]} {...metal} />
-          {Array.from({ length: hooks }, (_, i) => {
-            const x = right0 + ((right1 - right0) * (i + 0.5)) / hooks;
-            return (
-              <group key={i} position={[x, hookY, backZ + t / 2]}>
-                <Box s={[0.006, 0.006, 0.07]} p={[0, 0.0, 0.035]} {...metal} />
-                <Box s={[0.006, 0.05, 0.006]} p={[0, 0.025, 0.07]} {...metal} />
-              </group>
-            );
-          })}
+          />
         </group>
       );
     }
@@ -593,32 +682,26 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
   const enamelBack = stdMaterial(color, 0.25, 0, { side: THREE.BackSide });
   const sideMat = stdMaterial('#e9e8e4', 0.6);
   const drainX = -bw / 2 + 0.13;
+  const sideParts: BoxPart[] = [
+    { p: [0, panelH / 2, -d / 2 + panelT / 2], s: [w, panelH, panelT] },
+    { p: [-(w / 2 - panelT / 2), panelH / 2, 0], s: [panelT, panelH, d - panelT * 2] },
+    { p: [w / 2 - panelT / 2, panelH / 2, 0], s: [panelT, panelH, d - panelT * 2] },
+  ];
   return (
     <group>
       {/* rim: shape lies in x/y, turned flat so the extrusion goes up */}
       <mesh geometry={geo.rim} rotation-x={-Math.PI / 2} position={[0, h - rimT, 0]} castShadow receiveShadow material={enamel} />
       {/* basin, drawn from inside */}
       <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow material={enamelBack} />
-      {/* tiled front panel, plain back and ends */}
+      {/* tiled front panel, plain back and ends (merged into 1 draw call) */}
       <mesh position={[0, panelH / 2, d / 2 - panelT / 2]} castShadow receiveShadow>
         <boxGeometry args={[w, panelH, panelT]} />
         <meshStandardMaterial map={tiles} roughness={0.35} />
       </mesh>
-      <mesh position={[0, panelH / 2, -d / 2 + panelT / 2]} material={sideMat}>
-        <boxGeometry args={[w, panelH, panelT]} />
-      </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (w / 2 - panelT / 2), panelH / 2, 0]} material={sideMat}>
-          <boxGeometry args={[panelT, panelH, d - panelT * 2]} />
-        </mesh>
-      ))}
+      <MergedBoxes cacheKey={`tub-sides|${qmm(w)}|${qmm(d)}|${qmm(h)}`} parts={sideParts} material={sideMat} castShadow={false} receiveShadow={false} />
       {/* drain in the floor, overflow on the end wall */}
-      <mesh position={[drainX, h - basinD + 0.003, 0]} material={chrome}>
-        <cylinderGeometry args={[0.035, 0.035, 0.006, 28]} />
-      </mesh>
-      <mesh position={[-bw / 2 + 0.004, h - rimT - 0.08, 0]} rotation-z={Math.PI / 2} material={chrome}>
-        <cylinderGeometry args={[0.03, 0.03, 0.008, 28]} />
-      </mesh>
+      <mesh position={[drainX, h - basinD + 0.003, 0]} scale={[0.035, 0.006, 0.035]} geometry={unitCylinder(24)} material={chrome} />
+      <mesh position={[-bw / 2 + 0.004, h - rimT - 0.08, 0]} rotation-z={Math.PI / 2} scale={[0.03, 0.008, 0.03]} geometry={unitCylinder(24)} material={chrome} />
     </group>
   );
 }
@@ -714,71 +797,50 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
   const fh = (bodyTop - bodyBot - gap) / 2;
   const fz = d / 2 - fd / 2;
   const interiorTop = h - basinD - 0.01;
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const glossParts: BoxPart[] = [
+    { p: [-(w / 2 - side / 2), (bodyBot + bodyTop) / 2, -fd / 2], s: [side, bodyTop - bodyBot, d - fd] },
+    { p: [w / 2 - side / 2, (bodyBot + bodyTop) / 2, -fd / 2], s: [side, bodyTop - bodyBot, d - fd] },
+    { p: [0, (bodyBot + bodyTop) / 2, -d / 2 + side / 2], s: [w - side * 2, bodyTop - bodyBot, side] },
+  ];
+  const barParts: BoxPart[] = [];
+  const postParts: BoxPart[] = [];
+  for (const i of [0, 1]) {
+    const y = bodyBot + fh / 2 + i * (fh + gap);
+    glossParts.push({ p: [0, y, fz], s: [w - 0.004, fh, fd] });
+    barParts.push({ p: [0, y + fh / 2 - 0.045, fz + fd / 2 + 0.012], s: [w * 0.8, 0.012, 0.012] });
+    for (const s of [-1, 1]) {
+      postParts.push({ p: [s * (w * 0.4 - 0.01), y + fh / 2 - 0.045, fz + fd / 2 + 0.006], s: [0.01, 0.01, 0.012] });
+    }
+  }
+  const tapBoxParts: BoxPart[] = [
+    { p: [0, h + 0.125, -d / 2 + 0.1], s: [0.024, 0.018, 0.1] },
+    { p: [0, h + 0.155, -d / 2 + 0.03], s: [0.012, 0.012, 0.07], rot: [-0.4, 0, 0] },
+  ];
   return (
     <group>
-      {/* carcass: sides full height, back, bottom, and a closed box only below the basin */}
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (w / 2 - side / 2), (bodyBot + bodyTop) / 2, -fd / 2]} castShadow receiveShadow material={gloss}>
-          <boxGeometry args={[side, bodyTop - bodyBot, d - fd]} />
-        </mesh>
-      ))}
-      <mesh position={[0, (bodyBot + bodyTop) / 2, -d / 2 + side / 2]} material={gloss}>
-        <boxGeometry args={[w - side * 2, bodyTop - bodyBot, side]} />
-      </mesh>
-      <mesh position={[0, (bodyBot + interiorTop) / 2, -fd / 2]} castShadow material={stdMaterial('#ecebe8', 0.6)}>
-        <boxGeometry args={[w - side * 2, interiorTop - bodyBot, d - fd - side * 2]} />
-      </mesh>
-      {/* two drawer fronts with long bar handles near their top edge */}
-      {[0, 1].map((i) => {
-        const y = bodyBot + fh / 2 + i * (fh + gap);
-        return (
-          <group key={i}>
-            <mesh position={[0, y, fz]} castShadow receiveShadow material={gloss}>
-              <boxGeometry args={[w - 0.004, fh, fd]} />
-            </mesh>
-            <mesh position={[0, y + fh / 2 - 0.045, fz + fd / 2 + 0.012]} material={barMat}>
-              <boxGeometry args={[w * 0.8, 0.012, 0.012]} />
-            </mesh>
-            {[-1, 1].map((s) => (
-              <mesh key={s} position={[s * (w * 0.4 - 0.01), y + fh / 2 - 0.045, fz + fd / 2 + 0.006]} material={postMat}>
-                <boxGeometry args={[0.01, 0.01, 0.012]} />
-              </mesh>
-            ))}
-          </group>
-        );
-      })}
+      {/* merged carcass sides, back, and drawer fronts */}
+      <MergedBoxes cacheKey={`van-gloss|${dimKey}`} parts={glossParts} material={gloss} />
+      <mesh position={[0, (bodyBot + interiorTop) / 2, -fd / 2]} scale={[w - side * 2, interiorTop - bodyBot, d - fd - side * 2]} geometry={unitBox()} castShadow material={stdMaterial('#ecebe8', 0.6)} />
+      <MergedBoxes cacheKey={`van-bar|${dimKey}`} parts={barParts} material={barMat} castShadow={false} receiveShadow={false} />
+      <MergedBoxes cacheKey={`van-post|${dimKey}`} parts={postParts} material={postMat} castShadow={false} receiveShadow={false} />
       {/* ceramic top and basin */}
       <mesh geometry={geo.top} rotation-x={-Math.PI / 2} position={[0, h - topT, 0]} castShadow receiveShadow material={ceramic} />
       <mesh geometry={geo.basin} rotation-x={-Math.PI / 2} position={[0, h - basinD, 0]} receiveShadow material={ceramicBack} />
-      <mesh position={[0, h - basinD + 0.003, bz]} material={chrome}>
-        <cylinderGeometry args={[0.02, 0.02, 0.005, 24]} />
-      </mesh>
-      {/* mixer tap: body, spout reaching over the basin, lever */}
-      <group position={[0, h, -d / 2 + 0.05]}>
-        <mesh position={[0, 0.07, 0]} material={chrome}>
-          <cylinderGeometry args={[0.02, 0.022, 0.14, 24]} />
-        </mesh>
-        <mesh position={[0, 0.125, 0.05]} material={chrome}>
-          <boxGeometry args={[0.024, 0.018, 0.1]} />
-        </mesh>
-        <mesh position={[0, 0.155, -0.02]} rotation-x={-0.4} material={chrome}>
-          <boxGeometry args={[0.012, 0.012, 0.07]} />
-        </mesh>
-      </group>
+      <mesh position={[0, h - basinD + 0.003, bz]} scale={[0.02, 0.005, 0.02]} geometry={unitCylinder(24)} material={chrome} />
+      {/* mixer tap: body + merged spout & lever */}
+      <mesh position={[0, h + 0.07, -d / 2 + 0.05]} scale={[0.021, 0.14, 0.021]} geometry={unitCylinder(24)} material={chrome} />
+      <MergedBoxes cacheKey={`van-tap|${dimKey}`} parts={tapBoxParts} material={chrome} castShadow={false} receiveShadow={false} />
       {/* trap and wall pipes in the gap below */}
-      <mesh position={[0, (bodyBot + 0.06) / 2 + 0.03, -d / 2 + 0.12]} material={pipeMat}>
-        <cylinderGeometry args={[0.018, 0.018, bodyBot - 0.03, 16]} />
-      </mesh>
-      <mesh position={[0, 0.06, -d / 2 + 0.06]} rotation-x={Math.PI / 2} material={pipeMat}>
-        <cylinderGeometry args={[0.018, 0.018, 0.12, 16]} />
-      </mesh>
+      <mesh position={[0, (bodyBot + 0.06) / 2 + 0.03, -d / 2 + 0.12]} scale={[0.018, bodyBot - 0.03, 0.018]} geometry={unitCylinder(16)} material={pipeMat} />
+      <mesh position={[0, 0.06, -d / 2 + 0.06]} rotation-x={Math.PI / 2} scale={[0.018, 0.12, 0.018]} geometry={unitCylinder(16)} material={pipeMat} />
     </group>
   );
 }
 
-/** Radiator with all vertical fins and horizontal bars merged into 1 draw call. */
+/** Radiator with all vertical fins and horizontal bars merged into 1 cached draw call. */
 function Radiator({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
-  const geo = useMemo(() => {
+  const geo = useCachedGeometry(`rad|${qmm(w)}|${qmm(d)}|${qmm(h)}`, () => {
     const n = Math.max(4, Math.round(w / 0.06));
     const step = w / n;
     const parts: BoxPart[] = [];
@@ -788,29 +850,8 @@ function Radiator({ w, d, h, color }: { w: number; d: number; h: number; color: 
     parts.push({ p: [0, 0.06, 0], s: [w, 0.03, d * 0.5] });
     parts.push({ p: [0, h - 0.06, 0], s: [w, 0.03, d * 0.5] });
     return mergeBoxes(parts);
-  }, [w, d, h]);
-  useEffect(() => () => geo.dispose(), [geo]);
-  return <mesh geometry={geo} castShadow receiveShadow material={stdMaterial(color, 0.5)} />;
-}
-
-/** framed-panel (shaker) door: stiles and rails around a recessed flat panel */
-function ShakerDoor({ w, h, t, p, c }: { w: number; h: number; t: number; p: [number, number, number]; c: string }) {
-  const f = Math.min(0.06, w * 0.16);
-  const panelT = t * 0.45;
-  const mat = stdMaterial(c, 0.55);
-  const geo = useMemo(
-    () =>
-      mergeBoxes([
-        { p: [0, 0, -t / 2 + panelT / 2], s: [w - f * 2, h - f * 2, panelT] },
-        { p: [-w / 2 + f / 2, 0, 0], s: [f, h, t] },
-        { p: [w / 2 - f / 2, 0, 0], s: [f, h, t] },
-        { p: [0, h / 2 - f / 2, 0], s: [w - f * 2, f, t] },
-        { p: [0, -h / 2 + f / 2, 0], s: [w - f * 2, f, t] },
-      ]),
-    [w, h, t, f, panelT],
-  );
-  useEffect(() => () => geo.dispose(), [geo]);
-  return <mesh position={p} geometry={geo} castShadow receiveShadow material={mat} />;
+  });
+  return geo ? <mesh geometry={geo} castShadow receiveShadow material={stdMaterial(color, 0.5)} /> : null;
 }
 
 /** box faced with the birch stave texture, the staves running along its longest side */
@@ -929,19 +970,22 @@ function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y:
   const z = d / 2 - glassT / 2;
   const edge = stdMaterial('#b9d0c6', 0.15, 0.1);
   const rim = stdMaterial('#f4f8f9', 0.12, 0.2, { emissive: '#ffffff', emissiveIntensity: 0.12 });
+  const rimGeo = useCachedGeometry(`mirror-rim|${qmm(w)}|${qmm(h)}|${qmm(d)}`, () =>
+    mergeTemplateParts(unitPlane(), [
+      { p: [0, h / 2 - bevel / 2, d / 2 + 0.0004], s: [w, bevel, 1] },
+      { p: [0, -(h / 2 - bevel / 2), d / 2 + 0.0004], s: [w, bevel, 1] },
+      { p: [w / 2 - bevel / 2, 0, d / 2 + 0.0004], s: [bevel, h - bevel * 2, 1] },
+      { p: [-(w / 2 - bevel / 2), 0, d / 2 + 0.0004], s: [bevel, h - bevel * 2, 1] },
+    ]),
+  );
   return (
     <group position={[0, y, 0]}>
       {/* glass body: its sides show the green glass edge */}
       <mesh position={[0, 0, z]} scale={[w, h, glassT]} geometry={unitBox()} castShadow receiveShadow material={edge} />
       {/* silvered face */}
       <mesh position={[0, 0, d / 2 + 0.0006]} scale={[w - bevel * 2, h - bevel * 2, 1]} geometry={unitPlane()} material={getMirrorFaceMaterial(color)} />
-      {/* polished bevel: four light strips round the face */}
-      {[-1, 1].map((sy) => (
-        <mesh key={`h${sy}`} position={[0, sy * (h / 2 - bevel / 2), d / 2 + 0.0004]} scale={[w, bevel, 1]} geometry={unitPlane()} material={rim} />
-      ))}
-      {[-1, 1].map((sx) => (
-        <mesh key={`v${sx}`} position={[sx * (w / 2 - bevel / 2), 0, d / 2 + 0.0004]} scale={[bevel, h - bevel * 2, 1]} geometry={unitPlane()} material={rim} />
-      ))}
+      {/* polished bevel: merged into 1 draw call */}
+      {rimGeo && <mesh geometry={rimGeo} material={rim} />}
       <Box s={[w * 0.8, h * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
     </group>
   );
@@ -1416,13 +1460,20 @@ function FiddleFig({ w, d, h, color }: { w: number; d: number; h: number; color:
   }, [w, d, h, m, soil]);
   const stems = useOwnedGeometry(() => taperedTube(parts.trunk, 0.02, 0.008, 24, 10), [parts], disposeGeo);
   const leaves = useOwnedGeometry(() => leafBatches(leafTemplate('fiddle', 0.1, 0.08), FIDDLE_GREENS, parts.leaves), [parts], disposeBatches);
+  const bandsGeo = useCachedGeometry(`fig-bands|${qmm(potR)}|${qmm(potH)}`, () =>
+    mergeTemplateParts(
+      unitCylinder(36, true),
+      [0.25, 0.5, 0.75].map((f): TransformedPart => {
+        const rr = potR * (0.84 + 0.16 * f) + 0.002;
+        return { p: [0, potH * f, 0], s: [rr, 0.012, rr] };
+      }),
+    ),
+  );
   return (
     <group>
       <PlantPot r={potR} h={potH} color={color} rough={0.9} drop={0.03} />
-      {/* woven basket: a few darker bands */}
-      {[0.25, 0.5, 0.75].map((f) => (
-        <mesh key={f} position={[0, potH * f, 0]} scale={[potR * (0.84 + 0.16 * f) + 0.002, 0.012, potR * (0.84 + 0.16 * f) + 0.002]} geometry={unitCylinder(36, true)} material={stdMaterial('#9c7c50', 0.95, 0, { side: THREE.DoubleSide })} />
-      ))}
+      {/* woven basket: merged darker bands (1 draw call) */}
+      {bandsGeo && <mesh geometry={bandsGeo} material={stdMaterial('#9c7c50', 0.95, 0, { side: THREE.DoubleSide })} />}
       <PlantMeshes stems={stems} stemColor="#7a6a55" leaves={leaves} rough={0.35} />
     </group>
   );
@@ -1597,38 +1648,66 @@ function FramedPrint({ fw, fh, d, p, print, color }: { fw: number; fh: number; d
   const mat = Math.min(0.05, fw * 0.14);
   const frameMat = stdMaterial(color, 0.5, 0.1);
   const z = d / 2;
-  const frameGeo = useMemo(
-    () =>
-      mergeBoxes([
-        { p: [0, fh / 2 - bar / 2, 0], s: [fw, bar, d] },
-        { p: [0, -(fh / 2 - bar / 2), 0], s: [fw, bar, d] },
-        { p: [fw / 2 - bar / 2, 0, 0], s: [bar, fh - bar * 2, d] },
-        { p: [-(fw / 2 - bar / 2), 0, 0], s: [bar, fh - bar * 2, d] },
-      ]),
-    [fw, fh, d, bar],
+  const frameGeo = useCachedGeometry(`frame|${qmm(fw)}|${qmm(fh)}|${qmm(d)}`, () =>
+    mergeBoxes([
+      { p: [0, fh / 2 - bar / 2, 0], s: [fw, bar, d] },
+      { p: [0, -(fh / 2 - bar / 2), 0], s: [fw, bar, d] },
+      { p: [fw / 2 - bar / 2, 0, 0], s: [bar, fh - bar * 2, d] },
+      { p: [-(fw / 2 - bar / 2), 0, 0], s: [bar, fh - bar * 2, d] },
+    ]),
   );
-  useEffect(() => () => frameGeo.dispose(), [frameGeo]);
   return (
     <group position={p}>
       <Box s={[fw, fh, d * 0.6]} p={[0, 0, -d * 0.2]} c="#f6f4ef" rough={0.9} />
-      <mesh geometry={frameGeo} castShadow material={frameMat} />
+      {frameGeo && <mesh geometry={frameGeo} castShadow material={frameMat} />}
       <mesh position={[0, 0, z * 0.2 + 0.001]} scale={[fw - (bar + mat) * 2, fh - (bar + mat) * 2, 1]} geometry={unitPlane()} material={getGalleryPrintMaterial(print)} />
     </group>
   );
 }
 
-/** three framed prints in a row, the middle one larger, all centred on one line */
+/** three framed prints in a row, frames & backings merged by material (9 → 5 draw calls) */
 function GalleryFrames({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
   const gap = Math.min(0.06, w * 0.05);
   const inner = w - gap * 2;
   const side = inner * 0.3;
   const mid = inner * 0.4;
   const sideH = h * 0.74;
+  const specs: { x: number; fw: number; fh: number; print: number }[] = [
+    { x: -w / 2 + side / 2, fw: side, fh: sideH, print: 0 },
+    { x: 0, fw: mid, fh: h, print: 1 },
+    { x: w / 2 - side / 2, fw: side, fh: sideH, print: 2 },
+  ];
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const frameParts: BoxPart[] = [];
+  const backParts: BoxPart[] = [];
+  for (const s of specs) {
+    const bar = Math.min(0.02, s.fw * 0.08);
+    backParts.push({ p: [s.x, h / 2, -d * 0.2], s: [s.fw, s.fh, d * 0.6] });
+    frameParts.push(
+      { p: [s.x, h / 2 + s.fh / 2 - bar / 2, 0], s: [s.fw, bar, d] },
+      { p: [s.x, h / 2 - (s.fh / 2 - bar / 2), 0], s: [s.fw, bar, d] },
+      { p: [s.x + s.fw / 2 - bar / 2, h / 2, 0], s: [bar, s.fh - bar * 2, d] },
+      { p: [s.x - (s.fw / 2 - bar / 2), h / 2, 0], s: [bar, s.fh - bar * 2, d] },
+    );
+  }
+  const z = d / 2;
   return (
     <group>
-      <FramedPrint fw={side} fh={sideH} d={d} p={[-w / 2 + side / 2, h / 2, 0]} print={0} color={color} />
-      <FramedPrint fw={mid} fh={h} d={d} p={[0, h / 2, 0]} print={1} color={color} />
-      <FramedPrint fw={side} fh={sideH} d={d} p={[w / 2 - side / 2, h / 2, 0]} print={2} color={color} />
+      <MergedBoxes cacheKey={`gal-back|${dimKey}`} parts={backParts} material={stdMaterial('#f6f4ef', 0.9)} />
+      <MergedBoxes cacheKey={`gal-frm|${dimKey}`} parts={frameParts} material={stdMaterial(color, 0.5, 0.1)} receiveShadow={false} />
+      {specs.map((s) => {
+        const bar = Math.min(0.02, s.fw * 0.08);
+        const mat = Math.min(0.05, s.fw * 0.14);
+        return (
+          <mesh
+            key={s.print}
+            position={[s.x, h / 2, z * 0.2 + 0.001]}
+            scale={[s.fw - (bar + mat) * 2, s.fh - (bar + mat) * 2, 1]}
+            geometry={unitPlane()}
+            material={getGalleryPrintMaterial(s.print)}
+          />
+        );
+      })}
     </group>
   );
 }
@@ -1668,6 +1747,14 @@ function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color
       .filter((x): x is { color: string; geo: THREE.BufferGeometry } => x !== null);
   }, [potR, room]);
   useEffect(() => () => leafBatches.forEach((b) => b.geo.dispose()), [leafBatches]);
+  const vaseGeo = useCachedGeometry(`dshelf-vase|${qmm(vaseR)}|${qmm(room)}`, () => {
+    const body = unitSphere(16, 10).clone().scale(vaseR, vaseR, vaseR).translate(0, room * 0.28, 0);
+    const neck = new THREE.CylinderGeometry(vaseR * 0.32, vaseR * 0.42, room * 0.24, 16);
+    neck.translate(0, room * 0.28 + vaseR * 0.9 + room * 0.12, 0);
+    const base = new THREE.CylinderGeometry(vaseR * 0.7, vaseR * 0.6, room * 0.12, 16);
+    base.translate(0, room * 0.06, 0);
+    return mergeAndDispose([body, neck, base]);
+  });
   return (
     <group>
       <mesh position={[0, t / 2, 0]} scale={[w, t, d]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(color, 0.6)} />
@@ -1681,16 +1768,8 @@ function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color
       <group position={[x + 0.035, t, back + bookD / 2 + 0.01]} rotation-z={-0.38}>
         <Box s={[0.028, Math.min(0.22, room) * 0.85, bookD]} p={[0.014, (Math.min(0.22, room) * 0.85) / 2, 0]} c="#6f7f5b" rough={0.7} />
       </group>
-      {/* vase */}
-      <group position={[w * 0.08, t, 0]}>
-        <mesh position={[0, room * 0.28, 0]} scale={[vaseR, vaseR, vaseR]} geometry={unitSphere(18, 12)} castShadow material={stdMaterial('#f2efe8', 0.3)} />
-        <mesh position={[0, room * 0.28 + vaseR * 0.9 + room * 0.12, 0]} castShadow material={stdMaterial('#f2efe8', 0.3)}>
-          <cylinderGeometry args={[vaseR * 0.32, vaseR * 0.42, room * 0.24, 16]} />
-        </mesh>
-        <mesh position={[0, room * 0.06, 0]} material={stdMaterial('#f2efe8', 0.3)}>
-          <cylinderGeometry args={[vaseR * 0.7, vaseR * 0.6, room * 0.12, 16]} />
-        </mesh>
-      </group>
+      {/* vase (merged into 1 draw call) */}
+      {vaseGeo && <mesh position={[w * 0.08, t, 0]} geometry={vaseGeo} castShadow material={stdMaterial('#f2efe8', 0.3)} />}
       {/* potted plant */}
       <group position={[w * 0.28, t, d * 0.05]}>
         <mesh position={[0, room * 0.17, 0]} castShadow material={stdMaterial('#c96f4a', 0.75)}>
@@ -1774,29 +1853,19 @@ function WallBaskets({ w, d, h, color }: { w: number; d: number; h: number; colo
   );
 }
 
-function SlidingDoor({ w, h, x, y, z }: { w: number; h: number; x: number; y: number; z: number }) {
+function SlidingDoorPanel({ w, h, t, x, y, z }: { w: number; h: number; t: number; x: number; y: number; z: number }) {
   const map = useMemo(() => {
-    const t = floralTexture().clone();
-    t.repeat.set(w / TILE_W, h / TILE_H);
-    t.needsUpdate = true;
-    return t;
+    const tex = floralTexture().clone();
+    tex.repeat.set(w / TILE_W, h / TILE_H);
+    tex.needsUpdate = true;
+    return tex;
   }, [w, h]);
   useEffect(() => () => map.dispose(), [map]);
-  const t = 0.012;
-  const edge = 0.022;
   return (
-    <group position={[x, y, z]}>
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[w - edge * 2, h, t]} />
-        {/* faint self-light keeps the cream background cream on a wall in shade */}
-        <meshStandardMaterial map={map} roughness={0.75} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.14} />
-      </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (w / 2 - edge / 2), 0, 0.002]} castShadow material={stdMaterial(TRACK, 0.45, 0.1)}>
-          <boxGeometry args={[edge, h, t + 0.008]} />
-        </mesh>
-      ))}
-    </group>
+    <mesh position={[x, y, z]} scale={[w, h, t]} geometry={unitBox()} castShadow receiveShadow>
+      {/* faint self-light keeps the cream background cream on a wall in shade */}
+      <meshStandardMaterial map={map} roughness={0.75} emissive="#ffffff" emissiveMap={map} emissiveIntensity={0.14} />
+    </mesh>
   );
 }
 
@@ -1811,24 +1880,26 @@ function handleSide(i: number, n: number): 1 | -1 {
   return i % 2 === 0 ? 1 : -1;
 }
 
-/** four rings on a hob surface at height y */
+/** four rings on a hob surface at height y, merged into 1 cached draw call */
 function Hob({ w, d, y }: { w: number; d: number; y: number }) {
   const r = Math.min(w, d) * 0.15;
   const mat = basicMaterial('#8d9196');
-  return (
-    <>
-      {[
-        [-0.24, -0.2],
-        [0.24, -0.2],
-        [-0.24, 0.2],
-        [0.24, 0.2],
-      ].map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x * w, y + 0.002, z * d]} rotation-x={-Math.PI / 2} material={mat}>
-          <ringGeometry args={[r * 0.82, r, 36]} />
-        </mesh>
-      ))}
-    </>
-  );
+  const geo = useCachedGeometry(`hob|${qmm(w)}|${qmm(d)}`, () => {
+    const ring = new THREE.RingGeometry(r * 0.82, r, 32);
+    ring.rotateX(-Math.PI / 2);
+    const parts: THREE.BufferGeometry[] = [];
+    for (const [x, z] of [
+      [-0.24, -0.2],
+      [0.24, -0.2],
+      [-0.24, 0.2],
+      [0.24, 0.2],
+    ] as const) {
+      parts.push(ring.clone().translate(x * w, 0, z * d));
+    }
+    ring.dispose();
+    return mergeAndDispose(parts);
+  });
+  return geo ? <mesh position={[0, y + 0.002, 0]} geometry={geo} material={mat} /> : null;
 }
 
 const GLASS = '#1d232b';

@@ -74,14 +74,26 @@ export async function importLocalMaps(id: string, files: Partial<Record<MapKind,
   const list = new Set((await kv.get<string[]>('material-local')) ?? []);
   list.add(id);
   await kv.set('material-local', [...list]);
-  decoded.forEach((_, key) => key.startsWith(`${id}@`) && decoded.delete(key));
+  evictDecoded(id);
 }
 
 export async function clearLocalMaps(id: string) {
   const list = new Set((await kv.get<string[]>('material-local')) ?? []);
   list.delete(id);
   await kv.set('material-local', [...list]);
-  decoded.forEach((_, key) => key.startsWith(`${id}@`) && decoded.delete(key));
+  evictDecoded(id);
+}
+
+function evictDecoded(id?: string) {
+  for (const [key, p] of [...decoded.entries()]) {
+    if (id && !key.startsWith(`${id}@`)) continue;
+    decoded.delete(key);
+    void p.then((m) => {
+      m.color.close?.();
+      m.normal.close?.();
+      m.roughness.close?.();
+    }).catch(() => undefined);
+  }
 }
 
 export async function localMaterialIds(): Promise<string[]> {

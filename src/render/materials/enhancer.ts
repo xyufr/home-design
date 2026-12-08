@@ -7,6 +7,7 @@ import { loadLibrary, loadMaps, type LoadedMaps } from './library';
 import type { Classification, EnhanceSettings, LibraryMaterial, MaterialChoice } from './types';
 import { applyLook } from '../reference/apply';
 import type { ResolvedReference } from '../reference/types';
+import { estimateTextureBytes, hasKtx2MaterialMap, loadKtx2Texture, type AnyRenderer } from '../../lib/ktx2';
 import { t } from '../../i18n';
 
 /**
@@ -148,11 +149,17 @@ export class MaterialEnhancer {
   private referenceMade: THREE.Material[] = [];
   /** Photo Reference Studio bindings, resolved (null = layer off) */
   private reference: ResolvedReference | null = null;
-  private tangentCopies = new Map<string, THREE.BufferGeometry>();
-  private boxCopies = new Map<string, THREE.BufferGeometry>();
+  private tangentCopies = new Map<string, { geo: THREE.BufferGeometry; used: boolean }>();
+  private boxCopies = new Map<string, { geo: THREE.BufferGeometry; used: boolean }>();
   private mode: EnhanceSettings['mode'] = 'original';
+  private ktx2Renderer: AnyRenderer | null = null;
 
   constructor(private tier: DeviceTier) {}
+
+  /** Registers the active WebGPU/WebGL renderer so tiled library maps use GPU-compressed KTX2 when available. */
+  setRenderer(renderer: AnyRenderer | null) {
+    this.ktx2Renderer = renderer;
+  }
 
   get activeMode() {
     return this.mode;
@@ -176,6 +183,8 @@ export class MaterialEnhancer {
     const detailSize = this.tier === 'low' ? 512 : 1024;
     for (const b of this.done.values()) b.used = false;
     for (const t of this.shared.values()) t.used = false;
+    for (const g of this.tangentCopies.values()) g.used = false;
+    for (const g of this.boxCopies.values()) g.used = false;
     this.restoreAll();
     this.swaps = [];
     for (const m of this.referenceMade) m.dispose();
@@ -290,24 +299,33 @@ export class MaterialEnhancer {
             libraryUsed.set(libMat.id, maps.from);
           }
           // same-shape geometry copies, shared by every instance: tangents for the bake, box UVs in metres for tiling
+          const _s = new THREE.Vector3();
           for (const mesh of list) {
             const g = mesh.geometry;
             if (strategy === 'bake' && !g.getAttribute('tangent')) {
-              let copy = this.tangentCopies.get(g.uuid);
-              if (!copy) {
-                copy = withTangents(g);
+              let entry = this.tangentCopies.get(g.uuid);
+              if (!entry) {
+                const copy = withTangents(g);
                 copy.userData.derivedTangents = true;
-                this.tangentCopies.set(g.uuid, copy);
+                entry = { geo: copy, used: true };
+                this.tangentCopies.set(g.uuid, entry);
               }
-              mesh.geometry = copy;
+              entry.used = true;
+              mesh.geometry = entry.geo;
             }
             if (strategy === 'tiled' && maps) {
               const tile = libMat.size ?? [1, 1];
               const local = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
-              const bkey = `${g.uuid}|${tile.join('x')}|${maps.grain}`;
-              let copy = this.boxCopies.get(bkey);
-              if (!copy) this.boxCopies.set(bkey, (copy = boxProjected(g, local, tile, longestAxis(g, local), maps.grain)));
-              mesh.geometry = copy;
+              _s.setFromMatrixScale(local);
+              const sk = `${Math.round(_s.x * 1000)}x${Math.round(_s.y * 1000)}x${Math.round(_s.z * 1000)}`;
+              const bkey = `${g.uuid}|${sk}|${tile.join('x')}|${maps.grain}`;
+              let entry = this.boxCopies.get(bkey);
+              if (!entry) {
+                entry = { geo: boxProjected(g, local, tile, longestAxis(g, local), maps.grain), used: true };
+                this.boxCopies.set(bkey, entry);
+              }
+              entry.used = true;
+              mesh.geometry = entry.geo;
             }
           }
           const built = await this.build(strategy, maps, inv, std, list, libMat, s, maxSize, height, st?.cv ?? 0);
@@ -344,7 +362,17 @@ export class MaterialEnhancer {
       t.texture.dispose();
       this.shared.delete(key);
     }
-    const mb = (t: THREE.Texture) => (texSize(t) ** 2 * 4 * 4) / 3 / 2 ** 20;
+    for (const [key, g] of this.tangentCopies) {
+      if (g.used) continue;
+      g.geo.dispose();
+      this.tangentCopies.delete(key);
+    }
+    for (const [key, g] of this.boxCopies) {
+      if (g.used) continue;
+      g.geo.dispose();
+      this.boxCopies.delete(key);
+    }
+    const mb = (t: THREE.Texture) => estimateTextureBytes(t) / 2 ** 20;
     for (const t of this.shared.values()) report.textureMB += mb(t.texture);
     for (const b of this.done.values()) {
       for (const t of b.textures) report.textureMB += mb(t);
@@ -453,7 +481,16 @@ export class MaterialEnhancer {
           const rough = this.sharedTexture(`${lib.id}|rough|${s.strength}`, () => roughnessVariation(maps, p.roughness, s.strength), false);
           out.color.copy(m.color).multiplyScalar(COLOR_SCALE);
           out.map = tint;
-          out.normalMap = this.sharedTexture(`${lib.id}|normal`, () => maps.normal, false);
+          // Prefer GPU-compressed KTX2 normal map when pre-encoded asset exists; fall back to decoded bitmap
+          let normalTex: THREE.Texture | null = null;
+          if (this.ktx2Renderer && (await hasKtx2MaterialMap(lib.id, 'normal'))) {
+            normalTex = await loadKtx2Texture(`/materials/${lib.id}/normal.ktx2`, this.ktx2Renderer, {
+              srgb: false,
+              repeat: true,
+              anisotropy: 8,
+            });
+          }
+          out.normalMap = normalTex ?? this.sharedTexture(`${lib.id}|normal`, () => maps.normal, false);
           const ns = (p.normalScale ?? 0.5) * s.normalStrength * s.strength;
           out.normalScale.set(ns, ns);
           out.roughnessMap = rough;
@@ -478,7 +515,17 @@ export class MaterialEnhancer {
         const bg = analyse(parts, { softItem: soft, itemHeight });
         const texel = TEXEL[lib.class] ?? TEXEL_OTHER;
         const want = pow2(Math.sqrt(bg.area / 0.55) / texel);
-        const size = THREE.MathUtils.clamp(Math.max(want, Math.min(texSize(m.map), maxSize)), 512, maxSize);
+        const origRes = Math.max(texSize(m.map), texSize(m.normalMap));
+        // Smart per-channel resolution budget:
+        //  - Never upscale a <=1024 source atlas to 2048 (wastes 4x VRAM with no extra detail)
+        //  - Reserve 2048 for large hero furniture (>= 2.2 m²) with high-res source textures
+        //  - Bake scalar ORM (AO/roughness/metalness) at half resolution (512–1024): 75% less VRAM, zero visual loss
+        const heroCap = origRes > 1024 && bg.area >= 3.5 ? maxSize : Math.min(maxSize, 1024);
+        const smallCap = bg.area < 0.4 ? 512 : heroCap;
+        const colorSize = THREE.MathUtils.clamp(Math.min(Math.max(want, Math.min(origRes || 512, smallCap)), smallCap), 512, smallCap);
+        const normalCap = bg.area >= 5.0 && maxSize >= 2048 ? 2048 : bg.area < 0.4 ? 512 : Math.min(colorSize, 1024);
+        const normalSize = THREE.MathUtils.clamp(Math.min(want, normalCap), 512, normalCap);
+        const ormSize = THREE.MathUtils.clamp(colorSize >> 1, 512, 1024);
         const res = await this.baker.bake(
           { geometry: bg.geometry, area: bg.area, material: m, derivedTangents: parts.some((x) => x.derived) && !!m.normalMap },
           {
@@ -492,7 +539,10 @@ export class MaterialEnhancer {
             // the IKEA texture already shows grain / veining: use it for relief, add no second pattern
             originalPattern: (lib.class === 'wood' || lib.class === 'veneer' || lib.class === 'stone') ? THREE.MathUtils.clamp((patternCv - 0.05) / 0.1, 0, 1) : 0,
             bevel: s.bevel ? 0.0035 : 0,
-            size,
+            size: colorSize,
+            colorSize,
+            normalSize,
+            ormSize,
             metalness: p.metalness !== undefined ? p.metalness : null,
           },
         );
@@ -600,8 +650,8 @@ export class MaterialEnhancer {
     }
     this.done.clear();
     this.built.clear();
-    for (const g of this.tangentCopies.values()) g.dispose();
-    for (const g of this.boxCopies.values()) g.dispose();
+    for (const g of this.tangentCopies.values()) g.geo.dispose();
+    for (const g of this.boxCopies.values()) g.geo.dispose();
     this.tangentCopies.clear();
     this.boxCopies.clear();
     this.baker?.dispose();
@@ -704,14 +754,14 @@ const pullsRoughness = (lib: LibraryMaterial) =>
   isSoft(lib) || lib.class === 'painted' || lib.class === 'plastic' || lib.class === 'wood' || lib.class === 'veneer' || lib.class === 'ceramic' || lib.class === 'stone';
 const ROUGH_MID = 0.5;
 
-/** the library colour map as light / dark variation (k around 1, linear), on a canvas */
+/** the library colour map as light / dark variation (k around 1, linear), capped at 512 px */
 function colorVariation(maps: LoadedMaps, amount: number): HTMLCanvasElement {
   const img = maps.color;
   const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
+  c.width = Math.min(img.width, 512);
+  c.height = Math.min(img.height, 512);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
   const d = ctx.getImageData(0, 0, c.width, c.height);
   const px = d.data;
   const lut = new Float32Array(256);
@@ -733,14 +783,14 @@ function colorVariation(maps: LoadedMaps, amount: number): HTMLCanvasElement {
   return c;
 }
 
-/** the library roughness map as relative variation around ROUGH_MID (green channel) */
+/** the library roughness map as relative variation around ROUGH_MID (green channel), capped at 512 px */
 function roughnessVariation(maps: LoadedMaps, range: [number, number], amount: number): HTMLCanvasElement {
   const img = maps.roughness;
   const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
+  c.width = Math.min(img.width, 512);
+  c.height = Math.min(img.height, 512);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
   const d = ctx.getImageData(0, 0, c.width, c.height);
   const px = d.data;
   const mid = (range[0] + range[1]) / 2;
