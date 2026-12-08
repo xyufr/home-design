@@ -9,6 +9,7 @@ import { recognizers } from '../services/recognition';
 import { isDemoScene } from '../lib/demoScene';
 import { HTML_LANG, LANGS, useLang, useT } from '../i18n';
 import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
+import { NewProjectDialog } from './NewProjectDialog';
 
 // `hidden` tools have no toolbar button but keep their keyboard shortcut
 const tools: { id: Tool; key: string; icon?: ToolbarIconName; hidden?: boolean }[] = [
@@ -41,6 +42,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
   const { setTool, setViewMode, setLayout, undo, redo } = useScene.getState();
   const t = useT();
   const [menu, setMenu] = useState<null | 'project' | 'settings'>(null);
+  const [newOpen, setNewOpen] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<HTMLInputElement>(null);
 
@@ -94,6 +96,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         {menu === 'project' && (
           <ProjectMenu
             onClose={() => setMenu(null)}
+            onNew={() => setNewOpen(true)}
             onSave={save}
             onImport={() => importRef.current?.click()}
             onExport={() => exportSceneJson(useScene.getState().scene)}
@@ -107,6 +110,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
             }}
           />
         )}
+        {newOpen && <NewProjectDialog onClose={() => setNewOpen(false)} />}
       </div>
       <button onClick={() => planRef.current?.click()} title={t('toolbar.uploadPlan')} aria-label={t('toolbar.uploadPlan')}><ToolbarIcon name="upload" /></button>
       <input ref={planRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { if (e.target.files?.[0]) onPlanFile(e.target.files[0]); e.target.value = ''; }} />
@@ -172,7 +176,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
   );
 });
 
-function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
+function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onNew: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
   const [list, setList] = useState<{ id: string; name: string; updatedAt: number }[] | null>(null);
   const currentId = useScene((s) => s.scene.id);
   const t = useT();
@@ -187,7 +191,7 @@ function ProjectMenu({ onClose, onSave, onImport, onExport, onExportGlb }: { onC
     <div className="menu">
       <button onClick={act(() => {
         if (useScene.getState().dirty && !confirm(t('menu.confirmNew'))) return;
-        useScene.getState().loadScene(createEmptyScene());
+        onNew();
       })}>{t('menu.new')}</button>
       <button onClick={act(onSave)}>{t('menu.save')} <kbd>Ctrl S</kbd></button>
       <button onClick={act(onImport)}>{t('menu.importJson')}</button>

@@ -1093,3 +1093,15 @@ h3 { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; }
 @media (prefers-reduced-motion: reduce) {
   .menu, .modal, .modal-backdrop, .toast { animation: none; }
 }
+
+/* 新建项目 dialog */
+.modal-backdrop.fixed { position: fixed; z-index: 200; }
+.modal.new-project { width: 380px; gap: 12px; }
+.new-project .grid3 { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin: 0; }
+.new-project-mode { display: flex; }
+.new-project-mode button { flex: 1; }
+.new-project p { line-height: 1.5; }
+.new-project-preview { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border-radius: 10px; background: var(--d-soft, #f6f5f1); }
+.new-project-preview svg { width: 100%; height: 110px; user-select: none; }
+.new-project-preview rect { fill: var(--panel); stroke: var(--text); stroke-width: .12; }
+.new-project-preview text { fill: var(--muted); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
