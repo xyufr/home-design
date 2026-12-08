@@ -94,7 +94,7 @@ export function itemsInRoom(scene: Scene, room: number | null): FurnitureItem[] 
 export function placePieces(scene: Scene, requests: PlaceRequest[], room: number | null): Omit<FurnitureItem, 'id'>[] {
   const map = sceneRooms(scene);
   const realWalls = scene.walls.filter((w) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) > 1e-6);
-  const walls = realWalls.map(wallPolygon);
+  const walls = realWalls.map((w) => wallPolygon(w));
   const placed: Footprint[] = [];
   const out: Omit<FurnitureItem, 'id'>[] = [];
 

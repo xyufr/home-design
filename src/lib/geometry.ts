@@ -27,11 +27,36 @@ export function projectOnSegment(p: Vec2, a: Vec2, b: Vec2) {
   return { t, point, distance: dist(p, point) };
 }
 
-/** four corners of the wall's thick rectangle (plan space) */
-export function wallPolygon(w: Wall): Vec2[] {
+/** four corners of the wall's thick rectangle (plan space), optionally lengthened past a / b */
+export function wallPolygon(w: Wall, extA = 0, extB = 0): Vec2[] {
   const d = wallDir(w);
   const n = mul(perp(d), w.thickness / 2);
-  return [add(w.a, n), add(w.b, n), sub(w.b, n), sub(w.a, n)];
+  const a = sub(w.a, mul(d, extA));
+  const b = add(w.b, mul(d, extB));
+  return [add(a, n), add(b, n), sub(b, n), sub(a, n)];
+}
+
+/**
+ * How far each wall end should reach past its endpoint so joints close:
+ * an end that meets another wall (its end or its body) runs on by half that
+ * wall's thickness, filling the square notch an L corner would otherwise leave.
+ * Free ends stay as they are.
+ */
+export function wallEndExtensions(walls: Wall[]): Map<string, { a: number; b: number }> {
+  const out = new Map<string, { a: number; b: number }>();
+  const reach = (w: Wall, p: Vec2) => {
+    let ext = 0;
+    for (const o of walls) {
+      if (o === w || wallLength(o) < 1e-6) continue;
+      if (projectOnSegment(p, o.a, o.b).distance <= o.thickness / 2 + 1e-3) ext = Math.max(ext, o.thickness / 2);
+    }
+    return ext;
+  };
+  for (const w of walls) {
+    if (wallLength(w) < 1e-6) continue;
+    out.set(w.id, { a: reach(w, w.a), b: reach(w, w.b) });
+  }
+  return out;
 }
 
 /** corners of a furniture footprint, clockwise */

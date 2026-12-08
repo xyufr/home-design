@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
+import { wallEndExtensions, findCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
 import { wallSegments } from '../components/wallSegments';
 import type { FurnitureItem, Wall } from '../types/scene';
 
@@ -71,5 +71,16 @@ describe('geometry', () => {
     const segs = wallSegments(wall, [{ id: 'o', wallId: 'w', type: 'window', offset: 2, width: 1, height: 1, sill: 1 }], 2.5);
     expect(segs).toHaveLength(4);
     expect(segs[0]).toMatchObject({ from: -0.1, to: 1.5 });
+  });
+});
+
+describe('wallEndExtensions', () => {
+  const W = (id: string, ax: number, ay: number, bx: number, by: number, thickness = 0.2) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness });
+  it('runs joined ends on by half the other wall, leaves free ends', () => {
+    const ext = wallEndExtensions([W('h', 0, 0, 4, 0), W('v', 0, 0, 0, 3, 0.1), W('t', 2, 0, 2, 2)]);
+    expect(ext.get('h')).toEqual({ a: 0.05, b: 0 });
+    expect(ext.get('v')).toEqual({ a: 0.1, b: 0 });
+    // a T: the stem meets the body of h
+    expect(ext.get('t')).toEqual({ a: 0.1, b: 0 });
   });
 });

@@ -17,6 +17,7 @@ import {
   wallDir,
   wallLength,
   wallPolygon,
+  wallEndExtensions,
 } from '../lib/geometry';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
@@ -98,6 +99,7 @@ function useSize(ref: React.RefObject<HTMLDivElement | null>) {
 }
 
 export const Editor2D = memo(function Editor2D() {
+  const pc = usePlanColors();
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const cursorHudRef = useRef<HTMLSpanElement>(null);
@@ -138,6 +140,7 @@ export const Editor2D = memo(function Editor2D() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const rooms = useMemo(() => sceneRooms({ walls, rooms: roomMeta }), [walls, roomMeta, lang]);
   const wallById = useMemo(() => new Map(walls.map((w) => [w.id, w])), [walls]);
+  const wallExt = useMemo(() => wallEndExtensions(walls), [walls]);
   const lockedFurniture = useMemo(() => {
     if (!rooms || !rooms.rooms.some((r) => r.locked)) return EMPTY_LOCKED;
     const set = new Set<string>();
@@ -443,8 +446,13 @@ export const Editor2D = memo(function Editor2D() {
         </Layer>
 
         <Layer>
+          {/* outlines first, fills on top: joined walls read as one outline with no seams at corners */}
+          {walls.map((w) => {
+            const e = wallExt.get(w.id);
+            return <Line key={`o-${w.id}`} points={flat(wallPolygon(w, e?.a, e?.b))} closed stroke={pc.wallLine} strokeWidth={3 * px} lineJoin="miter" listening={false} perfectDrawEnabled={false} />;
+          })}
           {walls.map((w) => (
-            <WallShape key={w.id} wall={w} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
+            <WallShape key={w.id} wall={w} extA={wallExt.get(w.id)?.a ?? 0} extB={wallExt.get(w.id)?.b ?? 0} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
           ))}
           {openings.map((o) => {
             const w = wallById.get(o.wallId);
@@ -682,7 +690,7 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
   );
 });
 
-const WallShape = memo(function WallShape({ wall, px, selected, interactive, showDims }: { wall: Wall; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
+const WallShape = memo(function WallShape({ wall, extA, extB, px, selected, interactive, showDims }: { wall: Wall; extA: number; extB: number; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
   const select = useScene((s) => s.select);
   const pc = usePlanColors();
   const geom = useMemo(() => {
@@ -691,8 +699,8 @@ const WallShape = memo(function WallShape({ wall, px, selected, interactive, sho
     const n = perp(wallDir(wall));
     let angle = deg(wallAngle(wall));
     if (angle > 90 || angle < -90) angle += 180;
-    return { L, mid, n, angle, points: flat(wallPolygon(wall)) };
-  }, [wall]);
+    return { L, mid, n, angle, points: flat(wallPolygon(wall, extA, extB)) };
+  }, [wall, extA, extB]);
   const { L, mid, n, angle, points } = geom;
   const labelPos = add(mid, mul(n, wall.thickness / 2 + 10 * px));
   return (
@@ -701,7 +709,7 @@ const WallShape = memo(function WallShape({ wall, px, selected, interactive, sho
         points={points}
         closed
         fill={selected ? '#0058a3' : pc.wall}
-        stroke={selected ? '#003e73' : pc.wallLine}
+        stroke={selected ? '#003e73' : pc.wall}
         strokeWidth={1 * px}
         hitStrokeWidth={8 * px}
         perfectDrawEnabled={false}
