@@ -17,7 +17,9 @@ interface RuntimeState {
   setDragging3D: (v: boolean) => void;
   /** Render Studio is open: the editor's 3D view stops rendering meanwhile */
   studioOpen: boolean;
-  setStudioOpen: (v: boolean) => void;
+  /** Open Photo Reference Studio directly inside Render Studio */
+  studioOpenRef: boolean;
+  setStudioOpen: (v: boolean, openRef?: boolean) => void;
   /** Performance monitor overlay (Shift+D or ?debug) */
   perfOpen: boolean;
   setPerfOpen: (v: boolean) => void;
@@ -36,7 +38,8 @@ export const useRuntime = create<RuntimeState>((set) => ({
   toggleGroup: (id) => set((s) => ({ collapsedGroups: { ...s.collapsedGroups, [id]: !s.collapsedGroups[id] } })),
   setDragging3D: (dragging3D) => set({ dragging3D }),
   studioOpen: false,
-  setStudioOpen: (studioOpen) => set({ studioOpen }),
+  studioOpenRef: false,
+  setStudioOpen: (studioOpen, openRef = false) => set({ studioOpen, studioOpenRef: studioOpen && openRef }),
   perfOpen: hasDebugQuery(),
   setPerfOpen: (perfOpen) => set({ perfOpen }),
   togglePerfOpen: () => set((s) => ({ perfOpen: !s.perfOpen })),

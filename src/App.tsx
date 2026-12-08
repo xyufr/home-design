@@ -32,6 +32,7 @@ export default function App() {
   const [leftW, setLeftW] = usePanelWidth('left');
   const [rightW, setRightW] = usePanelWidth('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
+  const studioOpenRef = useRuntime((s) => s.studioOpenRef);
   const perfOpen = useRuntime((s) => s.perfOpen);
   const t = useT();
   const lang = useLang();
@@ -159,7 +160,7 @@ export default function App() {
       </main>
       {studioOpen && (
         <Suspense fallback={<div className={`studio studio-loading${studioTheme() === 'dark' ? ' dark' : ''}`}>{t('app.loadingStudio')}</div>}>
-          <RenderStudio onClose={closeStudio} />
+          <RenderStudio onClose={closeStudio} initialRefOpen={studioOpenRef} />
         </Suspense>
       )}
       {toast && <div className="toast">{toast}</div>}

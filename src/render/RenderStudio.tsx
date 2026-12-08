@@ -103,7 +103,7 @@ const baselineLabel = (b: { kind: BaselineKind; label?: string }) => (b.kind ===
 /** m:ss for render times */
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-export default function RenderStudio({ onClose }: { onClose: () => void }) {
+export default function RenderStudio({ onClose, initialRefOpen = false }: { onClose: () => void; initialRefOpen?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<RenderEngine | null>(null);
@@ -147,7 +147,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   viewRef.current = { view, roomIndex };
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
-  const [refOpen, setRefOpen] = useState(false);
+  const [refOpen, setRefOpen] = useState(initialRefOpen);
   const [panelTab, setPanelTab] = useState<StudioTab>(() => STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view');
   const choosePanelTab = (tab: StudioTab) => {
     setPanelTab(tab);
@@ -1085,7 +1085,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
       {refOpen && (
         <Suspense fallback={<div className="refstudio studio-loading">{t('studio.loadingRef')}</div>}>
           <PhotoReferenceStudio
-            engine={engineRef.current}
+            engine={ready ? engineRef.current : null}
             report={report}
             samples={settings.samples}
             getLight={(): LightPatch => pickLight(settingsRef.current as unknown as Record<string, unknown>)}

@@ -147,6 +147,13 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       >
         {t('toolbar.render')}
       </button>
+      <button
+        className="render-btn"
+        onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true, true) : onSaved(t('toast.renderNeeds3d')))}
+        title={t('toolbar.photoRefTitle')}
+      >
+        {t('toolbar.photoRef')}
+      </button>
       <div className="menu-wrap">
         <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>{t('toolbar.settings')}</button>
         {menu === 'settings' && <SettingsMenu />}
