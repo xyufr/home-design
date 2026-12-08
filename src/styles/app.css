@@ -78,6 +78,16 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 .seg button:last-child { border-right: 0; }
 .seg button.active { background: var(--blue); color: #fff; }
 .seg .ico { opacity: .75; font-size: 12px; }
+.toolbar button { gap: 5px; }
+.toolbar .tb-ico { flex: none; opacity: .85; }
+.toolbar button.active .tb-ico, .toolbar button.accent .tb-ico { opacity: 1; }
+/* narrower windows: the view and layout buttons keep only their icons (names in the tooltip) */
+@media (max-width: 1500px) {
+  .toolbar .seg.views .tb-label { display: none; }
+}
+@media (max-width: 1280px) {
+  .toolbar .seg.layouts .tb-label, .toolbar .seg.tools .tb-label { display: none; }
+}
 
 .menu-wrap { position: relative; }
 .menu {

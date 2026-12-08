@@ -8,18 +8,21 @@ import { projectsDb } from '../lib/db';
 import { recognizers } from '../services/recognition';
 import { isDemoScene } from '../lib/demoScene';
 import { HTML_LANG, LANGS, useLang, useT } from '../i18n';
+import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
 
 // `hidden` tools have no toolbar button but keep their keyboard shortcut
-const tools: { id: Tool; key: string; icon: string; hidden?: boolean }[] = [
-  { id: 'select', key: 'V', icon: '↖' },
-  { id: 'pan', key: 'H', icon: '✋' },
-  { id: 'wall', key: 'W', icon: '▭', hidden: true },
-  { id: 'door', key: 'D', icon: '⌒', hidden: true },
-  { id: 'window', key: 'N', icon: '⊟', hidden: true },
-  { id: 'calibrate', key: 'C', icon: '⇔' },
+const tools: { id: Tool; key: string; icon?: ToolbarIconName; hidden?: boolean }[] = [
+  { id: 'select', key: 'V', icon: 'select' },
+  { id: 'pan', key: 'H', icon: 'pan' },
+  { id: 'wall', key: 'W', hidden: true },
+  { id: 'door', key: 'D', hidden: true },
+  { id: 'window', key: 'N', hidden: true },
+  { id: 'calibrate', key: 'C', icon: 'calibrate' },
 ];
 const views: ViewMode[] = ['top', 'iso', 'perspective', 'walk'];
 const layouts: Layout[] = ['2d', 'split', '3d'];
+const VIEW_ICON: Record<ViewMode, ToolbarIconName> = { top: 'viewTop', iso: 'viewIso', perspective: 'viewPerspective', walk: 'viewWalk' };
+const LAYOUT_ICON: Record<Layout, ToolbarIconName> = { '2d': 'layout2d', split: 'layoutSplit', '3d': 'layout3d' };
 
 export const TOOL_KEYS = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(), t.id])) as Record<string, Tool>;
 
@@ -82,7 +85,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       </div>
 
       <div className="menu-wrap">
-        <button onClick={() => setMenu(menu === 'project' ? null : 'project')}>{t('toolbar.project')}</button>
+        <button onClick={() => setMenu(menu === 'project' ? null : 'project')}><ToolbarIcon name="project" /><span className="tb-label">{t('toolbar.project')}</span></button>
         {menu === 'project' && (
           <ProjectMenu
             onClose={() => setMenu(null)}
@@ -100,7 +103,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
           />
         )}
       </div>
-      <button onClick={() => planRef.current?.click()}>{t('toolbar.uploadPlan')}</button>
+      <button onClick={() => planRef.current?.click()} title={t('toolbar.uploadPlan')}><ToolbarIcon name="upload" /><span className="tb-label">{t('toolbar.uploadPlan')}</span></button>
       <input ref={planRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { if (e.target.files?.[0]) onPlanFile(e.target.files[0]); e.target.value = ''; }} />
       <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
         const f = e.target.files?.[0];
@@ -116,28 +119,28 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       }} />
 
       <div className="sep" />
-      <div className="seg">
+      <div className="seg tools">
         {tools.filter((b) => !b.hidden).map((b) => (
           <button key={b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`}>
-            <span className="ico">{b.icon}</span>{t(`tool.${b.id}`)}
+            {b.icon && <ToolbarIcon name={b.icon} />}<span className="tb-label">{t(`tool.${b.id}`)}</span>
           </button>
         ))}
       </div>
       <div className="seg">
-        <button disabled={!canUndo} onClick={undo} title={t('toolbar.undo')}>↶</button>
-        <button disabled={!canRedo} onClick={redo} title={t('toolbar.redo')}>↷</button>
+        <button disabled={!canUndo} onClick={undo} title={t('toolbar.undo')} aria-label={t('toolbar.undo')}><ToolbarIcon name="undo" /></button>
+        <button disabled={!canRedo} onClick={redo} title={t('toolbar.redo')} aria-label={t('toolbar.redo')}><ToolbarIcon name="redo" /></button>
       </div>
-      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S">{dirty ? t('toolbar.save') : t('toolbar.saved')}</button>
+      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S"><ToolbarIcon name={dirty ? 'save' : 'saved'} /><span className="tb-label">{dirty ? t('toolbar.save') : t('toolbar.saved')}</span></button>
 
       <div className="spacer" />
-      <div className="seg">
+      <div className="seg layouts">
         {layouts.map((l) => (
-          <button key={l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)}>{t(`layout.${l}`)}</button>
+          <button key={l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)} title={t(`layout.${l}`)}><ToolbarIcon name={LAYOUT_ICON[l]} /><span className="tb-label">{t(`layout.${l}`)}</span></button>
         ))}
       </div>
-      <div className="seg">
+      <div className="seg views">
         {views.map((v) => (
-          <button key={v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)}>{t(`view.${v}`)}</button>
+          <button key={v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)} title={t(`view.${v}`)}><ToolbarIcon name={VIEW_ICON[v]} /><span className="tb-label">{t(`view.${v}`)}</span></button>
         ))}
       </div>
       <button
@@ -145,17 +148,17 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true) : onSaved(t('toast.renderNeeds3d')))}
         title={t('toolbar.renderTitle')}
       >
-        {t('toolbar.render')}
+        <ToolbarIcon name="render" /><span className="tb-label">{t('toolbar.render')}</span>
       </button>
       <button
         className="render-btn"
         onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true, true) : onSaved(t('toast.renderNeeds3d')))}
         title={t('toolbar.photoRefTitle')}
       >
-        {t('toolbar.photoRef')}
+        <ToolbarIcon name="photoRef" /><span className="tb-label">{t('toolbar.photoRef')}</span>
       </button>
       <div className="menu-wrap">
-        <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>{t('toolbar.settings')}</button>
+        <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}><ToolbarIcon name="settings" /><span className="tb-label">{t('toolbar.settings')}</span></button>
         {menu === 'settings' && <SettingsMenu />}
       </div>
     </header>
