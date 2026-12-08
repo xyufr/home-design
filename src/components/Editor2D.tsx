@@ -130,6 +130,7 @@ export const Editor2D = memo(function Editor2D() {
 
   const sceneId = useScene((s) => s.scene.id);
   const walls = useScene((s) => s.scene.walls);
+  const sceneWallColor = useScene((s) => s.scene.settings.wallColor);
   const openings = useScene((s) => s.scene.openings);
   const furniture = useScene((s) => s.scene.furniture);
   const roomMeta = useScene((s) => s.scene.rooms);
@@ -459,7 +460,7 @@ export const Editor2D = memo(function Editor2D() {
             return <Line key={`o-${w.id}`} points={flat(wallPolygon(w, e?.a, e?.b))} closed stroke={pc.wallLine} strokeWidth={3 * px} lineJoin="miter" listening={false} perfectDrawEnabled={false} />;
           })}
           {walls.map((w) => (
-            <WallShape key={w.id} wall={w} extA={wallExt.get(w.id)?.a ?? 0} extB={wallExt.get(w.id)?.b ?? 0} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
+            <WallShape key={w.id} wall={w} paint={w.color ?? sceneWallColor} extA={wallExt.get(w.id)?.a ?? 0} extB={wallExt.get(w.id)?.b ?? 0} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
           ))}
           {openings.map((o) => {
             const w = wallById.get(o.wallId);
@@ -703,7 +704,12 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
   );
 });
 
-const WallShape = memo(function WallShape({ wall, extA, extB, px, selected, interactive, showDims }: { wall: Wall; extA: number; extB: number; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
+/**
+ * A wall in plan: drawn in the plan's ink, or in its paint colour once one is
+ * chosen (for the wall or for all walls) with an ink outline so pale paints
+ * stay visible. Selected: blue, or the paint with a blue outline.
+ */
+const WallShape = memo(function WallShape({ wall, paint, extA, extB, px, selected, interactive, showDims }: { wall: Wall; paint?: string; extA: number; extB: number; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
   const select = useScene((s) => s.select);
   const pc = usePlanColors();
   const geom = useMemo(() => {
@@ -721,9 +727,9 @@ const WallShape = memo(function WallShape({ wall, extA, extB, px, selected, inte
       <Line
         points={points}
         closed
-        fill={selected ? '#0058a3' : pc.wall}
-        stroke={selected ? '#003e73' : pc.wall}
-        strokeWidth={1 * px}
+        fill={paint ?? (selected ? '#0058a3' : pc.wall)}
+        stroke={selected ? (paint ? '#0058a3' : '#003e73') : paint ? pc.wallLine : pc.wall}
+        strokeWidth={(selected && paint ? 3 : 1) * px}
         hitStrokeWidth={8 * px}
         perfectDrawEnabled={false}
         listening={interactive}
