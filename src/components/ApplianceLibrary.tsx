@@ -347,6 +347,50 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         ))}
       </>
     ),
+    monstera: (
+      <>
+        {shadow(14)}
+        <path className="ai-o" d="M29 50h22l-2 16H31z" />
+        <path className="ai-l" d="M40 50c-2-8-9-14-17-17M40 50c0-10 2-18 6-25M40 50c4-7 11-11 19-13M40 50c-6-6-9-15-9-24" />
+        {[[19, 31, -35], [31, 21, -10], [47, 20, 15], [61, 33, 40]].map(([x, y, a], i) => (
+          <g key={i} transform={`rotate(${a} ${x} ${y})`}>
+            <path className="ai-a-soft" d={`M${x} ${y - 11}c8 2 11 8 9 14-2 5-6 7-9 7s-7-2-9-7c-2-6 1-12 9-14z`} />
+            <path className="ai-l" d={`M${x} ${y - 10}v20M${x + 3} ${y - 3}l5-2M${x + 3} ${y + 3}l5 1M${x - 3} ${y - 3}l-5-2M${x - 3} ${y + 3}l-5 1`} />
+          </g>
+        ))}
+      </>
+    ),
+    snakePlant: (
+      <>
+        {shadow(11)}
+        <path className="ai-o" d="M30 48h20l-1.5 18h-17z" />
+        {[[33, 47, 24, 10], [37, 47, 34, 4], [41, 47, 44, 6], [45, 47, 52, 12], [39, 47, 39, 16], [35, 47, 30, 18]].map(([x, y, tx, ty], i) => (
+          <path key={i} className="ai-a-soft" d={`M${x - 2} ${y}C${x - 3} ${y - 15} ${tx - 3} ${ty + 12} ${tx} ${ty}C${tx + 3} ${ty + 12} ${x + 3} ${y - 15} ${x + 2} ${y}z`} />
+        ))}
+      </>
+    ),
+    fiddleFig: (
+      <>
+        {shadow(12)}
+        <path className="ai-o" d="M31 54h18l-1.5 12h-15z" />
+        <path className="ai-l" d="M33 58h14M32.5 62h15" />
+        <path className="ai-k" d="M40 54c-1-12 1-26 0-44" />
+        {[[33, 44, -50], [47, 40, 50], [32, 32, -45], [48, 28, 45], [34, 20, -35], [46, 16, 35], [40, 8, 0]].map(([x, y, a], i) => (
+          <path key={i} className="ai-a-soft" transform={`rotate(${a} ${x} ${y})`} d={`M${x} ${y + 7}c-3-1-5-4-4-7 1-2-1-3 0-5 1-2 3-3 4-3s3 1 4 3c1 2-1 3 0 5 1 3-1 6-4 7z`} />
+        ))}
+      </>
+    ),
+    arecaPalm: (
+      <>
+        {shadow(15)}
+        <path className="ai-o" d="M31 52h18l-1.5 14h-15z" />
+        <path className="ai-l" d="M37 52c-1-8-2-14-5-20M40 52c0-10 0-18 1-26M43 52c1-7 3-13 6-18" />
+        <path className="ai-la" d="M32 32c-6-6-14-6-20-2M41 26c-3-8-10-12-17-12M41 26c4-8 11-11 18-10M49 34c6-5 13-5 19 0" />
+        {[[28, 30], [22, 30], [16, 31], [35, 19], [30, 16], [25, 15], [46, 19], [52, 17], [57, 17], [53, 31], [59, 31], [64, 32]].map(([x, y], i) => (
+          <path key={i} className="ai-l" d={`M${x} ${y}l-2 7M${x} ${y}l2 7`} />
+        ))}
+      </>
+    ),
     pictureFrame: (
       <>
         <path className="ai-fd" d="M6 4v64" />

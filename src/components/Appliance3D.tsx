@@ -493,6 +493,14 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'monstera':
+      return <Monstera w={w} d={d} h={h} color={color} />;
+    case 'snakePlant':
+      return <SnakePlant w={w} d={d} h={h} color={color} />;
+    case 'fiddleFig':
+      return <FiddleFig w={w} d={d} h={h} color={color} />;
+    case 'arecaPalm':
+      return <ArecaPalm w={w} d={d} h={h} color={color} />;
     case 'bonsai':
       return <Bonsai w={w} d={d} h={h} color={color} />;
     case 'wallPlant':
@@ -1182,6 +1190,309 @@ function Bonsai({ w, d, h, color }: { w: number; d: number; h: number; color: st
       {leafBatches.map((b) => (
         <mesh key={b.color} geometry={b.geo} castShadow material={stdMaterial(b.color, 0.32)} />
       ))}
+    </group>
+  );
+}
+
+// ── Potted plants (其他 > 植物) ──────────────────────────────────────────
+// Leaves are flat outlines bent into a gentle arch and a centre fold, then
+// placed by a base point, a midrib direction and a facing direction; one
+// merged mesh per green keeps each plant to a handful of draw calls.
+
+type Pt = [number, number];
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** right half of a leaf outline, base (0,0) to tip (0,1), x ≥ 0; mirrored for the left half */
+const LEAF_OUTLINES = {
+  monstera: [[0.06, 0.02], [0.2, -0.1], [0.36, -0.06], [0.46, 0.1], [0.49, 0.32], [0.45, 0.56], [0.33, 0.8], [0.16, 0.95]] as Pt[],
+  sword: [[0.32, 0.03], [0.46, 0.25], [0.5, 0.55], [0.42, 0.8], [0.22, 0.95]] as Pt[],
+  fiddle: [[0.08, 0.03], [0.24, 0.16], [0.3, 0.32], [0.27, 0.45], [0.33, 0.6], [0.38, 0.76], [0.3, 0.91], [0.14, 0.99]] as Pt[],
+  frond: [[0.35, 0.05], [0.5, 0.3], [0.42, 0.65], [0.2, 0.92]] as Pt[],
+};
+type LeafKind = keyof typeof LEAF_OUTLINES;
+
+const leafTemplates = new Map<string, THREE.BufferGeometry>();
+/** a unit leaf in the XY plane (tip +y, face +z), arched back along its length and folded along the midrib */
+function leafTemplate(kind: LeafKind, arch: number, fold: number, slits = 0): THREE.BufferGeometry {
+  const key = `${kind}|${arch}|${fold}|${slits}`;
+  const cached = leafTemplates.get(key);
+  if (cached) return cached;
+  const ctrl = new THREE.SplineCurve([new THREE.Vector2(0, 0), ...LEAF_OUTLINES[kind].map(([x, y]) => new THREE.Vector2(x, y)), new THREE.Vector2(0, 1)]);
+  const n = 36;
+  const right: THREE.Vector2[] = ctrl.getPoints(n).slice(1, n);
+  // monstera: slits cut in from the edge towards the midrib
+  if (slits > 0) {
+    const out: THREE.Vector2[] = [];
+    const at = new Set(Array.from({ length: slits }, (_, i) => Math.round(((i + 1) / (slits + 1)) * (n - 8)) + 3));
+    right.forEach((p, i) => {
+      out.push(p);
+      if (at.has(i) && i + 1 < right.length) {
+        const q = right[i + 1];
+        const mid = p.clone().lerp(q, 0.5);
+        out.push(new THREE.Vector2(Math.max(0.09, mid.x * 0.3), mid.y + 0.04));
+      }
+    });
+    right.splice(0, right.length, ...out);
+  }
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  for (const p of right) shape.lineTo(p.x, p.y);
+  shape.lineTo(0, 1);
+  for (let i = right.length - 1; i >= 0; i--) shape.lineTo(-right[i].x, right[i].y);
+  shape.closePath();
+  const g = new THREE.ShapeGeometry(shape);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    pos.setZ(i, -arch * y * y - fold * Math.abs(x));
+  }
+  g.computeVertexNormals();
+  leafTemplates.set(key, g);
+  return g;
+}
+
+const _lx = new THREE.Vector3(), _ly = new THREE.Vector3(), _lz = new THREE.Vector3();
+/** places a unit leaf: base point, midrib direction, the way its face looks, length and width */
+function leafMatrix(base: THREE.Vector3, dir: THREE.Vector3, face: THREE.Vector3, len: number, wid: number): THREE.Matrix4 {
+  _ly.copy(dir).normalize();
+  _lz.copy(face).addScaledVector(_ly, -face.dot(_ly)).normalize();
+  _lx.crossVectors(_ly, _lz);
+  const m = new THREE.Matrix4().makeBasis(_lx.multiplyScalar(wid), _ly.multiplyScalar(len), _lz.multiplyScalar(len));
+  return m.setPosition(base);
+}
+
+type LeafBatch = { color: string; geo: THREE.BufferGeometry };
+/** merges placed leaves into one geometry per colour */
+function leafBatches(tpl: THREE.BufferGeometry, colors: string[], leaves: { m: THREE.Matrix4; c: number }[]): LeafBatch[] {
+  return colors
+    .map((color, ci) => {
+      const geos = leaves.filter((l) => l.c === ci).map((l) => tpl.clone().applyMatrix4(l.m));
+      return geos.length ? { color, geo: mergeAndDispose(geos) } : null;
+    })
+    .filter((b): b is LeafBatch => b !== null);
+}
+
+/** geometry the component owns: disposed when it changes or unmounts */
+function useOwnedGeometry<T>(make: () => T, deps: unknown[], dispose: (v: T) => void): T {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const v = useMemo(make, deps);
+  useEffect(() => () => dispose(v), [v, dispose]);
+  return v;
+}
+const disposeBatches = (bs: LeafBatch[]) => bs.forEach((b) => b.geo.dispose());
+const disposeGeo = (g: THREE.BufferGeometry) => g.dispose();
+
+/** a slightly tapered pot, open at the top so its rim shows, with soil `drop` below the rim */
+function PlantPot({ r, h, color, rough = 0.4, drop = 0.02 }: { r: number; h: number; color: string; rough?: number; drop?: number }) {
+  const mat = stdMaterial(color, rough, 0, { side: THREE.DoubleSide });
+  return (
+    <group>
+      <mesh position={[0, h / 2, 0]} scale={[r, h, r]} geometry={unitCylinder(36, true, 1, 0.84)} castShadow receiveShadow material={mat} />
+      <mesh position={[0, 0.002, 0]} rotation-x={Math.PI / 2} scale={[r * 0.84, r * 0.84, 1]} geometry={unitCircle(36)} material={mat} />
+      <mesh position={[0, h - drop, 0]} rotation-x={-Math.PI / 2} scale={[r * (1 - (0.16 * drop) / h) - 0.003, r * (1 - (0.16 * drop) / h) - 0.003, 1]} geometry={unitCircle(36)} receiveShadow material={stdMaterial('#3b2c1f', 0.95)} />
+    </group>
+  );
+}
+
+function PlantMeshes({ stems, stemColor, leaves, rough }: { stems?: THREE.BufferGeometry; stemColor?: string; leaves: LeafBatch[]; rough: number }) {
+  return (
+    <>
+      {stems && <mesh geometry={stems} material={stdMaterial(stemColor ?? '#5f7f3a', 0.7)} castShadow />}
+      {leaves.map((b) => (
+        <mesh key={b.color} geometry={b.geo} castShadow receiveShadow material={stdMaterial(b.color, rough, 0, { side: THREE.DoubleSide })} />
+      ))}
+    </>
+  );
+}
+
+const MONSTERA_GREENS = ['#1d4a22', '#245626', '#2c632c', '#336f31'];
+/** monstera: big split heart-shaped leaves on long arching stalks */
+function Monstera({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const m = Math.min(w, d);
+  const potR = Math.min(0.15, m * 0.22);
+  const potH = Math.min(0.27, h * 0.3);
+  const soil = potH - 0.025;
+  const parts = useMemo(() => {
+    const r = seeded(20261209);
+    const stalks: THREE.CatmullRomCurve3[] = [];
+    const leaves: { m: THREE.Matrix4; c: number }[] = [];
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4 + r() * 0.4;
+      const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const half = Math.abs(u.x) * (w / 2) + Math.abs(u.z) * (d / 2) - 0.03;
+      const len = Math.min(0.36, m * 0.42) * (0.75 + r() * 0.3);
+      const droop = 0.25 + r() * 0.55;
+      const reach = Math.max(0.04, half - len * Math.cos(droop)) * (0.55 + r() * 0.45);
+      const top = soil + (h - soil - 0.06) * (0.45 + r() * 0.5);
+      const start = new THREE.Vector3(u.x * 0.02, soil, u.z * 0.02);
+      const end = u.clone().multiplyScalar(reach).setY(Math.min(top, h - 0.04 - len * 0.1));
+      const mid = start.clone().lerp(end, 0.45).setY(start.y + (end.y - start.y) * 0.85);
+      stalks.push(new THREE.CatmullRomCurve3([start, mid, end]));
+      const dir = u.clone().multiplyScalar(Math.cos(droop)).addScaledVector(UP, -Math.sin(droop));
+      const face = UP.clone().multiplyScalar(Math.cos(droop)).addScaledVector(u, Math.sin(droop));
+      leaves.push({ m: leafMatrix(end, dir, face, len, len * 1.05), c: Math.floor(r() * MONSTERA_GREENS.length) });
+    }
+    return { stalks, leaves };
+  }, [w, d, h, m, soil]);
+  const stems = useOwnedGeometry(() => mergeAndDispose(parts.stalks.map((c) => taperedTube(c, 0.007, 0.0045, 14, 6))), [parts], disposeGeo);
+  const leaves = useOwnedGeometry(() => leafBatches(leafTemplate('monstera', 0.12, 0.06, 4), MONSTERA_GREENS, parts.leaves), [parts], disposeBatches);
+  return (
+    <group>
+      <PlantPot r={potR} h={potH} color={color} rough={0.3} drop={0.025} />
+      <PlantMeshes stems={stems} stemColor="#56773a" leaves={leaves} rough={0.4} />
+    </group>
+  );
+}
+
+const SNAKE_GREENS = ['#253f22', '#2f4d29', '#3a5b2f', '#5f7a35'];
+/** snake plant: stiff upright sword leaves, slightly channelled, fanning out of the pot */
+function SnakePlant({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const m = Math.min(w, d);
+  const potR = Math.min(0.14, m * 0.4);
+  const potH = Math.min(0.24, h * 0.28);
+  const soil = potH - 0.02;
+  const parts = useMemo(() => {
+    const r = seeded(20261210);
+    const leaves: { m: THREE.Matrix4; c: number }[] = [];
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = r() * Math.PI * 2;
+      const rr = potR * 0.55 * Math.sqrt(r());
+      const base = new THREE.Vector3(Math.cos(a) * rr, soil - 0.01, Math.sin(a) * rr);
+      const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const room = Math.max(0.02, Math.min(w, d) / 2 - 0.02 - rr);
+      const len = (h - soil) * (0.6 + r() * 0.4);
+      const lean = Math.min(0.06 + (rr / potR) * 0.25 + r() * 0.08, Math.asin(Math.min(1, room / len)));
+      const dir = UP.clone().multiplyScalar(Math.cos(lean)).addScaledVector(u, Math.sin(lean));
+      const t = r() * Math.PI * 2;
+      const face = new THREE.Vector3(Math.cos(t), 0, Math.sin(t));
+      leaves.push({ m: leafMatrix(base, dir, face, len * Math.cos(lean) > h - soil ? (h - soil) / Math.cos(lean) : len, 0.05 + r() * 0.025), c: Math.floor(r() * SNAKE_GREENS.length) });
+    }
+    return { leaves };
+  }, [w, d, h, potR, soil]);
+  const leaves = useOwnedGeometry(() => leafBatches(leafTemplate('sword', 0.03, 0.18), SNAKE_GREENS, parts.leaves), [parts], disposeBatches);
+  return (
+    <group>
+      <PlantPot r={potR} h={potH} color={color} rough={0.75} />
+      <PlantMeshes leaves={leaves} rough={0.45} />
+    </group>
+  );
+}
+
+const FIDDLE_GREENS = ['#24502a', '#2d5d2d', '#386a33', '#44783a'];
+/** fiddle-leaf fig: a slim tree with big violin-shaped leaves crowding its upper half */
+function FiddleFig({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const m = Math.min(w, d);
+  const potR = Math.min(0.19, m * 0.36);
+  const potH = Math.min(0.32, h * 0.2);
+  const soil = potH - 0.03;
+  const parts = useMemo(() => {
+    const r = seeded(20261211);
+    const top = h - 0.08;
+    const trunk = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, soil, 0),
+      new THREE.Vector3(0.012, soil + (top - soil) * 0.35, 0.006),
+      new THREE.Vector3(-0.01, soil + (top - soil) * 0.7, -0.004),
+      new THREE.Vector3(0.006, top, 0),
+    ]);
+    const leaves: { m: THREE.Matrix4; c: number }[] = [];
+    const n = 36;
+    for (let i = 0; i < n; i++) {
+      const t = 0.32 + 0.68 * Math.pow(i / (n - 1), 0.8);
+      const p = trunk.getPointAt(t);
+      const a = i * 2.4;
+      const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const half = Math.abs(u.x) * (w / 2) + Math.abs(u.z) * (d / 2) - 0.02;
+      const elev = 0.1 + t * 0.45 + r() * 0.3;
+      let len = Math.min(0.3, m * 0.48) * (0.75 + r() * 0.3) * (1 - (t - 0.3) * 0.3);
+      len = Math.min(len, (half - 0.02) / Math.max(0.2, Math.cos(elev)), (h - 0.01 - p.y) / Math.max(0.05, Math.sin(elev)));
+      const base = p.clone().addScaledVector(u, 0.015);
+      const dir = u.clone().multiplyScalar(Math.cos(elev)).addScaledVector(UP, Math.sin(elev));
+      const face = UP.clone().multiplyScalar(Math.cos(elev)).addScaledVector(u, -Math.sin(elev));
+      leaves.push({ m: leafMatrix(base, dir, face, len, len * 0.62), c: Math.floor(r() * FIDDLE_GREENS.length) });
+    }
+    return { trunk, leaves };
+  }, [w, d, h, m, soil]);
+  const stems = useOwnedGeometry(() => taperedTube(parts.trunk, 0.02, 0.008, 24, 10), [parts], disposeGeo);
+  const leaves = useOwnedGeometry(() => leafBatches(leafTemplate('fiddle', 0.1, 0.08), FIDDLE_GREENS, parts.leaves), [parts], disposeBatches);
+  return (
+    <group>
+      <PlantPot r={potR} h={potH} color={color} rough={0.9} drop={0.03} />
+      {/* woven basket: a few darker bands */}
+      {[0.25, 0.5, 0.75].map((f) => (
+        <mesh key={f} position={[0, potH * f, 0]} scale={[potR * (0.84 + 0.16 * f) + 0.002, 0.012, potR * (0.84 + 0.16 * f) + 0.002]} geometry={unitCylinder(36, true)} material={stdMaterial('#9c7c50', 0.95, 0, { side: THREE.DoubleSide })} />
+      ))}
+      <PlantMeshes stems={stems} stemColor="#7a6a55" leaves={leaves} rough={0.35} />
+    </group>
+  );
+}
+
+const PALM_GREENS = ['#4c7a2c', '#5a8a34', '#689a3c', '#78a745'];
+/** areca palm: clustered yellow-green canes with arching feathery fronds */
+function ArecaPalm({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const m = Math.min(w, d);
+  const potR = Math.min(0.2, m * 0.24);
+  const potH = Math.min(0.34, h * 0.24);
+  const soil = potH - 0.025;
+  const parts = useMemo(() => {
+    const r = seeded(20261212);
+    const canes: THREE.CatmullRomCurve3[] = [];
+    const rachises: THREE.CatmullRomCurve3[] = [];
+    const leaves: { m: THREE.Matrix4; c: number }[] = [];
+    const nCanes = 9;
+    const frond = (from: THREE.Vector3, a: number, scale: number) => {
+      const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const half = Math.abs(u.x) * (w / 2) + Math.abs(u.z) * (d / 2) - 0.04;
+      const radial = from.x * u.x + from.z * u.z;
+      const F = Math.max(0.12, Math.min(scale, (half - radial) / 0.55, (h - 0.02 - from.y) / 0.2));
+      const pts = [
+        from.clone(),
+        from.clone().addScaledVector(u, 0.15 * F).addScaledVector(UP, 0.18 * F),
+        from.clone().addScaledVector(u, 0.38 * F).addScaledVector(UP, 0.16 * F),
+        from.clone().addScaledVector(u, 0.55 * F).addScaledVector(UP, -0.02 * F),
+      ];
+      const c = new THREE.CatmullRomCurve3(pts);
+      rachises.push(c);
+      const per = 17;
+      for (let k = 1; k <= per; k++) {
+        const t = 0.12 + (k / per) * 0.88;
+        const p = c.getPointAt(t);
+        const T = c.getTangentAt(t);
+        const S = new THREE.Vector3().crossVectors(T, UP).normalize();
+        for (const side of [-1, 1]) {
+          const dir = S.clone().multiplyScalar(side * 0.75).addScaledVector(T, 0.6).addScaledVector(UP, -0.3 - t * 0.3);
+          const len = (0.2 * F * (1 - 0.55 * t) + 0.04) * (0.9 + r() * 0.2);
+          leaves.push({ m: leafMatrix(p, dir, UP, len, 0.022 + r() * 0.006), c: Math.floor(r() * PALM_GREENS.length) });
+        }
+      }
+    };
+    for (let i = 0; i < nCanes; i++) {
+      const a = i * 2.4 + r() * 0.5;
+      const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const rr = potR * 0.45 * Math.sqrt(r());
+      const base = u.clone().multiplyScalar(rr).setY(soil);
+      const topY = soil + (h - soil) * (0.3 + r() * 0.42);
+      const top = u.clone().multiplyScalar(rr + 0.04 + r() * 0.1).setY(topY);
+      const mid = base.clone().lerp(top, 0.5).addScaledVector(u, -0.015);
+      const cane = new THREE.CatmullRomCurve3([base, mid, top]);
+      canes.push(cane);
+      const scale = 0.75 + r() * 0.35;
+      frond(top, a + (r() - 0.5) * 0.5, scale);
+      frond(cane.getPointAt(0.65), a + (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.6), scale * 0.8);
+    }
+    return { canes, rachises, leaves };
+  }, [w, d, h, potR, soil]);
+  const stems = useOwnedGeometry(
+    () => mergeAndDispose([...parts.canes.map((c) => taperedTube(c, 0.009, 0.006, 12, 7)), ...parts.rachises.map((c) => taperedTube(c, 0.004, 0.0015, 14, 5))]),
+    [parts],
+    disposeGeo,
+  );
+  const leaves = useOwnedGeometry(() => leafBatches(leafTemplate('frond', 0.25, 0.2), PALM_GREENS, parts.leaves), [parts], disposeBatches);
+  return (
+    <group>
+      <PlantPot r={potR} h={potH} color={color} rough={0.5} drop={0.025} />
+      <PlantMeshes stems={stems} stemColor="#9aa04f" leaves={leaves} rough={0.5} />
     </group>
   );
 }

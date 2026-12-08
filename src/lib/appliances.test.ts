@@ -39,10 +39,19 @@ describe('appliances', () => {
     expect(isOtherGroup(applianceDef('fridge'))).toBe(false);
   });
 
-  it('offers a potted ficus bonsai standing on the floor in 其他 > 家具', () => {
+  it('offers a potted ficus bonsai standing on the floor in 其他 > 植物', () => {
     const b = applianceDef('bonsai');
-    expect(b).toMatchObject({ kind: 'bonsai', group: 'furniture', elevation: 0 });
+    expect(b).toMatchObject({ kind: 'bonsai', group: 'plants', elevation: 0 });
     expect(isOtherGroup(b)).toBe(true);
+  });
+
+  it('offers several potted plants, all standing on the floor in 其他 > 植物', () => {
+    for (const id of ['monstera', 'snake-plant', 'fiddle-fig', 'areca-palm']) {
+      const p = applianceDef(id);
+      expect(p, id).toMatchObject({ group: 'plants', elevation: 0 });
+      expect(isOtherGroup(p)).toBe(true);
+      expect(p!.name).toMatch(/^绿植/);
+    }
   });
 
   it('hangs the picture frame on the wall in 墙上装饰', () => {
@@ -67,9 +76,10 @@ describe('appliances', () => {
     expect(isOtherGroup(c)).toBe(true);
   });
 
-  it('offers a hanging wall planter in 墙上装饰', () => {
+  it('offers a hanging wall planter in 植物, still hung on the wall', () => {
     const p = applianceDef('wall-plant');
-    expect(p).toMatchObject({ kind: 'wallPlant', group: 'wallDecor' });
+    expect(p).toMatchObject({ kind: 'wallPlant', group: 'plants' });
+    expect(isOtherGroup(p)).toBe(true);
     expect(p!.elevation).toBeGreaterThan(0.5);
   });
 

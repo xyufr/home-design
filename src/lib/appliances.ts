@@ -9,10 +9,10 @@ import { pick, t } from '../i18n';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
-/** 'other', 'furniture' and 'wallDecor' items (fittings, furniture, wall art) live in the 其他 tab */
-export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'wallDecor';
+/** 'other', 'furniture', 'plants' and 'wallDecor' items (fittings, furniture, potted plants, wall art) live in the 其他 tab */
+export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'plants' | 'wallDecor';
 
 export interface ApplianceDef {
   id: string;
@@ -60,7 +60,7 @@ const group = (id: ApplianceGroup) => ({
 
 export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'kitchen', 'laundry', 'climate'] as const).map(group);
 
-export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = (['other', 'furniture', 'wallDecor'] as const).map(group);
+export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = (['other', 'furniture', 'plants', 'wallDecor'] as const).map(group);
 
 /** whether an item belongs in the 其他 tab rather than 家电 */
 export function isOtherGroup(def: ApplianceDef | null): boolean {
@@ -101,13 +101,17 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'furniture', name: '折叠桌柜 (双翻板)', nameEn: 'Gateleg table cabinet (2 drop leaves)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
   { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'furniture', name: '四门储物柜 (白色)', nameEn: '4-door storage cabinet (white)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
   { id: 'hall-tree', kind: 'hallTree', group: 'furniture', name: '鞋凳衣帽架 (带镜)', nameEn: 'Hall tree (with mirror)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
-  { id: 'bonsai', kind: 'bonsai', group: 'furniture', name: '绿植 (人参榕盆景)', nameEn: 'Potted plant (ficus bonsai)', type: 'Ficus ginseng bonsai in black ceramic pot', dims: d(38, 32, 45), elevation: 0, color: '#1f2023' },
+  { id: 'bonsai', kind: 'bonsai', group: 'plants', name: '绿植 (人参榕盆景)', nameEn: 'Potted plant (ficus bonsai)', type: 'Ficus ginseng bonsai in black ceramic pot', dims: d(38, 32, 45), elevation: 0, color: '#1f2023' },
+  { id: 'monstera', kind: 'monstera', group: 'plants', name: '绿植 (龟背竹)', nameEn: 'Potted plant (monstera)', type: 'Monstera deliciosa in white ceramic pot', dims: d(75, 70, 95), elevation: 0, color: '#ece9e3' },
+  { id: 'snake-plant', kind: 'snakePlant', group: 'plants', name: '绿植 (虎尾兰)', nameEn: 'Potted plant (snake plant)', type: 'Sansevieria snake plant in stone pot', dims: d(36, 36, 80), elevation: 0, color: '#bdb8ad' },
+  { id: 'fiddle-fig', kind: 'fiddleFig', group: 'plants', name: '绿植 (琴叶榕，落地)', nameEn: 'Potted plant (fiddle-leaf fig, floor)', type: 'Fiddle-leaf fig tree in woven basket', dims: d(60, 55, 165), elevation: 0, color: '#c4a273' },
+  { id: 'areca-palm', kind: 'arecaPalm', group: 'plants', name: '绿植 (散尾葵)', nameEn: 'Potted plant (areca palm)', type: 'Areca palm in dark grey pot', dims: d(90, 90, 150), elevation: 0, color: '#3b3c3f' },
+  { id: 'wall-plant', kind: 'wallPlant', group: 'plants', name: '壁挂绿植 (垂吊)', nameEn: 'Wall planter (trailing)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
   { id: 'bathtub', kind: 'bathtub', group: 'other', name: '浴缸 (嵌入式，瓷砖面板)', nameEn: 'Bathtub (built-in, tiled panel)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
   { id: 'vanity', kind: 'vanity', group: 'other', name: '洗漱台 (台盆+双抽屉)', nameEn: 'Vanity (basin + 2 drawers)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
   { id: 'picture-frame', kind: 'pictureFrame', group: 'wallDecor', name: '画框 (油画布)', nameEn: 'Picture frame (canvas)', type: 'Wall art, stretched canvas print, garden painting', dims: d(60, 3, 90), elevation: 1.05, color: '#2a2722' },
   { id: 'wall-mirror', kind: 'wallMirror', group: 'wallDecor', name: '墙面镜 (无框拼接)', nameEn: 'Wall mirror (frameless, tiled)', type: 'Frameless wall mirror, 2 stacked tiles', dims: d(50, 2.5, 100), elevation: 0.75, color: '#ffffff' },
   { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', nameEn: 'Wall clock (round)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
-  { id: 'wall-plant', kind: 'wallPlant', group: 'wallDecor', name: '壁挂绿植 (垂吊)', nameEn: 'Wall planter (trailing)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
   { id: 'wall-lamp', kind: 'wallLamp', group: 'wallDecor', name: '壁灯 (布艺灯罩)', nameEn: 'Wall lamp (fabric shade)', type: 'Wall lamp, brass arm, fabric shade', dims: d(22, 25, 30), elevation: 1.5, color: '#efe4cf' },
   { id: 'gallery-frames', kind: 'galleryFrames', group: 'wallDecor', name: '照片墙 (三联相框)', nameEn: 'Gallery wall (3 frames)', type: 'Wall art, set of 3 framed prints', dims: d(120, 3, 50), elevation: 1.3, color: '#1f1f21' },
   { id: 'decor-shelf', kind: 'decorShelf', group: 'wallDecor', name: '装饰搁板 (带摆件)', nameEn: 'Decor shelf (with ornaments)', type: 'Floating wall shelf with books, vase and plant', dims: d(80, 20, 32), elevation: 1.4, color: '#b98a5a' },
