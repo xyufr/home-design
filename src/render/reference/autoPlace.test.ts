@@ -3,7 +3,9 @@ import { demoScene } from '../../lib/demoScene';
 import { furnitureCorners, polygonsOverlap } from '../../lib/geometry';
 import { roomIndexAt, sceneRooms } from '../../lib/rooms';
 import type { FurnitureItem, Scene, Wall } from '../../types/scene';
-import { photoRoom, placePieces, type PlaceRequest } from './autoPlace';
+import { itemsInRoom, photoRoom, placePieces, roomOfPhoto, type PlaceRequest } from './autoPlace';
+import { missingGroups } from './catalogMatch';
+import { suggestTargets } from './targets';
 
 const w = (id: string, ax: number, ay: number, bx: number, by: number): Wall => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.1 });
 /** 6 × 4 m box split at x = 4: a 4 × 4 room (0) and a 2 × 4 room (1) */
@@ -92,5 +94,38 @@ describe('placing pieces from a photo', () => {
     expect(f.elevation).toBeCloseTo(1.75);
     // should not be placed across the north window (y near 0.08 with x in [0.3, 3.7])
     expect(f.position.y < 0.2 && f.position.x > 0.2 && f.position.x < 3.8).toBe(false);
+  });
+});
+
+describe('the room a photo shows', () => {
+  // living room + kitchen bar in room 0, a desk chair in room 1
+  const sofa = piece('sofa', 'Sofa', 1, 3, 2, 0.9);
+  const bar = piece('bar', 'Bar counter', 2, 0.6, 1.6, 0.6);
+  const desk = piece('chair', 'Chair', 5, 2, 0.5, 0.5);
+  const s = scene([sofa, bar, desk]);
+  const segs = [
+    { region: 'sofa' as const, label: 'sofa' },
+    { region: 'countertop' as const, label: 'counter' },
+    { region: 'chair' as const, label: 'chair' },
+  ];
+  const map = sceneRooms(s)!;
+
+  it('is the room most recognised kinds stand in, not the one with a matching chair', () => {
+    expect(roomOfPhoto(s, segs)).toBe(roomIndexAt(map, sofa.position));
+  });
+
+  it('binds the chair region only to chairs in that room, and reports it missing', () => {
+    const items = itemsInRoom(s, roomOfPhoto(s, segs));
+    expect(items.map((f) => f.id).sort()).toEqual(['bar', 'sofa']);
+    expect(suggestTargets('chair', items, 'chair')).toEqual([]);
+    const px = { data: new Uint8ClampedArray(10 * 10 * 4), width: 10, height: 10 };
+    const mask = new Uint8Array(100).fill(1);
+    const groups = missingGroups([{ label: 'chair', region: 'chair', mask, area: 100 }], px, items);
+    expect(groups.map((g) => g.kind.key)).toEqual(['chair']);
+  });
+
+  it('is unknown (no filtering) when nothing in the photo points at a room', () => {
+    expect(roomOfPhoto(s, [{ region: 'floor', label: 'floor' }])).toBeNull();
+    expect(itemsInRoom(s, null)).toHaveLength(3);
   });
 });

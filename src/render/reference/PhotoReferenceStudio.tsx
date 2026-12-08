@@ -27,7 +27,7 @@ import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSou
 import { useReference } from './store';
 import { MissingFurniture, type AddedPiece } from './MissingFurniture';
 import { catalogMatches, missingGroups } from './catalogMatch';
-import { photoRoom, placePieces, type PlaceRequest } from './autoPlace';
+import { itemsInRoom, photoRoom, placePieces, roomOfPhoto, type PlaceRequest } from './autoPlace';
 import { nudgeFurniture, placeFromSourceClick, type NudgeDir } from './sourcePlace';
 import { useCatalog } from '../../store/catalogStore';
 import { loadLocalIndex, searchCatalog, type CatalogItem } from '../../lib/catalog';
@@ -213,6 +213,21 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const brushing = useRef<{ x: number; y: number; erase: boolean } | null>(null);
 
   const photo = view?.kind === 'photo' ? ref.photos.find((p) => p.id === view.id) ?? null : null;
+  /**
+   * The scene items in the room the photo shows: recognised regions bind to
+   * these, and only these count as "the scene has one" (a chair in another
+   * room does not stand for the bar stool in the photo).
+   */
+  const roomItemsFor = (segs: Segment[]) => {
+    const st = useScene.getState().scene;
+    const pinned = useReference.getState().state.bindings.filter((b) => b.photoId === photo?.id && (b.source !== 'ai' || b.manual)).map((b) => b.target);
+    const room = roomOfPhoto(st, segs, pinned);
+    return { room, items: itemsInRoom(st, room) };
+  };
+  const roomItems = useMemo(
+    () => itemsInRoom(scene, roomOfPhoto(scene, segments, ref.bindings.filter((b) => b.photoId === photo?.id && (b.source !== 'ai' || b.manual)).map((b) => b.target))),
+    [scene, segments, ref.bindings, photo?.id],
+  );
   const byId = useMemo(() => new Map(library.map((m) => [m.id, m])), [library]);
   const groups = useMemo(() => {
     const g = new Map<MaterialClass, LibraryMaterial[]>();
@@ -415,7 +430,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   /** a region type suggests a target; a target sets the region type it stands for (bar counter → 台面) */
   const chooseLabel = (l: RegionLabel) => {
     setLabel(l);
-    setTarget(suggestTargets(l, scene.furniture)[0] ?? null);
+    setTarget(suggestTargets(l, roomItems)[0] ?? suggestTargets(l, scene.furniture)[0] ?? null);
   };
   const viewBinding = (b: Binding) => {
     if (focusId === b.id) return setFocusId(null);
@@ -1214,7 +1229,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   };
   const isSegBound = (s: Segment) => {
     if (!s.region) return false;
-    const ts = suggestTargets(s.region, scene.furniture, s.label);
+    const ts = suggestTargets(s.region, roomItems, s.label);
     return ts.length > 0 && ts.some((t) => boundSlots.has(slotKey(t)));
   };
   const selectSegment = (s: Segment, goBind: boolean) => {
@@ -1224,7 +1239,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     setHoverSeg(null);
     if (s.region) {
       setLabel(s.region);
-      setTarget(suggestTargets(s.region, scene.furniture, s.label)[0] ?? null);
+      setTarget(suggestTargets(s.region, roomItems, s.label)[0] ?? null);
     }
     if (goBind) choosePanelTab('bind');
   };
@@ -1238,7 +1253,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const addMissing = async (segs: Segment[]): Promise<string | null> => {
     if (!pixels || !photo) return null;
     const st = useScene.getState().scene;
-    const groups = missingGroups(segs, pixels, st.furniture);
+    const { room, items: inRoom } = roomItemsFor(segs);
+    const groups = missingGroups(segs, pixels, inRoom);
     if (!groups.length) return null;
     setBusy(tr('ref.busy.pickMissing'));
     const items = await catalogItems();
@@ -1258,7 +1274,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
     // the room the photo shows: where the items it is already bound to stand
     const targets = [...ref.bindings.filter((b) => b.photoId === photo.id && (b.source !== 'ai' || b.manual)).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
-    const pieces = placePieces(st, requests, photoRoom(st, targets));
+    const pieces = placePieces(st, requests, room ?? photoRoom(st, targets));
     if (!pieces.length) return tr('ref.added.noRoom');
     const ids = useScene.getState().addFurnitureBatch(pieces);
     const label = (f: (typeof pieces)[number]) => `${f.name} ${f.type}`;
@@ -1306,9 +1322,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
     const out: typeof suggest = [];
     const taken = new Set(ref.bindings.filter((b) => b.photoId === photo?.id).map((b) => slotKey(b.target)));
+    // the store, not the render's copy: pieces may have just been added
+    const { items: inRoom } = roomItemsFor(segs);
     for (const { region, name, cls, mask } of groups.values()) {
-      // the store, not the render's copy: pieces may have just been added
-      const targets = suggestTargets(region, useScene.getState().scene.furniture, cls);
+      const targets = suggestTargets(region, inRoom, cls);
       out.push({ region, name, mask, targets, on: targets.some((t) => !taken.has(slotKey(t))) });
     }
     setSuggest(out);
@@ -2113,7 +2130,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </section>
               )}
 
-              {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} added={added} onAdded={recordAdded} onReloadScene={onReloadScene} onAdjust={engine ? openAdjustIn3d : undefined} />}
+              {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} roomFurniture={roomItems} added={added} onAdded={recordAdded} onReloadScene={onReloadScene} onAdjust={engine ? openAdjustIn3d : undefined} />}
                 {view?.kind !== 'photo' && <div className="muted small">{tr('ref.pickPhotoFirst')}</div>}
               </>
               );

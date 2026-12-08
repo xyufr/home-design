@@ -43,6 +43,54 @@ export function photoRoom(scene: Scene, targets: BindingTarget[]): number | null
   return best;
 }
 
+/**
+ * The room a photo shows, from what is in it: each recognised region type
+ * votes once for every room holding an item it fits (six dining chairs in
+ * another room are still one vote), the photo's hand-made bindings count
+ * twice. null when nothing in the photo points at a room.
+ */
+export function roomOfPhoto(
+  scene: Scene,
+  segments: { region: RegionLabel | null; label: string }[],
+  pinned: BindingTarget[] = [],
+): number | null {
+  const map = sceneRooms(scene);
+  if (!map || map.rooms.length < 2) return null;
+  const roomOf = (id: string) => {
+    const f = scene.furniture.find((x) => x.id === id);
+    return f ? roomIndexAt(map, f.position) : -1;
+  };
+  const votes = new Map<number, number>();
+  const seen = new Set<string>();
+  for (const s of segments) {
+    if (!s.region || s.region === 'floor' || s.region === 'wall') continue;
+    for (const t of suggestTargets(s.region, scene.furniture, s.label)) {
+      if (t.kind !== 'furniture') continue;
+      const r = roomOf(t.id);
+      const key = `${s.region}:${s.label}:${r}`;
+      if (r < 0 || seen.has(key)) continue;
+      seen.add(key);
+      votes.set(r, (votes.get(r) ?? 0) + 1);
+    }
+  }
+  for (const t of pinned) {
+    if (t.kind !== 'furniture') continue;
+    const r = roomOf(t.id);
+    if (r >= 0) votes.set(r, (votes.get(r) ?? 0) + 2);
+  }
+  let best: number | null = null;
+  let n = 0;
+  for (const [r, c] of votes) if (c > n) [best, n] = [r, c];
+  return best;
+}
+
+/** the scene items standing in the given room (all of them when the room is unknown) */
+export function itemsInRoom(scene: Scene, room: number | null): FurnitureItem[] {
+  const map = room === null ? null : sceneRooms(scene);
+  if (!map) return scene.furniture;
+  return scene.furniture.filter((f) => roomIndexAt(map, f.position) === room);
+}
+
 export function placePieces(scene: Scene, requests: PlaceRequest[], room: number | null): Omit<FurnitureItem, 'id'>[] {
   const map = sceneRooms(scene);
   const realWalls = scene.walls.filter((w) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) > 1e-6);

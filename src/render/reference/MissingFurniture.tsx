@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FurnitureItem } from '../../types/scene';
 import { useCatalog } from '../../store/catalogStore';
 import { useScene } from '../../store/sceneStore';
 import { usePrefs } from '../../store/prefsStore';
@@ -20,6 +21,8 @@ interface Props {
   added: AddedPiece[];
   onAdded: (list: AddedPiece[]) => void;
   segments: Segment[];
+  /** scene items in the room the photo shows: only these count as already there */
+  roomFurniture: FurnitureItem[];
   pixels: { data: Uint8ClampedArray; width: number; height: number };
   /** reads the 3D view into the studio again, once added items have loaded there */
   onReloadScene: () => void;
@@ -34,7 +37,7 @@ const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Ma
  * IKEA products that could stand in. Nothing is added until the user clicks;
  * an added item is one step of the editor's undo, and can be taken out here.
  */
-export function MissingFurniture({ added, onAdded, segments, pixels, onReloadScene, onAdjust }: Props) {
+export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixels, onReloadScene, onAdjust }: Props) {
   const t = useT();
   const furniture = useScene((s) => s.scene.furniture);
   const items = useCatalog((s) => s.items);
@@ -50,7 +53,7 @@ export function MissingFurniture({ added, onAdded, segments, pixels, onReloadSce
     void loadLocalIndex().then((i) => setLocal(i?.models ?? null));
   }, []);
 
-  const groups = useMemo(() => missingGroups(segments, pixels, furniture), [segments, pixels, furniture]);
+  const groups = useMemo(() => missingGroups(segments, pixels, roomFurniture), [segments, pixels, roomFurniture]);
 
   // kinds the library has no product for are left out
   const shown = useMemo(
