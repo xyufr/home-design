@@ -40,6 +40,8 @@ const RESOLUTIONS = [
 ] as const;
 
 const MODES: RenderMode[] = ['realtime', 'enhanced', 'photo'];
+type StudioTab = 'view' | 'material' | 'light' | 'export';
+const STUDIO_TABS: StudioTab[] = ['view', 'material', 'light', 'export'];
 
 const stageText = (stage: StudioStatus['stage']) => (stage === 'idle' ? '' : t(`studio.stage.${stage}`));
 
@@ -146,6 +148,11 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
   const [refOpen, setRefOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<StudioTab>(() => STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view');
+  const choosePanelTab = (tab: StudioTab) => {
+    setPanelTab(tab);
+    localStorage.setItem('studio-panel-tab', tab);
+  };
   const perfOpen = useRuntime((s) => s.perfOpen);
   const [pip, setPip] = useState<{ url: string; id: string } | null>(null);
   const [refBusy, setRefBusy] = useState(false);
@@ -770,277 +777,309 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         </div>
 
         <aside className="studio-panel">
-          <section>
-            <h3>{t('studio.view')}</h3>
-            <div className="seg studio-seg">
-              {(Object.keys(VIEW_LABEL) as ViewKind[]).map((k) => (
-                <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; applyView(k, roomIndex, true); }}>
-                  {VIEW_LABEL[k]}
-                </button>
-              ))}
-            </div>
-            {roomChoice && rooms && (
-              <label className="studio-field">
-                <span>{t('studio.room')}</span>
-                <select value={roomIndex} onChange={(e) => { const i = +e.target.value; setRoomIndex(i); viewRef.current.roomIndex = i; applyView(view, i); }}>
-                  {rooms.rooms.map((r) => <option key={r.index} value={r.index}>{r.name} · {r.area.toFixed(1)} m²</option>)}
-                </select>
-              </label>
-            )}
-            <label className="studio-field">
-              <span>{t('studio.frontWalls')}</span>
-              <select value={settings.cutaway} disabled={view === 'walk'} onChange={(e) => set({ cutaway: e.target.value as StudioSettings['cutaway'] })}>
-                <option value="lower">{t('studio.cut.lower')}</option>
-                <option value="hide">{t('studio.cut.hide')}</option>
-                <option value="none">{t('studio.cut.none')}</option>
-              </select>
-            </label>
-            <label className="studio-field">
-              <span>{t('studio.ceiling')} <b className="muted">{stats.ceiling ? t('studio.ceilingShown') : t('studio.ceilingHidden')}</b></span>
-              <select value={settings.ceiling} onChange={(e) => set({ ceiling: e.target.value as StudioSettings['ceiling'] })}>
-                <option value="auto">{t('studio.ceiling.auto')}</option>
-                <option value="show">{t('studio.ceiling.show')}</option>
-                <option value="hide">{t('studio.ceiling.hide')}</option>
-              </select>
-            </label>
-            <Slider label={t('studio.fov')} value={fov} min={20} max={90} step={1} unit="°" onChange={(v) => { setFov(v); engineRef.current?.setFov(v); }} />
-            <div className="studio-row">
-              <button onClick={() => loadRoom()} disabled={!ready} title={t('studio.refreshTitle')}>{t('studio.refresh')}</button>
-              <label className="check"><input type="checkbox" checked={settings.ground} onChange={(e) => set({ ground: e.target.checked })} />{t('studio.ground')}</label>
-            </div>
-          </section>
-
-          <MaterialPanel
-            value={settings.material}
-            onChange={setMaterial}
-            report={report}
-            device={device}
-            busy={status.stage === 'materials'}
-            onChoose={chooseSlot}
-            onLocalMaps={() => void engineRef.current?.setFurniture(furnitureMeta(useScene.getState().scene))}
-          />
-
-          <section>
-            <h3>Photo Reference Studio</h3>
-            <div className="muted small">
-              {t('studio.refSummary', { photos: reference.photos.length, bindings: reference.bindings.filter((b) => b.enabled).length })}{reference.lightApplied ? t('studio.refLightApplied') : ''}
-              {settings.material.mode === 'original' && reference.bindings.length > 0 ? t('studio.refHiddenOriginal') : ''}
-            </div>
-            <button className="primary" disabled={!ready} onClick={() => setRefOpen(true)} title={t('studio.openRefTitle')}>{t('studio.openRef')}</button>
-            <label className="check">
-              <input type="checkbox" checked={reference.enabled} disabled={!reference.bindings.length} onChange={(e) => useReference.getState().change((s) => ({ ...s, enabled: e.target.checked }))} />{t('studio.refEnhance')}
-            </label>
-            <Slider label={t('studio.refStrength')} value={reference.strength} min={0} max={1} step={0.05} disabled={!reference.enabled || !reference.bindings.length} onChange={(v) => useReference.getState().change((s) => ({ ...s, strength: v }), { merge: 'strength' })} />
-            <div className="studio-row">
-              <button disabled={!ready || abBusy || !!exporting || (!reference.bindings.length && !reference.lightApplied)} onClick={() => { setRefBusy(true); void compareReference().finally(() => setRefBusy(false)); }} title={t('studio.refCompareTitle')}>{refBusy ? t('studio.refCompareBusy') : t('studio.refCompare')}</button>
-              <button onClick={() => useReference.getState().undo()} disabled={!useReference.getState().past.length} title={t('studio.undoRefTitle')}>{t('studio.undo')}</button>
-            </div>
-            {reference.photos.length > 0 && (
-              <label className="studio-field">
-                <span>{t('studio.pip')}</span>
-                <select value={pip?.id ?? ''} onChange={(e) => void togglePip(e.target.value || null)}>
-                  <option value="">{t('studio.pipNone')}</option>
-                  {reference.photos.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </label>
-            )}
-          </section>
-
-          <section>
-            <h3>{t('studio.compareTitle')}</h3>
-            <div className="studio-row">
-              <button onClick={compareFullOptimization} disabled={!ready || abBusy || !!exporting} title={t('studio.compareFullTitle')}>{abBusy ? t('studio.compareFullBusy') : t('studio.compareFull')}</button>
-              <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title={t('studio.compareMaterialsTitle')}>{t('studio.compareMaterials')}</button>
-            </div>
-            <div className="studio-row">
-              <button onClick={() => captureBaseline('manual')} disabled={!ready || !!exporting} title={t('studio.captureBaselineTitle')}>{t('studio.captureBaseline')}</button>
-              <button onClick={() => void exportComparisonPng()} disabled={!ready || !baseline || !!exporting} title={t('studio.exportCompareTitle')}>{t('studio.exportCompare')}</button>
-            </div>
-            <label className="check">
-              <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />{t('studio.showCompare')}{baseline ? t('studio.showCompareLeft', { label: baselineLabel(baseline) }) : t('studio.showCompareNone')}
-            </label>
-          </section>
-
-          <section>
-            <h3>{t('studio.lighting')}</h3>
-            {settings.mode === 'realtime' ? (
-              <div className="muted small">{t('studio.realtimeLighting')}</div>
-            ) : (
+          <div className="studio-tabbody">
+            {panelTab === 'view' && (
               <>
-                <div className="studio-field"><span>{t('studio.lightingPresets')}</span></div>
-                <div className="seg studio-seg">
-                  {(['iso', 'interior'] as LightingProfile[]).map((id) => (
-                    <button key={id} className={lightProfile === id ? 'active' : ''} title={SCENE_LIGHTING_PROFILES[id].description} onClick={() => applyLightingProfile(id)}>
-                      {SCENE_LIGHTING_PROFILES[id].label}
-                    </button>
-                  ))}
-                </div>
-                <div className="seg studio-seg">
-                  {(Object.keys(LIGHTING) as LightingPreset[]).map((p) => (
-                    <button key={p} className={settings.lighting === p ? 'active' : ''} onClick={() => choosePreset(p)}>{LIGHTING[p].label}</button>
-                  ))}
-                  {customName && <button className={settings.lighting === 'custom' ? 'active' : ''} onClick={() => set({ lighting: 'custom' })}>HDRI</button>}
-                </div>
-                <label className="studio-field">
-                  <span>{t('studio.environment')}</span>
-                  <select value={settings.lighting === 'custom' ? 'custom' : settings.environment} onChange={(e) => (e.target.value === 'custom' ? set({ lighting: 'custom' }) : chooseEnvironment(e.target.value))}>
-                    <option value="sky">{t('studio.envSky')}</option>
-                    {hdris.map((h) => <option key={h.id} value={h.id}>CC0 HDRI · {h.label}</option>)}
-                    {customName && <option value="custom">{t('studio.envCustom', { name: customName })}</option>}
-                  </select>
-                </label>
-                <label className="btn studio-file">
-                  {customName ? t('studio.hdriName', { name: customName }) : t('studio.loadHdri')}
-                  <input type="file" accept=".hdr,.exr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onHdri(f); }} />
-                </label>
-                <Slider label={t('studio.envIntensity')} value={settings.envIntensity} min={0} max={3} step={0.05} onChange={(v) => set({ envIntensity: v })} />
-                <Slider label={t('studio.envRotation')} value={settings.envRotation} min={0} max={360} step={1} unit="°" onChange={(v) => set({ envRotation: v })} />
-                <label className="check"><input type="checkbox" checked={settings.showBackground} onChange={(e) => set({ showBackground: e.target.checked })} />{t('studio.showBackground')}</label>
-                <label className="check"><input type="checkbox" checked={settings.sun} onChange={(e) => set({ sun: e.target.checked })} />{settings.lighting === 'night' ? t('studio.moon') : t('studio.sun')}</label>
-                <Slider label={t('studio.azimuth')} value={settings.sunAzimuth} min={0} max={360} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunAzimuth: v })} />
-                <Slider label={t('studio.elevation')} value={settings.sunElevation} min={2} max={89} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunElevation: v })} />
-                <Slider label={t('studio.intensity')} value={settings.sunIntensity} min={0} max={8} step={0.05} disabled={!settings.sun} onChange={(v) => set({ sunIntensity: v })} />
-                {photo && <Slider label={t('studio.softness')} value={settings.sunSoftness} min={0.27} max={8} step={0.05} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunSoftness: v })} />}
-                <label className="check"><input type="checkbox" checked={settings.roomLights} onChange={(e) => set({ roomLights: e.target.checked })} />{t('studio.roomLights')}</label>
-                <Slider label={t('studio.roomLightIntensity')} value={settings.roomLightIntensity} min={0} max={4} step={0.05} disabled={!settings.roomLights} onChange={(v) => set({ roomLightIntensity: v })} />
-              </>
-            )}
-          </section>
-
-          <section>
-            <h3>{t('studio.tone')}</h3>
-            <label className="studio-field">
-              <span>{t('studio.toneMapping')}</span>
-              <select value={settings.toneMapping} onChange={(e) => set({ toneMapping: e.target.value as ToneMappingKind })}>
-                {TONE.map((tm) => <option key={tm.id} value={tm.id}>{tm.label}</option>)}
-              </select>
-            </label>
-            {photo && (
-              <label className="check" title={t('studio.autoExposureTitle')}>
-                <input type="checkbox" checked={settings.autoExposure} onChange={(e) => set({ autoExposure: e.target.checked })} />{t('studio.autoExposure')} <span className="muted mono">×{stats.exposure.toFixed(2)}</span>
-              </label>
-            )}
-            {photo && settings.autoExposure ? (
-              <Slider label={t('studio.exposureComp')} value={settings.exposureComp} min={-3} max={3} step={0.1} unit=" EV" onChange={(v) => set({ exposureComp: v })} />
-            ) : (
-              <Slider label={t('studio.exposure')} value={settings.exposure} min={0.05} max={3} step={0.05} onChange={(v) => set({ exposure: v })} />
-            )}
-            {photo && (
-              <>
-                <Slider label={t('studio.whiteBalance')} value={settings.whiteBalance} min={2500} max={10000} step={50} unit=" K" onChange={(v) => set({ whiteBalance: v })} />
-                <Slider label={t('studio.tint')} value={settings.tint} min={-1} max={1} step={0.05} onChange={(v) => set({ tint: v })} />
-                <button className="small-btn" onClick={() => set({ whiteBalance: 6500, tint: 0, exposureComp: 0 })}>{t('studio.resetDefault')}</button>
-              </>
-            )}
-          </section>
-
-          {canPhoto && (
-            <section>
-              <h3>Photorealistic</h3>
-              <div className="studio-field"><span>{t('studio.samples')}</span></div>
-              <div className="seg studio-seg">
-                {SAMPLE_STEPS.map((n) => (
-                  <button key={n} className={settings.samples === n ? 'active' : ''} onClick={() => set({ samples: n })}>{n}</button>
-                ))}
-              </div>
-              <Slider label={t('studio.bounces')} value={settings.bounces} min={1} max={16} step={1} onChange={(v) => set({ bounces: v })} />
-              <label className="check" title={t('studio.denoiseTitle')}>
-                <input type="checkbox" checked={settings.denoise} onChange={(e) => { set({ denoise: e.target.checked }); if (!e.target.checked) toggleCompare(false); }} />{t('studio.denoise')}
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={compare !== null} disabled={!photo || !settings.denoise} onChange={(e) => toggleCompare(e.target.checked)} />{t('studio.denoiseCompare')}
-              </label>
-              <button onClick={() => engineRef.current?.restart()} disabled={!photo}>{t('studio.resample')}</button>
-            </section>
-          )}
-
-          <section>
-            <h3>{t('studio.export')}</h3>
-            {photo && <div className="muted small">{t('studio.exportNote', { spp: settings.samples, denoised: settings.denoise ? t('studio.exportNoteDenoised') : '' })}</div>}
-            <div className="studio-row">
-              {RESOLUTIONS.map((r) => (
-                <button
-                  key={r.id}
-                  className="primary"
-                  disabled={!ready || !!exporting || r.w > maxExport || (photo && !sampling)}
-                  onClick={() => exportImage(r)}
-                  title={r.w > maxExport ? t('studio.maxExport', { px: maxExport }) : `${r.w} × ${r.h} PNG`}
-                >
-                  {r.id}
-                </button>
-              ))}
-            </div>
-            <button onClick={exportGlb} disabled={!!exporting} title={t('studio.exportGlbTitle')}>{t('studio.exportGlb')}</button>
-            <div className="studio-row">
-              <button
-                onClick={exportBundle}
-                disabled={!ready || !!exporting || (photo && !sampling)}
-                title={t('studio.exportBundleTitle')}
-              >
-                {t('studio.exportBundle')}
-              </button>
-              <select value={bundleRes} onChange={(e) => setBundleRes(e.target.value as typeof bundleRes)} disabled={!!exporting} aria-label={t('studio.bundleRes')}>
-                {RESOLUTIONS.filter((r) => r.w <= Math.min(maxExport, 3840)).map((r) => (
-                  <option key={r.id} value={r.id}>{r.id}</option>
-                ))}
-              </select>
-            </div>
-            {lastExport && (
-              <div className="muted small">
-                {t('studio.lastExport', { label: lastExport.label })}{lastExport.mode === 'photo' ? t('studio.lastExportPhoto', { spp: String(lastExport.samples), min: String(lastExport.minSamples), denoised: lastExport.denoised ? t('studio.lastExportDenoised') : '' }) : ''}{lastExport.tiles > 1 ? t('studio.lastExportTiles', { n: lastExport.tiles }) : ''}{lastExport.seconds.toFixed(1)} s
-              </div>
-            )}
-          </section>
-
-          {device && (
-            <section className="studio-device">
-              <h3>{t('studio.device')}</h3>
-              <dl>
-                <dt>GPU</dt><dd>{device.gpu || t('studio.unknown')}</dd>
-                <dt>{t('studio.tier')}</dt><dd>{t('studio.tierValue', { tier: TIER_LABEL[device.tier], mem: device.memoryGB ? t('studio.tierMem', { gb: device.memoryGB }) : '', cores: device.cores })}</dd>
-                <dt>{t('studio.textureLimit')}</dt><dd>{device.limits.textureSize}px{stats.downscaled ? t('studio.downscaled', { n: stats.downscaled }) : ''}</dd>
-                <dt>{t('studio.exportTiles')}</dt><dd>{t('studio.tileWidth', { px: device.limits.tileWidth })}</dd>
-                <dt>{t('studio.gpuMemory')}</dt><dd>{t('studio.gpuMemoryValue', { scene: stats.memory.scene.toFixed(0), buffers: stats.memory.buffers.toFixed(0), pt: stats.memory.pathTracer.toFixed(0) })}</dd>
-                <dt>{t('studio.meshes')}</dt><dd>{t('studio.meshesValue', { n: stats.meshes, tris: stats.triangles.toLocaleString() })}</dd>
-                {photo && <><dt>{t('studio.resets')}</dt><dd>{t('studio.resetsValue', { n: stats.resets })}{stats.lastReset ? t('studio.lastResetValue', { reason: stats.lastReset }) : ''}</dd></>}
-              </dl>
-              {stats.degraded && <div className="warn">{stats.degraded}</div>}
-              <button
-                disabled={benching || !!exporting || !ready}
-                title={t('studio.benchTitle')}
-                onClick={async () => {
-                  const engine = engineRef.current;
-                  if (!engine) return;
-                  setBenching(true);
-                  try {
-                    const r = await engine.benchmark(settings.mode === 'photo' ? 10 : 5);
-                    setBench((b) => [...b, r]);
-                    console.info('[render benchmark]', JSON.stringify(r));
-                  } catch (e) {
-                    setError(String((e as Error).message ?? e));
-                  } finally {
-                    setBenching(false);
-                  }
-                }}
-              >
-                {benching ? t('studio.benching') : t('studio.bench')}
-              </button>
-              {bench.length > 0 && (
-                <table className="studio-bench mono">
-                  <tbody>
-                    {bench.map((r, i) => (
-                      <tr key={i}>
-                        <td>{t(`studio.mode.${r.mode}`)}</td>
-                        <td>{r.width}×{r.height}</td>
-                        <td>{r.fps !== undefined ? t('studio.benchFps', { fps: r.fps.toFixed(0), ms: r.worstFrameMs!.toFixed(0) }) : t('studio.benchSpp', { spp: r.samplesPerSecond!.toFixed(1), s: r.buildSeconds!.toFixed(1) })}</td>
-                        <td>{r.gpuMB.toFixed(0)} MB</td>
-                      </tr>
+                <section>
+                  <h3>{t('studio.view')}</h3>
+                  <div className="seg studio-seg">
+                    {(Object.keys(VIEW_LABEL) as ViewKind[]).map((k) => (
+                      <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; applyView(k, roomIndex, true); }}>
+                        {VIEW_LABEL[k]}
+                      </button>
                     ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          )}
+                  </div>
+                  {roomChoice && rooms && (
+                    <label className="studio-field">
+                      <span>{t('studio.room')}</span>
+                      <select value={roomIndex} onChange={(e) => { const i = +e.target.value; setRoomIndex(i); viewRef.current.roomIndex = i; applyView(view, i); }}>
+                        {rooms.rooms.map((r) => <option key={r.index} value={r.index}>{r.name} · {r.area.toFixed(1)} m²</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <label className="studio-field">
+                    <span>{t('studio.frontWalls')}</span>
+                    <select value={settings.cutaway} disabled={view === 'walk'} onChange={(e) => set({ cutaway: e.target.value as StudioSettings['cutaway'] })}>
+                      <option value="lower">{t('studio.cut.lower')}</option>
+                      <option value="hide">{t('studio.cut.hide')}</option>
+                      <option value="none">{t('studio.cut.none')}</option>
+                    </select>
+                  </label>
+                  <label className="studio-field">
+                    <span>{t('studio.ceiling')} <b className="muted">{stats.ceiling ? t('studio.ceilingShown') : t('studio.ceilingHidden')}</b></span>
+                    <select value={settings.ceiling} onChange={(e) => set({ ceiling: e.target.value as StudioSettings['ceiling'] })}>
+                      <option value="auto">{t('studio.ceiling.auto')}</option>
+                      <option value="show">{t('studio.ceiling.show')}</option>
+                      <option value="hide">{t('studio.ceiling.hide')}</option>
+                    </select>
+                  </label>
+                  <Slider label={t('studio.fov')} value={fov} min={20} max={90} step={1} unit="°" onChange={(v) => { setFov(v); engineRef.current?.setFov(v); }} />
+                  <div className="studio-row">
+                    <button onClick={() => loadRoom()} disabled={!ready} title={t('studio.refreshTitle')}>{t('studio.refresh')}</button>
+                    <label className="check"><input type="checkbox" checked={settings.ground} onChange={(e) => set({ ground: e.target.checked })} />{t('studio.ground')}</label>
+                  </div>
+                </section>
+
+                <section>
+                  <h3>{t('studio.compareTitle')}</h3>
+                  <div className="studio-row">
+                    <button onClick={compareFullOptimization} disabled={!ready || abBusy || !!exporting} title={t('studio.compareFullTitle')}>{abBusy ? t('studio.compareFullBusy') : t('studio.compareFull')}</button>
+                    <button onClick={compareMaterials} disabled={!ready || abBusy || !!exporting} title={t('studio.compareMaterialsTitle')}>{t('studio.compareMaterials')}</button>
+                  </div>
+                  <div className="studio-row">
+                    <button onClick={() => captureBaseline('manual')} disabled={!ready || !!exporting} title={t('studio.captureBaselineTitle')}>{t('studio.captureBaseline')}</button>
+                    <button onClick={() => void exportComparisonPng()} disabled={!ready || !baseline || !!exporting} title={t('studio.exportCompareTitle')}>{t('studio.exportCompare')}</button>
+                  </div>
+                  <label className="check">
+                    <input type="checkbox" checked={ab !== null} disabled={!baseline} onChange={(e) => setAb(e.target.checked ? 0.5 : null)} />{t('studio.showCompare')}{baseline ? t('studio.showCompareLeft', { label: baselineLabel(baseline) }) : t('studio.showCompareNone')}
+                  </label>
+                </section>
+              </>
+            )}
+
+            {panelTab === 'material' && (
+              <>
+                <MaterialPanel
+                  value={settings.material}
+                  onChange={setMaterial}
+                  report={report}
+                  device={device}
+                  busy={status.stage === 'materials'}
+                  onChoose={chooseSlot}
+                  onLocalMaps={() => void engineRef.current?.setFurniture(furnitureMeta(useScene.getState().scene))}
+                />
+
+                <section>
+                  <h3>Photo Reference Studio</h3>
+                  <div className="muted small">
+                    {t('studio.refSummary', { photos: reference.photos.length, bindings: reference.bindings.filter((b) => b.enabled).length })}{reference.lightApplied ? t('studio.refLightApplied') : ''}
+                    {settings.material.mode === 'original' && reference.bindings.length > 0 ? t('studio.refHiddenOriginal') : ''}
+                  </div>
+                  <button className="primary" disabled={!ready} onClick={() => setRefOpen(true)} title={t('studio.openRefTitle')}>{t('studio.openRef')}</button>
+                  <label className="check">
+                    <input type="checkbox" checked={reference.enabled} disabled={!reference.bindings.length} onChange={(e) => useReference.getState().change((s) => ({ ...s, enabled: e.target.checked }))} />{t('studio.refEnhance')}
+                  </label>
+                  <Slider label={t('studio.refStrength')} value={reference.strength} min={0} max={1} step={0.05} disabled={!reference.enabled || !reference.bindings.length} onChange={(v) => useReference.getState().change((s) => ({ ...s, strength: v }), { merge: 'strength' })} />
+                  <div className="studio-row">
+                    <button disabled={!ready || abBusy || !!exporting || (!reference.bindings.length && !reference.lightApplied)} onClick={() => { setRefBusy(true); void compareReference().finally(() => setRefBusy(false)); }} title={t('studio.refCompareTitle')}>{refBusy ? t('studio.refCompareBusy') : t('studio.refCompare')}</button>
+                    <button onClick={() => useReference.getState().undo()} disabled={!useReference.getState().past.length} title={t('studio.undoRefTitle')}>{t('studio.undo')}</button>
+                  </div>
+                  {reference.photos.length > 0 && (
+                    <label className="studio-field">
+                      <span>{t('studio.pip')}</span>
+                      <select value={pip?.id ?? ''} onChange={(e) => void togglePip(e.target.value || null)}>
+                        <option value="">{t('studio.pipNone')}</option>
+                        {reference.photos.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </section>
+              </>
+            )}
+
+            {panelTab === 'light' && (
+              <>
+                <section>
+                  <h3>{t('studio.lighting')}</h3>
+                  {settings.mode === 'realtime' ? (
+                    <div className="muted small">{t('studio.realtimeLighting')}</div>
+                  ) : (
+                    <>
+                      <div className="studio-field"><span>{t('studio.lightingPresets')}</span></div>
+                      <div className="seg studio-seg">
+                        {(['iso', 'interior'] as LightingProfile[]).map((id) => (
+                          <button key={id} className={lightProfile === id ? 'active' : ''} title={SCENE_LIGHTING_PROFILES[id].description} onClick={() => applyLightingProfile(id)}>
+                            {SCENE_LIGHTING_PROFILES[id].label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="seg studio-seg">
+                        {(Object.keys(LIGHTING) as LightingPreset[]).map((p) => (
+                          <button key={p} className={settings.lighting === p ? 'active' : ''} onClick={() => choosePreset(p)}>{LIGHTING[p].label}</button>
+                        ))}
+                        {customName && <button className={settings.lighting === 'custom' ? 'active' : ''} onClick={() => set({ lighting: 'custom' })}>HDRI</button>}
+                      </div>
+                      <label className="studio-field">
+                        <span>{t('studio.environment')}</span>
+                        <select value={settings.lighting === 'custom' ? 'custom' : settings.environment} onChange={(e) => (e.target.value === 'custom' ? set({ lighting: 'custom' }) : chooseEnvironment(e.target.value))}>
+                          <option value="sky">{t('studio.envSky')}</option>
+                          {hdris.map((h) => <option key={h.id} value={h.id}>CC0 HDRI · {h.label}</option>)}
+                          {customName && <option value="custom">{t('studio.envCustom', { name: customName })}</option>}
+                        </select>
+                      </label>
+                      <label className="btn studio-file">
+                        {customName ? t('studio.hdriName', { name: customName }) : t('studio.loadHdri')}
+                        <input type="file" accept=".hdr,.exr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onHdri(f); }} />
+                      </label>
+                      <Slider label={t('studio.envIntensity')} value={settings.envIntensity} min={0} max={3} step={0.05} onChange={(v) => set({ envIntensity: v })} />
+                      <Slider label={t('studio.envRotation')} value={settings.envRotation} min={0} max={360} step={1} unit="°" onChange={(v) => set({ envRotation: v })} />
+                      <label className="check"><input type="checkbox" checked={settings.showBackground} onChange={(e) => set({ showBackground: e.target.checked })} />{t('studio.showBackground')}</label>
+                      <label className="check"><input type="checkbox" checked={settings.sun} onChange={(e) => set({ sun: e.target.checked })} />{settings.lighting === 'night' ? t('studio.moon') : t('studio.sun')}</label>
+                      <Slider label={t('studio.azimuth')} value={settings.sunAzimuth} min={0} max={360} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunAzimuth: v })} />
+                      <Slider label={t('studio.elevation')} value={settings.sunElevation} min={2} max={89} step={1} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunElevation: v })} />
+                      <Slider label={t('studio.intensity')} value={settings.sunIntensity} min={0} max={8} step={0.05} disabled={!settings.sun} onChange={(v) => set({ sunIntensity: v })} />
+                      {photo && <Slider label={t('studio.softness')} value={settings.sunSoftness} min={0.27} max={8} step={0.05} unit="°" disabled={!settings.sun} onChange={(v) => set({ sunSoftness: v })} />}
+                      <label className="check"><input type="checkbox" checked={settings.roomLights} onChange={(e) => set({ roomLights: e.target.checked })} />{t('studio.roomLights')}</label>
+                      <Slider label={t('studio.roomLightIntensity')} value={settings.roomLightIntensity} min={0} max={4} step={0.05} disabled={!settings.roomLights} onChange={(v) => set({ roomLightIntensity: v })} />
+                    </>
+                  )}
+                </section>
+
+                <section>
+                  <h3>{t('studio.tone')}</h3>
+                  <label className="studio-field">
+                    <span>{t('studio.toneMapping')}</span>
+                    <select value={settings.toneMapping} onChange={(e) => set({ toneMapping: e.target.value as ToneMappingKind })}>
+                      {TONE.map((tm) => <option key={tm.id} value={tm.id}>{tm.label}</option>)}
+                    </select>
+                  </label>
+                  {photo && (
+                    <label className="check" title={t('studio.autoExposureTitle')}>
+                      <input type="checkbox" checked={settings.autoExposure} onChange={(e) => set({ autoExposure: e.target.checked })} />{t('studio.autoExposure')} <span className="muted mono">×{stats.exposure.toFixed(2)}</span>
+                    </label>
+                  )}
+                  {photo && settings.autoExposure ? (
+                    <Slider label={t('studio.exposureComp')} value={settings.exposureComp} min={-3} max={3} step={0.1} unit=" EV" onChange={(v) => set({ exposureComp: v })} />
+                  ) : (
+                    <Slider label={t('studio.exposure')} value={settings.exposure} min={0.05} max={3} step={0.05} onChange={(v) => set({ exposure: v })} />
+                  )}
+                  {photo && (
+                    <>
+                      <Slider label={t('studio.whiteBalance')} value={settings.whiteBalance} min={2500} max={10000} step={50} unit=" K" onChange={(v) => set({ whiteBalance: v })} />
+                      <Slider label={t('studio.tint')} value={settings.tint} min={-1} max={1} step={0.05} onChange={(v) => set({ tint: v })} />
+                      <button className="small-btn" onClick={() => set({ whiteBalance: 6500, tint: 0, exposureComp: 0 })}>{t('studio.resetDefault')}</button>
+                    </>
+                  )}
+                </section>
+
+                {canPhoto && (
+                  <section>
+                    <h3>Photorealistic</h3>
+                    <div className="studio-field"><span>{t('studio.samples')}</span></div>
+                    <div className="seg studio-seg">
+                      {SAMPLE_STEPS.map((n) => (
+                        <button key={n} className={settings.samples === n ? 'active' : ''} onClick={() => set({ samples: n })}>{n}</button>
+                      ))}
+                    </div>
+                    <Slider label={t('studio.bounces')} value={settings.bounces} min={1} max={16} step={1} onChange={(v) => set({ bounces: v })} />
+                    <label className="check" title={t('studio.denoiseTitle')}>
+                      <input type="checkbox" checked={settings.denoise} onChange={(e) => { set({ denoise: e.target.checked }); if (!e.target.checked) toggleCompare(false); }} />{t('studio.denoise')}
+                    </label>
+                    <label className="check">
+                      <input type="checkbox" checked={compare !== null} disabled={!photo || !settings.denoise} onChange={(e) => toggleCompare(e.target.checked)} />{t('studio.denoiseCompare')}
+                    </label>
+                    <button onClick={() => engineRef.current?.restart()} disabled={!photo}>{t('studio.resample')}</button>
+                  </section>
+                )}
+              </>
+            )}
+
+            {panelTab === 'export' && (
+              <>
+                <section>
+                  <h3>{t('studio.export')}</h3>
+                  {photo && <div className="muted small">{t('studio.exportNote', { spp: settings.samples, denoised: settings.denoise ? t('studio.exportNoteDenoised') : '' })}</div>}
+                  <div className="studio-row">
+                    {RESOLUTIONS.map((r) => (
+                      <button
+                        key={r.id}
+                        className="primary"
+                        disabled={!ready || !!exporting || r.w > maxExport || (photo && !sampling)}
+                        onClick={() => exportImage(r)}
+                        title={r.w > maxExport ? t('studio.maxExport', { px: maxExport }) : `${r.w} × ${r.h} PNG`}
+                      >
+                        {r.id}
+                      </button>
+                    ))}
+                  </div>
+                  <button onClick={exportGlb} disabled={!!exporting} title={t('studio.exportGlbTitle')}>{t('studio.exportGlb')}</button>
+                  <div className="studio-row">
+                    <button
+                      onClick={exportBundle}
+                      disabled={!ready || !!exporting || (photo && !sampling)}
+                      title={t('studio.exportBundleTitle')}
+                    >
+                      {t('studio.exportBundle')}
+                    </button>
+                    <select value={bundleRes} onChange={(e) => setBundleRes(e.target.value as typeof bundleRes)} disabled={!!exporting} aria-label={t('studio.bundleRes')}>
+                      {RESOLUTIONS.filter((r) => r.w <= Math.min(maxExport, 3840)).map((r) => (
+                        <option key={r.id} value={r.id}>{r.id}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {lastExport && (
+                    <div className="muted small">
+                      {t('studio.lastExport', { label: lastExport.label })}{lastExport.mode === 'photo' ? t('studio.lastExportPhoto', { spp: String(lastExport.samples), min: String(lastExport.minSamples), denoised: lastExport.denoised ? t('studio.lastExportDenoised') : '' }) : ''}{lastExport.tiles > 1 ? t('studio.lastExportTiles', { n: lastExport.tiles }) : ''}{lastExport.seconds.toFixed(1)} s
+                    </div>
+                  )}
+                </section>
+
+                {device && (
+                  <section className="studio-device">
+                    <h3>{t('studio.device')}</h3>
+                    <dl>
+                      <dt>GPU</dt><dd>{device.gpu || t('studio.unknown')}</dd>
+                      <dt>{t('studio.tier')}</dt><dd>{t('studio.tierValue', { tier: TIER_LABEL[device.tier], mem: device.memoryGB ? t('studio.tierMem', { gb: device.memoryGB }) : '', cores: device.cores })}</dd>
+                      <dt>{t('studio.textureLimit')}</dt><dd>{device.limits.textureSize}px{stats.downscaled ? t('studio.downscaled', { n: stats.downscaled }) : ''}</dd>
+                      <dt>{t('studio.exportTiles')}</dt><dd>{t('studio.tileWidth', { px: device.limits.tileWidth })}</dd>
+                      <dt>{t('studio.gpuMemory')}</dt><dd>{t('studio.gpuMemoryValue', { scene: stats.memory.scene.toFixed(0), buffers: stats.memory.buffers.toFixed(0), pt: stats.memory.pathTracer.toFixed(0) })}</dd>
+                      <dt>{t('studio.meshes')}</dt><dd>{t('studio.meshesValue', { n: stats.meshes, tris: stats.triangles.toLocaleString() })}</dd>
+                      {photo && <><dt>{t('studio.resets')}</dt><dd>{t('studio.resetsValue', { n: stats.resets })}{stats.lastReset ? t('studio.lastResetValue', { reason: stats.lastReset }) : ''}</dd></>}
+                    </dl>
+                    {stats.degraded && <div className="warn">{stats.degraded}</div>}
+                    <button
+                      disabled={benching || !!exporting || !ready}
+                      title={t('studio.benchTitle')}
+                      onClick={async () => {
+                        const engine = engineRef.current;
+                        if (!engine) return;
+                        setBenching(true);
+                        try {
+                          const r = await engine.benchmark(settings.mode === 'photo' ? 10 : 5);
+                          setBench((b) => [...b, r]);
+                          console.info('[render benchmark]', JSON.stringify(r));
+                        } catch (e) {
+                          setError(String((e as Error).message ?? e));
+                        } finally {
+                          setBenching(false);
+                        }
+                      }}
+                    >
+                      {benching ? t('studio.benching') : t('studio.bench')}
+                    </button>
+                    {bench.length > 0 && (
+                      <table className="studio-bench mono">
+                        <tbody>
+                          {bench.map((r, i) => (
+                            <tr key={i}>
+                              <td>{t(`studio.mode.${r.mode}`)}</td>
+                              <td>{r.width}×{r.height}</td>
+                              <td>{r.fps !== undefined ? t('studio.benchFps', { fps: r.fps.toFixed(0), ms: r.worstFrameMs!.toFixed(0) }) : t('studio.benchSpp', { spp: r.samplesPerSecond!.toFixed(1), s: r.buildSeconds!.toFixed(1) })}</td>
+                              <td>{r.gpuMB.toFixed(0)} MB</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+          <div className="studio-tabs" role="tablist">
+            {STUDIO_TABS.map((id) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={panelTab === id}
+                className={panelTab === id ? 'active' : ''}
+                onClick={() => choosePanelTab(id)}
+                title={t(`studio.tabTitle.${id}`)}
+              >
+                {t(`studio.tab.${id}`)}
+              </button>
+            ))}
+          </div>
         </aside>
       </div>
       {refOpen && (
