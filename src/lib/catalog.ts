@@ -355,8 +355,50 @@ export const emptyQuery: CatalogQuery = {
   onlyKnownSize: false,
 };
 
+/**
+ * Chinese words for what a piece is, as patterns on the catalogue's English
+ * type (the catalogue has no Chinese text): 椅子 finds chairs, stools…
+ * More specific words first; a term matches the first entry it contains.
+ */
+const ZH_TYPES: [RegExp, RegExp][] = [
+  [/吧台凳|高脚凳|吧椅/, /bar stool|bar chair/],
+  [/扶手椅|单人沙发/, /armchair/],
+  [/办公椅|转椅/, /swivel chair|office chair|conference chair/],
+  [/沙发床/, /sofa-bed/],
+  [/沙发/, /^(?!cover)(?!.*sofa-bed).*(sofa|loveseat)/],
+  [/凳/, /stool|bench/],
+  [/椅/, /^(?!.*(cushion|pad|cover)).*(chair|stool|bench)/],
+  [/书桌|电脑桌|办公桌/, /^desk/],
+  [/餐桌/, /dining table/],
+  [/茶几/, /coffee table/],
+  [/边几|边桌/, /side table/],
+  [/桌|台(?!灯)/, /^(?!.*(lamp|mirror|table ?top|cloth|runner|leg))(.*table|desk)/],
+  [/衣柜/, /^wardrobe|wardrobe combination/],
+  [/抽屉柜|斗柜/, /^(chest of|chest with|commode)/],
+  [/电视柜/, /tv bench|tv storage|tv unit/],
+  [/床头柜/, /bedside table|nightstand/],
+  [/书架|书柜|置物架|搁架/, /bookcase|shelving unit|shelf/],
+  [/鞋柜/, /shoe cabinet|shoe storage/],
+  [/餐边柜|斗橱/, /sideboard/],
+  [/柜/, /cabinet|wardrobe|sideboard|chest of|storage/],
+  [/床垫/, /mattress/],
+  [/床/, /^(?!.*(cover|base|slatted|linen|spread))(.*bed frame|bunk bed|loft bed|day-bed|sofa-bed|cot|bed)/],
+  [/地毯/, /^rug/],
+  [/灯/, /lamp|pendant|ceiling light|light/],
+  [/镜/, /mirror/],
+  [/窗帘/, /curtain/],
+  [/植物|绿植|盆栽/, /plant/],
+];
+
+/** the type pattern a Chinese search word stands for, if any */
+export function zhTypePattern(term: string): RegExp | null {
+  if (!/[\u4e00-\u9fff]/.test(term)) return null;
+  return ZH_TYPES.find(([zh]) => zh.test(term))?.[1] ?? null;
+}
+
 export function searchCatalog(items: CatalogItem[], q: CatalogQuery, limit = 200): { results: CatalogItem[]; total: number } {
   const terms = q.text.toLowerCase().split(/\s+/).filter(Boolean);
+  const zh = terms.map((t) => (zhTypePattern(t) ? new RegExp(zhTypePattern(t)!.source, 'i') : null));
   const typeRe = q.typePattern ? new RegExp(q.typePattern, 'i') : null;
   const cm = (m: number) => m * 100;
   const results: CatalogItem[] = [];
@@ -370,7 +412,7 @@ export function searchCatalog(items: CatalogItem[], q: CatalogQuery, limit = 200
     if (q.minWidth != null && cm(it.dims.width) < q.minWidth) continue;
     if (q.maxDepth != null && cm(it.dims.depth) > q.maxDepth) continue;
     if (q.maxHeight != null && cm(it.dims.height) > q.maxHeight) continue;
-    if (terms.length && !terms.every((t) => it.haystack.includes(t))) continue;
+    if (terms.length && !terms.every((t, i) => it.haystack.includes(t) || zh[i]?.test(it.type))) continue;
     total++;
     if (results.length < limit) results.push(it);
   }

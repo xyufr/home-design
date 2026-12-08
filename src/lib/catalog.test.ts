@@ -45,6 +45,18 @@ describe('catalog', () => {
     expect(isDesignItem(mk('Cabinet lock', big))).toBe(false);
     expect(isDesignItem(mk('Rug, low pile', { width: 2, length: 3 }))).toBe(true);
   });
+  it('finds pieces by Chinese words for their type', () => {
+    const mk = (name: string, type: string) =>
+      parseRows({ ...manifest, categories: [] }, [['1', name, type, ['fu001'], '', null, '', 1, 'h', { width: 0.6, depth: 0.6, height: 0.9 }, [], '', false]])[0];
+    const items = [mk('FLINTAN', 'Office chair with armrests'), mk('NORDVIKEN', 'Bar stool'), mk('LISABO', 'Table'), mk('ALEX', 'Desk'), mk('MALM', 'Bedside table')];
+    const names = (text: string) => searchCatalog(items, { ...emptyQuery, text }).results.map((x) => x.name);
+    expect(names('椅子')).toEqual(['FLINTAN', 'NORDVIKEN']);
+    expect(names('吧台凳')).toEqual(['NORDVIKEN']);
+    expect(names('桌子')).toEqual(['LISABO', 'ALEX', 'MALM']);
+    expect(names('床头柜')).toEqual(['MALM']);
+    // a Chinese word and an English one together
+    expect(names('椅子 flintan')).toEqual(['FLINTAN']);
+  });
   it('handles diameter-only items', () => {
     expect(normaliseDimensions({ height: 0.16, diameter: 0.36 }).dims).toEqual({ width: 0.36, depth: 0.36, height: 0.16 });
   });
