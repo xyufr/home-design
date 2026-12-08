@@ -12,6 +12,7 @@ import {
   perp,
   projectOnSegment,
   sceneBounds,
+  snapValue,
   snapWallPoint,
   wallJoint,
   wallAngle,
@@ -460,7 +461,19 @@ export const Editor2D = memo(function Editor2D() {
             return <Line key={`o-${w.id}`} points={flat(wallPolygon(w, e?.a, e?.b))} closed stroke={pc.wallLine} strokeWidth={3 * px} lineJoin="miter" listening={false} perfectDrawEnabled={false} />;
           })}
           {walls.map((w) => (
-            <WallShape key={w.id} wall={w} paint={w.color ?? sceneWallColor} extA={wallExt.get(w.id)?.a ?? 0} extB={wallExt.get(w.id)?.b ?? 0} px={px} selected={selection?.kind === 'wall' && selection.id === w.id} interactive={tool === 'select'} showDims={showDims} />
+            <WallShape
+              key={w.id}
+              wall={w}
+              paint={w.color ?? sceneWallColor}
+              extA={wallExt.get(w.id)?.a ?? 0}
+              extB={wallExt.get(w.id)?.b ?? 0}
+              px={px}
+              selected={selection?.kind === 'wall' && selection.id === w.id}
+              interactive={tool === 'select'}
+              movable={tool === 'select' && !wallsLocked}
+              grid={snapToGrid ? gridSize : null}
+              showDims={showDims}
+            />
           ))}
           {openings.map((o) => {
             const w = wallById.get(o.wallId);
@@ -709,8 +722,10 @@ const Grid = memo(function Grid({ view, size, step }: { view: { x: number; y: nu
  * chosen (for the wall or for all walls) with an ink outline so pale paints
  * stay visible. Selected: blue, or the paint with a blue outline.
  */
-const WallShape = memo(function WallShape({ wall, paint, extA, extB, px, selected, interactive, showDims }: { wall: Wall; paint?: string; extA: number; extB: number; px: number; selected: boolean; interactive: boolean; showDims: boolean }) {
+const WallShape = memo(function WallShape({ wall, paint, extA, extB, px, selected, interactive, movable, grid, showDims }: { wall: Wall; paint?: string; extA: number; extB: number; px: number; selected: boolean; interactive: boolean; movable: boolean; grid: number | null; showDims: boolean }) {
   const select = useScene((s) => s.select);
+  // a selected wall drags as a whole (joined corners follow); `moved` is how far it has been moved so far
+  const moved = useRef({ x: 0, y: 0 });
   const pc = usePlanColors();
   const geom = useMemo(() => {
     const L = wallLength(wall);
@@ -733,11 +748,39 @@ const WallShape = memo(function WallShape({ wall, paint, extA, extB, px, selecte
         hitStrokeWidth={8 * px}
         perfectDrawEnabled={false}
         listening={interactive}
+        draggable={selected && movable}
         onClick={(e) => {
           e.cancelBubble = true;
           select({ kind: 'wall', id: wall.id });
         }}
         onTap={() => select({ kind: 'wall', id: wall.id })}
+        onDragStart={(e) => {
+          e.cancelBubble = true;
+          moved.current = { x: 0, y: 0 };
+          useScene.getState().checkpoint();
+        }}
+        onDragMove={(e) => {
+          e.cancelBubble = true;
+          // Konva keeps the node at the whole pointer drag; snap that to the grid (Alt: free) and apply what is new
+          const node = e.target;
+          const total = { x: node.x(), y: node.y() };
+          const step = grid && !e.evt.altKey ? grid : 0;
+          const target = step ? { x: snapValue(total.x, step), y: snapValue(total.y, step) } : total;
+          const dx = target.x - moved.current.x;
+          const dy = target.y - moved.current.y;
+          if (dx || dy) useScene.getState().nudgeSelection(dx, dy, false);
+          moved.current = target;
+          // the wall's points now include `target`: offset the node by only the unsnapped rest, so it sits under the pointer
+          node.position({ x: total.x - target.x, y: total.y - target.y });
+        }}
+        onDragEnd={(e) => {
+          e.cancelBubble = true;
+          e.target.position({ x: 0, y: 0 });
+        }}
+        onMouseEnter={(e) => {
+          if (selected && movable) e.target.getStage()!.container().style.cursor = 'move';
+        }}
+        onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
       />
       {showDims && L > 0.2 && (
         <Text
