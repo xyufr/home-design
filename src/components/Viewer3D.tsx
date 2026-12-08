@@ -29,7 +29,7 @@ import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/wal
 import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
 import { useT } from '../i18n';
-import { useTheme } from '../lib/theme';
+import { useTheme, type Theme } from '../lib/theme';
 import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
 
 const GROUND_COLOR = '#e3e0d8';
@@ -55,10 +55,11 @@ const FLOOR_USER_DATA = { ...NO_EXPORT, perfKind: 'floor' };
 const DECOR_NO_EXPORT = { ...NO_EXPORT, perfKind: 'helpers' };
 
 /** The 3D view's surround; repaints when the theme changes (the canvas only renders on demand). */
-function ThemeBackground({ dark }: { dark: boolean }) {
+const VIEW_BG: Record<Theme, string> = { light: '#eef1f4', dark: '#1a1e24', gold: '#f3e6c0' };
+function ThemeBackground({ theme }: { theme: Theme }) {
   const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => invalidate(), [dark, invalidate]);
-  return <color key={dark ? 'dark' : 'light'} attach="background" args={[dark ? '#1a1e24' : '#eef1f4']} />;
+  useEffect(() => invalidate(), [theme, invalidate]);
+  return <color key={theme} attach="background" args={[VIEW_BG[theme]]} />;
 }
 
 export const Viewer3D = memo(function Viewer3D() {
@@ -196,7 +197,7 @@ export const Viewer3D = memo(function Viewer3D() {
           if (e.button === 0 && !useRuntime.getState().dragging3D) select(null);
         }}
       >
-        <ThemeBackground dark={theme === 'dark'} />
+        <ThemeBackground theme={theme} />
         <hemisphereLight args={['#ffffff', '#c9c2b5', 0.9]} />
         <ShadowRig />
         <ambientLight intensity={0.25} />

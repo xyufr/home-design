@@ -4,8 +4,8 @@ import { persist } from 'zustand/middleware';
 export type FrontWalls = 'transparent' | 'lowered' | 'solid';
 /** UI language: English (default) or Simplified Chinese */
 export type Lang = 'en' | 'zh';
-/** UI colour theme: light (default), dark, or follow the system's prefers-color-scheme */
-export type ThemePref = 'light' | 'dark' | 'system';
+/** UI colour theme: light (default), dark, gold (warm cream and amber), or follow the system's prefers-color-scheme */
+export type ThemePref = 'light' | 'dark' | 'gold' | 'system';
 
 /** User preferences, persisted in localStorage (separate from the Scene JSON). */
 interface PrefsState {

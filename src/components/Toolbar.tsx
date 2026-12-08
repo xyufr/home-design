@@ -241,7 +241,7 @@ function SettingsMenu() {
       <div className="menu-field">
         <span>{t('settings.theme')}</span>
         <div className="seg" role="group" aria-label={t('settings.theme')}>
-          {(['light', 'dark', 'system'] as const).map((v) => (
+          {(['light', 'dark', 'gold', 'system'] as const).map((v) => (
             <button key={v} className={(theme ?? 'light') === v ? 'active' : ''} onClick={() => setTheme(v)}>{t(`settings.theme.${v}`)}</button>
           ))}
         </div>

@@ -48,6 +48,10 @@ const PLAN_COLORS: Record<Theme, {
     gridMinor: 'rgba(200,215,235,0.06)', gridMajor: 'rgba(200,215,235,0.15)', wall: '#c3c8d0', wallLine: '#e6e8ec', ink: '#c3c8d0',
     cut: '#121418', dimText: '#9098a5', roomLabel: '#7d8390', roomLabelOn: '#5aa2ea', roomLabelLocked: '#e0aa40', handle: '#1d2127',
   },
+  gold: {
+    gridMinor: 'rgba(110,80,20,0.08)', gridMajor: 'rgba(110,80,20,0.18)', wall: '#3a2f1c', wallLine: '#2a2212', ink: '#3a2f1c',
+    cut: '#fbf3dc', dimText: '#7a6a48', roomLabel: '#a89670', roomLabelOn: '#94711a', roomLabelLocked: '#9a5b00', handle: '#fffaf0',
+  },
 };
 const usePlanColors = () => PLAN_COLORS[useTheme()];
 const labelWidthCache = new Map<string, number>();

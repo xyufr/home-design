@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { usePrefs, type ThemePref } from '../store/prefsStore';
 
-export type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark' | 'gold';
 
 const QUERY = '(prefers-color-scheme: dark)';
 
@@ -19,6 +19,7 @@ function subscribeSystem(cb: () => void) {
 /** The theme a preference resolves to right now ('system' follows prefers-color-scheme). */
 export function resolveTheme(pref: ThemePref, dark = systemDark()): Theme {
   if (pref === 'dark') return 'dark';
+  if (pref === 'gold') return 'gold';
   if (pref === 'system') return dark ? 'dark' : 'light';
   return 'light';
 }

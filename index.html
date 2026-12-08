@@ -12,6 +12,7 @@
       try {
         var t = (JSON.parse(localStorage.getItem('irp-prefs') || '{}').state || {}).theme;
         if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+        else if (t === 'gold') document.documentElement.dataset.theme = 'gold';
       } catch (e) {}
     </script>
   </head>

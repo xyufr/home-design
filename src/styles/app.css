@@ -1115,3 +1115,23 @@ h3 { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; }
 .perf-hud, .studio-view .perf-hud, .refstudio-stage .perf-hud {
   position: fixed; left: 10px; top: 58px; max-height: calc(100vh - 70px); z-index: 150;
 }
+
+/* Gold theme (Settings > Theme): warm cream panels on a honey surround, amber
+   accent. Reuses the --blue accent slot so every control follows; Render
+   Studio keeps its own light styles (.studio resets these). */
+html[data-theme="gold"] {
+  --bg: #efdfab; --panel: #fdf6e3; --line: #ecdfb8; --line-strong: #dccb98;
+  --text: #2b2416; --muted: #7d6c4a; --blue: #94711a; --blue-soft: #f4e7c0; --red: #c2452a;
+  --seg-bg: #f1e5c2; --seg-active: #fffbf0;
+  --ring: 0 0 0 3px rgba(148, 113, 26, .25);
+  --shadow-xs: 0 1px 2px rgba(90, 65, 10, .07);
+  --shadow-sm: 0 1px 2px rgba(90, 65, 10, .07), 0 2px 6px rgba(90, 65, 10, .06);
+  --shadow-md: 0 4px 12px rgba(90, 65, 10, .1), 0 1px 3px rgba(90, 65, 10, .07);
+  --shadow-lg: 0 18px 48px rgba(90, 65, 10, .18), 0 4px 12px rgba(90, 65, 10, .1);
+  --d-control: #fffbf0; --d-hover: #f6ebcc; --d-soft: #f6ecd0; --d-menu: #fffaf0; --d-pane: #f6eaca;
+  --d-overlay: rgba(253, 246, 227, .92); --d-blue-hover: #7d5e12; --d-active: #f1e2b4; --d-ring: #fdf6e3;
+  --d-photo: #faf6ec; --d-photo-hover: #f3ecd9; --d-tile-hover-line: #c9b37a; --d-toast: #3a2f1c;
+  color-scheme: light;
+}
+html[data-theme="gold"] ::selection { background: rgba(148, 113, 26, .22); }
+html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { box-shadow: 0 1px 2px rgba(148, 113, 26, .35), inset 0 1px 0 rgba(255, 255, 255, .15); }
