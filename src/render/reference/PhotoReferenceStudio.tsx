@@ -1450,7 +1450,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
   };
 
-  // keyboard: undo / redo, Esc closes the polygon or the studio
+  // keyboard: undo / redo, Esc cancels the current step (never leaves the studio: 返回 does)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
@@ -1470,7 +1470,6 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         }
         else if (poly.length) setPoly([]);
         else if (draft) setDraft(null);
-        else onClose();
       } else if (e.key === 'Enter' && poly.length >= 3) closePolygon();
       else if (view?.kind === 'source' && !placing && selectedEditableItem && !mod && !e.altKey) {
         const dirMap: Record<string, NudgeDir> = {
@@ -1513,7 +1512,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           <input type="checkbox" checked={ref.enabled} onChange={(e) => change((s) => ({ ...s, enabled: e.target.checked }))} />{tr('ref.enhance')}
         </label>
         <button onClick={onCompare} disabled={!ref.bindings.length && !ref.lightApplied} title={tr('ref.compareTitle')}>{tr('ref.compare')}</button>
-        <button onClick={onClose} title="Esc">{tr('ref.back')}</button>
+        <button onClick={onClose}>{tr('ref.back')}</button>
       </header>
 
       <div className="refstudio-body">

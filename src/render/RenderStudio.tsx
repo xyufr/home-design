@@ -351,12 +351,14 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // Photo Reference handles its own Esc and is left only with its 返回 button
+      if (refOpen) return;
       if (abortRef.current) abortRef.current.abort();
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, refOpen]);
 
   const set = (patch: Partial<StudioSettings>) => {
     setSettings((s) => {
