@@ -24,6 +24,11 @@ const layouts: Layout[] = ['2d', 'split', '3d'];
 const VIEW_ICON: Record<ViewMode, ToolbarIconName> = { top: 'viewTop', iso: 'viewIso', perspective: 'viewPerspective', walk: 'viewWalk' };
 const LAYOUT_ICON: Record<Layout, ToolbarIconName> = { '2d': 'layout2d', split: 'layoutSplit', '3d': 'layout3d' };
 
+/** a label without its menu caret / unsaved dot, for tooltips */
+const plain = (label: string) => label.replace(/\s*[▾•]\s*$/, '');
+/** small ▾ on buttons that open a menu */
+const Caret = () => <span className="tb-caret" aria-hidden="true">▾</span>;
+
 export const TOOL_KEYS = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(), t.id])) as Record<string, Tool>;
 
 export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
@@ -85,7 +90,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       </div>
 
       <div className="menu-wrap">
-        <button onClick={() => setMenu(menu === 'project' ? null : 'project')}><ToolbarIcon name="project" /><span className="tb-label">{t('toolbar.project')}</span></button>
+        <button onClick={() => setMenu(menu === 'project' ? null : 'project')} title={plain(t('toolbar.project'))} aria-label={plain(t('toolbar.project'))}><ToolbarIcon name="project" /><Caret /></button>
         {menu === 'project' && (
           <ProjectMenu
             onClose={() => setMenu(null)}
@@ -103,7 +108,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
           />
         )}
       </div>
-      <button onClick={() => planRef.current?.click()} title={t('toolbar.uploadPlan')}><ToolbarIcon name="upload" /><span className="tb-label">{t('toolbar.uploadPlan')}</span></button>
+      <button onClick={() => planRef.current?.click()} title={t('toolbar.uploadPlan')} aria-label={t('toolbar.uploadPlan')}><ToolbarIcon name="upload" /></button>
       <input ref={planRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { if (e.target.files?.[0]) onPlanFile(e.target.files[0]); e.target.value = ''; }} />
       <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
         const f = e.target.files?.[0];
@@ -121,8 +126,8 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       <div className="sep" />
       <div className="seg tools">
         {tools.filter((b) => !b.hidden).map((b) => (
-          <button key={b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`}>
-            {b.icon && <ToolbarIcon name={b.icon} />}<span className="tb-label">{t(`tool.${b.id}`)}</span>
+          <button key={b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`} aria-label={t(`tool.${b.id}`)}>
+            {b.icon && <ToolbarIcon name={b.icon} />}
           </button>
         ))}
       </div>
@@ -130,35 +135,37 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         <button disabled={!canUndo} onClick={undo} title={t('toolbar.undo')} aria-label={t('toolbar.undo')}><ToolbarIcon name="undo" /></button>
         <button disabled={!canRedo} onClick={redo} title={t('toolbar.redo')} aria-label={t('toolbar.redo')}><ToolbarIcon name="redo" /></button>
       </div>
-      <button onClick={save} className={dirty ? 'accent' : ''} title="Ctrl+S"><ToolbarIcon name={dirty ? 'save' : 'saved'} /><span className="tb-label">{dirty ? t('toolbar.save') : t('toolbar.saved')}</span></button>
+      <button onClick={save} className={dirty ? 'accent' : ''} title={`${plain(dirty ? t('toolbar.save') : t('toolbar.saved'))} (Ctrl+S)`} aria-label={plain(dirty ? t('toolbar.save') : t('toolbar.saved'))}><ToolbarIcon name={dirty ? 'save' : 'saved'} /></button>
 
       <div className="spacer" />
       <div className="seg layouts">
         {layouts.map((l) => (
-          <button key={l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)} title={t(`layout.${l}`)}><ToolbarIcon name={LAYOUT_ICON[l]} /><span className="tb-label">{t(`layout.${l}`)}</span></button>
+          <button key={l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)} title={t(`layout.${l}`)} aria-label={t(`layout.${l}`)}><ToolbarIcon name={LAYOUT_ICON[l]} /></button>
         ))}
       </div>
       <div className="seg views">
         {views.map((v) => (
-          <button key={v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)} title={t(`view.${v}`)}><ToolbarIcon name={VIEW_ICON[v]} /><span className="tb-label">{t(`view.${v}`)}</span></button>
+          <button key={v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)} title={t(`view.${v}`)} aria-label={t(`view.${v}`)}><ToolbarIcon name={VIEW_ICON[v]} /></button>
         ))}
       </div>
       <button
         className="render-btn"
         onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true) : onSaved(t('toast.renderNeeds3d')))}
         title={t('toolbar.renderTitle')}
+        aria-label={t('toolbar.render')}
       >
-        <ToolbarIcon name="render" /><span className="tb-label">{t('toolbar.render')}</span>
+        <ToolbarIcon name="render" />
       </button>
       <button
         className="render-btn"
         onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true, true) : onSaved(t('toast.renderNeeds3d')))}
         title={t('toolbar.photoRefTitle')}
+        aria-label={t('toolbar.photoRef')}
       >
-        <ToolbarIcon name="photoRef" /><span className="tb-label">{t('toolbar.photoRef')}</span>
+        <ToolbarIcon name="photoRef" />
       </button>
       <div className="menu-wrap">
-        <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')}><ToolbarIcon name="settings" /><span className="tb-label">{t('toolbar.settings')}</span></button>
+        <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')} title={plain(t('toolbar.settings'))} aria-label={plain(t('toolbar.settings'))}><ToolbarIcon name="settings" /><Caret /></button>
         {menu === 'settings' && <SettingsMenu />}
       </div>
     </header>
