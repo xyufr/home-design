@@ -48,10 +48,10 @@ const GAP = 0.05; // minimum wall between two openings, m
  * that keeps clear of the wall ends and of `others` (openings on the same
  * wall). null when no free stretch is wide enough.
  */
-export function freeOffset(width: number, desired: number, wall: Wall, others: Pick<Opening, 'offset' | 'width'>[]): number | null {
+/** stretches of `wall` (offset ranges, m) left free beside `others`, each kept GAP clear of them */
+function freeStretches(wall: Wall, others: Pick<Opening, 'offset' | 'width'>[]): [number, number][] {
   const L = wallLength(wall);
   const busy = others.map((o) => [o.offset - o.width / 2 - GAP, o.offset + o.width / 2 + GAP]).sort((a, b) => a[0] - b[0]);
-  // free stretches between occupied ones
   const free: [number, number][] = [];
   let cursor = 0;
   for (const [a, b] of busy) {
@@ -59,8 +59,12 @@ export function freeOffset(width: number, desired: number, wall: Wall, others: P
     cursor = Math.max(cursor, b);
   }
   if (cursor < L) free.push([cursor, L]);
+  return free;
+}
+
+export function freeOffset(width: number, desired: number, wall: Wall, others: Pick<Opening, 'offset' | 'width'>[]): number | null {
   let best: number | null = null;
-  for (const [a, b] of free) {
+  for (const [a, b] of freeStretches(wall, others)) {
     if (b - a < width - 1e-6) continue;
     const c = Math.min(Math.max(desired, a + width / 2), b - width / 2);
     if (best === null || Math.abs(c - desired) < Math.abs(best - desired)) best = c;
@@ -68,16 +72,52 @@ export function freeOffset(width: number, desired: number, wall: Wall, others: P
   return best;
 }
 
+/** narrowest opening worth placing when a gap is too small for the style's own width, m */
+export const MIN_OPENING_WIDTH: Record<OpeningType, number> = { door: 0.5, window: 0.3 };
+
+/** the free stretch nearest `desired` that still takes `min`, or null */
+function nearestStretch(wall: Wall, others: Pick<Opening, 'offset' | 'width'>[], desired: number, min: number): [number, number] | null {
+  let best: [number, number] | null = null;
+  let bestD = Infinity;
+  for (const st of freeStretches(wall, others)) {
+    if (st[1] - st[0] < min - 1e-6) continue;
+    const d = desired < st[0] ? st[0] - desired : desired > st[1] ? desired - st[1] : 0;
+    if (d < bestD - 1e-9 || (Math.abs(d - bestD) < 1e-9 && best && st[1] - st[0] > best[1] - best[0])) {
+      best = st;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 /**
  * A new opening of `style` on `wall`, centred as close to `along` (metres from
- * wall.a) as fits beside the wall's `others`. Wider than the wall → shrunk to
- * the wall length. null when the wall has no room left.
+ * wall.a) as fits beside the wall's `others`. It goes in the free gap `along`
+ * falls in, narrowed to it if needed (down to MIN_OPENING_WIDTH); aimed at a
+ * joint or another opening, it slides to the nearest gap. Wider than the
+ * wall → shrunk to the wall length. null when no gap is even MIN wide.
  */
 export function openingFromStyle(style: OpeningStyle, wall: Wall, along: number, others: Pick<Opening, 'offset' | 'width'>[] = []): Omit<Opening, 'id'> | null {
   const def = styleDef(style);
-  const width = Math.min(def.width, wallLength(wall));
-  const offset = others.length ? freeOffset(width, along, wall, others) : clampOpeningOffset({ width }, along, wall);
-  if (offset === null) return null;
+  let width = Math.min(def.width, wallLength(wall));
+  let offset: number | null;
+  const min = MIN_OPENING_WIDTH[def.type];
+  const here = others.length ? freeStretches(wall, others).find(([a, b]) => along >= a - 1e-9 && along <= b + 1e-9) : null;
+  if (!others.length) offset = clampOpeningOffset({ width }, along, wall);
+  else if (here && here[1] - here[0] >= min - 1e-6) {
+    // the gap that was aimed at wins, narrowed if it is smaller than the style (e.g. between two T-joints)
+    width = Math.min(width, here[1] - here[0]);
+    offset = Math.min(Math.max(along, here[0] + width / 2), here[1] - width / 2);
+  } else {
+    // aimed at a joint or another opening: slide to the nearest gap, narrowing into it if none takes the full width
+    offset = freeOffset(width, along, wall, others);
+    if (offset === null) {
+      const st = nearestStretch(wall, others, along, min);
+      if (!st) return null;
+      width = Math.min(width, st[1] - st[0]);
+      offset = Math.min(Math.max(along, st[0] + width / 2), st[1] - width / 2);
+    }
+  }
   return {
     wallId: wall.id,
     type: def.type,

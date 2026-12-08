@@ -51,7 +51,27 @@ describe('freeOffset', () => {
   });
   it('gives up when no stretch is wide enough', () => {
     expect(freeOffset(1.6, 2, wall, others)).toBeNull();
-    expect(openingFromStyle('sliding', wall, 2, others)).toBeNull();
+  });
+  it('narrows a new opening into a gap too small for its own width', () => {
+    // free: 0..1.45 and 2.55..4; a 1.8 m sliding door aimed at 1.2 shrinks into the first gap
+    const o = openingFromStyle('sliding', wall, 1.2, others)!;
+    expect(o.width).toBeCloseTo(1.45);
+    expect(o.offset).toBeCloseTo(0.725);
+  });
+  it('fits a door between two T-joints closer than a door width', () => {
+    // a long wall with partitions meeting it 1.1 m apart: 0.9 m door gets the ~0.85 m between them
+    const long: Wall = { id: 'L', a: { x: 0, y: 0 }, b: { x: 0, y: 6 }, thickness: 0.15 };
+    const p1: Wall = { id: 'p1', a: { x: 0, y: 2 }, b: { x: 3, y: 2 }, thickness: 0.15 };
+    const p2: Wall = { id: 'p2', a: { x: 0, y: 3.1 }, b: { x: 2, y: 3.1 }, thickness: 0.15 };
+    const busy = wallOpenings({ walls: [long, p1, p2], openings: [] }, 'L');
+    const d = openingFromStyle('single', long, 2.5, busy)!;
+    expect(d.width).toBeCloseTo(3.1 - 2 - 0.15 - 0.1);
+    expect(d.offset).toBeCloseTo(2.55);
+  });
+  it('still gives up below the narrowest useful opening', () => {
+    const tight = [{ offset: 1, width: 1.6 }, { offset: 3, width: 1.6 }]; // leaves 1.85..2.15 free (0.3 m)
+    expect(openingFromStyle('single', wall, 2, tight)).toBeNull();
+    expect(openingFromStyle('sash', wall, 2, tight)!.width).toBeCloseTo(0.3);
   });
 });
 
