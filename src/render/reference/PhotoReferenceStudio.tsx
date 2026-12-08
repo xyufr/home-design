@@ -195,6 +195,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const liveItemRef = useRef<FurnitureItem | null>(null);
   liveItemRef.current = selectedEditableItem;
   const [gizmoHover, setGizmoHover] = useState<'rotate' | 'height' | 'body' | null>(null);
+  const [collapsedBindings, setCollapsedBindings] = useState<Record<string, boolean>>({});
+  const toggleBindingCollapsed = (id: string) => setCollapsedBindings((prev) => ({ ...prev, [id]: !prev[id] }));
   const [pillPos, setPillPos] = useState<{ left: number; top: number } | null>(null);
   const [rotateHud, setRotateHud] = useState<{ deg: number; left: number; top: number } | null>(null);
   const [library, setLibrary] = useState<LibraryMaterial[]>([]);
@@ -1933,10 +1935,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 {!photoBindings.length && <div className="refstudio-pill muted small">{tr('ref.noBindings')}</div>}
                 {photoBindings.length > 0 && (
                   <div className="refstudio-bindings">
-                    {photoBindings.map((b, idx) => (
+                    {photoBindings.map((b, idx) => {
+                      const collapsed = !!collapsedBindings[b.id];
+                      return (
                       <div key={b.id} className="refstudio-binding-wrap">
                         {idx > 0 && <hr className="refstudio-divider" />}
-                        <div className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}`}>
+                        <div className={`refstudio-binding${b.enabled ? '' : ' off'}${focusId === b.id ? ' focused' : ''}${collapsed ? ' collapsed' : ''}`}>
                           <div className="row1 refstudio-binding-head">
                             <span className="sw-pair">
                               <i className="sw" style={{ background: b.features.observedHex }} title={tr('ref.observedColour', { hex: b.features.observedHex })} />
@@ -1950,75 +1954,93 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                             <button type="button" className="refstudio-target link" title={tr('ref.locateTitle')} onClick={() => locateTarget(b)}>
                               {targetName(b.target, scene.furniture)}
                             </button>
+                            <button
+                              type="button"
+                              className="refstudio-binding-toggle"
+                              aria-expanded={!collapsed}
+                              aria-label={collapsed ? tr('placed.expand') : tr('placed.collapse')}
+                              title={collapsed ? tr('placed.expand') : tr('placed.collapse')}
+                              onClick={() => toggleBindingCollapsed(b.id)}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                                {collapsed && <path d="M6 2.5V9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />}
+                              </svg>
+                            </button>
                           </div>
-                          <div className="refstudio-retarget">
-                            <select value={targetKey(b.target)} title={tr('ref.retargetSelectTitle')} onChange={(e) => {
-                              const t = targetOptions(b).flatMap((g) => g.options).find((o) => targetKey(o.t) === e.target.value)?.t;
-                              if (t) retargetBinding(b, t);
-                            }}>
-                              {(() => {
-                                const groups = targetOptions(b);
-                                const missing = !groups.some((g) => g.options.some((o) => targetKey(o.t) === targetKey(b.target)));
-                                return (
-                                  <>
-                                    {missing && <option value={targetKey(b.target)}>{targetName(b.target, scene.furniture)}</option>}
-                                    {groups.map((g) => (
-                                      <optgroup key={g.key} label={g.label}>
-                                        {g.options.map((o) => <option key={targetKey(o.t)} value={targetKey(o.t)}>{o.label}</option>)}
-                                      </optgroup>
-                                    ))}
-                                  </>
-                                );
-                              })()}
-                            </select>
-                            {engine || source ? (
-                              <button type="button" className={`small-btn${retarget?.id === b.id ? ' on' : ''}`} title={tr('ref.retargetPickTitle')} onClick={() => startRetarget(b)}>
-                                {tr('ref.retargetPick')}
-                              </button>
-                            ) : null}
-                          </div>
-                          <div className="refstudio-binding-meta muted small">
-                            <div className="refstudio-meta-line">
-                              <span className="refstudio-chip">{CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}%</span>
-                              <span className="refstudio-reason">{guessReasonText(b.guess.reason)}</span>
-                            </div>
-                            <div className="refstudio-feat-line">
-                              {tr('ref.features', { r: b.features.roughness.toFixed(2), m: b.features.metalness.toFixed(2), d: Math.round(b.features.directionality * 100), c: b.features.fineContrast.toFixed(2) })}
-                            </div>
-                            {b.features.palette.length > 1 && (
-                              <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
-                            )}
-                          </div>
-                          <label className="studio-field">
-                            <span>
-                              {tr('ref.pbr')}
-                              <b className="refstudio-badge">{b.manual ? tr('ref.manual') : tr('ref.match', { n: Math.round((b.candidates[0]?.score ?? 0) * 100) })}</b>
-                            </span>
-                            <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
-                              {b.candidates.length > 0 && (
-                                <optgroup label={tr('ref.bestMatches')}>
-                                  {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
-                                </optgroup>
-                              )}
-                              {[...groups].map(([cls, list]) => (
-                                <optgroup key={cls} label={CLASS_LABEL[cls]}>
-                                  {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                                </optgroup>
-                              ))}
-                            </select>
-                          </label>
-                          <div className="studio-row refstudio-binding-toggles">
-                            <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />{tr('ref.enabled')}</label>
-                            <label className="check small" title={tr('ref.transferColourTitle')}><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />{tr('ref.transferColour')}</label>
-                          </div>
-                          <div className="studio-row refstudio-binding-actions">
-                            <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title={tr('ref.viewTitle')}>{focusId === b.id ? tr('ref.unview') : tr('ref.view')}</button>
-                            <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title={tr('ref.aiCheckTitle')}>{tr('ref.aiCheck')}</button>
-                            <button className="small-btn danger" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title={tr('ref.deleteBindingTitle')}>{tr('ref.delete')}</button>
-                          </div>
+                          {!collapsed && (
+                            <>
+                              <div className="refstudio-retarget">
+                                <select value={targetKey(b.target)} title={tr('ref.retargetSelectTitle')} onChange={(e) => {
+                                  const t = targetOptions(b).flatMap((g) => g.options).find((o) => targetKey(o.t) === e.target.value)?.t;
+                                  if (t) retargetBinding(b, t);
+                                }}>
+                                  {(() => {
+                                    const groups = targetOptions(b);
+                                    const missing = !groups.some((g) => g.options.some((o) => targetKey(o.t) === targetKey(b.target)));
+                                    return (
+                                      <>
+                                        {missing && <option value={targetKey(b.target)}>{targetName(b.target, scene.furniture)}</option>}
+                                        {groups.map((g) => (
+                                          <optgroup key={g.key} label={g.label}>
+                                            {g.options.map((o) => <option key={targetKey(o.t)} value={targetKey(o.t)}>{o.label}</option>)}
+                                          </optgroup>
+                                        ))}
+                                      </>
+                                    );
+                                  })()}
+                                </select>
+                                {engine || source ? (
+                                  <button type="button" className={`small-btn${retarget?.id === b.id ? ' on' : ''}`} title={tr('ref.retargetPickTitle')} onClick={() => startRetarget(b)}>
+                                    {tr('ref.retargetPick')}
+                                  </button>
+                                ) : null}
+                              </div>
+                              <div className="refstudio-binding-meta muted small">
+                                <div className="refstudio-meta-line">
+                                  <span className="refstudio-chip">{CLASS_LABEL[b.guess.cls]} {Math.round(b.guess.confidence * 100)}%</span>
+                                  <span className="refstudio-reason">{guessReasonText(b.guess.reason)}</span>
+                                </div>
+                                <div className="refstudio-feat-line">
+                                  {tr('ref.features', { r: b.features.roughness.toFixed(2), m: b.features.metalness.toFixed(2), d: Math.round(b.features.directionality * 100), c: b.features.fineContrast.toFixed(2) })}
+                                </div>
+                                {b.features.palette.length > 1 && (
+                                  <span className="pal">{b.features.palette.map((p) => <i key={p.hex} style={{ background: p.hex, flex: p.share }} />)}</span>
+                                )}
+                              </div>
+                              <label className="studio-field">
+                                <span>
+                                  {tr('ref.pbr')}
+                                  <b className="refstudio-badge">{b.manual ? tr('ref.manual') : tr('ref.match', { n: Math.round((b.candidates[0]?.score ?? 0) * 100) })}</b>
+                                </span>
+                                <select value={b.materialId} onChange={(e) => updateBinding(b.id, { materialId: e.target.value, manual: true })}>
+                                  {b.candidates.length > 0 && (
+                                    <optgroup label={tr('ref.bestMatches')}>
+                                      {b.candidates.map((c) => <option key={c.id} value={c.id}>{libLabel(c.id)}（{byId.get(c.id)?.source === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} · {Math.round(c.score * 100)}）</option>)}
+                                    </optgroup>
+                                  )}
+                                  {[...groups].map(([cls, list]) => (
+                                    <optgroup key={cls} label={CLASS_LABEL[cls]}>
+                                      {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </label>
+                              <div className="studio-row refstudio-binding-toggles">
+                                <label className="check small"><input type="checkbox" checked={b.enabled} onChange={(e) => updateBinding(b.id, { enabled: e.target.checked })} />{tr('ref.enabled')}</label>
+                                <label className="check small" title={tr('ref.transferColourTitle')}><input type="checkbox" checked={b.transferColor} onChange={(e) => updateBinding(b.id, { transferColor: e.target.checked })} />{tr('ref.transferColour')}</label>
+                              </div>
+                              <div className="studio-row refstudio-binding-actions">
+                                <button className={`small-btn${focusId === b.id ? ' on' : ''}`} onClick={() => viewBinding(b)} title={tr('ref.viewTitle')}>{focusId === b.id ? tr('ref.unview') : tr('ref.view')}</button>
+                                <button className="small-btn" disabled={!!busy} onClick={() => aiMaterial(b)} title={tr('ref.aiCheckTitle')}>{tr('ref.aiCheck')}</button>
+                                <button className="small-btn danger" onClick={() => change((s) => ({ ...s, bindings: s.bindings.filter((x) => x.id !== b.id) }))} title={tr('ref.deleteBindingTitle')}>{tr('ref.delete')}</button>
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>

@@ -687,6 +687,28 @@ html[data-theme="dark"] {
 .studio .refstudio-binding .small-btn.danger { color: var(--red); }
 .studio .refstudio-binding .small-btn.danger:hover:not(:disabled) { background: rgba(214, 75, 42, .12); border-color: rgba(214, 75, 42, .35); }
 .refstudio-binding-head { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; padding-bottom: 6px; border-bottom: 1px dashed var(--s-line); }
+.refstudio-binding.collapsed { padding: 7px 10px; gap: 0; }
+.refstudio-binding.collapsed .refstudio-binding-head { padding-bottom: 0; border-bottom: 0; }
+.studio .refstudio-binding-head .refstudio-binding-toggle {
+  margin-left: auto;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  background: var(--s-control);
+  color: var(--s-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.studio .refstudio-binding-head .refstudio-binding-toggle:hover {
+  background: var(--s-control-hover);
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
 .refstudio-binding-head .sw-pair { display: inline-flex; gap: 3px; flex: none; }
 .refstudio-binding-head .refstudio-kind-btn {
   display: inline-flex;
