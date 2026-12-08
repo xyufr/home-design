@@ -6,7 +6,7 @@ import { PerfMonitor } from '../../components/PerfMonitor';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
-import { sceneRooms } from '../../lib/rooms';
+import { roomIndexAt, sceneRooms } from '../../lib/rooms';
 import { isoView, roomView } from '../views';
 import type { FurnitureItem } from '../../types/scene';
 import type { RenderEngine } from '../RenderEngine';
@@ -125,6 +125,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const scene = useScene((s) => s.scene);
   const perfOpen = useRuntime((s) => s.perfOpen);
   const [view, setView] = useState<{ kind: 'photo'; id: string } | { kind: 'source' } | null>(null);
+  /** a binding whose scene target is being picked anew in the 3D view, and the view to go back to */
+  const [retarget, setRetarget] = useState<{ id: string; returnView: { kind: 'photo'; id: string } | { kind: 'source' } | null } | null>(null);
+  /** a binding's scene item pointed out in the 3D view (box only) */
+  const [located, setLocated] = useState<string | null>(null);
   const [pixels, setPixels] = useState<Pixels | null>(null);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [tool, setTool] = useState<Tool>('rect');
@@ -185,6 +189,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const meshSizes = useRuntime((s) => s.meshSizes);
   const selectedSceneItem = target?.kind === 'furniture' ? scene.furniture.find((f) => f.id === target.id) ?? null : null;
   const selectedEditableItem = selectedSceneItem && studioAddedIds.has(selectedSceneItem.id) ? selectedSceneItem : null;
+  const locatedItem = located ? scene.furniture.find((f) => f.id === located) ?? null : null;
   const liveItemRef = useRef<FurnitureItem | null>(null);
   liveItemRef.current = selectedEditableItem;
   const [gizmoHover, setGizmoHover] = useState<'rotate' | 'height' | 'body' | null>(null);
@@ -223,12 +228,26 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
    */
   const roomItemsFor = (segs: Segment[]) => {
     const st = useScene.getState().scene;
-    const pinned = useReference.getState().state.bindings.filter((b) => b.photoId === photo?.id && (b.source !== 'ai' || b.manual)).map((b) => b.target);
+    const pinned = useReference.getState().state.bindings.filter((b) => b.photoId === photo?.id && handMade(b)).map((b) => b.target);
     const room = roomOfPhoto(st, segs, pinned);
     return { room, items: itemsInRoom(st, room) };
   };
+  /** what a binding can be pointed at: pieces that fit its region type in the photo's room first, then the floor and walls, then every piece */
+  const furnitureOpts = useMemo(
+    () => scene.furniture.map((f) => ({ t: { kind: 'furniture', id: f.id, slots: 'main' } as BindingTarget, label: `${itemName(f)} · ${f.type}` })).sort((a, b) => a.label.localeCompare(b.label)),
+    [scene.furniture],
+  );
+  const targetOptions = (b: Binding): { t: BindingTarget; label: string; group: 'suggest' | 'surface' | 'all' }[] => {
+    const suggest = new Set(suggestTargets(b.label, roomItems).map(targetKey));
+    return [
+      ...furnitureOpts.filter((o) => suggest.has(targetKey(o.t))).map((o) => ({ ...o, group: 'suggest' as const })),
+      { t: { kind: 'floor' }, label: tr('ref.floor'), group: 'surface' },
+      { t: { kind: 'walls' }, label: tr('ref.allWalls'), group: 'surface' },
+      ...furnitureOpts.filter((o) => !suggest.has(targetKey(o.t))).map((o) => ({ ...o, group: 'all' as const })),
+    ];
+  };
   const roomItems = useMemo(
-    () => itemsInRoom(scene, roomOfPhoto(scene, segments, ref.bindings.filter((b) => b.photoId === photo?.id && (b.source !== 'ai' || b.manual)).map((b) => b.target))),
+    () => itemsInRoom(scene, roomOfPhoto(scene, segments, ref.bindings.filter((b) => b.photoId === photo?.id && handMade(b)).map((b) => b.target))),
     [scene, segments, ref.bindings, photo?.id],
   );
   const byId = useMemo(() => new Map(library.map((m) => [m.id, m])), [library]);
@@ -390,6 +409,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         active: activeHandle,
       });
       scheduleLivePaint();
+    } else if (view?.kind === 'source' && !placing && (locatedItem ?? selectedSceneItem)) {
+      // a piece of the original scene: only pointed out, it cannot be moved here
+      const f = (locatedItem ?? selectedSceneItem)!;
+      engine.setSelectionGizmo({ id: f.id, position: f.position, rotation: f.rotation, elevation: f.elevation, dims: gizmoDimsOf(f), handles: false });
+      setPillPos(null);
+      scheduleLivePaint();
     } else {
       engine.setSelectionGizmo(null);
       setPillPos(null);
@@ -400,7 +425,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       engine.setSelectionGizmo(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view?.kind, engine, placing, selectedEditableItem, gizmoHover, meshSizes]);
+  }, [view?.kind, engine, placing, selectedEditableItem, selectedSceneItem, locatedItem, gizmoHover, meshSizes]);
 
   useEffect(() => {
     if (view?.kind === 'photo' && tool === 'pick') setTool('rect');
@@ -935,11 +960,56 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       return;
     }
     const hit = engine.pickAt(ndcX, ndcY);
+    setLocated(null);
     if (!hit) return;
-    if (hit.kind === 'floor') chooseTarget({ kind: 'floor' });
-    else if (hit.kind === 'wall') chooseTarget({ kind: 'walls' });
-    else chooseTarget({ kind: 'furniture', id: hit.id, slots: 'main' });
+    const t: BindingTarget = hit.kind === 'floor' ? { kind: 'floor' } : hit.kind === 'wall' ? { kind: 'walls' } : { kind: 'furniture', id: hit.id.replace(/#mattress$/, ''), slots: 'main' };
+    if (retarget) return finishRetarget(t, hit.name);
+    chooseTarget(t);
     setPicked(hit.name);
+  };
+
+  // ------------------------------------------------------------------ a binding's scene target
+  /** points one binding at another part of the scene: same photo region, same material; one undo step */
+  const retargetBinding = (b: Binding, t: BindingTarget) => {
+    const next: BindingTarget = t.kind === 'furniture' ? { kind: 'furniture', id: t.id, slots: b.label === 'countertop' ? 'top' : 'main' } : t;
+    if (targetKey(next) === targetKey(b.target)) return;
+    // made by hand now: a new recognition run keeps it
+    updateBinding(b.id, { target: next, targetManual: true });
+  };
+  /** shows the binding's scene item in the live 3D view, framed in its room */
+  const locateTarget = (b: Binding) => {
+    setRetarget(null);
+    setPlacing(null);
+    setView({ kind: 'source' });
+    if (b.target.kind !== 'furniture') return setLocated(null);
+    const f = useScene.getState().scene.furniture.find((x) => x.id === (b.target as { id: string }).id);
+    setLocated(f?.id ?? null);
+    if (f) setPicked(itemName(f));
+    if (!engine || !f) return;
+    const st = useScene.getState().scene;
+    const map = sceneRooms(st);
+    const ri = map ? roomIndexAt(map, f.position) : -1;
+    const v = map && ri >= 0 ? roomView(map, ri, st.settings.wallHeight) : isoView(st.walls, st.settings.wallHeight);
+    if (v) engine.setView(v);
+    engine.settleCamera();
+    scheduleLivePaint();
+  };
+  /** the next click in the 3D view (or Source Render) picks the binding's new target */
+  const startRetarget = (b: Binding) => {
+    setPlacing(null);
+    setLocated(null);
+    setRetarget({ id: b.id, returnView: view });
+    setView({ kind: 'source' });
+  };
+  const finishRetarget = (t: BindingTarget, name: string) => {
+    const b = retarget ? ref.bindings.find((x) => x.id === retarget.id) : null;
+    const back = retarget?.returnView ?? null;
+    setRetarget(null);
+    if (!b) return;
+    retargetBinding(b, t);
+    setPicked(null);
+    setPlaceStatus(tr('ref.retargeted', { region: b.name || LABEL_TEXT[b.label], name }));
+    if (back) setView(back);
   };
 
   const applyLiveViewPreset = (kind: 'iso' | 'room') => {
@@ -987,6 +1057,9 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const c = [id.data[i], id.data[i + 1], id.data[i + 2]];
     const hit = source.meta.legend.find((l) => Math.abs(l.color[0] - c[0]) <= 2 && Math.abs(l.color[1] - c[1]) <= 2 && Math.abs(l.color[2] - c[2]) <= 2);
     if (!hit) return;
+    if (retarget) {
+      return finishRetarget(hit.kind === 'floor' ? { kind: 'floor' } : hit.kind === 'wall' ? { kind: 'walls' } : { kind: 'furniture', id: hit.id.replace(/#mattress$/, ''), slots: 'main' }, hit.name);
+    }
     if (hit.kind === 'floor') {
       chooseTarget({ kind: 'floor' });
     } else if (hit.kind === 'wall') {
@@ -1269,7 +1342,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       requests.push({ kind: g.kind.key === 'barStool' ? 'barStool' : g.kind.key === 'chair' ? 'chair' : g.kind.key === 'rug' ? 'rug' : ['shelf', 'cabinet', 'sofa', 'bed'].includes(g.kind.key) ? 'wall' : 'other', piece, count: seat ? Math.min(4, g.count) : 1 });
     }
     // the room the photo shows: where the items it is already bound to stand
-    const targets = [...ref.bindings.filter((b) => b.photoId === photo.id && (b.source !== 'ai' || b.manual)).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
+    const targets = [...ref.bindings.filter((b) => b.photoId === photo.id && handMade(b)).map((b) => b.target), ...segs.flatMap((s) => (s.region ? suggestTargets(s.region, st.furniture, s.label) : []))];
     const pieces = placePieces(st, requests, room ?? photoRoom(st, targets));
     if (!pieces.length) return tr('ref.added.noRoom');
     const ids = useScene.getState().addFurnitureBatch(pieces);
@@ -1339,7 +1412,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     try {
       const made: Binding[] = [];
       // a new recognition run replaces the photo's earlier AI bindings; ones made or edited by hand stay
-      const stale = (b: Binding) => auto && b.photoId === photo.id && b.source === 'ai' && !b.manual;
+      const stale = (b: Binding) => auto && b.photoId === photo.id && !handMade(b);
       const replaced = ref.bindings.filter(stale).length;
       const taken = new Set(ref.bindings.filter((b) => b.photoId === photo.id && !stale(b)).map((b) => slotKey(b.target)));
       const missing: string[] = [];
@@ -1463,6 +1536,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       } else if (e.key === 'Escape') {
         e.stopImmediatePropagation();
         if (abortRef.current) abortRef.current.abort();
+        else if (retarget) {
+          const ret = retarget.returnView;
+          setRetarget(null);
+          if (ret) setView(ret);
+        }
         else if (placing) {
           const ret = placing.returnView;
           setPlacing(null);
@@ -1566,7 +1644,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             </div>
           )}
           {view?.kind === 'source' && (
-            <div className={`refstudio-tools${placing ? ' refstudio-placing-bar' : ' muted small'}`}>
+            <div className={`refstudio-tools${placing || retarget ? ' refstudio-placing-bar' : ' muted small'}`}>
               {engine && (
                 <div className="seg studio-seg">
                   <button
@@ -1595,7 +1673,22 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                   <button type="button" onClick={() => applyLiveViewPreset('room')}>{tr('ref.viewRoom')}</button>
                 </div>
               )}
-              {placing ? (
+              {retarget ? (
+                <>
+                  <span>{tr('ref.retargetHint', { region: (() => { const b = ref.bindings.find((x) => x.id === retarget.id); return b ? b.name || LABEL_TEXT[b.label] : ''; })() })}</span>
+                  <button
+                    type="button"
+                    className="small-btn"
+                    onClick={() => {
+                      const ret = retarget.returnView;
+                      setRetarget(null);
+                      if (ret) setView(ret);
+                    }}
+                  >
+                    {tr('ref.cancel')}
+                  </button>
+                </>
+              ) : placing ? (
                 <>
                   <span>{tr('ref.placingHint', { name: placing.displayName })}</span>
                   {placeStatus && <span className="muted">{placeStatus}</span>}
@@ -1802,7 +1895,30 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                               onRename={(name) => updateBinding(b.id, { name })}
                             />
                             <span className="refstudio-arrow" aria-hidden="true">→</span>
-                            <span className="refstudio-target" title={targetName(b.target, scene.furniture)}>{targetName(b.target, scene.furniture)}</span>
+                            <button type="button" className="refstudio-target link" title={tr('ref.locateTitle')} onClick={() => locateTarget(b)}>
+                              {targetName(b.target, scene.furniture)}
+                            </button>
+                          </div>
+                          <div className="refstudio-retarget">
+                            <select value={targetKey(b.target)} title={tr('ref.retargetSelectTitle')} onChange={(e) => {
+                              const t = targetOptions(b).find((o) => targetKey(o.t) === e.target.value)?.t;
+                              if (t) retargetBinding(b, t);
+                            }}>
+                              {!targetOptions(b).some((o) => targetKey(o.t) === targetKey(b.target)) && <option value={targetKey(b.target)}>{targetName(b.target, scene.furniture)}</option>}
+                              {(['suggest', 'surface', 'all'] as const).map((grp) => {
+                                const list = targetOptions(b).filter((o) => o.group === grp);
+                                return list.length ? (
+                                  <optgroup key={grp} label={tr(`ref.targetGroup.${grp}`)}>
+                                    {list.map((o) => <option key={`${grp}:${targetKey(o.t)}`} value={targetKey(o.t)}>{o.label}</option>)}
+                                  </optgroup>
+                                ) : null;
+                              })}
+                            </select>
+                            {engine || source ? (
+                              <button type="button" className={`small-btn${retarget?.id === b.id ? ' on' : ''}`} title={tr('ref.retargetPickTitle')} onClick={() => startRetarget(b)}>
+                                {tr('ref.retargetPick')}
+                              </button>
+                            ) : null}
                           </div>
                           <div className="refstudio-binding-meta muted small">
                             <div className="refstudio-meta-line">
@@ -2183,6 +2299,9 @@ function IkeaThumb({ item }: { item: CatalogItem }) {
     </span>
   );
 }
+
+/** made or changed by hand (region, material or target): a new recognition run keeps it, and it tells the photo's room */
+const handMade = (b: Binding) => b.source !== 'ai' || !!b.manual || !!b.targetManual;
 
 /** the search word for a region type's pieces (understood by the catalogue's Chinese search) */
 const LABEL_SEARCH: Partial<Record<RegionLabel, string>> = {

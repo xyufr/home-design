@@ -124,6 +124,8 @@ export interface Binding {
   materialId: string;
   /** user picked materialId by hand */
   manual?: boolean;
+  /** user pointed the binding at its scene target by hand */
+  targetManual?: boolean;
   enabled: boolean;
   /** per-binding switch for colour transfer (keeps IKEA colours when off) */
   transferColor: boolean;

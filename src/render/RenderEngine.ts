@@ -96,6 +96,8 @@ export interface SelectionGizmoSpec {
   elevation: number;
   dims: { width: number; depth: number; height: number };
   active?: 'rotate' | 'height' | null;
+  /** false: only the box, to point a piece out (no rotate ring or height arrow to drag) */
+  handles?: boolean;
 }
 
 export type ToneMappingKind = 'aces' | 'agx' | 'neutral';
@@ -989,7 +991,8 @@ export class RenderEngine {
     badge.renderOrder = 12;
     badge.userData.gizmoHandle = 'rotate';
     ringGroup.add(badge);
-    root.add(ringGroup);
+    if (spec.handles !== false) root.add(ringGroup);
+    else this.disposeGizmoGroup(ringGroup);
 
     // 3. Side vertical up/down elevation arrow
     const heightGroup = new THREE.Group();
@@ -1015,7 +1018,8 @@ export class RenderEngine {
       arrowGroup.add(cone);
     }
     heightGroup.add(arrowGroup);
-    root.add(heightGroup);
+    if (spec.handles !== false) root.add(heightGroup);
+    else this.disposeGizmoGroup(heightGroup);
 
     this.gizmoGroup = root;
     this.scene.add(root);
