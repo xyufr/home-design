@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -30,6 +30,7 @@ import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/wal
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
 import { useT } from '../i18n';
 import { useTheme } from '../lib/theme';
+import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
 
 const GROUND_COLOR = '#e3e0d8';
 const EYE_HEIGHT = 1.6;
@@ -68,6 +69,9 @@ export const Viewer3D = memo(function Viewer3D() {
   const three = useRef<ThreeHandles | null>(null);
   const [ghost, setGhost] = useState<Opening | null>(null);
   const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuPos | null>(null);
+  const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
+  const rightDown = useRef<ContextMenuPos | null>(null);
   const studioOpen = useRuntime((s) => s.studioOpen);
   const theme = useTheme();
 
@@ -120,6 +124,27 @@ export const Viewer3D = memo(function Viewer3D() {
   return (
     <div
       className={`viewer3d${ghost || furnitureGhost ? ' drop-target' : ''}`}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        if (e.button === 2 && !locked) {
+          rightDown.current = { x: e.clientX, y: e.clientY };
+        } else {
+          rightDown.current = null;
+        }
+      }}
+      onPointerUp={(e) => {
+        if (e.button === 2 && rightDown.current && !locked) {
+          const dx = e.clientX - rightDown.current.x;
+          const dy = e.clientY - rightDown.current.y;
+          rightDown.current = null;
+          if (Math.hypot(dx, dy) < 5 && useScene.getState().scene.background) {
+            setCtxMenu({ x: e.clientX, y: e.clientY });
+          }
+        }
+      }}
+      onPointerCancel={() => {
+        rightDown.current = null;
+      }}
       onDragOver={(e) => {
         if (getDraggedFurniture(e)) {
           e.preventDefault();
@@ -186,6 +211,7 @@ export const Viewer3D = memo(function Viewer3D() {
       {viewMode === 'walk' && !locked && (
         <WalkEntryPicker />
       )}
+      {ctxMenu && <FloorPlanContextMenu pos={ctxMenu} onClose={closeCtxMenu} />}
     </div>
   );
 });

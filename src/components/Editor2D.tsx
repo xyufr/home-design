@@ -26,6 +26,7 @@ import { detectWallsFromPlan } from '../lib/autoDetect';
 import { useLang, useT } from '../i18n';
 import { itemName } from '../lib/appliances';
 import { useTheme, type Theme } from '../lib/theme';
+import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
 
 const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
 const fmt = (m: number) => (m >= 1 ? `${m.toFixed(2)} m` : `${Math.round(m * 100)} cm`);
@@ -117,6 +118,8 @@ export const Editor2D = memo(function Editor2D() {
   const [dropGhost, setDropGhost] = useState<{ wall: Wall; opening: Omit<Opening, 'id'> } | null>(null);
   /** footprint of a catalogue item being dragged in */
   const [furnitureGhost, setFurnitureGhost] = useState<Omit<FurnitureItem, 'id'> | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuPos | null>(null);
+  const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
 
   const sceneId = useScene((s) => s.scene.id);
   const walls = useScene((s) => s.scene.walls);
@@ -404,7 +407,16 @@ export const Editor2D = memo(function Editor2D() {
         onMouseMove={onMouseMove}
         onContextMenu={(e) => {
           e.evt.preventDefault();
-          setWallStart(null);
+          if (wallStart) {
+            setWallStart(null);
+            setCtxMenu(null);
+            return;
+          }
+          if (useScene.getState().scene.background) {
+            setCtxMenu({ x: e.evt.clientX, y: e.evt.clientY });
+          } else {
+            setCtxMenu(null);
+          }
         }}
       >
         <Layer listening={false}>
@@ -500,6 +512,7 @@ export const Editor2D = memo(function Editor2D() {
         <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>{t('e2d.fit')}</button>
       </div>
       <ToolHint tool={tool} drawing={!!wallStart} calibCount={calib.length} hasBackground={!!background} />
+      {ctxMenu && background && <FloorPlanContextMenu pos={ctxMenu} onClose={closeCtxMenu} />}
 
       {calib.length === 2 && (
         <div className="modal-backdrop">

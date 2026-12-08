@@ -86,6 +86,10 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 }
 .menu.right { left: auto; right: 0; }
 .menu.wide { width: 320px; padding: 10px 12px; }
+.menu.context-menu { position: fixed; top: 0; left: 0; min-width: 176px; z-index: 60; }
+.menu.context-menu > button { background: transparent; }
+.menu.context-menu > button:hover:not(:disabled) { background: var(--d-hover, #f2f1ed); }
+.menu.context-menu > button.danger:hover:not(:disabled) { background: var(--d-error-bg, #fdeeea); }
 .menu > button, .menu-item > button:first-child { border: 0; justify-content: flex-start; width: 100%; padding: 6px 8px; }
 .menu-item { display: flex; align-items: center; }
 .menu-item > button:first-child { flex-direction: column; align-items: flex-start; gap: 0; }
