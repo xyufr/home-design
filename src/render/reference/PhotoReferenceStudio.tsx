@@ -30,8 +30,10 @@ import { catalogMatches, missingGroups } from './catalogMatch';
 import { itemsInRoom, photoRoom, placePieces, roomOfPhoto, type PlaceRequest } from './autoPlace';
 import { nudgeFurniture, placeFromSourceClick, type NudgeDir } from './sourcePlace';
 import { useCatalog } from '../../store/catalogStore';
-import { loadLocalIndex, searchCatalog, type CatalogItem } from '../../lib/catalog';
-import { furnitureFromCatalog } from '../../lib/furnitureFactory';
+import { downloadUrl, loadLocalIndex, searchCatalog, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
+import { iconKind, ProductIcon } from '../../components/ProductIcon';
+import { usePrefs } from '../../store/prefsStore';
+import { colorFor, furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
 import { BAR_STOOL, furnitureKind, itemText, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
@@ -2262,6 +2264,18 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
   );
 }
 
+/** a search hit's product photo (when the library may load IKEA images), else its type icon */
+function IkeaThumb({ item }: { item: CatalogItem }) {
+  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const [failed, setFailed] = useState(false);
+  const thumb = remote ? thumbnailUrl(item.imagePath) : null;
+  return (
+    <span className="refstudio-quickadd-ico refstudio-quickadd-thumb" style={{ color: colorFor(item.categoryPath[0] ?? item.type) }}>
+      {thumb && !failed ? <img src={downloadUrl(thumb)} loading="lazy" alt="" draggable={false} onError={() => setFailed(true)} /> : <ProductIcon kind={iconKind(item.type, item.name)} />}
+    </span>
+  );
+}
+
 const QUICK_GROUP_ORDER: ApplianceGroup[] = ['wallDecor', 'furniture', 'other', 'living', 'kitchen', 'laundry', 'climate'];
 const ORDERED_BUILTIN = [...APPLIANCES].sort((a, b) => QUICK_GROUP_ORDER.indexOf(a.group) - QUICK_GROUP_ORDER.indexOf(b.group));
 
@@ -2510,6 +2524,7 @@ function TargetPicker({
                 <div className="refstudio-quickadd-group">{tr('ref.quickAddIkea')}</div>
                 {ikeaHits.map((it) => (
                   <div key={it.id} className="refstudio-quickadd-row" onClick={() => (onPickSpot ? pickIkea(it) : addIkea(it))}>
+                    <IkeaThumb item={it} />
                     <span className="refstudio-quickadd-info">
                       <b>{it.name}</b>
                       <small>{it.variant || it.type} · {Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</small>
