@@ -1,27 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
-import { applianceDef, isOtherGroup, itemName } from '../lib/appliances';
+import { applianceDef, itemName } from '../lib/appliances';
 import { formatArticle } from '../lib/catalog';
 import type { FurnitureItem, Opening } from '../types/scene';
 import { openingStyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
-import { roomIndexAt, sceneRooms } from '../lib/rooms';
+import { furnitureByRoom, type RoomGroup } from '../lib/roomGroups';
 import { useRuntime } from '../store/runtimeStore';
 import { ApplianceIcon } from './ApplianceLibrary';
 import { iconKind, ProductIcon } from './ProductIcon';
 import { useLang, useT } from '../i18n';
 
-type Group = { id: string; label: string; items: FurnitureItem[]; room?: { index: number; area: number; locked: boolean; named: boolean } };
-
-function groupOf(f: FurnitureItem): string {
-  if (f.source === 'appliance') return isOtherGroup(applianceDef(f.catalogId)) ? 'other' : 'appliance';
-  return 'furniture';
-}
-
-const ORDER: Record<string, number> = { furniture: 0, appliance: 1, other: 2 };
-const byKind = (a: FurnitureItem, b: FurnitureItem) => ORDER[groupOf(a)] - ORDER[groupOf(b)];
-
-const GROUPS = ['furniture', 'appliance', 'other'] as const;
+type Group = RoomGroup;
 
 /**
  * Everything placed in the scene, grouped by the room it stands in (rooms are
@@ -45,30 +35,11 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const isFolded = (id: string) => overrides[id] ?? foldedByDefault;
   const toggleHighlight = (i: number) => useRuntime.getState().setHighlightRoom(highlight === i ? null : i);
 
-  const groups: Group[] = useMemo(() => {
-    const map = sceneRooms({ walls, rooms: roomMeta });
-    if (!map || !map.rooms.length) {
-      return GROUPS.map((id) => ({ id, label: t(`placed.group.${id}`), items: furniture.filter((f) => groupOf(f) === id) })).filter((g) => g.items.length);
-    }
-    const per = new Map<number, FurnitureItem[]>();
-    for (const f of furniture) {
-      const i = roomIndexAt(map, f.position);
-      let arr = per.get(i);
-      if (!arr) per.set(i, (arr = []));
-      arr.push(f);
-    }
-    const out: Group[] = map.rooms.map((r) => ({
-      id: r.meta ? `room:${r.meta.id}` : `room${r.index}`,
-      label: r.name,
-      items: (per.get(r.index) ?? []).sort(byKind),
-      room: { index: r.index, area: r.area, locked: r.locked, named: !!r.meta?.name },
-    }));
-    const outside = per.get(-1);
-    if (outside?.length) out.push({ id: 'outside', label: t('placed.outside'), items: outside.sort(byKind) });
-    // empty rooms stay listed only when the user has named or locked them
-    return out.filter((g) => g.items.length || g.room?.locked || g.room?.named);
+  const groups: Group[] = useMemo(
+    () => furnitureByRoom({ walls, rooms: roomMeta, furniture }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [furniture, walls, roomMeta, lang]);
+    [furniture, walls, roomMeta, lang],
+  );
 
   // the selected piece's room opens, so it shows in the list
   const selectedId = selection?.kind === 'furniture' ? selection.id : null;

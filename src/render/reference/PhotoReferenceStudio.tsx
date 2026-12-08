@@ -7,6 +7,7 @@ import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../com
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
 import { roomIndexAt, sceneRooms } from '../../lib/rooms';
+import { furnitureByRoom } from '../../lib/roomGroups';
 import { isoView, roomView } from '../views';
 import type { FurnitureItem } from '../../types/scene';
 import type { RenderEngine } from '../RenderEngine';
@@ -117,7 +118,7 @@ const download = (blob: Blob, name: string) => {
 };
 
 export default function PhotoReferenceStudio({ engine, report, samples, getLight, onClose, onCompare, onAiResult, onError, onReloadScene }: PhotoReferenceProps) {
-  useLang(); // re-render on a language switch: `tr` below reads the current language
+  const lang = useLang(); // re-render on a language switch: `tr` below reads the current language
   const ref = useReference((s) => s.state);
   const canUndo = useReference((s) => s.past.length > 0);
   const canRedo = useReference((s) => s.future.length > 0);
@@ -232,19 +233,21 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const room = roomOfPhoto(st, segs, pinned);
     return { room, items: itemsInRoom(st, room) };
   };
-  /** what a binding can be pointed at: pieces that fit its region type in the photo's room first, then the floor and walls, then every piece */
-  const furnitureOpts = useMemo(
-    () => scene.furniture.map((f) => ({ t: { kind: 'furniture', id: f.id, slots: 'main' } as BindingTarget, label: `${itemName(f)} · ${f.type}` })).sort((a, b) => a.label.localeCompare(b.label)),
-    [scene.furniture],
+  /** the scene's pieces by room, as the 已添加 list groups them */
+  const roomGroups = useMemo(
+    () => furnitureByRoom(scene),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scene.walls, scene.rooms, scene.furniture, lang],
   );
-  const targetOptions = (b: Binding): { t: BindingTarget; label: string; group: 'suggest' | 'surface' | 'all' }[] => {
+  /** what a binding can be pointed at: pieces that fit its region type in the photo's room, the floor and walls, then every piece by room */
+  const targetOptions = (b: Binding): { key: string; label: string; options: { t: BindingTarget; label: string }[] }[] => {
     const suggest = new Set(suggestTargets(b.label, roomItems).map(targetKey));
+    const opt = (f: FurnitureItem) => ({ t: { kind: 'furniture', id: f.id, slots: 'main' } as BindingTarget, label: `${itemName(f)} · ${f.type}` });
     return [
-      ...furnitureOpts.filter((o) => suggest.has(targetKey(o.t))).map((o) => ({ ...o, group: 'suggest' as const })),
-      { t: { kind: 'floor' }, label: tr('ref.floor'), group: 'surface' },
-      { t: { kind: 'walls' }, label: tr('ref.allWalls'), group: 'surface' },
-      ...furnitureOpts.filter((o) => !suggest.has(targetKey(o.t))).map((o) => ({ ...o, group: 'all' as const })),
-    ];
+      { key: 'suggest', label: tr('ref.targetGroup.suggest'), options: scene.furniture.filter((f) => suggest.has(`f:${f.id}`)).map(opt) },
+      { key: 'surface', label: tr('ref.targetGroup.surface'), options: [{ t: { kind: 'floor' } as BindingTarget, label: tr('ref.floor') }, { t: { kind: 'walls' } as BindingTarget, label: tr('ref.allWalls') }] },
+      ...roomGroups.map((g) => ({ key: g.id, label: g.label, options: g.items.filter((f) => !suggest.has(`f:${f.id}`)).map(opt) })),
+    ].filter((g) => g.options.length);
   };
   const roomItems = useMemo(
     () => itemsInRoom(scene, roomOfPhoto(scene, segments, ref.bindings.filter((b) => b.photoId === photo?.id && handMade(b)).map((b) => b.target))),
@@ -1523,7 +1526,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
   };
 
-  // keyboard: undo / redo, Esc cancels the current step (never leaves the studio: 返回 does)
+  // keyboard: undo / redo, Esc cancels the current step or goes from the scene view back to the photo (never leaves the studio: 返回 does)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
@@ -1545,6 +1548,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           const ret = placing.returnView;
           setPlacing(null);
           if (ret) setView(ret);
+        }
+        // in the scene view (a piece located or picked): back to the photo
+        else if (view?.kind === 'source' && ref.photos.length) {
+          setLocated(null);
+          setView({ kind: 'photo', id: lastPhotoIdRef.current ?? ref.photos[0].id });
         }
         else if (poly.length) setPoly([]);
         else if (draft) setDraft(null);
@@ -1714,6 +1722,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     <button
                       type="button"
                       className="small-btn"
+                      title="Esc"
                       onClick={() => setView({ kind: 'photo', id: lastPhotoIdRef.current ?? ref.photos[0].id })}
                     >
                       {tr('ref.backToPhoto')}
@@ -1901,18 +1910,23 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                           </div>
                           <div className="refstudio-retarget">
                             <select value={targetKey(b.target)} title={tr('ref.retargetSelectTitle')} onChange={(e) => {
-                              const t = targetOptions(b).find((o) => targetKey(o.t) === e.target.value)?.t;
+                              const t = targetOptions(b).flatMap((g) => g.options).find((o) => targetKey(o.t) === e.target.value)?.t;
                               if (t) retargetBinding(b, t);
                             }}>
-                              {!targetOptions(b).some((o) => targetKey(o.t) === targetKey(b.target)) && <option value={targetKey(b.target)}>{targetName(b.target, scene.furniture)}</option>}
-                              {(['suggest', 'surface', 'all'] as const).map((grp) => {
-                                const list = targetOptions(b).filter((o) => o.group === grp);
-                                return list.length ? (
-                                  <optgroup key={grp} label={tr(`ref.targetGroup.${grp}`)}>
-                                    {list.map((o) => <option key={`${grp}:${targetKey(o.t)}`} value={targetKey(o.t)}>{o.label}</option>)}
-                                  </optgroup>
-                                ) : null;
-                              })}
+                              {(() => {
+                                const groups = targetOptions(b);
+                                const missing = !groups.some((g) => g.options.some((o) => targetKey(o.t) === targetKey(b.target)));
+                                return (
+                                  <>
+                                    {missing && <option value={targetKey(b.target)}>{targetName(b.target, scene.furniture)}</option>}
+                                    {groups.map((g) => (
+                                      <optgroup key={g.key} label={g.label}>
+                                        {g.options.map((o) => <option key={targetKey(o.t)} value={targetKey(o.t)}>{o.label}</option>)}
+                                      </optgroup>
+                                    ))}
+                                  </>
+                                );
+                              })()}
                             </select>
                             {engine || source ? (
                               <button type="button" className={`small-btn${retarget?.id === b.id ? ' on' : ''}`} title={tr('ref.retargetPickTitle')} onClick={() => startRetarget(b)}>
@@ -2460,7 +2474,9 @@ function TargetPicker({
   const value = target ? targetKey(target) : '';
   const item = target?.kind === 'furniture' ? report?.items.find((i) => i.id === target.id) : undefined;
   const slots = target?.kind === 'furniture' ? target.slots : 'main';
-  const sorted = [...furniture].sort((a, b) => itemName(a).localeCompare(itemName(b)));
+  const walls = useScene((s) => s.scene.walls);
+  const rooms = useScene((s) => s.scene.rooms);
+  const byRoom = useMemo(() => furnitureByRoom({ walls, rooms, furniture }), [walls, rooms, furniture]);
   const statusMsg = placeStatus ?? addedNote;
   return (
     <>
@@ -2518,9 +2534,11 @@ function TargetPicker({
             <option value="floor">{tr('ref.floor')}</option>
             <option value="walls">{tr('ref.allWalls')}</option>
           </optgroup>
-          <optgroup label={tr('ref.furniture')}>
-            {sorted.map((f) => <option key={f.id} value={`f:${f.id}`}>{itemName(f)} · {f.type}</option>)}
-          </optgroup>
+          {byRoom.map((g) => g.items.length > 0 && (
+            <optgroup key={g.id} label={g.label}>
+              {g.items.map((f) => <option key={f.id} value={`f:${f.id}`}>{itemName(f)} · {f.type}</option>)}
+            </optgroup>
+          ))}
         </select>
       </div>
       {quickOpen && (
