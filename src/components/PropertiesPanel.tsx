@@ -264,14 +264,14 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
         <h3>{t('props.size')}</h3>
         <div className="dims-big">{Math.round(f.dims.width * 100)} × {Math.round(f.dims.depth * 100)} × {Math.round(f.dims.height * 100)} <small>{t('props.sizeUnit')}</small></div>
         <div className="grid3">
-          <NumField label={t('props.width')} value={f.dims.width} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, width: v } })} />
-          <NumField label={t('props.depth')} value={f.dims.depth} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, depth: v } })} />
-          <NumField label={t('props.height')} value={f.dims.height} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, height: v } })} />
+          <NumField label={t('props.width')} value={f.dims.width} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, width: v }, scaleModel: true, fittedToModel: true })} />
+          <NumField label={t('props.depth')} value={f.dims.depth} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, depth: v }, scaleModel: true, fittedToModel: true })} />
+          <NumField label={t('props.height')} value={f.dims.height} min={1} onCommit={(v) => updateFurniture(f.id, { dims: { ...f.dims, height: v }, scaleModel: true, fittedToModel: true })} />
         </div>
         {mesh && (
           <div className="muted small">
             {t('props.modelBox', { w: Math.round(mesh.width * 100), d: Math.round(mesh.depth * 100), h: Math.round(mesh.height * 100) })}{' '}
-            <button className="link" onClick={() => updateFurniture(f.id, { dims: { ...mesh } })}>{t('props.use')}</button>
+            <button className="link" onClick={() => updateFurniture(f.id, { dims: { ...mesh }, scaleModel: false, fittedToModel: true })}>{t('props.use')}</button>
           </div>
         )}
         {isIkea && !remote && <div className="muted small">{t('props.placeholderNote')}</div>}

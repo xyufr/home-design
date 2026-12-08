@@ -323,6 +323,26 @@ body.split-dragging .pane { pointer-events: none; }
 .item-actions button:hover { background: var(--d-active, #e8f1fa); color: var(--blue); }
 .item-actions button.danger:hover { background: var(--d-error-bg, #fde8e3); color: #d64526; }
 .item-actions .dims { padding: 0 10px 0 8px; font-size: 11.5px; font-weight: 600; align-self: center; border-right: 1px solid var(--line); margin-right: 2px; }
+.dims-edit { display: inline-flex; align-items: center; gap: 2px; user-select: text; }
+.dims-part { display: inline-flex; align-items: center; gap: 2px; }
+.dims-sep { opacity: .55; font-weight: 500; pointer-events: none; }
+.dims-unit { margin-left: 2px; opacity: .75; font-weight: 600; pointer-events: none; }
+.dims-input {
+  min-width: 2.6ch;
+  padding: 2px 3px;
+  border: 1px solid transparent;
+  border-bottom: 1px dashed var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  transition: background .12s, border-color .12s;
+}
+.dims-input:hover { background: var(--d-active, #e8f1fa); border-color: var(--d-active-border, #b7d3ee); }
+.dims-input:focus { background: var(--d-control, #fff); border-color: var(--blue); box-shadow: 0 0 0 2px rgba(0, 88, 163, .18); }
 .rotate-btn { display: inline-grid; place-items: center; padding: 0 8px; }
 .rotate-angle-badge {
   padding: 2px 8px; border-radius: 999px; background: var(--blue); color: #fff;
@@ -566,6 +586,23 @@ html[data-theme="dark"] {
   background: var(--d-error-bg, #fde8e3);
   color: #d64526;
 }
+.refstudio-dims-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 7px;
+  background: var(--s-bg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.refstudio-dims-row .dims-edit { border-right: 0; padding: 0; margin: 0; }
+.refstudio-dims-row .dims-input { border-bottom-color: var(--s-line); }
+.refstudio-dims-row .dims-input:hover { background: var(--s-card); border-color: var(--s-accent); }
+.refstudio-dims-row .dims-input:focus { background: var(--s-card); border-color: var(--s-accent); }
 .refstudio-rotate-badge {
   position: absolute;
   transform: translate(-50%, -100%);

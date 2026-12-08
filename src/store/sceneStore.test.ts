@@ -123,4 +123,12 @@ describe('nudgeSelection (arrow keys)', () => {
     st().nudgeSelection(-0.1, 0.5);
     expect(st().scene.openings[0].offset).toBeCloseTo(1.9);
   });
+
+  it('updates furniture dimensions with scaleModel flag and supports undo', () => {
+    st().updateFurniture('a', { dims: { width: 0.6, depth: 0.35, height: 1.1 }, scaleModel: true, fittedToModel: true });
+    expect(st().scene.furniture[0].dims).toEqual({ width: 0.6, depth: 0.35, height: 1.1 });
+    expect(st().scene.furniture[0].scaleModel).toBe(true);
+    st().undo();
+    expect(st().scene.furniture[0].dims).toEqual({ width: 1, depth: 1, height: 1 });
+  });
 });

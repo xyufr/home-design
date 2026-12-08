@@ -29,6 +29,7 @@ import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingSt
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
 import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
+import { EditableDims } from './EditableDims';
 import { useT } from '../i18n';
 import { useTheme, type Theme } from '../lib/theme';
 import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
@@ -762,6 +763,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const [model, setModel] = useState<THREE.Group | null>(null);
+  const [naturalSize, setNaturalSize] = useState<{ width: number; depth: number; height: number } | null>(null);
   const dragRef = useRef<{ dx: number; dz: number } | null>(null);
   const dragRaf = useRef(0);
   const dragPending = useRef<Vec2 | null>(null);
@@ -774,6 +776,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
     let cancelled = false;
     let retained = false;
     setModel(null);
+    setNaturalSize(null);
     if (!url) return;
     loadModel(url)
       .then((g) => {
@@ -782,6 +785,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
         retained = true;
         setModel(g);
         const m = measure(g);
+        setNaturalSize(m);
         useRuntime.getState().setMeshSize(item.id, m);
         fitDimsToModel(item.id, m);
         useRuntime.getState().setModelError(item.id, null);
@@ -799,6 +803,13 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const perfKind = appliance ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';
   const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
   const { width, depth, height } = item.dims;
+  const modelScale = useMemo<[number, number, number]>(() => {
+    if (!item.scaleModel || !naturalSize) return [1, 1, 1];
+    const sx = naturalSize.width > 1e-4 ? Math.max(0.05, width / naturalSize.width) : 1;
+    const sy = naturalSize.height > 1e-4 ? Math.max(0.05, height / naturalSize.height) : 1;
+    const sz = naturalSize.depth > 1e-4 ? Math.max(0.05, depth / naturalSize.depth) : 1;
+    return [sx, sy, sz];
+  }, [item.scaleModel, naturalSize, width, depth, height]);
   const wantMattress = showsMattress(item);
   const lowerDeck = hasLowerDeck(item);
   const decks = useMemo(() => {
@@ -876,10 +887,10 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       {appliance ? (
         <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} />
       ) : model ? (
-        <>
+        <group scale={modelScale}>
           <primitive object={model} />
           {decks.map((d, i) => <Mattress key={i} deck={d} id={`${item.id}#mattress`} />)}
-        </>
+        </group>
       ) : (
         <mesh position={[0, height / 2, 0]} scale={[width, height, depth]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(item.color ?? '#c9b79c', 0.8)} />
       )}
@@ -994,9 +1005,9 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
   // size the handles to what is drawn: a loaded model may be larger than the
   // catalogue size (estimated sizes are often too small)
   const mesh = useRuntime((s) => s.meshSizes[item.id]);
-  const width = Math.max(item.dims.width, mesh?.width ?? 0);
-  const depth = Math.max(item.dims.depth, mesh?.depth ?? 0);
-  const height = Math.max(item.dims.height, mesh?.height ?? 0);
+  const width = item.scaleModel ? item.dims.width : Math.max(item.dims.width, mesh?.width ?? 0);
+  const depth = item.scaleModel ? item.dims.depth : Math.max(item.dims.depth, mesh?.depth ?? 0);
+  const height = item.scaleModel ? item.dims.height : Math.max(item.dims.height, mesh?.height ?? 0);
   const radius = Math.hypot(width, depth) / 2 + 0.18;
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.elevation), [item.elevation]);
   const drag = useRef<{ a0: number; r0: number } | null>(null);
@@ -1101,9 +1112,10 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
       <Html position={[0, height + 0.3, 0]} center zIndexRange={[20, 0]}>
         <div className="item-actions" onPointerDown={stop} onClick={stop}>
           {showDims && (
-            <span className="dims">
-              {Math.round(item.dims.width * 100)} × {Math.round(item.dims.depth * 100)} × {Math.round(item.dims.height * 100)} cm
-            </span>
+            <EditableDims
+              dims={item.dims}
+              onCommit={(dims) => st.updateFurniture(item.id, { dims, scaleModel: true, fittedToModel: true })}
+            />
           )}
           {item.elevation > 0.005 && <span className="dims">{t('item.aboveFloor', { cm: Math.round(item.elevation * 100) })}</span>}
           <button title={t('item.rotateCcw')} aria-label={t('item.rotateCcw')} onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>

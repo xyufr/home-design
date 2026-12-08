@@ -4,12 +4,13 @@ import { fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../s
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
+import { EditableDims } from '../../components/EditableDims';
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
 import { roomIndexAt, sceneRooms } from '../../lib/rooms';
 import { furnitureByRoom } from '../../lib/roomGroups';
 import { isoView, roomView } from '../views';
-import type { FurnitureItem } from '../../types/scene';
+import type { Dimensions, FurnitureItem } from '../../types/scene';
 import type { RenderEngine } from '../RenderEngine';
 import { floatToPng, linearToSrgb } from '../blenderBundle';
 import type { EnhanceReport } from '../materials/enhancer';
@@ -219,6 +220,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   >(null);
   const paintRafRef = useRef(0);
   const wheelSettleRef = useRef(0);
+  const resizeReloadRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(resizeReloadRef.current), []);
   const brushing = useRef<{ x: number; y: number; erase: boolean } | null>(null);
 
   const photo = view?.kind === 'photo' ? ref.photos.find((p) => p.id === view.id) ?? null : null;
@@ -324,6 +327,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   }, [view?.kind, view?.kind === 'photo' ? view.id : '', source?.url, segModel, engine]);
 
   const gizmoDimsOf = (item: FurnitureItem) => {
+    if (item.scaleModel) return { ...item.dims };
     const m = useRuntime.getState().meshSizes[item.id];
     return {
       width: Math.max(item.dims.width, m?.width ?? 0),
@@ -699,6 +703,32 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (!selectedEditableItem) return;
     const nextRot = normaliseAngle(selectedEditableItem.rotation + (deltaDeg * Math.PI) / 180);
     syncItemTransform(selectedEditableItem, { rotation: nextRot }, true);
+  };
+
+  const resizeSelected = (nextDims: Dimensions) => {
+    if (!selectedEditableItem) return;
+    const id = selectedEditableItem.id;
+    useScene.getState().updateFurniture(id, { dims: nextDims, scaleModel: true, fittedToModel: true }, { history: true, ignoreLock: true });
+    if (engine) {
+      const cur = useScene.getState().scene.furniture.find((x) => x.id === id);
+      if (cur) {
+        engine.setSelectionGizmo({ id: cur.id, position: cur.position, rotation: cur.rotation, elevation: cur.elevation, dims: { ...cur.dims }, active: null });
+        scheduleLivePaint();
+      }
+    }
+    window.clearTimeout(resizeReloadRef.current);
+    resizeReloadRef.current = window.setTimeout(() => {
+      resizeReloadRef.current = 0;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(async () => {
+          await onReloadScene();
+          if (engine && live3dRef.current) {
+            engine.paintPreview(live3dRef.current);
+            updatePillPos();
+          }
+        }),
+      );
+    }, 60);
   };
 
   const duplicateSelected = () => {
@@ -1768,9 +1798,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="dims">
-                      {Math.round(selectedEditableItem.dims.width * 100)} × {Math.round(selectedEditableItem.dims.depth * 100)} × {Math.round(selectedEditableItem.dims.height * 100)} cm
-                    </span>
+                    <EditableDims dims={selectedEditableItem.dims} onCommit={resizeSelected} />
                     {selectedEditableItem.elevation > 0.005 && (
                       <span className="dims">{tr('item.aboveFloor', { cm: Math.round(selectedEditableItem.elevation * 100) })}</span>
                     )}
@@ -1855,7 +1883,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 ) : (
                   <div className="muted small">{tr('ref.adjust.noneAdded')}</div>
                 )}
-                {selectedEditableItem ? null : selectedSceneItem ? (
+                {selectedEditableItem ? (
+                  <div className="refstudio-dims-row">
+                    <span className="muted small">{tr('props.size')}</span>
+                    <EditableDims dims={selectedEditableItem.dims} onCommit={resizeSelected} />
+                  </div>
+                ) : selectedSceneItem ? (
                   <div className="refstudio-ai-status">{tr('ref.adjust.lockedItem', { name: itemName(selectedSceneItem) })}</div>
                 ) : studioAddedFurniture.length > 0 ? (
                   <div className="muted small">{tr('ref.adjust.pickItem')}</div>

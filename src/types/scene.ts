@@ -97,6 +97,8 @@ export interface FurnitureItem {
   mattress?: boolean;
   /** dims were enlarged once to match the loaded 3D model (catalogue size was too small) */
   fittedToModel?: boolean;
+  /** user manually edited dims: scale the loaded 3D model to match item.dims */
+  scaleModel?: boolean;
   /**
    * Render Studio material choices per material slot of the model (slot index →
    * library material id, or "original"); unset slots are matched automatically
