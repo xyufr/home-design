@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { applianceDef, isOtherGroup, itemName } from '../lib/appliances';
 import { formatArticle } from '../lib/catalog';
@@ -40,7 +40,9 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const t = useT();
   const lang = useLang();
   const highlight = useRuntime((s) => s.highlightRoom);
-  const collapsed = useRuntime((s) => s.collapsedGroups);
+  const overrides = useRuntime((s) => s.collapsedGroups);
+  const foldedByDefault = useRuntime((s) => s.groupsFolded);
+  const isFolded = (id: string) => overrides[id] ?? foldedByDefault;
   const toggleHighlight = (i: number) => useRuntime.getState().setHighlightRoom(highlight === i ? null : i);
 
   const groups: Group[] = useMemo(() => {
@@ -68,6 +70,14 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [furniture, walls, roomMeta, lang]);
 
+  // the selected piece's room opens, so it shows in the list
+  const selectedId = selection?.kind === 'furniture' ? selection.id : null;
+  useEffect(() => {
+    if (!selectedId) return;
+    const g = groups.find((x) => x.items.some((f) => f.id === selectedId));
+    if (g) useRuntime.getState().unfoldGroup(g.id);
+  }, [selectedId, groups]);
+
   const select = (f: FurnitureItem) => useScene.getState().select({ kind: 'furniture', id: f.id });
   const remove = (f: FurnitureItem) => {
     const st = useScene.getState();
@@ -87,11 +97,11 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
           <h3>
             <button
               className="icon-btn group-fold"
-              aria-expanded={!collapsed[g.id]}
-              title={collapsed[g.id] ? t('placed.expand') : t('placed.collapse')}
+              aria-expanded={!isFolded(g.id)}
+              title={isFolded(g.id) ? t('placed.expand') : t('placed.collapse')}
               onClick={() => useRuntime.getState().toggleGroup(g.id)}
             >
-              {collapsed[g.id] ? '▸' : '▾'}
+              {isFolded(g.id) ? '▸' : '▾'}
             </button>
             {g.room && editing === g.room.index ? (
               <input
@@ -143,7 +153,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
               </button>
             )}
           </h3>
-          {!collapsed[g.id] && <ul>
+          {!isFolded(g.id) && <ul>
             {g.items.map((f) => {
               const def = f.source === 'appliance' ? applianceDef(f.catalogId) : null;
               const locked = !!g.room?.locked;
@@ -221,12 +231,16 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
   const t = useT();
   useLang(); // style labels follow the UI language
   const selection = useScene((s) => s.selection);
-  const folded = useRuntime((s) => !!s.collapsedGroups[OPENINGS_GROUP]);
+  const folded = useRuntime((s) => s.collapsedGroups[OPENINGS_GROUP] ?? s.groupsFolded);
   const locked = useScene((s) => !!s.scene.settings.lockWalls);
   const sorted = useMemo(
     () => [...openings].sort((a, b) => (a.type === b.type ? 0 : a.type === 'door' ? -1 : 1)),
     [openings],
   );
+  const openingSelected = selection?.kind === 'opening';
+  useEffect(() => {
+    if (openingSelected) useRuntime.getState().unfoldGroup(OPENINGS_GROUP);
+  }, [openingSelected]);
   const select = (o: Opening) => useScene.getState().select({ kind: 'opening', id: o.id });
   const doors = openings.filter((o) => o.type === 'door').length;
   const cm = (m: number) => Math.round(m * 100);

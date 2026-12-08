@@ -11,9 +11,15 @@ interface RuntimeState {
   /** room shown highlighted in the 2D / 3D views (index in sceneRooms), null = none */
   highlightRoom: number | null;
   setHighlightRoom: (i: number | null) => void;
-  /** groups folded shut in the 已添加 list (by group id), for this session */
+  /** groups folded open / shut by hand in the 已添加 list (by group id), for this session */
   collapsedGroups: Record<string, boolean>;
+  /** the fold of every group not set by hand: folded (rooms only) by default */
+  groupsFolded: boolean;
   toggleGroup: (id: string) => void;
+  /** folds every group open or shut (clears the per-group choices) */
+  setAllGroupsFolded: (folded: boolean) => void;
+  /** opens one group (e.g. the selected item's) */
+  unfoldGroup: (id: string) => void;
   setDragging3D: (v: boolean) => void;
   /** Render Studio is open: the editor's 3D view stops rendering meanwhile */
   studioOpen: boolean;
@@ -35,7 +41,10 @@ export const useRuntime = create<RuntimeState>((set) => ({
   highlightRoom: null,
   setHighlightRoom: (highlightRoom) => set({ highlightRoom }),
   collapsedGroups: {},
-  toggleGroup: (id) => set((s) => ({ collapsedGroups: { ...s.collapsedGroups, [id]: !s.collapsedGroups[id] } })),
+  groupsFolded: true,
+  toggleGroup: (id) => set((s) => ({ collapsedGroups: { ...s.collapsedGroups, [id]: !(s.collapsedGroups[id] ?? s.groupsFolded) } })),
+  setAllGroupsFolded: (groupsFolded) => set({ groupsFolded, collapsedGroups: {} }),
+  unfoldGroup: (id) => set((s) => ((s.collapsedGroups[id] ?? s.groupsFolded) ? { collapsedGroups: { ...s.collapsedGroups, [id]: false } } : s)),
   setDragging3D: (dragging3D) => set({ dragging3D }),
   studioOpen: false,
   studioOpenRef: false,

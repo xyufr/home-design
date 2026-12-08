@@ -68,6 +68,7 @@ function PropertiesPanelBody({ tab, setTab, onCollapse }: { tab: 'props' | 'plac
         <button role="tab" aria-selected={tab === 'placed'} className={tab === 'placed' ? 'active' : ''} onClick={() => setTab('placed')}>
           {t('props.tab.placed')} <span className="tab-count">{count}</span>
         </button>
+        {tab === 'placed' && <FoldAllButton />}
         <CollapseButton side="right" onClick={onCollapse} />
       </div>
       {tab === 'placed' ? <PlacedItems onEdit={() => setTab('props')} />
@@ -76,6 +77,31 @@ function PropertiesPanelBody({ tab, setTab, onCollapse }: { tab: 'props' | 'plac
         : selection?.kind === 'opening' && item ? <OpeningProps o={item as Opening} />
         : <SceneProps />}
     </aside>
+  );
+}
+
+/** folds every room of the 已添加 list open or shut */
+function FoldAllButton() {
+  const t = useT();
+  // anything open (by default or by hand) → the button folds everything shut
+  const anyOpen = useRuntime((s) => !s.groupsFolded || Object.values(s.collapsedGroups).some((v) => !v));
+  const label = anyOpen ? t('placed.collapseAll') : t('placed.expandAll');
+  return (
+    <button type="button" className="panel-toggle fold-all" title={label} aria-label={label} onClick={() => useRuntime.getState().setAllGroupsFolded(anyOpen)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        {anyOpen ? (
+          <>
+            <path d="M4.5 2.5 8 6l3.5-3.5" />
+            <path d="M4.5 13.5 8 10l3.5 3.5" />
+          </>
+        ) : (
+          <>
+            <path d="M4.5 6 8 2.5 11.5 6" />
+            <path d="M4.5 10 8 13.5 11.5 10" />
+          </>
+        )}
+      </svg>
+    </button>
   );
 }
 
