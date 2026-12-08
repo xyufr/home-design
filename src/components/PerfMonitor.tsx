@@ -50,6 +50,19 @@ export const PerfMonitor = memo(function PerfMonitor() {
       return () => clearInterval(id);
     }
 
+    if (target.kind === 'custom') {
+      target.setActive?.(true);
+      target.invalidate?.();
+      const tick = () => setSnap(target.sample());
+      const initTimer = window.setTimeout(tick, 60);
+      const id = window.setInterval(tick, REFRESH_MS);
+      return () => {
+        window.clearTimeout(initTimer);
+        window.clearInterval(id);
+        target.setActive?.(false);
+      };
+    }
+
     const collector = new PerfCollector(target.gl, target.scene);
     // Request one frame immediately so draw calls / tris / CPU / GPU populate right away
     target.invalidate();

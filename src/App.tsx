@@ -150,7 +150,7 @@ export default function App() {
               <Viewer3D />
             </div>
           )}
-          {perfOpen && <PerfMonitor />}
+          {perfOpen && !studioOpen && <PerfMonitor />}
         </section>
         <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
         {rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}

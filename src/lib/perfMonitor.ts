@@ -247,23 +247,56 @@ export const shadowTelemetry = {
   },
 };
 
-export interface PerfTarget {
+export interface WebGLPerfTarget {
+  kind?: 'webgl';
   gl: THREE.WebGLRenderer;
   scene: THREE.Scene;
   invalidate: () => void;
 }
 
-let activeTarget: PerfTarget | null = null;
+export interface CustomPerfTarget {
+  kind: 'custom';
+  sample: () => PerfSnapshot;
+  invalidate?: () => void;
+  setActive?: (active: boolean) => void;
+}
+
+export type PerfTarget = WebGLPerfTarget | CustomPerfTarget;
+
+const targetStack: PerfTarget[] = [];
 const targetListeners = new Set<(target: PerfTarget | null) => void>();
 
-/** Registers the mounted 3D renderer/scene for the performance monitor HUD. */
+function notifyPerfTarget() {
+  const top = targetStack.length > 0 ? targetStack[targetStack.length - 1] : null;
+  for (const fn of targetListeners) fn(top);
+}
+
+/**
+ * Registers a perf target on top of the active stack and returns an unregister
+ * callback. When a modal renderer (e.g. Render Studio) unmounts, the underlying
+ * editor viewport automatically becomes the active target again.
+ */
+export function registerPerfTarget(target: PerfTarget): () => void {
+  targetStack.push(target);
+  notifyPerfTarget();
+  return () => {
+    const idx = targetStack.lastIndexOf(target);
+    if (idx >= 0) {
+      targetStack.splice(idx, 1);
+      notifyPerfTarget();
+    }
+  };
+}
+
+/** Replaces the entire perf target stack (legacy single-target helper). */
 export function setPerfTarget(target: PerfTarget | null) {
-  activeTarget = target;
-  for (const fn of targetListeners) fn(target);
+  targetStack.length = 0;
+  if (target) targetStack.push(target);
+  notifyPerfTarget();
 }
 
 export function getPerfTarget(): PerfTarget | null {
-  return activeTarget;
+  return targetStack.length > 0 ? targetStack[targetStack.length - 1] : null;
 }
 
 export function subscribePerfTarget(fn: (target: PerfTarget | null) => void): () => void {
@@ -307,6 +340,169 @@ function recordPeak(samples: WindowSample[], now: number, value: number): number
   return peak;
 }
 
+/** Samples Chromium's `performance.memory` and smooths allocation rate (MB/s). */
+class HeapSampler {
+  private lastUsed: number | null = null;
+  private lastAt = 0;
+  private deltaEma: number | null = null;
+
+  sample(now: number): { heapUsedMB: number | null; heapTotalMB: number | null; heapDeltaMBs: number | null } {
+    const mem = (performance as Performance & { memory?: PerformanceMemory }).memory;
+    let heapUsedMB: number | null = null;
+    let heapTotalMB: number | null = null;
+    if (mem && Number.isFinite(mem.usedJSHeapSize)) {
+      heapUsedMB = mem.usedJSHeapSize / (1024 * 1024);
+      heapTotalMB = mem.totalJSHeapSize / (1024 * 1024);
+      if (this.lastUsed !== null && now > this.lastAt) {
+        const dtSec = (now - this.lastAt) / 1000;
+        if (dtSec >= 0.2) {
+          const rate = (heapUsedMB - this.lastUsed) / dtSec;
+          this.deltaEma = this.deltaEma === null ? rate : this.deltaEma * 0.65 + rate * 0.35;
+          this.lastUsed = heapUsedMB;
+          this.lastAt = now;
+        }
+      } else {
+        this.lastUsed = heapUsedMB;
+        this.lastAt = now;
+      }
+    }
+    return { heapUsedMB, heapTotalMB, heapDeltaMBs: this.deltaEma };
+  }
+}
+
+export interface FramePerfRenderInfo {
+  calls: number;
+  triangles: number;
+  points: number;
+  lines: number;
+}
+
+export interface FramePerfSampleInput {
+  scene: THREE.Object3D;
+  pixelRatio: number;
+  bufferW: number;
+  bufferH: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  shadowSize: number;
+  gpuMs?: number | null;
+}
+
+/**
+ * Push-based frame tracker for renderers that manage their own loop (such as
+ * Render Studio's WebGPURenderer + RenderPipeline + WebGPUPathTracer).
+ */
+export class FramePerfTracker {
+  private active = false;
+  private lastFrameAt = 0;
+  private frameIntervalEma = 0;
+  private cpuEma = 0;
+  private gpuEma: number | null = null;
+  private cpuSamples: WindowSample[] = [];
+  private gpuSamples: WindowSample[] = [];
+  private heap = new HeapSampler();
+  private lastSceneScanAt = -Infinity;
+  private lastRenderInfo: FramePerfRenderInfo = { calls: 0, triangles: 0, points: 0, lines: 0 };
+  private shadowUpdates = 0;
+  private shadowUpdatedLastFrame = false;
+  private cachedScene = {
+    visibleMeshes: 0,
+    visibleInstances: 0,
+    trisByType: { ...EMPTY_TRIS_BY_TYPE },
+  };
+
+  setActive(active: boolean) {
+    this.active = active;
+    if (active) {
+      this.lastSceneScanAt = -Infinity;
+    }
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  recordFrame(cpuMs: number, info: FramePerfRenderInfo, shadowUpdated = false, gpuMs: number | null = null) {
+    const now = performance.now();
+    if (this.lastFrameAt > 0) {
+      const dt = now - this.lastFrameAt;
+      if (dt > 0.5 && dt < IDLE_THRESHOLD_MS) {
+        this.frameIntervalEma = this.frameIntervalEma > 0 ? this.frameIntervalEma * 0.85 + dt * 0.15 : dt;
+      }
+    }
+    this.lastFrameAt = now;
+    this.cpuEma = this.cpuEma > 0 ? this.cpuEma * 0.8 + cpuMs * 0.2 : cpuMs;
+    recordPeak(this.cpuSamples, now, cpuMs);
+    if (gpuMs !== null && Number.isFinite(gpuMs) && gpuMs >= 0) {
+      this.gpuEma = this.gpuEma === null ? gpuMs : this.gpuEma * 0.8 + gpuMs * 0.2;
+      recordPeak(this.gpuSamples, now, gpuMs);
+    }
+    if (shadowUpdated) this.shadowUpdates++;
+    this.shadowUpdatedLastFrame = shadowUpdated;
+    this.lastRenderInfo = info;
+  }
+
+  sample(input: FramePerfSampleInput): PerfSnapshot {
+    const now = performance.now();
+    const idle = this.lastFrameAt === 0 || now - this.lastFrameAt > IDLE_THRESHOLD_MS;
+    const fps = idle || this.frameIntervalEma <= 0 ? 0 : 1000 / this.frameIntervalEma;
+
+    const cutoff = now - PEAK_WINDOW_MS;
+    while (this.cpuSamples.length > 1 && this.cpuSamples[0].t < cutoff) this.cpuSamples.shift();
+    while (this.gpuSamples.length > 1 && this.gpuSamples[0].t < cutoff) this.gpuSamples.shift();
+    let cpuMaxMs = this.cpuEma;
+    for (let i = 0; i < this.cpuSamples.length; i++) if (this.cpuSamples[i].v > cpuMaxMs) cpuMaxMs = this.cpuSamples[i].v;
+    let gpuMaxMs: number | null = this.gpuEma;
+    if (gpuMaxMs !== null) {
+      for (let i = 0; i < this.gpuSamples.length; i++) if (this.gpuSamples[i].v > gpuMaxMs) gpuMaxMs = this.gpuSamples[i].v;
+    }
+
+    const { heapUsedMB, heapTotalMB, heapDeltaMBs } = this.heap.sample(now);
+
+    if (now - this.lastSceneScanAt >= SCENE_SCAN_INTERVAL_MS) {
+      this.lastSceneScanAt = now;
+      this.cachedScene = measureVisibleScene(input.scene);
+    }
+
+    const models = getModelStats();
+
+    return {
+      fps,
+      idle,
+      frameMs: this.frameIntervalEma,
+      cpuMs: this.cpuEma,
+      cpuMaxMs,
+      gpuMs: this.gpuEma,
+      gpuMaxMs,
+      pixelRatio: input.pixelRatio,
+      devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      bufferW: input.bufferW,
+      bufferH: input.bufferH,
+      heapUsedMB,
+      heapTotalMB,
+      heapDeltaMBs,
+      drawCalls: this.lastRenderInfo.calls,
+      triangles: this.lastRenderInfo.triangles,
+      points: this.lastRenderInfo.points,
+      lines: this.lastRenderInfo.lines,
+      geometries: input.geometries,
+      textures: input.textures,
+      programs: input.programs,
+      visibleMeshes: this.cachedScene.visibleMeshes,
+      visibleInstances: this.cachedScene.visibleInstances,
+      shadowSize: input.shadowSize,
+      shadowUpdatedLastFrame: this.shadowUpdatedLastFrame,
+      shadowUpdates: this.shadowUpdates,
+      modelsLoaded: models.loaded,
+      modelsCached: models.cached,
+      modelsLoading: models.loading,
+      bvhCount: models.bvh,
+      trisByType: this.cachedScene.trisByType,
+    };
+  }
+}
+
 /**
  * Live collector attached to a Three.js WebGLRenderer + Scene while the perf
  * monitor is open. Wraps `renderer.render` to time CPU & GPU frames without
@@ -327,7 +523,7 @@ export class PerfCollector {
   private lastHeapUsed: number | null = null;
   private lastHeapAt = 0;
   private heapDeltaEma: number | null = null;
-  private lastSceneScanAt = 0;
+  private lastSceneScanAt = -Infinity;
   private lastRenderInfo = { calls: 0, triangles: 0, points: 0, lines: 0 };
   private cachedScene = {
     visibleMeshes: 0,

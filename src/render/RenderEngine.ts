@@ -20,6 +20,7 @@ import { loadLibrary } from './materials/library';
 import { DEFAULT_ENHANCE, type EnhanceSettings } from './materials/types';
 import { blenderMatrix, CYCLES_SCRIPT, encodeRgbe, flattenFactors, floatToPng, linearToSrgb, readme, toBlender, type BundleSceneJson } from './blenderBundle';
 import { zip, type ZipEntry } from '../lib/zip';
+import { FramePerfTracker, registerPerfTarget } from '../lib/perfMonitor';
 import { ReferenceSurfaces } from './reference/surfaces';
 import type { ResolvedReference } from './reference/types';
 import type { IdLegendEntry } from './reference/storage';
@@ -288,6 +289,8 @@ export class RenderEngine {
   private completeFired = false;
   private meter = { target: new THREE.RenderTarget(64, 36, { type: THREE.FloatType, depthBuffer: false }), busy: false, last: 0, value: 0 };
   private aoEnabled: boolean;
+  private perf = new FramePerfTracker();
+  private unregisterPerf: (() => void) | null = null;
   /** called when the camera stops moving, to recompute the wall cutaway */
   onCameraSettled: (() => void) | null = null;
   /** called with what the material engine did, after each run */
@@ -341,6 +344,8 @@ export class RenderEngine {
     // three.js only logs a lost device: stop drawing and let the studio start a new engine
     this.renderer.onDeviceLost = (info: { message?: string; reason?: string | null }) => {
       this.renderer.setAnimationLoop(null);
+      this.unregisterPerf?.();
+      this.unregisterPerf = null;
       this.onDeviceLost?.([info.message, info.reason].filter(Boolean).join(' · '));
     };
     await this.renderer.init();
@@ -353,6 +358,30 @@ export class RenderEngine {
     this.controls.addEventListener('end', () => this.onCameraSettled?.());
     this.renderer.setAnimationLoop(() => this.frame());
     this.applyMode();
+    this.unregisterPerf?.();
+    this.unregisterPerf = registerPerfTarget({
+      kind: 'custom',
+      setActive: (active) => this.perf.setActive(active),
+      invalidate: () => {
+        if (this.settings.mode !== 'photo') this.dirty = true;
+      },
+      sample: () => {
+        const info = this.renderer.info as unknown as {
+          memory?: { geometries?: number; textures?: number; programs?: number };
+        };
+        const dom = this.renderer.domElement;
+        return this.perf.sample({
+          scene: this.scene as unknown as Parameters<FramePerfTracker['sample']>[0]['scene'],
+          pixelRatio: this.renderer.getPixelRatio(),
+          bufferW: dom.width,
+          bufferH: dom.height,
+          geometries: info.memory?.geometries ?? 0,
+          textures: info.memory?.textures ?? 0,
+          programs: typeof info.memory?.programs === 'number' ? info.memory.programs : 0,
+          shadowSize: this.sun.shadow.mapSize.width || this.device.limits.shadowMapSize,
+        });
+      },
+    });
   }
 
   get pathTracingAvailable() {
@@ -1454,6 +1483,8 @@ export class RenderEngine {
       if (this.pathTracer && this.pathScene && this.settings.mode === 'photo') this.pathTracer.updateCamera();
     }
     this.controls.update();
+    const trackPerf = this.perf.isActive();
+    const perfT0 = trackPerf ? performance.now() : 0;
     let drew = false;
     if (this.settings.mode === 'photo') {
       const pt = this.pathTracer;
@@ -1471,6 +1502,25 @@ export class RenderEngine {
       this.renderRaster();
       this.dirty = false;
       drew = true;
+    }
+    if (drew && trackPerf) {
+      const cpuMs = performance.now() - perfT0;
+      const ri = (this.renderer.info as unknown as {
+        render?: { drawCalls?: number; calls?: number; triangles?: number; points?: number; lines?: number };
+      }).render;
+      const rawTris = ri?.triangles ?? 0;
+      const triangles = this.settings.mode === 'photo' && rawTris <= 2 ? this.stats.triangles : rawTris;
+      const shadowUpdated = this.settings.mode !== 'photo' && this.renderer.shadowMap.enabled && this.sun.castShadow;
+      this.perf.recordFrame(
+        cpuMs,
+        {
+          calls: ri?.drawCalls ?? ri?.calls ?? 0,
+          triangles,
+          points: ri?.points ?? 0,
+          lines: ri?.lines ?? 0,
+        },
+        shadowUpdated,
+      );
     }
     this.countFrame(drew);
   }
@@ -1920,6 +1970,8 @@ export class RenderEngine {
   }
 
   dispose() {
+    this.unregisterPerf?.();
+    this.unregisterPerf = null;
     clearTimeout(this.skyTimer);
     clearTimeout(this.enhanceTimer);
     this.enhanceAbort?.abort();

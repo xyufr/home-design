@@ -441,6 +441,7 @@ html[data-theme="dark"] {
 .studio button { background: var(--s-control); color: var(--s-text); border-color: var(--s-line-strong); }
 .studio button:hover:not(:disabled) { background: var(--s-control-hover); }
 .studio button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.studio button.active, .studio button.active:hover:not(:disabled) { background: var(--blue); border-color: var(--blue); color: #fff; }
 .studio .seg { border-color: var(--s-line-strong); }
 .studio .seg button { border-right-color: var(--s-line-strong); }
 .studio .seg button.active { background: var(--blue); color: #fff; }
@@ -513,7 +514,7 @@ html[data-theme="dark"] {
 .refstudio-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--s-line); font-size: 12px; }
 .refstudio-tools .seg { display: flex; }
 .refstudio-tools input[type=range] { width: 90px; vertical-align: middle; accent-color: var(--s-accent); }
-.refstudio-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 14px; overflow: hidden; }
+.refstudio-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 14px; overflow: hidden; }
 .refstudio-stage canvas { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: var(--s-shadow); touch-action: none; }
 .refstudio-stage canvas.tool-rect, .refstudio-stage canvas.tool-polygon, .refstudio-stage canvas.tool-grabcut { cursor: crosshair; }
 .refstudio-stage canvas.tool-brush { cursor: cell; }
@@ -617,6 +618,25 @@ html[data-theme="dark"] {
 .perf-hud-close:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.25);
   color: #ffffff;
+}
+.studio .perf-hud-close {
+  background: rgba(255, 255, 255, 0.14);
+  color: #edf2ef;
+  border: 0;
+}
+.studio .perf-hud-close:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+.studio-view .perf-hud {
+  top: 16px;
+  left: 16px;
+  max-height: calc(100% - 32px);
+}
+.refstudio-stage .perf-hud {
+  top: 12px;
+  left: 12px;
+  max-height: calc(100% - 24px);
 }
 .perf-hud-section {
   border-top: 1px solid rgba(255, 255, 255, 0.12);

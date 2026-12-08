@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kv } from '../../lib/db';
 import { useScene } from '../../store/sceneStore';
+import { useRuntime } from '../../store/runtimeStore';
+import { PerfMonitor } from '../../components/PerfMonitor';
 import type { RenderEngine } from '../RenderEngine';
 import { floatToPng, linearToSrgb } from '../blenderBundle';
 import type { EnhanceReport } from '../materials/enhancer';
@@ -91,6 +93,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const canRedo = useReference((s) => s.future.length > 0);
   const { change, undo, redo, resetAll } = useReference.getState();
   const scene = useScene((s) => s.scene);
+  const perfOpen = useRuntime((s) => s.perfOpen);
   const [view, setView] = useState<{ kind: 'photo'; id: string } | { kind: 'source' } | null>(null);
   const [pixels, setPixels] = useState<Pixels | null>(null);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
@@ -831,6 +834,13 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           <input type="checkbox" checked={ref.enabled} onChange={(e) => change((s) => ({ ...s, enabled: e.target.checked }))} />{tr('ref.enhance')}
         </label>
         <button onClick={onCompare} disabled={!ref.bindings.length && !ref.lightApplied} title={tr('ref.compareTitle')}>{tr('ref.compare')}</button>
+        <button
+          className={perfOpen ? 'active' : ''}
+          onClick={() => useRuntime.getState().togglePerfOpen()}
+          title={`${tr('settings.perfMonitor')} (Shift+D)`}
+        >
+          {tr('settings.perfMonitor')}
+        </button>
         <button onClick={onClose} title="Esc">{tr('ref.back')}</button>
       </header>
 
@@ -897,6 +907,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 <p>{tr('ref.empty2')}</p>
               </div>
             )}
+            {perfOpen && <PerfMonitor />}
           </div>
           {busy && <div className="refstudio-busy">{busy}{abortRef.current && <button className="small-btn" onClick={() => abortRef.current?.abort()}>{tr('ref.cancel')}</button>}</div>}
         </main>

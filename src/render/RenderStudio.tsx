@@ -4,6 +4,8 @@ import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
 import { sceneRooms } from '../lib/rooms';
 import { floorMask } from '../lib/floorMask';
 import { useScene } from '../store/sceneStore';
+import { useRuntime } from '../store/runtimeStore';
+import { PerfMonitor } from '../components/PerfMonitor';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
 import { aiRunning } from './reference/segment';
 import { LIGHTING, loadHdriFile, SCENE_LIGHTING_PROFILES, type LightingPreset, type LightingProfile } from './environments';
@@ -144,6 +146,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
   const [refOpen, setRefOpen] = useState(false);
+  const perfOpen = useRuntime((s) => s.perfOpen);
   const [pip, setPip] = useState<{ url: string; id: string } | null>(null);
   const [refBusy, setRefBusy] = useState(false);
   const libParams = useRef(new Map<string, { sheen?: number; clearcoat?: number; metalness?: number; normalScale?: number; class?: string }>());
@@ -682,6 +685,13 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
         {device && <span className="muted small" title={device.reduced ? t('studio.reducedTitle') : undefined}>{t('studio.deviceTier', { tier: TIER_LABEL[device.tier] })}{device.reduced ? t('studio.deviceReduced') : ''}{device.webgpu ? '' : t('studio.noWebgpu')}</span>}
         <div className="spacer" />
         <button
+          className={perfOpen ? 'active' : ''}
+          onClick={() => useRuntime.getState().togglePerfOpen()}
+          title={`${t('settings.perfMonitor')} (Shift+D)`}
+        >
+          {t('settings.perfMonitor')}
+        </button>
+        <button
           onClick={() => {
             const next = theme === 'dark' ? 'light' : 'dark';
             setTheme(next);
@@ -714,6 +724,7 @@ export default function RenderStudio({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {pip && <img className="studio-pip" src={pip.url} alt={t('studio.refPhoto')} title={t('studio.refPhotoTitle')} />}
+          {perfOpen && !refOpen && <PerfMonitor />}
           <div className="studio-status">
             {photo ? (
               <>

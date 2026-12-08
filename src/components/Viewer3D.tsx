@@ -21,7 +21,7 @@ import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { mergeBoxes, unitBox, unitCylinder, unitPlane } from '../lib/sharedGeometries';
-import { setPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
+import { registerPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
 import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
@@ -306,10 +306,10 @@ function ThreeBridge({ target }: { target: React.MutableRefObject<ThreeHandles |
   useEffect(() => {
     target.current = { camera, scene };
     setLiveView(scene, camera);
-    setPerfTarget({ gl, scene, invalidate });
+    const unregisterPerf = registerPerfTarget({ kind: 'webgl', gl, scene, invalidate });
     return () => {
       setLiveView(null);
-      setPerfTarget(null);
+      unregisterPerf();
     };
   }, [camera, scene, gl, invalidate, target]);
   return null;

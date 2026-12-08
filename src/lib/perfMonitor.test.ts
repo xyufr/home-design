@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { classifyMeshCategory, formatCount, hasDebugQuery, measureVisibleScene, meshTriangles } from './perfMonitor';
+import {
+  classifyMeshCategory,
+  createEmptySnapshot,
+  formatCount,
+  FramePerfTracker,
+  getPerfTarget,
+  hasDebugQuery,
+  measureVisibleScene,
+  meshTriangles,
+  registerPerfTarget,
+  setPerfTarget,
+  type CustomPerfTarget,
+} from './perfMonitor';
 import { NO_EXPORT } from './exportGlb';
 
 describe('perfMonitor helpers', () => {
@@ -89,5 +101,57 @@ describe('perfMonitor helpers', () => {
     expect(measured.trisByType.decor).toBe(12 + 120);
     expect(measured.trisByType.floor).toBe(2);
     expect(measured.trisByType.helpers).toBe(24);
+  });
+
+  it('stacks perf targets and restores the previous target on unregister', () => {
+    setPerfTarget(null);
+    const editor: CustomPerfTarget = { kind: 'custom', sample: createEmptySnapshot };
+    const studio: CustomPerfTarget = { kind: 'custom', sample: createEmptySnapshot };
+
+    const offEditor = registerPerfTarget(editor);
+    expect(getPerfTarget()).toBe(editor);
+
+    const offStudio = registerPerfTarget(studio);
+    expect(getPerfTarget()).toBe(studio);
+
+    offStudio();
+    expect(getPerfTarget()).toBe(editor);
+
+    offEditor();
+    expect(getPerfTarget()).toBeNull();
+  });
+
+  it('records studio frame metrics in FramePerfTracker', () => {
+    const tracker = new FramePerfTracker();
+    const scene = new THREE.Scene();
+    const wall = new THREE.Group();
+    wall.userData = { wallId: 'w1' };
+    wall.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), new THREE.MeshStandardMaterial()));
+    scene.add(wall);
+
+    tracker.setActive(true);
+    tracker.recordFrame(6.5, { calls: 42, triangles: 12000, points: 0, lines: 4 }, true);
+    const snap = tracker.sample({
+      scene,
+      pixelRatio: 1.5,
+      bufferW: 1280,
+      bufferH: 720,
+      geometries: 18,
+      textures: 9,
+      programs: 5,
+      shadowSize: 2048,
+    });
+
+    expect(snap.cpuMs).toBeCloseTo(6.5);
+    expect(snap.drawCalls).toBe(42);
+    expect(snap.triangles).toBe(12000);
+    expect(snap.lines).toBe(4);
+    expect(snap.geometries).toBe(18);
+    expect(snap.textures).toBe(9);
+    expect(snap.programs).toBe(5);
+    expect(snap.shadowUpdates).toBe(1);
+    expect(snap.shadowUpdatedLastFrame).toBe(true);
+    expect(snap.visibleMeshes).toBe(1);
+    expect(snap.trisByType.walls).toBe(12);
   });
 });
