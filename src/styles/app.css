@@ -221,8 +221,8 @@ body.split-dragging .pane { pointer-events: none; }
 }
 
 /* library tabs + door / window palette */
-/* the bottom rule is an inset shadow so the active tab's underline covers it without the tabs sticking out (which let the bar scroll vertically and clip them) */
-.library-tabs { display: flex; gap: 4px; padding: 10px 12px 0; box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+/* never shrunk by a long list below it (flex: none); the bottom rule is an inset shadow so the active tab's underline covers it without the tabs sticking out */
+.library-tabs { flex: none; display: flex; gap: 4px; padding: 10px 12px 0; box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .library-tabs::-webkit-scrollbar { display: none; }
 .library-tabs button {
   flex: 1 0 auto; border: 0; background: none; padding: 8px 2px 9px; font-weight: 600; color: var(--muted); white-space: nowrap;
