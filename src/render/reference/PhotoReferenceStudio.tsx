@@ -5,6 +5,8 @@ import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
+import { sceneRooms } from '../../lib/rooms';
+import { isoView, roomView } from '../views';
 import type { FurnitureItem } from '../../types/scene';
 import type { RenderEngine } from '../RenderEngine';
 import { floatToPng, linearToSrgb } from '../blenderBundle';
@@ -100,7 +102,7 @@ export interface PhotoReferenceProps {
   onAiResult: (blob: Blob, label: string) => void;
   onError: (msg: string) => void;
   /** reads the 3D view into the studio again (刷新场景) */
-  onReloadScene: () => void;
+  onReloadScene: () => void | Promise<void>;
 }
 
 const download = (blob: Blob, name: string) => {
@@ -172,6 +174,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [comfyStatus, setComfyStatus] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const live3dRef = useRef<HTMLCanvasElement>(null);
+  const lastPhotoIdRef = useRef<string | null>(null);
+  const liveNavRef = useRef<{ mode: 'orbit' | 'pan'; startX: number; startY: number; lastX: number; lastY: number; moved: boolean } | null>(null);
+  const paintRafRef = useRef(0);
+  const wheelSettleRef = useRef(0);
   const brushing = useRef<{ x: number; y: number; erase: boolean } | null>(null);
 
   const photo = view?.kind === 'photo' ? ref.photos.find((p) => p.id === view.id) ?? null : null;
@@ -203,15 +210,20 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (view?.kind === 'photo' && !ref.photos.some((p) => p.id === view.id)) setView(ref.photos[0] ? { kind: 'photo', id: ref.photos[0].id } : null);
   }, [ref.photos, view]);
 
-  // load the shown image
+  // load the shown image (preserve photo selection draft when hopping to 3D and back to the same photo)
   useEffect(() => {
     let alive = true;
-    setDraft(null);
-    setPoly([]);
-    setSegments([]);
-    setSuggest([]);
-    setAiResult(null);
-    setAutoNote(null);
+    if (view?.kind === 'photo' && photo) {
+      if (lastPhotoIdRef.current !== photo.id) {
+        lastPhotoIdRef.current = photo.id;
+        setDraft(null);
+        setPoly([]);
+        setSegments([]);
+        setSuggest([]);
+        setAiResult(null);
+        setAutoNote(null);
+      }
+    }
     (async () => {
       if (view?.kind === 'photo' && photo) {
         const px = await photoPixels(photo);
@@ -220,14 +232,14 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         setBitmap(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)));
         const seg = await loadSegmentation(photo.id, segModel);
         if (alive && seg) setSegments(markBarStools(segmentsFromMap(seg.labelMap, seg.segments), seg.width));
-      } else if (view?.kind === 'source' && source) {
+      } else if (view?.kind === 'source' && !engine && source) {
         const blob = await (await fetch(source.url)).blob();
         const px = await blobPixels(blob);
         if (!alive) return;
         setPixels(px);
         setBitmap(await createImageBitmap(blob));
         setTool('pick');
-      } else {
+      } else if (view?.kind !== 'source') {
         setPixels(null);
         setBitmap(null);
       }
@@ -236,7 +248,41 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view?.kind, view?.kind === 'photo' ? view.id : '', source?.url, segModel]);
+  }, [view?.kind, view?.kind === 'photo' ? view.id : '', source?.url, segModel, engine]);
+
+  const scheduleLivePaint = () => {
+    if (paintRafRef.current) return;
+    paintRafRef.current = requestAnimationFrame(() => {
+      paintRafRef.current = 0;
+      if (engine && live3dRef.current) engine.paintPreview(live3dRef.current);
+    });
+  };
+
+  // Live interactive 3D viewport when viewing Current Scene (orbit / zoom / pan)
+  useEffect(() => {
+    if (view?.kind !== 'source' || !engine) return;
+    const canvas = live3dRef.current;
+    if (!canvas) return;
+    engine.paintPreview(canvas);
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      engine.zoomBy(Math.exp(e.deltaY * 0.0012));
+      scheduleLivePaint();
+      window.clearTimeout(wheelSettleRef.current);
+      wheelSettleRef.current = window.setTimeout(() => {
+        engine.settleCamera();
+        scheduleLivePaint();
+      }, 160);
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', onWheel);
+      cancelAnimationFrame(paintRafRef.current);
+      paintRafRef.current = 0;
+      window.clearTimeout(wheelSettleRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.kind, engine]);
 
   useEffect(() => {
     if (view?.kind === 'photo' && tool === 'pick') setTool('rect');
@@ -421,20 +467,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   };
 
   const [picked, setPicked] = useState<string | null>(null);
-  const placeAtSource = (x: number, y: number) => {
-    if (!placing || !source || !pixels) return;
-    const sx = (x / pixels.width) * source.meta.width;
-    const sy = (y / pixels.height) * source.meta.height;
+  const applyPlacementClick = (camInfo: Parameters<typeof placeFromSourceClick>[1], clickPx: { x: number; y: number }, stayIn3d: boolean) => {
+    if (!placing) return;
     const dims = placing.kind === 'add' ? placing.piece.dims : placing.dims;
     const defaultElevation = placing.kind === 'add' ? placing.piece.elevation : placing.defaultElevation;
     const st = useScene.getState();
-    const res = placeFromSourceClick(
-      st.scene,
-      { ...source.meta.camera, width: source.meta.width, height: source.meta.height, cutaway: source.meta.cutaway },
-      { x: sx, y: sy },
-      dims,
-      { wallMount: placing.wallMount, defaultElevation },
-    );
+    const res = placeFromSourceClick(st.scene, camInfo, clickPx, dims, { wallMount: placing.wallMount, defaultElevation });
     if (!res) {
       setPlaceStatus(tr('ref.placingMiss'));
       return;
@@ -453,12 +491,105 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const ret = placing.returnView;
     setPlacing(null);
     setPlaceStatus(msg);
-    if (ret) setView(ret);
-    requestAnimationFrame(() => requestAnimationFrame(() => onReloadScene()));
+    if (!stayIn3d && ret) setView(ret);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(async () => {
+        await onReloadScene();
+        if (engine && live3dRef.current) engine.paintPreview(live3dRef.current);
+      }),
+    );
+  };
+
+  const placeAtSource = (x: number, y: number) => {
+    if (!placing || !source || !pixels) return;
+    const sx = (x / pixels.width) * source.meta.width;
+    const sy = (y / pixels.height) * source.meta.height;
+    applyPlacementClick(
+      { ...source.meta.camera, width: source.meta.width, height: source.meta.height, cutaway: source.meta.cutaway },
+      { x: sx, y: sy },
+      false,
+    );
+  };
+
+  const onLive3dDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!engine || busy || (e.button !== 0 && e.button !== 1 && e.button !== 2)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const mode = e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : 'orbit';
+    liveNavRef.current = { mode, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
+  };
+
+  const onLive3dMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const nav = liveNavRef.current;
+    if (!nav || !engine) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - nav.lastX;
+    const dy = e.clientY - nav.lastY;
+    if (!nav.moved && Math.hypot(e.clientX - nav.startX, e.clientY - nav.startY) >= 5) {
+      nav.moved = true;
+    }
+    if (!nav.moved) return;
+    nav.lastX = e.clientX;
+    nav.lastY = e.clientY;
+    if (nav.mode === 'orbit') {
+      const h = Math.max(200, rect.height);
+      engine.orbitBy((dx / h) * Math.PI * 1.4, (dy / h) * Math.PI * 1.1);
+    } else {
+      engine.panBy(dx, dy, rect.height);
+    }
+    scheduleLivePaint();
+  };
+
+  const onLive3dUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const nav = liveNavRef.current;
+    liveNavRef.current = null;
+    if (!nav || !engine) return;
+    if (nav.moved) {
+      engine.settleCamera();
+      scheduleLivePaint();
+      return;
+    }
+    if (e.button !== 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    if (placing) {
+      const cam = engine.liveCameraInfo;
+      applyPlacementClick(cam, { x: u * cam.width, y: v * cam.height }, true);
+      return;
+    }
+    const hit = engine.pickAt(u * 2 - 1, -(v * 2 - 1));
+    if (!hit) return;
+    if (hit.kind === 'floor') chooseTarget({ kind: 'floor' });
+    else if (hit.kind === 'wall') chooseTarget({ kind: 'walls' });
+    else chooseTarget({ kind: 'furniture', id: hit.id, slots: 'main' });
+    setPicked(hit.name);
+  };
+
+  const applyLiveViewPreset = (kind: 'iso' | 'room') => {
+    if (!engine) return;
+    const st = useScene.getState().scene;
+    if (kind === 'iso') {
+      engine.setView(isoView(st.walls, st.settings.wallHeight));
+    } else {
+      const map = sceneRooms(st);
+      const ri = photoRoom(st, ref.bindings.map((b) => b.target));
+      if (map && ri !== null) {
+        const v = roomView(map, ri, st.settings.wallHeight);
+        if (v) engine.setView(v);
+      }
+    }
+    engine.settleCamera();
+    scheduleLivePaint();
   };
 
   const beginPlaceOnSource = async (req: PendingPlaceInput) => {
     const returnView = view;
+    if (engine) {
+      setView({ kind: 'source' });
+      setPlaceStatus(null);
+      setPlacing({ ...req, returnView });
+      return;
+    }
     if (!source) {
       const ok = await takeSource();
       if (!ok) return;
@@ -947,11 +1078,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           ))}
           <h3 style={{ marginTop: 12 }}>Source Render</h3>
           <button onClick={takeSource} disabled={!engine || !!busy} title={tr('ref.sourceTitle')}>{tr('ref.sourceGenerate')}</button>
-          {source && (
+          {(source || engine) && (
             <div className={`refstudio-thumb${view?.kind === 'source' ? ' active' : ''}`} onClick={() => setView({ kind: 'source' })}>
-              <img src={source.url} alt="" />
+              {source ? <img src={source.url} alt="" /> : <div className="ph refstudio-live-ph">3D</div>}
               <span>{tr('ref.currentScene')}</span>
-              <span className="muted">{new Date(source.meta.takenAt).toLocaleTimeString()} · {tr('ref.pickFurniture')}</span>
+              <span className="muted">
+                {engine
+                  ? tr('ref.live3dOpen')
+                  : `${new Date(source!.meta.takenAt).toLocaleTimeString()} · ${tr('ref.pickFurniture')}`}
+              </span>
             </div>
           )}
         </aside>
@@ -977,6 +1112,34 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           )}
           {view?.kind === 'source' && (
             <div className={`refstudio-tools${placing ? ' refstudio-placing-bar' : ' muted small'}`}>
+              {engine && (
+                <div className="seg studio-seg">
+                  <button
+                    type="button"
+                    title={tr('ref.zoomOut')}
+                    onClick={() => {
+                      engine.zoomBy(1.22);
+                      engine.settleCamera();
+                      scheduleLivePaint();
+                    }}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    title={tr('ref.zoomIn')}
+                    onClick={() => {
+                      engine.zoomBy(0.82);
+                      engine.settleCamera();
+                      scheduleLivePaint();
+                    }}
+                  >
+                    +
+                  </button>
+                  <button type="button" onClick={() => applyLiveViewPreset('iso')}>{tr('ref.viewIso')}</button>
+                  <button type="button" onClick={() => applyLiveViewPreset('room')}>{tr('ref.viewRoom')}</button>
+                </div>
+              )}
               {placing ? (
                 <>
                   <span>{tr('ref.placingHint', { name: placing.displayName })}</span>
@@ -995,14 +1158,37 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 </>
               ) : (
                 <>
-                  {tr('ref.sourceHint')}
-                  {picked ? tr('ref.sourcePicked', { name: picked }) : ''}
+                  <span>
+                    {engine ? tr('ref.live3dHint') : tr('ref.sourceHint')}
+                    {picked ? tr('ref.sourcePicked', { name: picked }) : ''}
+                  </span>
+                  {ref.photos.length > 0 && (
+                    <button
+                      type="button"
+                      className="small-btn"
+                      onClick={() => setView({ kind: 'photo', id: lastPhotoIdRef.current ?? ref.photos[0].id })}
+                    >
+                      {tr('ref.backToPhoto')}
+                    </button>
+                  )}
                 </>
               )}
             </div>
           )}
           <div className="refstudio-stage">
-            {pixels ? (
+            {view?.kind === 'source' && engine ? (
+              <canvas
+                ref={live3dRef}
+                className={`live3d-canvas${placing ? ' tool-rect' : ''}`}
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={onLive3dDown}
+                onPointerMove={onLive3dMove}
+                onPointerUp={onLive3dUp}
+                onPointerCancel={() => {
+                  liveNavRef.current = null;
+                }}
+              />
+            ) : pixels ? (
               <canvas
                 ref={canvasRef}
                 className={`tool-${view?.kind === 'source' ? (placing ? 'rect' : 'pick') : tool}`}
@@ -1439,7 +1625,11 @@ function TargetPicker({
     setQuickOpen(false);
     setQuery('');
     setAddedNote(tr('ref.quickAddDone', { name: displayName }));
-    requestAnimationFrame(() => requestAnimationFrame(() => onReloadScene()));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(async () => {
+        await onReloadScene();
+      }),
+    );
   };
 
   const addBuiltin = (a: ApplianceDef) => {

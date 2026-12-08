@@ -807,6 +807,108 @@ export class RenderEngine {
     return { ids: [...this.walls.cut], mode: this.settings.cutaway };
   }
 
+  /** live camera + canvas dimensions + cutaway for exact 3D click placement */
+  get liveCameraInfo(): { matrix: number[]; fov: number; width: number; height: number; cutaway: { ids: string[]; mode: Cutaway } } {
+    this.camera.updateMatrixWorld(true);
+    return {
+      matrix: this.camera.matrixWorld.toArray(),
+      fov: this.camera.fov,
+      width: this.canvas.width,
+      height: this.canvas.height,
+      cutaway: this.cutawayState,
+    };
+  }
+
+  /** orbit the studio camera around its current target (radians) */
+  orbitBy(deltaAzimuth: number, deltaPolar: number) {
+    const target = this.controls.target;
+    const offset = this.camera.position.clone().sub(target);
+    const sph = new THREE.Spherical().setFromVector3(offset);
+    sph.theta -= deltaAzimuth;
+    sph.phi = Math.max(0.06, Math.min(Math.PI / 2 - 0.02, sph.phi - deltaPolar));
+    offset.setFromSpherical(sph);
+    this.camera.position.copy(target).add(offset);
+    this.camera.lookAt(target);
+    this.camera.updateMatrixWorld(true);
+    this.cameraMoved();
+  }
+
+  /** pan the studio camera & target in screen space */
+  panBy(dxPixels: number, dyPixels: number, viewportHeight: number) {
+    const target = this.controls.target;
+    const dist = this.camera.position.distanceTo(target);
+    const scale = (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(1, viewportHeight);
+    this.camera.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const move = right.multiplyScalar(-dxPixels * scale).addScaledVector(up, dyPixels * scale);
+    this.camera.position.add(move);
+    target.add(move);
+    this.camera.updateMatrixWorld(true);
+    this.cameraMoved();
+  }
+
+  /** zoom the studio camera toward/away from its target (factor < 1 zooms in) */
+  zoomBy(factor: number) {
+    const target = this.controls.target;
+    const offset = this.camera.position.clone().sub(target);
+    const nextDist = Math.max(0.45, Math.min(60, offset.length() * factor));
+    offset.setLength(nextDist);
+    this.camera.position.copy(target).add(offset);
+    this.camera.updateMatrixWorld(true);
+    this.cameraMoved();
+  }
+
+  /** trigger cutaway recomputation after interactive camera adjustments */
+  settleCamera() {
+    this.onCameraSettled?.();
+  }
+
+  /** render one raster frame and blit it synchronously into an external 2D preview canvas */
+  paintPreview(dst: HTMLCanvasElement) {
+    if (!this.renderer || this.exporting) return;
+    this.renderRaster();
+    this.dirty = false;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    if (w <= 0 || h <= 0) return;
+    if (dst.width !== w || dst.height !== h) {
+      dst.width = w;
+      dst.height = h;
+    }
+    const ctx = dst.getContext('2d');
+    if (ctx) ctx.drawImage(this.canvas, 0, 0, w, h);
+  }
+
+  /** raycast the live 3D studio scene at normalized device coordinates (-1..1) */
+  pickAt(ndcX: number, ndcY: number): { kind: 'furniture' | 'wall' | 'floor'; id: string; name: string } | null {
+    if (!this.room) return null;
+    this.camera.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hits = ray.intersectObjects(this.content.children, true);
+    for (const h of hits) {
+      if (h.point.y < -50) continue; // hidden cutaway wall parked at AWAY
+      let wall: string | null = null;
+      for (let p: THREE.Object3D | null = h.object; p; p = p.parent) {
+        if (!p.visible || p.position.y < -50) {
+          wall = null;
+          break;
+        }
+        const fid = p.userData.furnitureId as string | undefined;
+        if (fid) {
+          const clean = fid.replace(/#mattress$/, '');
+          const meta = this.furniture.get(clean) ?? this.furniture.get(fid);
+          return { kind: 'furniture', id: clean, name: meta?.name ?? clean };
+        }
+        if (p.name === 'room-floor') return { kind: 'floor', id: 'floor', name: t('engine.part.floor') };
+        if (p.userData.wallId && !wall) wall = p.userData.wallId as string;
+      }
+      if (wall) return { kind: 'wall', id: wall, name: t('engine.part.walls') };
+    }
+    return null;
+  }
+
   private cameraMoved() {
     this.dirty = true;
     const ceiling = this.updateCeiling();
