@@ -108,6 +108,8 @@ export interface Binding {
   id: string;
   photoId: string;
   label: RegionLabel;
+  /** optional user-edited display name (defaults to LABEL_TEXT[label]) */
+  name?: string;
   /** region bounding box in photo pixels (for display) */
   box: [number, number, number, number];
   /** IndexedDB key of the region mask (PNG, white = inside) */

@@ -941,7 +941,10 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                               <i className="sw" style={{ background: b.features.observedHex }} title={tr('ref.observedColour', { hex: b.features.observedHex })} />
                               <i className="sw" style={{ background: b.features.albedoHex }} title={tr('ref.albedoColour', { hex: b.features.albedoHex })} />
                             </span>
-                            <b className="refstudio-kind">{LABEL_TEXT[b.label]}</b>
+                            <BindingName
+                              binding={b}
+                              onRename={(name) => updateBinding(b.id, { name })}
+                            />
                             <span className="refstudio-arrow" aria-hidden="true">→</span>
                             <span className="refstudio-target" title={targetName(b.target, scene.furniture)}>{targetName(b.target, scene.furniture)}</span>
                           </div>
@@ -1167,6 +1170,66 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         </aside>
       </div>
     </div>
+  );
+}
+
+function BindingName({ binding, onRename }: { binding: Binding; onRename: (name: string | undefined) => void }) {
+  const fallback = LABEL_TEXT[binding.label];
+  const display = binding.name?.trim() || fallback;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(display);
+  const cancelledRef = useRef(false);
+
+  const start = () => {
+    cancelledRef.current = false;
+    setText(display);
+    setEditing(true);
+  };
+
+  const commit = () => {
+    if (cancelledRef.current) return;
+    const trimmed = text.trim();
+    const next = !trimmed || trimmed === fallback ? undefined : trimmed;
+    setEditing(false);
+    if (next !== binding.name) onRename(next);
+  };
+
+  if (editing) {
+    return (
+      <input
+        className="refstudio-kind-input"
+        value={text}
+        autoFocus
+        placeholder={fallback}
+        aria-label={tr('ref.renameBinding')}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelledRef.current = true;
+            setEditing(false);
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="refstudio-kind-btn"
+      title={`${display} — ${tr('ref.renameBinding')}`}
+      onClick={start}
+    >
+      <span className="refstudio-kind-text">{display}</span>
+      <span className="refstudio-edit-ico" aria-hidden="true">✎</span>
+    </button>
   );
 }
 

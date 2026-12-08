@@ -568,7 +568,56 @@ html[data-theme="dark"] {
 .studio .refstudio-binding .small-btn.danger:hover:not(:disabled) { background: rgba(214, 75, 42, .12); border-color: rgba(214, 75, 42, .35); }
 .refstudio-binding-head { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; padding-bottom: 6px; border-bottom: 1px dashed var(--s-line); }
 .refstudio-binding-head .sw-pair { display: inline-flex; gap: 3px; flex: none; }
-.refstudio-binding-head .refstudio-kind { font-weight: 600; color: var(--s-text); flex: none; }
+.refstudio-binding-head .refstudio-kind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 118px;
+  padding: 1px 4px;
+  margin: -1px -2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--s-text);
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: text;
+}
+.studio .refstudio-binding-head .refstudio-kind-btn:hover {
+  background: var(--s-control);
+  border-color: var(--s-line);
+}
+.refstudio-binding-head .refstudio-kind-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.refstudio-binding-head .refstudio-edit-ico {
+  flex: none;
+  font-size: 10px;
+  color: var(--s-muted);
+  opacity: 0;
+  transition: opacity .12s;
+}
+.refstudio-binding-head .refstudio-kind-btn:hover .refstudio-edit-ico,
+.refstudio-binding-head .refstudio-kind-btn:focus-visible .refstudio-edit-ico {
+  opacity: .85;
+}
+.refstudio-binding-head .refstudio-kind-input {
+  width: 96px;
+  min-width: 56px;
+  padding: 1px 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--s-text);
+  background: var(--s-control);
+  border: 1px solid var(--s-accent);
+  border-radius: 4px;
+  flex: none;
+}
 .refstudio-binding-head .refstudio-arrow { color: var(--s-muted); font-size: 11px; flex: none; }
 .refstudio-binding-head .refstudio-target { color: var(--s-accent); font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .refstudio-binding-meta { display: flex; flex-direction: column; gap: 4px; }
