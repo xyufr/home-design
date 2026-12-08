@@ -39,7 +39,7 @@ export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }
         <button role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>{t('lib.tab.style')}</button>
         <CollapseButton side="left" onClick={onCollapse} />
       </div>
-      {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'other' ? <ApplianceLibrary key="other" title={t('lib.otherTitle')} groups={OTHER_GROUPS} /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
+      {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'other' ? <ApplianceLibrary key="other" title={t('lib.otherTitle')} groups={OTHER_GROUPS} tabbed /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
     </aside>
   );
 });

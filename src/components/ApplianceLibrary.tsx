@@ -15,11 +15,25 @@ function placementPoint() {
  * Generic models at typical sizes, dragged in like furniture: the 家电 tab
  * (appliances) and the 其他 tab (fittings such as a bar counter).
  */
-export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS }: { title?: string; groups?: { id: ApplianceGroup; label: string }[] }) {
+/** sub-tab last open in a tabbed library, kept while the panel switches tabs */
+let lastSubTab: ApplianceGroup | null = null;
+
+/**
+ * The 家电 / 其他 item lists. With `tabbed`, each group is a sub-tab (one group
+ * shown at a time); a search looks through every group and lists matches by group.
+ */
+export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS, tabbed = false }: { title?: string; groups?: { id: ApplianceGroup; label: string }[]; tabbed?: boolean }) {
   const t = useT();
   const lang = useLang();
   const title = titleProp ?? t('appl.title');
   const [text, setText] = useState('');
+  const [sub, setSub] = useState<ApplianceGroup>(() => (lastSubTab && groups.some((g) => g.id === lastSubTab) ? lastSubTab : groups[0].id));
+  const pickSub = (id: ApplianceGroup) => {
+    lastSubTab = id;
+    setSub(id);
+  };
+  const searching = text.trim() !== '';
+  const shown = tabbed && !searching ? groups.filter((g) => g.id === sub) : groups;
   const all = useMemo(() => APPLIANCES.filter((a) => groups.some((g) => g.id === a.group)), [groups]);
   const list = useMemo(() => {
     const q = text.trim().toLowerCase();
@@ -34,15 +48,24 @@ export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS }
       </div>
       <div className="library-filters">
         <input className="search" type="search" placeholder={t('appl.search', { title: lang === 'en' ? title.toLowerCase() : title })} value={text} onChange={(e) => setText(e.target.value)} />
+        {tabbed && (
+          <div className="seg appliance-subtabs" role="tablist" aria-label={title}>
+            {groups.map((g) => (
+              <button key={g.id} role="tab" aria-selected={!searching && sub === g.id} className={!searching && sub === g.id ? 'active' : ''} onClick={() => { pickSub(g.id); setText(''); }}>
+                {g.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <p className="muted small appliance-note">{t('appl.note')}</p>
       <div className="library-list">
-        {groups.map((g) => {
+        {shown.map((g) => {
           const items = list.filter((a) => a.group === g.id);
           if (!items.length) return null;
           return (
             <section key={g.id} className="appliance-group">
-              <h3>{g.label}</h3>
+              {(!tabbed || searching) && <h3>{g.label}</h3>}
               <div className="product-grid">
                 {items.map((a) => <ApplianceCard key={a.id} a={a} />)}
               </div>

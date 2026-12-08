@@ -166,7 +166,7 @@ export const zh: Record<keyof typeof en, string> = {
   'appGroup.climate': '空调暖通',
   'appGroup.other': '固定装置',
   'appGroup.furniture': '家具',
-  'appGroup.plants': '植物',
+  'appGroup.plants': '绿植',
   'appGroup.wallDecor': '墙上装饰',
   'io.notObject': '不是有效的 JSON 对象',
   'io.missingFields': '缺少 walls / furniture 字段',

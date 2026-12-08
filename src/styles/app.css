@@ -1135,3 +1135,7 @@ html[data-theme="gold"] {
 }
 html[data-theme="gold"] ::selection { background: rgba(148, 113, 26, .22); }
 html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { box-shadow: 0 1px 2px rgba(148, 113, 26, .35), inset 0 1px 0 rgba(255, 255, 255, .15); }
+
+/* 其他: one segmented control of sub-tabs (固定装置 · 家具 · 绿植 · 墙上装饰) */
+.seg.appliance-subtabs { display: flex; }
+.seg.appliance-subtabs button { flex: 1; min-width: 0; padding: 5px 4px; font-size: 12px; }
