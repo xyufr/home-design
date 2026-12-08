@@ -141,7 +141,6 @@ export default function App() {
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
               <span className="pane-label">{t('app.pane2d')}</span>
               <Editor2D />
-              {perfOpen && layout === '2d' && <PerfMonitor />}
             </div>
           )}
           {layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
@@ -149,9 +148,9 @@ export default function App() {
             <div className="pane pane-3d">
               <span className="pane-label">3D</span>
               <Viewer3D />
-              {perfOpen && <PerfMonitor />}
             </div>
           )}
+          {perfOpen && <PerfMonitor />}
         </section>
         <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
         {rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}
