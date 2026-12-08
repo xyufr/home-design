@@ -194,7 +194,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [source, setSource] = useState<{ url: string; meta: SourceRenderMeta; id: Pixels | null } | null>(null);
   const [placing, setPlacing] = useState<PendingPlace | null>(null);
   const [placeStatus, setPlaceStatus] = useState<string | null>(null);
-  const [nudgeStep, setNudgeStep] = useState<number>(0.05);
+  /** arrow-key nudge in the 3D view */
+  const nudgeStep = 0.05;
   const [exportSize, setExportSize] = useState(EXPORT_SIZES[0].id);
   const [comfy, setComfy] = useState<ComfyOptions>(() => defaultComfyOptions([]));
   const [server, setServer] = useState('http://127.0.0.1:8188');
@@ -670,13 +671,6 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (!selectedEditableItem) return;
     const nextRot = normaliseAngle(selectedEditableItem.rotation + (deltaDeg * Math.PI) / 180);
     syncItemTransform(selectedEditableItem, { rotation: nextRot }, true);
-  };
-
-  const elevateSelected = (nextElev: number, recordHistory = false) => {
-    if (!selectedEditableItem) return;
-    const maxElev = Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height);
-    const clamped = Math.max(0, Math.min(maxElev, nextElev));
-    syncItemTransform(selectedEditableItem, { elevation: clamped }, recordHistory);
   };
 
   const duplicateSelected = () => {
@@ -1750,93 +1744,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 ) : (
                   <div className="muted small">{tr('ref.adjust.noneAdded')}</div>
                 )}
-                {selectedEditableItem ? (() => {
-                  const hanging = isWallHanging(selectedEditableItem);
-                  const maxElev = Math.max(0, scene.settings.wallHeight - selectedEditableItem.dims.height);
-                  const deg = Math.round(((((selectedEditableItem.rotation * 180) / Math.PI) % 360) + 360) % 360);
-                  return (
-                    <>
-                      <div className="refstudio-adjust-step">
-                        <span className="muted small">{tr('ref.adjust.step')}</span>
-                        <div className="seg studio-seg">
-                          {([0.02, 0.05, 0.15] as const).map((step) => (
-                            <button
-                              key={step}
-                              type="button"
-                              className={nudgeStep === step ? 'active' : ''}
-                              onClick={() => setNudgeStep(step)}
-                            >
-                              {Math.round(step * 100)} cm
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="refstudio-dpad">
-                        <button type="button" className="refstudio-dpad-up" onClick={() => nudgeSelected('up')}>
-                          ↑ {hanging ? tr('ref.adjust.up') : tr('ref.adjust.forward')}
-                        </button>
-                        <button type="button" className="refstudio-dpad-left" onClick={() => nudgeSelected('left')}>
-                          ← {tr('ref.adjust.left')}
-                        </button>
-                        <button type="button" className="refstudio-dpad-right" onClick={() => nudgeSelected('right')}>
-                          {tr('ref.adjust.right')} →
-                        </button>
-                        <button type="button" className="refstudio-dpad-down" onClick={() => nudgeSelected('down')}>
-                          ↓ {hanging ? tr('ref.adjust.down') : tr('ref.adjust.back')}
-                        </button>
-                      </div>
-                      {maxElev > 0.01 && (
-                        <label className="studio-field">
-                          <span>
-                            {tr('ref.adjust.elevation')} <b className="mono">{Math.round(selectedEditableItem.elevation * 100)} cm</b>
-                          </span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={maxElev}
-                            step={0.01}
-                            value={Math.min(maxElev, selectedEditableItem.elevation)}
-                            onPointerDown={() => useScene.getState().checkpoint()}
-                            onChange={(e) => elevateSelected(+e.target.value, false)}
-                          />
-                        </label>
-                      )}
-                      <div className="refstudio-adjust-rot">
-                        <span className="muted small">
-                          {tr('ref.adjust.rotation')} <b className="mono">{deg}°</b>
-                        </span>
-                        <div className="studio-row">
-                          <button type="button" className="small-btn" onClick={() => rotateSelected(-90)}>−90°</button>
-                          <button type="button" className="small-btn" onClick={() => rotateSelected(-15)}>−15°</button>
-                          <button type="button" className="small-btn" onClick={() => rotateSelected(15)}>+15°</button>
-                          <button type="button" className="small-btn" onClick={() => rotateSelected(90)}>+90°</button>
-                        </div>
-                      </div>
-                      <div className="studio-row">
-                        <button
-                          type="button"
-                          className="small-btn"
-                          onClick={() =>
-                            beginPlaceOnSource({
-                              kind: 'move',
-                              id: selectedEditableItem.id,
-                              dims: selectedEditableItem.dims,
-                              wallMount: isWallMountedFurniture(selectedEditableItem),
-                              defaultElevation: selectedEditableItem.elevation,
-                              displayName: itemName(selectedEditableItem),
-                            })
-                          }
-                        >
-                          {tr('ref.adjust.reclick')}
-                        </button>
-                        <button type="button" className="small-btn danger" onClick={deleteSelected}>
-                          {tr('ref.adjust.delete')}
-                        </button>
-                      </div>
-                      <div className="muted small">{tr('ref.adjust.keysHint')}</div>
-                    </>
-                  );
-                })() : selectedSceneItem ? (
+                {selectedEditableItem ? null : selectedSceneItem ? (
                   <div className="refstudio-ai-status">{tr('ref.adjust.lockedItem', { name: itemName(selectedSceneItem) })}</div>
                 ) : studioAddedFurniture.length > 0 ? (
                   <div className="muted small">{tr('ref.adjust.pickItem')}</div>
@@ -1867,6 +1775,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                     onAdjustIn3d={engine ? openAdjustIn3d : undefined}
                     editableIds={studioAddedIds}
                     placeStatus={placing ? null : placeStatus}
+                    label={label}
                   />
                   {picked && <div className="muted small">{tr('ref.pickedOnSource', { name: picked })}</div>}
                   <button className="primary" disabled={!draft || !target || !!busy || !library.length} onClick={bindDraft}>{tr('ref.bindDraft')}</button>
@@ -2276,6 +2185,16 @@ function IkeaThumb({ item }: { item: CatalogItem }) {
   );
 }
 
+/** the search word for a region type's pieces (understood by the catalogue's Chinese search) */
+const LABEL_SEARCH: Partial<Record<RegionLabel, string>> = {
+  sofa: '沙发',
+  chair: '椅',
+  table: '桌',
+  cabinet: '柜',
+  bed: '床',
+  rug: '地毯',
+};
+
 const QUICK_GROUP_ORDER: ApplianceGroup[] = ['wallDecor', 'furniture', 'other', 'living', 'kitchen', 'laundry', 'climate'];
 const ORDERED_BUILTIN = [...APPLIANCES].sort((a, b) => QUICK_GROUP_ORDER.indexOf(a.group) - QUICK_GROUP_ORDER.indexOf(b.group));
 
@@ -2310,6 +2229,7 @@ function TargetPicker({
   onAdjustIn3d,
   editableIds,
   placeStatus,
+  label,
 }: {
   target: BindingTarget | null;
   onChange: (t: BindingTarget | null) => void;
@@ -2321,6 +2241,8 @@ function TargetPicker({
   onAdjustIn3d?: (id?: string) => void;
   editableIds: Set<string>;
   placeStatus?: string | null;
+  /** the region type chosen above: with nothing typed, the list shows pieces of that kind */
+  label?: RegionLabel;
 }) {
   const furniture = useScene((s) => s.scene.furniture);
   const catalogItemsList = useCatalog((s) => s.items);
@@ -2333,24 +2255,28 @@ function TargetPicker({
     if (quickOpen && catalogStatus === 'idle') void useCatalog.getState().load();
   }, [quickOpen, catalogStatus]);
 
+  // nothing typed: search for the kind of region chosen above (椅子 → chairs)
+  const auto = !query.trim() && label ? LABEL_SEARCH[label] ?? null : null;
+  const effective = query.trim() || auto || '';
+
   const builtinHits = useMemo(() => {
-    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = effective.toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return ORDERED_BUILTIN;
     return ORDERED_BUILTIN.filter((a) => {
       const hay = `${a.name} ${a.nameEn} ${a.type} ${tr(`appGroup.${a.group}`)}`.toLowerCase();
       return terms.every((term) => hay.includes(term));
     });
-  }, [query]);
+  }, [effective]);
 
   const ikeaHits = useMemo(() => {
-    const q = query.trim();
+    const q = effective;
     if (!q || !catalogItemsList.length) return [];
     return searchCatalog(
       catalogItemsList,
       { text: q, category: '', maxWidth: null, maxDepth: null, maxHeight: null, minWidth: null, onlyKnownSize: false },
       12,
     ).results;
-  }, [query, catalogItemsList]);
+  }, [effective, catalogItemsList]);
 
   const placeInRoom = (piece: Omit<FurnitureItem, 'id' | 'position' | 'rotation'>, wallMount: boolean): Omit<FurnitureItem, 'id'> => {
     const st = useScene.getState().scene;
@@ -2497,6 +2423,7 @@ function TargetPicker({
             }}
           />
           <div className="refstudio-quickadd-list">
+            {auto && label && <div className="muted small refstudio-quickadd-for">{tr('ref.quickAddFor', { label: LABEL_TEXT[label] })}</div>}
             {builtinHits.length > 0 && (
               <>
                 <div className="refstudio-quickadd-group">{tr('ref.quickAddBuiltin')}</div>

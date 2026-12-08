@@ -733,38 +733,6 @@ html[data-theme="dark"] {
   border: 1px solid var(--s-line-strong);
   background: var(--s-panel2);
 }
-.refstudio-adjust-step {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.refstudio-dpad {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-}
-.refstudio-dpad .refstudio-dpad-up,
-.refstudio-dpad .refstudio-dpad-down {
-  grid-column: 1 / -1;
-}
-.refstudio-dpad button {
-  padding: 5px 8px;
-  font-size: 11.5px;
-  font-weight: 500;
-}
-.refstudio-adjust-rot {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.refstudio-adjust-rot .studio-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-.studio .refstudio-adjust-card .small-btn.danger { color: var(--red); }
-.studio .refstudio-adjust-card .small-btn.danger:hover:not(:disabled) { background: rgba(214, 75, 42, .12); border-color: rgba(214, 75, 42, .35); }
 .studio .refstudio-target-head .small-btn.on, .studio .refstudio-target-head .small-btn.on:hover { background: var(--s-accent); border-color: var(--s-accent); color: #fff; }
 .refstudio-quickadd {
   display: flex;
@@ -825,6 +793,7 @@ html[data-theme="dark"] {
 .refstudio-quickadd-info b { font-size: 11.5px; font-weight: 600; color: var(--s-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .refstudio-quickadd-info small { font-size: 10.5px; color: var(--s-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .refstudio-quickadd-row .small-btn { flex: none; }
+.refstudio-quickadd-for { padding: 2px 4px 4px; }
 .refstudio-quickadd-empty { padding: 8px 4px; text-align: center; }
 .refstudio-missing { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; }
 .refstudio-missing .row1 { display: flex; gap: 5px; align-items: center; }
