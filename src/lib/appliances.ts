@@ -133,7 +133,8 @@ export function applianceName(a: ApplianceDef): string {
  * name (as scenes always have), so while that name is unchanged it is shown
  * in the current language; any other name is the user's or IKEA's and is shown as is.
  */
-export function itemName(f: Pick<FurnitureItem, 'name' | 'catalogId' | 'source'>): string {
+export function itemName(f: Pick<FurnitureItem, 'name' | 'catalogId' | 'source' | 'label'>): string {
+  if (f.label?.trim()) return f.label.trim();
   if (f.source !== 'appliance') return f.name;
   const def = applianceDef(f.catalogId);
   return def && (f.name === def.name || f.name === def.nameEn) ? applianceName(def) : f.name;

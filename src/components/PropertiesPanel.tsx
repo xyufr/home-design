@@ -80,6 +80,41 @@ function PropertiesPanelBody({ tab, setTab, onCollapse }: { tab: 'props' | 'plac
   );
 }
 
+/** the name shown for a piece in the lists and views; empty = the product name. One undo step per edit. */
+function DisplayNameField({ f }: { f: FurnitureItem }) {
+  const t = useT();
+  const product = itemName({ ...f, label: undefined });
+  const [draft, setDraft] = useState(f.label ?? '');
+  // another piece selected, or the name changed by undo / elsewhere
+  useEffect(() => setDraft(f.label ?? ''), [f.id, f.label]);
+  const commit = () => {
+    const next = draft.trim();
+    if (next === (f.label ?? '').trim()) return;
+    useScene.getState().updateFurniture(f.id, { label: next && next !== product ? next : undefined });
+  };
+  return (
+    <label className="field">
+      <span>{t('props.displayName')}</span>
+      <input
+        type="text"
+        value={draft}
+        placeholder={product}
+        maxLength={60}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') {
+            setDraft(f.label ?? '');
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+          }
+          e.stopPropagation();
+        }}
+      />
+    </label>
+  );
+}
+
 /** folds every room of the 已添加 list open or shut */
 function FoldAllButton() {
   const t = useT();
@@ -177,6 +212,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
         <span className="tag">{isIkea ? 'IKEA' : f.source === 'appliance' ? (isOtherGroup(applianceDef(f.catalogId)) ? t('props.tag.other') : t('props.tag.appliance')) : t('props.tag.custom')}</span>
       </div>
       <div className="section">
+        <DisplayNameField f={f} />
         <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>
         {f.source === 'appliance' && <div className="muted small">{t('props.applianceNote')}</div>}
         {isIkea && (

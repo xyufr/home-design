@@ -180,6 +180,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                   <span className="placed-text">
                     <b>{itemName(f)}</b>
                     <small>
+                      {f.label?.trim() ? `${itemName({ ...f, label: undefined })} · ` : ''}
                       {f.source === 'ikea' ? `${formatArticle(f.catalogId)} · ` : ''}
                       {Math.round(d.width * 100)}×{Math.round(d.depth * 100)}×{Math.round(d.height * 100)} cm
                       {collisions[f.id] ? <em className="placed-warn">{t('placed.collision')}</em> : null}

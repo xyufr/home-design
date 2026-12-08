@@ -72,6 +72,8 @@ export interface FurnitureItem {
   /** IKEA article number (8 digits) or custom id */
   catalogId: string;
   name: string;
+  /** the user's own name for this piece (shown instead of the product name); unset = the product name */
+  label?: string;
   type: string;
   variant?: string;
   dims: Dimensions;
