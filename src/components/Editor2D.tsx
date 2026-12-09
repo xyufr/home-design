@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import { fitInsideWalls, snapFurniture, useScene } from '../store/sceneStore';
+import { boxCorners, itemsInBox } from '../lib/boxSelect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { FurnitureItem, Opening, TourPoint, Vec2, Wall } from '../types/scene';
@@ -218,6 +219,41 @@ export const Editor2D = memo(function Editor2D() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Shift+drag on empty space: a selection box; everything it touches is picked
+  const [marquee, setMarquee] = useState<{ a: Vec2; b: Vec2 } | null>(null);
+  const boxedAt = useRef(0);
+  const onStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    const stage = stageRef.current;
+    if (!stage || tool !== 'select' || !e.evt.shiftKey || e.evt.button !== 0) return;
+    // only from empty space or a room label: never from something that can be dragged
+    for (let n: Konva.Node | null = e.target; n && n !== stage; n = n.getParent()) if (n.draggable()) return;
+    e.evt.preventDefault();
+    stage.draggable(false);
+    const toWorld = (ev: MouseEvent): Vec2 => {
+      const r = stage.container().getBoundingClientRect();
+      return stage.getAbsoluteTransform().copy().invert().point({ x: ev.clientX - r.left, y: ev.clientY - r.top });
+    };
+    const a = toWorld(e.evt);
+    let b = a;
+    setMarquee({ a, b });
+    const move = (ev: MouseEvent) => {
+      b = toWorld(ev);
+      setMarquee({ a, b });
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      stage.draggable(true);
+      setMarquee(null);
+      boxedAt.current = performance.now();
+      if (Math.abs(b.x - a.x) < 4 / view.scale && Math.abs(b.y - a.y) < 4 / view.scale) return;
+      const st = useScene.getState();
+      st.pick(itemsInBox(st.scene, a, b));
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
   const worldPointer = (): Vec2 | null => {
     const p = stageRef.current?.getRelativePointerPosition();
     return p ? { x: p.x, y: p.y } : null;
@@ -282,7 +318,8 @@ export const Editor2D = memo(function Editor2D() {
       setCalib([...calib, p]);
       return;
     }
-    // select tool: clicking empty space clears the selection
+    // select tool: clicking empty space clears the selection (not right after a box-select)
+    if (boxedAt.current && performance.now() - boxedAt.current < 300) return;
     if (e.target === e.target.getStage()) st.select(null);
   };
 
@@ -418,6 +455,7 @@ export const Editor2D = memo(function Editor2D() {
           if (e.target === stageRef.current) setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }));
         }}
         onWheel={onWheel}
+        onMouseDown={onStageMouseDown}
         onClick={onStageClick}
         onDblClick={onDblClick}
         onMouseMove={onMouseMove}
@@ -544,7 +582,20 @@ export const Editor2D = memo(function Editor2D() {
           {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} perfectDrawEnabled={false} />}
         </Layer>
         <Layer listening={false}>
+          <PickedMarker px={px} />
           <FlashMarker px={px} />
+          {marquee && (
+            <Rect
+              x={Math.min(marquee.a.x, marquee.b.x)}
+              y={Math.min(marquee.a.y, marquee.b.y)}
+              width={Math.abs(marquee.b.x - marquee.a.x)}
+              height={Math.abs(marquee.b.y - marquee.a.y)}
+              fill="rgba(0, 88, 163, 0.08)"
+              stroke="#0058a3"
+              strokeWidth={1.5 * px}
+              dash={[6 * px, 4 * px]}
+            />
+          )}
         </Layer>
         {tourVisible && (
           <Layer listening={tool === 'select'}>
@@ -725,6 +776,41 @@ const GuideMarker = memo(function GuideMarker({ px }: { px: number }) {
         <Circle x={r * 0.35} y={r * 0.35} radius={r * 0.14} fill="#3b2a1a" />
       </Group>
       <Text text={t('tour.guideName')} x={-30 * px} y={r * 2 + 2 * px} width={60 * px} align="center" fontSize={11 * px} fontStyle="bold" fill="#c76a00" />
+    </Group>
+  );
+});
+
+/** the items of a box-selection: a blue outline around each, and how many */
+const PickedMarker = memo(function PickedMarker({ px }: { px: number }) {
+  const t = useT();
+  const picked = useScene((s) => s.picked);
+  const furniture = useScene((s) => s.scene.furniture);
+  const openings = useScene((s) => s.scene.openings);
+  const walls = useScene((s) => s.scene.walls);
+  if (!picked.length) return null;
+  const pad = 4 * px;
+  const boxes: { c: Vec2; w: number; h: number; rot: number }[] = [];
+  for (const p of picked) {
+    if (p.kind === 'furniture') {
+      const f = furniture.find((x) => x.id === p.id);
+      if (f) boxes.push({ c: f.position, w: f.dims.width, h: f.dims.depth, rot: f.rotation });
+    } else {
+      const o = openings.find((x) => x.id === p.id);
+      const w = o && walls.find((x) => x.id === o.wallId);
+      if (o && w) boxes.push({ c: add(w.a, mul(wallDir(w), o.offset)), w: o.width, h: w.thickness, rot: wallAngle(w) });
+    }
+  }
+  if (!boxes.length) return null;
+  const all = boxes.flatMap((b) => boxCorners(b.c, b.w, b.h, b.rot));
+  const top = { x: Math.min(...all.map((p) => p.x)), y: Math.min(...all.map((p) => p.y)) };
+  return (
+    <Group listening={false}>
+      {boxes.map((b, i) => (
+        <Group key={i} x={b.c.x} y={b.c.y} rotation={deg(b.rot)}>
+          <Rect x={-b.w / 2 - pad} y={-b.h / 2 - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} fill="rgba(0, 88, 163, 0.12)" stroke="#0058a3" strokeWidth={2 * px} cornerRadius={3 * px} perfectDrawEnabled={false} />
+        </Group>
+      ))}
+      <Text x={top.x} y={top.y - 18 * px} text={t('e2d.picked', { n: boxes.length })} fontSize={12 * px} fontStyle="bold" fill="#0058a3" />
     </Group>
   );
 });

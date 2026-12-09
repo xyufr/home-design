@@ -209,6 +209,7 @@ export const Viewer3D = memo(function Viewer3D() {
         <SceneContent ghost={ghost} />
         {furnitureGhost && <FurnitureGhost item={furnitureGhost} />}
         <FlashBox />
+        <PickedBoxes />
         <Cameras mode={viewMode} onLockChange={setLocked} />
       </Canvas>
       {viewMode === 'walk' && (
@@ -223,6 +224,45 @@ export const Viewer3D = memo(function Viewer3D() {
     </div>
   );
 });
+
+/** the items of a box-selection in the 2D plan: a blue outline around each */
+function PickedBoxes() {
+  const picked = useScene((s) => s.picked);
+  const furniture = useScene((s) => s.scene.furniture);
+  const openings = useScene((s) => s.scene.openings);
+  const walls = useScene((s) => s.scene.walls);
+  if (!picked.length) return null;
+  const pad = 0.04;
+  const boxes: { key: string; pos: [number, number, number]; size: [number, number, number]; rot: number }[] = [];
+  for (const p of picked) {
+    if (p.kind === 'furniture') {
+      const f = furniture.find((x) => x.id === p.id);
+      if (f) boxes.push({ key: f.id, pos: [f.position.x, f.elevation + f.dims.height / 2, f.position.y], size: [f.dims.width + pad, f.dims.height + pad, f.dims.depth + pad], rot: -f.rotation });
+    } else {
+      const o = openings.find((x) => x.id === p.id);
+      const w = o && walls.find((x) => x.id === o.wallId);
+      if (o && w) {
+        const a = wallAngle(w);
+        boxes.push({ key: o.id, pos: [w.a.x + Math.cos(a) * o.offset, o.sill + o.height / 2, w.a.y + Math.sin(a) * o.offset], size: [o.width + pad, o.height + pad, w.thickness + 2 * pad], rot: -a });
+      }
+    }
+  }
+  return (
+    <>
+      {boxes.map((b) => (
+        <group key={b.key} position={b.pos} rotation-y={b.rot} userData={NO_EXPORT}>
+          <mesh scale={b.size} raycast={noRaycast} renderOrder={998}>
+            <boxGeometry />
+            <meshBasicMaterial color="#0058a3" transparent opacity={0.12} depthWrite={false} />
+            <Edges renderOrder={998}>
+              <lineBasicMaterial color="#0058a3" />
+            </Edges>
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
 
 /**
  * The item just picked from the list blinks: a glowing box around it, drawn

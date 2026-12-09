@@ -174,3 +174,35 @@ describe('nudgeSelection (arrow keys)', () => {
     expect(copy2.position.x).toBeCloseTo(3.17, 3);
   });
 });
+
+describe('box-select (pick several)', () => {
+  beforeEach(() => {
+    const scene = createEmptyScene();
+    useScene.getState().loadScene({ ...scene, settings: { ...scene.settings, keepInsideWalls: false }, furniture: [box('a', 0), box('b', 3), box('c', 6)] });
+  });
+
+  it('deletes every picked item in one undo step', () => {
+    const st = useScene.getState();
+    st.pick([{ kind: 'furniture', id: 'a' }, { kind: 'furniture', id: 'c' }]);
+    expect(useScene.getState().picked).toHaveLength(2);
+    expect(useScene.getState().selection).toBeNull();
+    useScene.getState().deleteSelection();
+    expect(useScene.getState().scene.furniture.map((f) => f.id)).toEqual(['b']);
+    expect(useScene.getState().picked).toEqual([]);
+    useScene.getState().undo();
+    expect(useScene.getState().scene.furniture.map((f) => f.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('one picked item becomes the ordinary selection', () => {
+    useScene.getState().pick([{ kind: 'furniture', id: 'b' }]);
+    expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: 'b' });
+    expect(useScene.getState().picked).toEqual([]);
+  });
+
+  it('selecting one item clears the group', () => {
+    const st = useScene.getState();
+    st.pick([{ kind: 'furniture', id: 'a' }, { kind: 'furniture', id: 'b' }]);
+    useScene.getState().select(null);
+    expect(useScene.getState().picked).toEqual([]);
+  });
+});

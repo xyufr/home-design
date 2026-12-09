@@ -52,9 +52,17 @@ export function createEmptyScene(name = t('project.untitled')): Scene {
 
 const HISTORY_LIMIT = 100;
 
+/** one item of a multi-selection (box-select in the 2D plan) */
+export interface PickRef {
+  kind: 'furniture' | 'opening';
+  id: string;
+}
+
 interface SceneState {
   scene: Scene;
   selection: Selection;
+  /** several items selected at once (Shift+drag in the 2D plan); `selection` is then null */
+  picked: PickRef[];
   tool: Tool;
   viewMode: ViewMode;
   layout: Layout;
@@ -69,6 +77,8 @@ interface SceneState {
   setViewMode: (m: ViewMode) => void;
   setLayout: (l: Layout) => void;
   select: (s: Selection) => void;
+  /** select several items at once: one becomes the ordinary selection, none clears it */
+  pick: (items: PickRef[]) => void;
   loadScene: (s: Scene) => void;
   markSaved: () => void;
 
@@ -159,6 +169,7 @@ export const useScene = create<SceneState>((set, get) => {
   return {
     scene: createEmptyScene(),
     selection: null,
+    picked: [],
     tool: 'select',
     viewMode: 'perspective',
     layout: 'split',
@@ -177,12 +188,23 @@ export const useScene = create<SceneState>((set, get) => {
         if (f && inLockedRoom(scene, f.position)) return;
       }
       if (isStructure(selection) && wallsLocked()) return;
-      set({ selection });
+      set({ selection, picked: [] });
+    },
+    pick: (items) => {
+      const { scene } = get();
+      const ok = items.filter((p) =>
+        p.kind === 'furniture'
+          ? scene.furniture.some((f) => f.id === p.id && !inLockedRoom(scene, f.position))
+          : !wallsLocked() && scene.openings.some((o) => o.id === p.id),
+      );
+      if (ok.length === 1) set({ selection: ok[0], picked: [] });
+      else set({ selection: null, picked: ok });
     },
     loadScene: (scene) =>
       set({
         scene: { ...scene, settings: { ...defaultSettings, ...scene.settings } },
         selection: null,
+        picked: [],
         past: [],
         future: [],
         dirty: false,
@@ -404,7 +426,13 @@ export const useScene = create<SceneState>((set, get) => {
       }, history);
     },
     deleteSelection: () => {
-      const { selection } = get();
+      const { selection, picked } = get();
+      if (picked.length) {
+        const gone = new Set(picked.map((p) => p.id));
+        commit((s) => ({ ...s, furniture: s.furniture.filter((f) => !gone.has(f.id)), openings: s.openings.filter((o) => !gone.has(o.id)) }));
+        set({ picked: [] });
+        return;
+      }
       if (!selection || (isStructure(selection) && wallsLocked())) return;
       commit((s) => {
         if (selection.kind === 'furniture') return { ...s, furniture: s.furniture.filter((f) => f.id !== selection.id) };

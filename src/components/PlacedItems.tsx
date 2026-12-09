@@ -55,6 +55,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const walls = useScene((s) => s.scene.walls);
   const roomMeta = useScene((s) => s.scene.rooms);
   const selection = useScene((s) => s.selection);
+  const picked = useScene((s) => s.picked);
   const collisions = useScene((s) => s.collisions);
   const [editing, setEditing] = useState<number | null>(null);
   const t = useT();
@@ -164,7 +165,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
             {g.items.map((f) => {
               const def = f.source === 'appliance' ? applianceDef(f.catalogId) : null;
               const locked = !!g.room?.locked;
-              const active = !locked && selection?.kind === 'furniture' && selection.id === f.id;
+              const active = !locked && ((selection?.kind === 'furniture' && selection.id === f.id) || picked.some((p) => p.id === f.id));
               const d = f.dims;
               return (
                 <li
@@ -240,6 +241,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
   const t = useT();
   useLang(); // style labels follow the UI language
   const selection = useScene((s) => s.selection);
+  const picked = useScene((s) => s.picked);
   const folded = useRuntime((s) => s.collapsedGroups[OPENINGS_GROUP] ?? s.groupsFolded);
   const locked = useScene((s) => !!s.scene.settings.lockWalls);
   const sorted = useMemo(
@@ -284,7 +286,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
       {!folded && (
         <ul>
           {sorted.map((o) => {
-            const active = !locked && selection?.kind === 'opening' && selection.id === o.id;
+            const active = !locked && ((selection?.kind === 'opening' && selection.id === o.id) || picked.some((p) => p.id === o.id));
             return (
               <li
                 key={o.id}
