@@ -85,6 +85,57 @@ function cameraSpot(plan: TourPlan, p: { x: number; y: number }, back: { x: numb
   return best;
 }
 
+/**
+ * Where the camera should stand to show a whole piece of furniture with the
+ * guide in front of it: on the guide's side of the piece, turned a little so
+ * the guide stands to one side, and far enough back for the piece to fill
+ * the width of the view — or as far back as the room allows. Null if there is
+ * no clear spot at all.
+ */
+function framePiece(plan: TourPlan, guide: { x: number; y: number }, piece: TourPiece, hfov: number) {
+  const c = piece.point;
+  const radius = Math.hypot(piece.width, piece.depth) / 200 + 0.15;
+  const need = radius / Math.sin(hfov / 2);
+  const gd = Math.hypot(guide.x - c.x, guide.y - c.y);
+  const base = Math.atan2(guide.y - c.y, guide.x - c.x);
+  const minD = gd + 0.6;
+  const half = hfov / 2;
+  // the camera looks at the piece, nudged towards the guide (as the frame loop does)
+  const look = { x: c.x + (guide.x - c.x) * 0.2, y: c.y + (guide.y - c.y) * 0.2 };
+  const angleTo = (q: { x: number; y: number }, x: { x: number; y: number }) => {
+    let a = Math.atan2(x.y - q.y, x.x - q.x) - Math.atan2(look.y - q.y, look.x - q.x);
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    return Math.abs(a);
+  };
+  // aim just short of the piece: a tall piece blocks the view check at its own centre
+  const sees = (q: { x: number; y: number }) => {
+    const d = Math.hypot(c.x - q.x, c.y - q.y);
+    const k = Math.max(0, d - radius * 0.6) / d;
+    return plan.viewFree(q, guide) && plan.viewFree(q, { x: q.x + (c.x - q.x) * k, y: q.y + (c.y - q.y) * k });
+  };
+  let best: { x: number; y: number } | null = null;
+  let bestScore = -Infinity;
+  for (const turn of [0.3, -0.3, 0.15, -0.15, 0.5, -0.5, 0, 0.75, -0.75, 1.05, -1.05]) {
+    const a = base + turn;
+    for (let d = Math.max(need, minD) + 0.4; d >= minD - 1e-6; d -= 0.2) {
+      const q = { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d };
+      if (!sees(q)) continue;
+      // how much of the piece's width fits in the picture (1 = all of it)
+      const dc = Math.hypot(c.x - q.x, c.y - q.y);
+      const fit = Math.min(1, half / (angleTo(q, c) + Math.asin(Math.min(1, radius / dc))));
+      // the guide (about 0.3 m wide) must be in the picture too
+      const dg = Math.hypot(guide.x - q.x, guide.y - q.y);
+      const guideIn = angleTo(q, guide) + Math.atan(0.3 / dg) < half;
+      const score = fit * 3 + (guideIn ? 2 : 0) - Math.abs(Math.abs(turn) - 0.3) * 0.6 - Math.max(0, d - need) * 0.3;
+      if (score > bestScore) {
+        bestScore = score;
+        best = q;
+      }
+    }
+  }
+  return best;
+}
+
 const _camGoal = new THREE.Vector3();
 const _lookGoal = new THREE.Vector3();
 const _glance = new THREE.Vector3();
@@ -109,6 +160,7 @@ export function TourMode() {
   const eye = useRef({ sight: null as Sight | null, next: 0, seen: new Set<string>(), lastRemark: -Infinity, remark: null as string | null, remarkUntil: 0 });
   const guideRoot = useRef<THREE.Group>(null);
   const look = useRef(new THREE.Vector3());
+  const framed = useRef<{ key: string; spot: { x: number; y: number } | null }>({ key: '', spot: null });
   const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, hold: 0, next: 0, piece: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
 
   const restartSeq = useTour((s) => s.restartSeq);
@@ -223,13 +275,8 @@ export function TourMode() {
     if (c.phase !== 'walk') {
       const dx = cam.position.x - p.x, dz = cam.position.z - p.y;
       if (dx * dx + dz * dz > 0.04) yawGoal = Math.atan2(dx, dz);
-      if (shown) {
-        // half turned to the piece, half to the camera, like a guide presenting it
-        const toPiece = Math.atan2(shown.point.x - p.x, shown.point.y - p.y);
-        let diff = toPiece - yawGoal;
-        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-        yawGoal += diff * 0.6;
-      }
+      // presenting a piece: turned to face it, like someone showing it off
+      if (shown && (shown.point.x - p.x) ** 2 + (shown.point.y - p.y) ** 2 > 0.01) yawGoal = Math.atan2(shown.point.x - p.x, shown.point.y - p.y);
     }
     let dy = yawGoal - c.yaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -285,49 +332,66 @@ export function TourMode() {
     // walking, behind it (on floor it has just crossed, or straight back);
     // standing, on the side the camera is already on. Candidates are scored
     // on distance, being behind, and not jumping about.
-    if (c.phase === 'walk') c.back = { x: -dir.x, y: -dir.y };
-    else if (!c.snap) {
-      const dx = cam.position.x - p.x, dz = cam.position.z - p.y;
-      const l = Math.hypot(dx, dz);
-      if (l > 0.1) c.back = { x: dx / l, y: dz / l };
+    // presenting a piece: stand back far enough to see all of it, a little to
+    // one side so the guide does not hide it (worked out once per piece)
+    const frameKey = shown ? `${c.next}:${c.piece}` : '';
+    if (frameKey !== framed.current.key) {
+      const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect);
+      framed.current = { key: frameKey, spot: shown ? framePiece(plan, p, shown, hfov) : null };
     }
-    const prevX = c.snap ? null : _camGoal.x, prevZ = _camGoal.z;
-    let behind: { x: number; y: number } | null = null;
-    let bestScore = -Infinity;
-    const consider = (q: { x: number; y: number }) => {
-      const ex = q.x - p.x, ey = q.y - p.y;
-      const e = Math.hypot(ex, ey);
-      if (e < 0.5) return;
-      const backness = (ex * c.back.x + ey * c.back.y) / e;
-      const jump = prevX === null ? 0 : Math.hypot(q.x - prevX, q.y - prevZ);
-      const score = Math.min(e, FOLLOW) + 0.8 * backness - 0.25 * jump;
-      if (score > bestScore) {
-        bestScore = score;
-        behind = q;
+    const frame = framed.current.spot;
+    if (shown && frame) {
+      // higher for a tall piece, and when close behind the guide, to look over its head
+      const close = Math.max(0, 1.8 - Math.hypot(frame.x - p.x, frame.y - p.y)) * 0.5;
+      _camGoal.set(frame.x, CAM_HEIGHT + 0.1 + Math.min(0.7, Math.max(0, shown.height - 1) * 0.4 + close), frame.y);
+      // look at the middle of the piece, nudged towards the guide to keep it in the picture
+      _lookGoal.set(shown.point.x, Math.min(Math.max(shown.height * 0.45, 0.35), 1.1), shown.point.y);
+      _lookGoal.lerp(_glance.set(p.x, 0.6, p.y), 0.2);
+    } else {
+      if (c.phase === 'walk') c.back = { x: -dir.x, y: -dir.y };
+      else if (!c.snap) {
+        const dx = cam.position.x - p.x, dz = cam.position.z - p.y;
+        const l = Math.hypot(dx, dz);
+        if (l > 0.1) c.back = { x: dx / l, y: dz / l };
       }
-    };
-    if (c.phase === 'walk') {
-      for (let d = Math.min(FOLLOW + 0.4, c.s); d >= 0.6; d -= 0.3) {
-        const q = pointAt(plan, c.s - d).p;
-        if (plan.viewFree(p, q)) consider(q);
+      const prevX = c.snap ? null : _camGoal.x, prevZ = _camGoal.z;
+      let behind: { x: number; y: number } | null = null;
+      let bestScore = -Infinity;
+      const consider = (q: { x: number; y: number }) => {
+        const ex = q.x - p.x, ey = q.y - p.y;
+        const e = Math.hypot(ex, ey);
+        if (e < 0.5) return;
+        const backness = (ex * c.back.x + ey * c.back.y) / e;
+        const jump = prevX === null ? 0 : Math.hypot(q.x - prevX, q.y - prevZ);
+        const score = Math.min(e, FOLLOW) + 0.8 * backness - 0.25 * jump;
+        if (score > bestScore) {
+          bestScore = score;
+          behind = q;
+        }
+      };
+      if (c.phase === 'walk') {
+        for (let d = Math.min(FOLLOW + 0.4, c.s); d >= 0.6; d -= 0.3) {
+          const q = pointAt(plan, c.s - d).p;
+          if (plan.viewFree(p, q)) consider(q);
+        }
       }
+      const spot = cameraSpot(plan, p, c.back);
+      if (spot) consider(spot);
+      const chosen = behind as { x: number; y: number } | null;
+      // nowhere clear (a cramped corner): stay where the camera is
+      if (chosen) _camGoal.set(chosen.x, 0, chosen.y);
+      else if (c.snap) _camGoal.set(p.x + c.back.x * FOLLOW_MIN, 0, p.y + c.back.y * FOLLOW_MIN);
+      else _camGoal.set(cam.position.x, 0, cam.position.z);
+      // the closer the camera has to be, the higher it rises to look down over the guide
+      const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
+      _camGoal.y = CAM_HEIGHT + Math.min(0.6, Math.max(0, 1.8 - near) * 0.6);
+      // walking: look a little ahead of the guide; talking: at the guide, so its words are in view
+      const ahead = c.phase === 'walk' ? 0.8 : 0;
+      _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.6 : 0.75, p.y + dir.y * ahead);
+      // and the camera glances the same way
+      const sight = shown ?? eye.current.sight;
+      if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.55, sight.point.y), shown ? 0.55 : 0.35);
     }
-    const spot = cameraSpot(plan, p, c.back);
-    if (spot) consider(spot);
-    const chosen = behind as { x: number; y: number } | null;
-    // nowhere clear (a cramped corner): stay where the camera is
-    if (chosen) _camGoal.set(chosen.x, 0, chosen.y);
-    else if (c.snap) _camGoal.set(p.x + c.back.x * FOLLOW_MIN, 0, p.y + c.back.y * FOLLOW_MIN);
-    else _camGoal.set(cam.position.x, 0, cam.position.z);
-    // the closer the camera has to be, the higher it rises to look down over the guide
-    const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
-    _camGoal.y = CAM_HEIGHT + Math.min(0.6, Math.max(0, 1.8 - near) * 0.6);
-    // walking: look a little ahead of the guide; talking: at the guide, so its words are in view
-    const ahead = c.phase === 'walk' ? 0.8 : 0;
-    _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.6 : 0.75, p.y + dir.y * ahead);
-    // and the camera glances the same way
-    const sight = shown ?? eye.current.sight;
-    if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.55, sight.point.y), shown ? 0.55 : 0.35);
     if (c.snap) {
       cam.position.copy(_camGoal);
       look.current.copy(_lookGoal);
