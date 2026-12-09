@@ -32,6 +32,8 @@ export interface AiRenderConfig {
   apiStyle: ApiStyle;
   /** the Worker answers with Image 1 instead of calling the API (local testing, free) */
   mock: boolean;
+  /** AI Enhance: the vision model that reads the photos and answers in JSON (POST /api/ai-vision) */
+  visionModel?: string;
 }
 
 export interface InputImage {
@@ -121,6 +123,53 @@ export function parseResponse(json: unknown): ParsedResult {
   };
   walk(json, 0);
   return { image, text: texts.join('\n').trim(), blocked: image ? null : blocked };
+}
+
+/**
+ * AI Enhance: a vision request that answers with JSON following `schema`.
+ * Interactions API: `response_format {type:'text', mime_type:'application/json', schema}`
+ * (Gemini structured output docs); generateContent: `generationConfig.responseMimeType`
+ * and `responseJsonSchema`. Like buildRequestBody, no `model`: the Worker adds it.
+ */
+export interface VisionRequest {
+  prompt: string;
+  images: InputImage[];
+  schema: Record<string, unknown>;
+}
+
+export function buildVisionBody(style: ApiStyle, r: VisionRequest): Record<string, unknown> {
+  if (style === 'interactions') {
+    const input: Record<string, unknown>[] = [];
+    for (const img of r.images) {
+      input.push({ type: 'text', text: img.caption });
+      input.push({ type: 'image', mime_type: img.mimeType, data: img.data });
+    }
+    input.push({ type: 'text', text: r.prompt });
+    return { input, response_format: { type: 'text', mime_type: 'application/json', schema: r.schema } };
+  }
+  const parts: Record<string, unknown>[] = [];
+  for (const img of r.images) {
+    parts.push({ text: img.caption });
+    parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+  }
+  parts.push({ text: r.prompt });
+  return { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: r.schema } };
+}
+
+/**
+ * The JSON a vision answer carries: `output_text` (Interactions), else the
+ * text items of `steps[].content[]` / `candidates[].content.parts[]` (thoughts
+ * skipped). Tolerates a fenced ```json block. Throws when there is none.
+ */
+export function parseVisionJson(json: unknown): unknown {
+  let text = '';
+  if (json && typeof json === 'object' && typeof (json as { output_text?: unknown }).output_text === 'string') text = (json as { output_text: string }).output_text;
+  if (!text) text = parseResponse(json).text;
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+  if (fenced) text = fenced[1];
+  const start = text.search(/[[{]/);
+  if (start < 0) throw new Error('no JSON in the answer');
+  return JSON.parse(text.slice(start).trim());
 }
 
 /** the error message of a Google API / Worker error body */

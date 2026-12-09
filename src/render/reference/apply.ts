@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Binding, ReferenceChannels, ReferenceLook, ReferenceState, ResolvedReference } from './types';
+import type { Binding, ReferenceChannels, ReferenceLook, ReferenceState, ResolvedBinding, ResolvedReference } from './types';
 
 /**
  * The reference layer: a copy of a material with the photo's look blended in.
@@ -139,14 +139,16 @@ export function resolveReference(s: ReferenceState, library: Map<string, { sheen
   const out: ResolvedReference = { furniture: new Map(), floor: null, walls: null, channels: s.channels };
   for (const b of s.bindings) {
     if (!b.enabled) continue;
-    const look = lookOf(b, library.get(b.materialId));
+    const lib = library.get(b.materialId);
+    const look = lookOf(b, lib);
     const k = s.strength;
+    const entry = { slots: b.target.kind === 'furniture' ? b.target.slots : ('main' as const), materialId: b.materialId, look, strength: k, texture: b.texture, adjust: b.adjust, cls: (lib?.class ?? b.guess.cls) as ResolvedBinding['cls'] };
     if (b.target.kind === 'furniture') {
       const list = out.furniture.get(b.target.id) ?? [];
-      list.push({ slots: b.target.slots, materialId: b.materialId, look, strength: k });
+      list.push(entry);
       out.furniture.set(b.target.id, list);
-    } else if (b.target.kind === 'floor') out.floor = { materialId: b.materialId, look, strength: k };
-    else out.walls = { look, strength: k };
+    } else if (b.target.kind === 'floor') out.floor = entry;
+    else out.walls = entry;
   }
   return out;
 }

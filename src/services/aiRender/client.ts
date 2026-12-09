@@ -1,4 +1,4 @@
-import { buildRequestBody, errorMessage, parseResponse, type AiRenderConfig, type GenerateRequest } from './protocol';
+import { buildRequestBody, buildVisionBody, errorMessage, parseResponse, parseVisionJson, type AiRenderConfig, type GenerateRequest, type VisionRequest } from './protocol';
 
 /**
  * Browser side of AI Render: talks only to this site's own Worker
@@ -85,7 +85,8 @@ export interface GenerateResult {
 }
 
 /** one generation through the Worker; aborts with `signal` or after REQUEST_TIMEOUT_MS */
-export async function generate(config: AiRenderConfig, req: GenerateRequest, signal: AbortSignal): Promise<GenerateResult> {
+/** POSTs a body to the site Worker with the visitor's key; the parsed JSON answer, or an AiRenderError */
+async function post(path: string, config: AiRenderConfig, payload: unknown, signal: AbortSignal): Promise<{ body: unknown; model: string | null }> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const both = AbortSignal.any([signal, timeout]);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -93,7 +94,7 @@ export async function generate(config: AiRenderConfig, req: GenerateRequest, sig
   if (key && !config.mock) headers['x-goog-api-key'] = key;
   let res: Response;
   try {
-    res = await fetch(BASE, { method: 'POST', headers, body: JSON.stringify(buildRequestBody(config.apiStyle, req)), signal: both });
+    res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(payload), signal: both });
   } catch (e) {
     if (timeout.aborted && !signal.aborted) throw new AiRenderError('timeout', 504, 'timeout');
     throw e;
@@ -109,10 +110,26 @@ export async function generate(config: AiRenderConfig, req: GenerateRequest, sig
     const code = body && typeof body === 'object' ? ((body as { error?: { code?: unknown; status?: unknown } }).error?.code ?? (body as { error?: { status?: unknown } }).error?.status) : undefined;
     throw new AiRenderError(errorMessage(body) ?? (text.slice(0, 300) || res.statusText), res.status, code == null ? undefined : String(code));
   }
+  return { body, model: res.headers.get('x-ai-render-model') };
+}
+
+export async function generate(config: AiRenderConfig, req: GenerateRequest, signal: AbortSignal): Promise<GenerateResult> {
+  const { body, model } = await post(BASE, config, buildRequestBody(config.apiStyle, req), signal);
   const parsed = parseResponse(body);
   if (!parsed.image) {
     const why = parsed.blocked ? `blocked: ${parsed.blocked}` : parsed.text || 'no image in the answer';
     throw new AiRenderError(why, 422, parsed.blocked ? 'blocked' : 'no-image');
   }
-  return { blob: base64ToBlob(parsed.image.data, parsed.image.mimeType), mimeType: parsed.image.mimeType, text: parsed.text, model: res.headers.get('x-ai-render-model') ?? config.model };
+  return { blob: base64ToBlob(parsed.image.data, parsed.image.mimeType), mimeType: parsed.image.mimeType, text: parsed.text, model: model ?? config.model };
+}
+
+/** AI Enhance: photo analysis by the vision model (/api/ai-vision); the answer's JSON */
+export async function analyzeVision(config: AiRenderConfig, req: VisionRequest, signal: AbortSignal): Promise<{ json: unknown; model: string }> {
+  const { body, model } = await post('/api/ai-vision', config, buildVisionBody(config.apiStyle, req), signal);
+  try {
+    return { json: parseVisionJson(body), model: model ?? config.visionModel ?? '' };
+  } catch (e) {
+    const parsed = parseResponse(body);
+    throw new AiRenderError(parsed.blocked ? `blocked: ${parsed.blocked}` : `${(e as Error).message}${parsed.text ? `: ${parsed.text.slice(0, 200)}` : ''}`, 422, parsed.blocked ? 'blocked' : 'no-json');
+  }
 }

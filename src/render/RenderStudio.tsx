@@ -13,6 +13,7 @@ import { LIGHTING, loadHdriFile, SCENE_LIGHTING_PROFILES, type LightingPreset, t
 import { DEFAULT_SETTINGS, RenderEngine, SAMPLE_STEPS, type BenchmarkResult, type RenderMode, type ToneMappingKind, type StudioSettings, type StudioStats, type StudioStatus } from './RenderEngine';
 import { EYE_HEIGHT, frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
 import { AiRenderPanel, type EyeParams } from './ai/AiRenderPanel';
+import AiEnhancePanel, { EnhanceModeSwitch } from './enhance/AiEnhancePanel';
 import { AiGallery } from './ai/AiGallery';
 import { useAiRender } from './ai/store';
 import type { CameraMode } from './ai/prompt';
@@ -45,8 +46,8 @@ const RESOLUTIONS = [
 ] as const;
 
 const MODES: RenderMode[] = ['realtime', 'enhanced', 'photo'];
-type StudioTab = 'view' | 'material' | 'light' | 'export' | 'ai';
-const STUDIO_TABS: StudioTab[] = ['view', 'material', 'light', 'export', 'ai'];
+type StudioTab = 'view' | 'material' | 'light' | 'export' | 'enhance' | 'ai';
+const STUDIO_TABS: StudioTab[] = ['view', 'material', 'light', 'export', 'enhance', 'ai'];
 
 /** Image 1 of AI Render: 16:9 like the studio frame, at the size it is sent */
 const AI_SOURCE = { w: 2048, h: 1152 };
@@ -880,7 +881,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
           )}
         </div>
 
-        <aside className={panelTab === 'ai' ? 'studio-panel wide' : 'studio-panel'}>
+        <aside className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'}>
           <div className="studio-tabbody">
             {panelTab === 'view' && (
               <>
@@ -943,6 +944,9 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
 
             {panelTab === 'material' && (
               <>
+                <section>
+                  <EnhanceModeSwitch materialMode={settings.material.mode} onMaterialMode={(mode) => setMaterial({ mode })} />
+                </section>
                 <MaterialPanel
                   value={settings.material}
                   onChange={setMaterial}
@@ -1168,6 +1172,17 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
                   </section>
                 )}
               </>
+            )}
+            {panelTab === 'enhance' && (
+              <AiEnhancePanel
+                ready={ready}
+                engine={ready ? engineRef.current : null}
+                getLight={(): LightPatch => pickLight(settingsRef.current as unknown as Record<string, unknown>)}
+                materialMode={settings.material.mode}
+                onMaterialMode={(mode) => setMaterial({ mode })}
+                onOpenReference={() => setRefOpen(true)}
+                onError={setError}
+              />
             )}
             {panelTab === 'ai' && (
               <AiRenderPanel

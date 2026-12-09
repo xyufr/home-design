@@ -1207,9 +1207,6 @@ html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { b
 .seg.appliance-subtabs button { flex: 1; min-width: 0; padding: 5px 4px; font-size: 12px; }
 
 /* ---------------------------------------------------------------- AI Render */
-.toolbar .ai-render-btn.busy { position: relative; }
-.toolbar .ai-render-btn.busy::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue, #0058a3); animation: ai-pulse 1.2s ease-in-out infinite; }
-@keyframes ai-pulse { 50% { opacity: .25; } }
 .studio-panel.wide { width: 340px; }
 .ai-panel textarea, .ai-panel input[type=password] { font: inherit; font-size: 12px; background: var(--s-control); color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 6px; padding: 5px 6px; resize: vertical; width: 100%; box-sizing: border-box; }
 .ai-panel .small, .ai-gallery .small { font-size: 11.5px; }
@@ -1267,3 +1264,41 @@ html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { b
 .ai-token input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ai-need { color: var(--s-warn) !important; }
 .ai-local .small-btn { align-self: flex-start; }
+
+/* AI Enhance (src/render/enhance) */
+.enh-panel .enh-input { font: inherit; font-size: 12px; background: var(--s-control); color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 6px; padding: 5px 6px; width: 100%; box-sizing: border-box; }
+.enh-thumbs figure { cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+.enh-thumbs figure.active { outline-color: var(--s-accent); }
+.enh-photo { position: relative; width: 100%; border-radius: 6px; overflow: hidden; background: var(--s-canvas); }
+.enh-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
+.enh-photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.enh-photo g { cursor: pointer; }
+.enh-photo rect { fill: transparent; stroke: rgba(255,255,255,.75); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.enh-photo g.matched rect { stroke: #f2b134; }
+.enh-photo g.applied rect { stroke: #3fb950; stroke-dasharray: none; }
+.enh-photo g.none rect { stroke: rgba(255,255,255,.45); }
+.enh-photo g.on rect { stroke-width: 3; fill: rgba(255,255,255,.08); }
+.enh-photo polygon { fill: rgba(79,209,197,.25); stroke: #4fd1c5; stroke-width: 2; }
+.enh-tag { position: absolute; transform: translateY(-100%); background: rgba(15,17,20,.8); color: #e6e9ee; font-size: 10.5px; padding: 1px 5px; border-radius: 3px; pointer-events: none; white-space: nowrap; }
+.enh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.enh-obj { border: 1px solid var(--s-line); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+.enh-obj.applied { border-color: #3fb95088; }
+.enh-obj.confirm { border-color: #f2b13488; }
+.enh-obj-head { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.enh-swatch { width: 18px; height: 18px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.enh-name { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: 12px; }
+.enh-name b, .enh-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.enh-name small { font-size: 10.5px; }
+.enh-chip { font-size: 10.5px; border-radius: 10px; padding: 1px 7px; background: var(--s-control); color: var(--s-text2); white-space: nowrap; }
+.enh-chip.applied { background: #3fb95022; color: #3fb950; }
+.enh-chip.confirm { background: var(--s-warn-bg); color: var(--s-warn); }
+.enh-chip.matched { background: var(--s-accent-soft); color: var(--s-accent); }
+.enh-row { display: flex; gap: 6px; align-items: center; }
+.enh-row select { flex: 1; min-width: 0; }
+.enh-detail { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--s-line); padding-top: 6px; }
+.enh-maps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.enh-maps figure { margin: 0; position: relative; aspect-ratio: 1; border-radius: 4px; overflow: hidden; background: var(--s-canvas); }
+.enh-maps img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.enh-maps figcaption { position: absolute; left: 2px; bottom: 2px; font-size: 9.5px; background: rgba(15,17,20,.7); color: #e6e9ee; border-radius: 3px; padding: 0 3px; }
+.enh-range { display: grid; grid-template-columns: 76px 1fr 34px; align-items: center; gap: 6px; }
+.enh-range output { text-align: right; font-variant-numeric: tabular-nums; }

@@ -28,6 +28,10 @@ interface ReferenceStore {
   addFurnitureIds: (ids: string[]) => void;
   /** unmarks a furniture ID after it is deleted in Photo Reference Studio */
   removeFurnitureId: (id: string) => void;
+  /** writes the state into the project now (instead of after the short debounce) */
+  flush: () => void;
+  /** a change that is not an undo step (AI Enhance's stored analyses) */
+  quiet: (fn: (s: ReferenceState) => ReferenceState) => void;
 }
 
 let saveTimer = 0;
@@ -76,6 +80,17 @@ export const useReference = create<ReferenceStore>((set, get) => ({
     if (merged.length === prev.addedFurnitureIds.length) return;
     const next = { ...prev, addedFurnitureIds: merged };
     set({ state: next });
+    persist(next);
+  },
+  flush: () => {
+    clearTimeout(saveTimer);
+    useScene.getState().setReferenceSettings(get().state as unknown as Record<string, unknown>);
+  },
+  quiet: (fn) => {
+    const next = fn(get().state);
+    if (next === get().state) return;
+    // the analysis rides along in every undo snapshot: undoing a material keeps the latest analysis
+    set((st) => ({ state: next, past: st.past.map((p) => ({ ...p, ai: next.ai })), future: st.future.map((p) => ({ ...p, ai: next.ai })) }));
     persist(next);
   },
   removeFurnitureId: (id) => {

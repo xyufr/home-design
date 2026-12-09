@@ -8,6 +8,7 @@
  * AI Render (src/services/aiRender):
  *   GET  /api/ai-render/config   model, request style, whether it is set up (no secrets)
  *   POST /api/ai-render          body built by the page (protocol.ts), relayed to Google
+ *   POST /api/ai-vision          AI Enhance: photo analysis with the vision model (JSON answer)
  *
  * Bring your own key: every visitor types their own Google API key in the
  * page (kept in their browser's localStorage only) and it comes with each
@@ -29,6 +30,8 @@ interface Env {
   NANO_BANANA_ENDPOINT?: string;
   NANO_BANANA_API_STYLE?: string;
   NANO_BANANA_API_REVISION?: string;
+  /** AI Enhance vision model (photo analysis, structured JSON), default gemini-3.8-flash */
+  VISION_MODEL?: string;
   /** "1": answer with Image 1 instead of calling the API (free, for testing the flow) */
   AI_RENDER_MOCK?: string;
   /** "0" turns the route off */
@@ -38,6 +41,7 @@ interface Env {
 }
 
 const DEFAULT_MODEL = 'gemini-nano-banana-3';
+const DEFAULT_VISION_MODEL = 'gemini-3.8-flash';
 const DEFAULT_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta';
 
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -49,6 +53,7 @@ function settings(env: Env) {
   const style: ApiStyle = env.NANO_BANANA_API_STYLE === 'generateContent' ? 'generateContent' : 'interactions';
   return {
     model: (env.NANO_BANANA_MODEL || DEFAULT_MODEL).trim(),
+    visionModel: (env.VISION_MODEL || DEFAULT_VISION_MODEL).trim(),
     endpoint: (env.NANO_BANANA_ENDPOINT || DEFAULT_ENDPOINT).replace(/\/+$/, ''),
     style,
     revision: env.NANO_BANANA_API_REVISION?.trim() || '',
@@ -60,10 +65,10 @@ function config(env: Env): AiRenderConfig {
   const s = settings(env);
   const off = env.AI_RENDER_ENABLED === '0' || env.AI_RENDER_ENABLED === 'false';
   const reason = off ? 'disabled' : undefined;
-  return { enabled: !reason, reason, model: s.model, apiStyle: s.style, mock: s.mock };
+  return { enabled: !reason, reason, model: s.model, apiStyle: s.style, mock: s.mock, visionModel: s.visionModel };
 }
 
-async function aiRender(req: Request, env: Env, url: URL): Promise<Response> {
+async function aiRender(req: Request, env: Env, url: URL, vision = false): Promise<Response> {
   const c = config(env);
   if (!c.enabled) return json({ error: { message: `AI Render is not set up on this server (${c.reason})`, code: c.reason } }, 503);
   // same-origin only (the dev server's proxy counts on a local host)
@@ -76,7 +81,9 @@ async function aiRender(req: Request, env: Env, url: URL): Promise<Response> {
   if (length > max) return json({ error: { message: `request too large (${(length / 2 ** 20).toFixed(1)} MB > ${(max / 2 ** 20).toFixed(0)} MB)` } }, 413);
 
   const s = settings(env);
-  if (s.mock) return mockAnswer(req, s.style);
+  // AI Enhance's photo analysis uses the vision model; mock: the page builds a sample analysis itself
+  if (s.mock) return vision ? json({ output_text: '{"mock":true}' }, 200, { 'x-ai-render-model': 'mock' }) : mockAnswer(req, s.style);
+  const model = vision ? s.visionModel : s.model;
 
   // the visitor's own key, used for this one call and nothing else
   const key = (req.headers.get('x-goog-api-key') || '').trim();
@@ -92,21 +99,21 @@ async function aiRender(req: Request, env: Env, url: URL): Promise<Response> {
     const text = await req.text();
     if (text.length > max) return json({ error: { message: 'request too large' } }, 413);
     if (!text.startsWith('{"') || /"model"\s*:/.test(text)) return json({ error: { message: 'malformed request body' } }, 400);
-    body = `{"model":${JSON.stringify(s.model)},${text.slice(1)}`;
+    body = `{"model":${JSON.stringify(model)},${text.slice(1)}`;
   } else {
-    target = `${s.endpoint}/models/${encodeURIComponent(s.model)}:generateContent`;
+    target = `${s.endpoint}/models/${encodeURIComponent(model)}:generateContent`;
     body = req.body;
   }
   let upstream: Response;
   try {
     upstream = await fetch(target, { method: 'POST', headers, body, signal: req.signal });
   } catch (e) {
-    return json({ error: { message: `could not reach the image API: ${(e as Error).message}` } }, 502);
+    return json({ error: { message: `could not reach the Gemini API: ${(e as Error).message}` } }, 502);
   }
   // streamed through untouched: the page reads the image (and any error) itself
   return new Response(upstream.body, {
     status: upstream.status,
-    headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store', 'x-ai-render-model': s.model },
+    headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store', 'x-ai-render-model': model },
   });
 }
 
@@ -135,9 +142,9 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/api/ai-render/config' && req.method === 'GET') return json(config(env));
-    if (url.pathname === '/api/ai-render') {
+    if (url.pathname === '/api/ai-render' || url.pathname === '/api/ai-vision') {
       if (req.method !== 'POST') return json({ error: { message: 'method not allowed' } }, 405, { allow: 'POST' });
-      return aiRender(req, env, url);
+      return aiRender(req, env, url, url.pathname === '/api/ai-vision');
     }
     const res = await env.ASSETS.fetch(req);
     const missing = url.pathname.startsWith('/ikea/') && (res.headers.get('content-type') || '').includes('text/html');

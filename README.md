@@ -228,7 +228,7 @@ Or switch to the **AI recognition** tab at the bottom right and click **Recognis
 
 ### AI Render (Nano Banana)
 
-**AI Render** (toolbar, or the studio's *AI Render* tab) turns the current studio view into a photorealistic interior photo with Google's Nano Banana image model. It is a material transfer, not a redesign: the 3D scene (Image 1) fixes the geometry, furniture layout and camera, and your real interior photos (Image 2, 3, …) set the materials, colours and light.
+**AI Render** (Render Studio's *AI Render* tab) turns the current studio view into a photorealistic interior photo with Google's Nano Banana image model. It is a material transfer, not a redesign: the 3D scene (Image 1) fixes the geometry, furniture layout and camera, and your real interior photos (Image 2, 3, …) set the materials, colours and light.
 
 - **Camera**: *Current View* (the 3D view's camera), *Eye Level* (1.6 m, 70°, full walls and ceiling; position, height, direction, tilt and FOV adjustable) or *Dollhouse* (from above, ceiling and front walls removed, one room or the whole home).
 - **Image 1** is exported by the render engine itself at 2048 × 1152 (no grid, gizmos, labels or editor UI), in the studio's current mode.
@@ -246,12 +246,27 @@ Or switch to the **AI recognition** tab at the bottom right and click **Recognis
 | `NANO_BANANA_API_STYLE` | `interactions` | `interactions` (Nano Banana 3) or `generateContent` (earlier Nano Banana models) |
 | `NANO_BANANA_API_REVISION` | `2026-05-20` | `Api-Revision` header of the Interactions API |
 | `AI_RENDER_MOCK` | `0` | `1` returns Image 1 instead of calling the API (free, for testing) |
+| `VISION_MODEL` | `gemini-3.8-flash` | AI Enhance photo analysis (vision, JSON answer) |
 
 No secrets are needed. Anyone can use the relay with their own key, which costs the site only Cloudflare requests. Locally run `npx wrangler dev --port 8787` beside `npm run dev` (Vite proxies `/api`) and enter your key in the panel, or start the `worker-mock` launch config to try the whole flow without any API call.
 
 **Cost.** `gemini-nano-banana-3` has **no free tier**: every generation, retry and regenerate is billed by Google to the project of the key the user entered, about $0.034 (1K), $0.050 (2K) or $0.113 (4K) per image plus input tokens (pricing page, checked 2026-12-09). The panel shows the price and asks for an explicit acknowledgement before the first paid generation. Nothing turns on paid services by itself. The Worker itself stays within Cloudflare's free plan.
 
 Reserved for later (`src/render/ai/extensions.ts`): depth / normal / segmentation map export (already backed by the Photo Reference control maps), and interfaces for interactive scenes (PlayBanana3) and walkthrough videos (Google Flow), with no API assumed.
+
+### AI Enhance (photo → 3D materials)
+
+**AI Enhance** (the studio's *AI Enhance* tab) puts the materials and light of real room photos onto the live 3D scene. It produces no 2D image: the room stays an interactive 3D scene you can orbit, walk through, re-light and rearrange, and it is still rendered by the studio's own engine (real-time, Enhanced or path traced).
+
+1. **Analyse** (`src/render/enhance/analysis.ts`): the photo (1536 px JPEG) and the scene's object list (ids, types, sizes, positions, rotations) go to a Gemini vision model with a JSON schema (structured output). It answers with each visible object and surface: category, box, a flat sample patch (four corners), the patch's real size, material class, pattern, colour, roughness, metalness, opacity, the matched scene id with a confidence, and the light (sources, colour temperature, direct sun, softness). The answer is checked: unknown ids become *not matched*, two claims on the same part keep the surer one, values are clamped. Matches under 50 % are marked *please confirm*; any match can be changed by hand.
+2. **Extract** (`src/render/enhance/texture.ts`, browser only): the sample patch is cut from the full-size photo with a homography (perspective correction), shading and highlights are removed, the colour is set to the patch's white-balanced albedo, and the patch is made seamless by an offset blend. From it come Base Color, Normal (Sobel on a detail height map), Roughness, Ambient Occlusion and Height maps at 1024² or 2048², stored in IndexedDB (`aitex:<id>:<map>`). Glass gets transmission and roughness only; plain paint only its colour. Optionally, **Refine with Nano Banana 3** (paid, ~$0.034 per 1K texture, asks for confirmation first) sends the patch to Nano Banana 3 for a clean, shadow-free, seamless texture, then derives the same maps.
+3. **Apply** (`src/render/materials/enhancer.ts`, `src/render/reference/surfaces.ts`): each matched object becomes a Photo Reference binding (one undo step, saved with the project). Its slots get a `MeshPhysicalMaterial` with the extracted maps on box-projected UVs in metres of the patch's real size, so the texture's scale is right whatever the model's own UVs; fabric gets sheen, glass transmission. The floor tiles the texture over its plane; walls get world-space box UVs. Geometry, size, position and rotation never change.
+
+The **render modes** *Standard* (the models' own materials), *PBR* (the CC0 library materials) and *AI Enhanced* (the photo materials) switch materials only. **Apply Photo Lighting** sets the studio's sun, sky and white balance from the analysis and the photo's measured exposure (restorable). Per object you can preview the maps, set roughness, metalness, opacity, relief, pattern scale and colour, extract again, or restore the original. *Apply All Materials*, *Restore Original Materials*, undo / redo and *Save Project* are at the bottom.
+
+AI is only called by *AI Analyze Room* and *Refine*. Orbiting, walking, moving furniture, changing light and reopening the project read the stored textures. Decoded textures are shared, mipmapped and freed when no binding uses them.
+
+**API.** The analysis goes through the same Worker relay with the user's own key, on `/api/ai-vision`, with the model in `VISION_MODEL` (default `gemini-3.8-flash`, which has a free tier on the Gemini API; Google may use free-tier requests to improve its products). In mock mode (`AI_RENDER_MOCK=1`) the panel lays out a sample analysis from the scene, so the whole flow can be tried without any API call.
 
 ## Phase 2 hooks
 

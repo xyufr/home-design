@@ -20,7 +20,6 @@ export type ToolbarIconName =
   | 'viewWalk'
   | 'render'
   | 'photoRef'
-  | 'aiRender'
   | 'settings';
 
 const PATHS: Record<ToolbarIconName, React.ReactNode> = {
@@ -153,14 +152,6 @@ const PATHS: Record<ToolbarIconName, React.ReactNode> = {
     </>
   ),
   // a gear
-  // a photo with a spark: a real-photo render made by AI
-  aiRender: (
-    <>
-      <path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-      <path d="m3 17 5-5 3 3 2-2 4 4" />
-      <path d="M18 2c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z" />
-    </>
-  ),
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />

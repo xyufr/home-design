@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { loadLibrary, loadMaps } from '../materials/library';
 import { applyLook } from './apply';
+import { boxProjected } from '../materials/geometry';
+import { loadTextureSet, replacesMaterial, textureMaterial, tileOf } from '../enhance/textureSet';
 import type { ResolvedReference } from './types';
 
 /**
@@ -18,6 +20,8 @@ export class ReferenceSurfaces {
   private textures: THREE.Texture[] = [];
   private on = false;
   private refMaterials = new Map<THREE.Mesh, THREE.Material>();
+  /** AI Enhance wall textures: world-space box UVs, swapped in with the layer */
+  private geos = new Map<THREE.Mesh, { base: THREE.BufferGeometry; ref: THREE.BufferGeometry }>();
 
   /** builds the layer for `room` (call after the room changes or the reference does) */
   async prepare(room: THREE.Object3D | null, ref: ResolvedReference | null) {
@@ -32,7 +36,19 @@ export class ReferenceSurfaces {
       if (mesh.name === 'room-floor') floors.push(mesh);
       else if (insideWall(mesh) && !isOpeningPart(mesh)) walls.push(mesh);
     });
-    if (ref.floor) {
+    if (ref.floor && replacesMaterial(ref.floor)) {
+      const set = ref.floor.texture ? await loadTextureSet(ref.floor.texture, 2048).catch(() => null) : null;
+      for (const mesh of floors) {
+        if (Array.isArray(mesh.material)) continue;
+        // the floor plane's UVs span its mask once: repeat the tile over its size in metres
+        const g = mesh.geometry as THREE.PlaneGeometry;
+        const tile = ref.floor.texture ? tileOf(ref.floor.texture, ref.floor.adjust) : [1, 1];
+        const out = textureMaterial(mesh.material, ref.floor, set, ref.floor.look.roughness ?? 0.5, [(g.parameters?.width ?? 1) / tile[0], (g.parameters?.height ?? 1) / tile[1]]);
+        this.made.push(out);
+        this.originals.set(mesh, mesh.material);
+        this.refMaterials.set(mesh, out);
+      }
+    } else if (ref.floor) {
       const lib = (await loadLibrary()).materials.find((m) => m.id === ref.floor!.materialId);
       let maps: Awaited<ReturnType<typeof loadMaps>> | null = null;
       if (lib && ['wood', 'veneer', 'stone', 'ceramic'].includes(lib.class)) maps = await loadMaps(lib, 1024).catch(() => null);
@@ -72,7 +88,29 @@ export class ReferenceSurfaces {
         this.refMaterials.set(mesh, out);
       }
     }
-    if (ref.walls) {
+    if (ref.walls && replacesMaterial(ref.walls)) {
+      const set = ref.walls.texture ? await loadTextureSet(ref.walls.texture, 2048).catch(() => null) : null;
+      const tile = ref.walls.texture ? tileOf(ref.walls.texture, ref.walls.adjust) : null;
+      const copies = new Map<THREE.Material, THREE.Material>();
+      for (const mesh of walls) {
+        const base = mesh.material as THREE.Material;
+        if (Array.isArray(base)) continue;
+        let out = copies.get(base);
+        if (!out) {
+          out = textureMaterial(base, { ...ref.walls, look: { ...ref.walls.look, metalness: 0 } }, set, ref.walls.look.roughness ?? 0.85);
+          this.made.push(out);
+          copies.set(base, out);
+        }
+        if (tile && set) {
+          // walls are boxes in world space: UVs in tiles, u along the wall, v up
+          mesh.updateWorldMatrix(true, false);
+          const g = boxProjected(mesh.geometry, mesh.matrixWorld, tile, 1, ref.walls.texture!.grain === 'h' ? 'v' : 'h');
+          this.geos.set(mesh, { base: mesh.geometry, ref: g });
+        }
+        this.originals.set(mesh, mesh.material);
+        this.refMaterials.set(mesh, out);
+      }
+    } else if (ref.walls) {
       // walls share materials: one copy per original
       const copies = new Map<THREE.Material, THREE.Material>();
       for (const mesh of walls) {
@@ -94,10 +132,19 @@ export class ReferenceSurfaces {
     if (this.on) this.apply(true);
   }
 
-  /** shows the reference look (true) or the originals (false) */
-  apply(on: boolean) {
+  /** shows the reference look (true) or the originals (false); true when a geometry was swapped */
+  apply(on: boolean): boolean {
     this.on = on;
     for (const [mesh, m] of this.refMaterials) mesh.material = on ? m : this.originals.get(mesh)!;
+    let swapped = false;
+    for (const [mesh, g] of this.geos) {
+      const want = on ? g.ref : g.base;
+      if (mesh.geometry !== want) {
+        mesh.geometry = want;
+        swapped = true;
+      }
+    }
+    return swapped;
   }
 
   get count() {
@@ -106,6 +153,7 @@ export class ReferenceSurfaces {
 
   private restore() {
     for (const [mesh, m] of this.originals) mesh.material = m;
+    for (const [mesh, g] of this.geos) mesh.geometry = g.base;
   }
 
   private clear() {
@@ -115,6 +163,8 @@ export class ReferenceSurfaces {
     this.textures = [];
     this.originals.clear();
     this.refMaterials.clear();
+    for (const g of this.geos.values()) g.ref.dispose();
+    this.geos.clear();
   }
 
   dispose() {

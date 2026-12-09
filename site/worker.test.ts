@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('site worker: AI Render relay (bring your own key)', () => {
   it('reports its config, with no key of its own', async () => {
     const res = await worker.fetch(new Request('https://diyhome.example.com/api/ai-render/config'), { ASSETS: assets });
-    expect(await res.json()).toEqual({ enabled: true, model: 'gemini-nano-banana-3', apiStyle: 'interactions', mock: false });
+    expect(await res.json()).toEqual({ enabled: true, model: 'gemini-nano-banana-3', apiStyle: 'interactions', mock: false, visionModel: 'gemini-3.8-flash' });
   });
 
   it('passes the visitor’s key on to Google with the configured model', async () => {
@@ -58,6 +58,16 @@ describe('site worker: AI Render relay (bring your own key)', () => {
     expect((await worker.fetch(cross, { ASSETS: assets })).status).toBe(403);
     const big = post('http://localhost:8787/api/ai-render', { 'content-length': String(40 * 2 ** 20), 'x-goog-api-key': KEY });
     expect((await worker.fetch(big, { ASSETS: assets })).status).toBe(413);
+  });
+
+  it('relays AI Enhance photo analysis with the vision model', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response('{"output_text":"{}"}')));
+    const res = await worker.fetch(post('http://localhost:8787/api/ai-vision', { 'x-goog-api-key': KEY }), { ASSETS: assets });
+    expect(res.headers.get('x-ai-render-model')).toBe('gemini-3.8-flash');
+    expect(JSON.parse(calls[0].init.body as string).model).toBe('gemini-3.8-flash');
+    const mock = await worker.fetch(post('http://localhost:8787/api/ai-vision'), { ASSETS: assets, AI_RENDER_MOCK: '1' });
+    expect(await mock.json()).toEqual({ output_text: '{"mock":true}' });
   });
 
   it('mock mode answers with Image 1 and needs no key', async () => {

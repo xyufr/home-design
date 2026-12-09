@@ -6,6 +6,7 @@ import { analyse, boxProjected, longestAxis, withTangents } from './geometry';
 import { loadLibrary, loadMaps, type LoadedMaps } from './library';
 import type { Classification, EnhanceSettings, LibraryMaterial, MaterialChoice } from './types';
 import { applyLook } from '../reference/apply';
+import { loadTextureSet, replacesMaterial, textureMaterial, tileOf } from '../enhance/textureSet';
 import type { ResolvedReference } from '../reference/types';
 import { estimateTextureBytes, hasKtx2MaterialMap, loadKtx2Texture, type AnyRenderer } from '../../lib/ktx2';
 import { t } from '../../i18n';
@@ -144,7 +145,9 @@ export class MaterialEnhancer {
   /** library-wide tiled textures (variation only), shared by every slot that tiles that material */
   private shared = new Map<string, { texture: THREE.Texture; used: boolean }>();
   /** per mesh: the original material(s) and the enhanced ones */
-  private swaps: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; enhanced: THREE.Material | THREE.Material[]; reference: THREE.Material | THREE.Material[] | null }[] = [];
+  private swaps: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; enhanced: THREE.Material | THREE.Material[]; reference: THREE.Material | THREE.Material[] | null; baseGeo?: THREE.BufferGeometry; refGeo?: THREE.BufferGeometry }[] = [];
+  /** AI Enhance: box-projected copies (UVs in tiles of the photo texture), shown with the reference layer only */
+  private refBoxCopies = new Map<string, { geo: THREE.BufferGeometry; used: boolean }>();
   /** reference-layer copies made by the last prepare() (disposed on the next) */
   private referenceMade: THREE.Material[] = [];
   /** Photo Reference Studio bindings, resolved (null = layer off) */
@@ -185,6 +188,7 @@ export class MaterialEnhancer {
     for (const t of this.shared.values()) t.used = false;
     for (const g of this.tangentCopies.values()) g.used = false;
     for (const g of this.boxCopies.values()) g.used = false;
+    for (const g of this.refBoxCopies.values()) g.used = false;
     this.restoreAll();
     this.swaps = [];
     for (const m of this.referenceMade) m.dispose();
@@ -277,8 +281,9 @@ export class MaterialEnhancer {
         const libMat = choice === 'original' ? undefined : byId.get(choice);
         const rep: SlotReport = { index: k, materialName: m.name ?? '', auto, choice, override, strategy: 'original', areaShare: slot.areaShare, topSlab: slot.topSlab };
         itemReport.slots.push(rep);
-        const withReference = (base: THREE.Material) => {
+        const withReference = async (base: THREE.Material) => {
           if (!ref || !this.reference) return;
+          if (replacesMaterial(ref) && ref.strength > 0 && (await this.withTexture(ref, base, meshes, inv, rep))) return;
           const look = applyLook(base, ref.look, ref.strength, this.reference.channels);
           if (!look) return;
           this.referenceMade.push(look);
@@ -287,7 +292,7 @@ export class MaterialEnhancer {
         };
         if (!libMat || !std) {
           report.counts.original++;
-          if (std) withReference(std);
+          if (std) await withReference(std);
           continue;
         }
         try {
@@ -335,14 +340,14 @@ export class MaterialEnhancer {
           rep.legs = built.legs;
           report.counts[built.strategy]++;
           for (const { mesh, index } of meshes) this.assign(mesh, index, built.material);
-          withReference(built.material);
+          await withReference(built.material);
         } catch (e) {
           if ((e as Error).name === 'AbortError') throw e;
           console.warn('material enhancement failed', meta.name, e);
           report.errors.push(`${meta.name}：${(e as Error).message}`);
           rep.strategy = 'original';
           report.counts.original++;
-          withReference(std);
+          await withReference(std);
         }
       }
       report.items.push(itemReport);
@@ -372,6 +377,11 @@ export class MaterialEnhancer {
       g.geo.dispose();
       this.boxCopies.delete(key);
     }
+    for (const [key, g] of this.refBoxCopies) {
+      if (g.used) continue;
+      g.geo.dispose();
+      this.refBoxCopies.delete(key);
+    }
     const mb = (t: THREE.Texture) => estimateTextureBytes(t) / 2 ** 20;
     for (const t of this.shared.values()) report.textureMB += mb(t.texture);
     for (const b of this.done.values()) {
@@ -400,22 +410,87 @@ export class MaterialEnhancer {
     else rec.enhanced = enhanced;
   }
 
-  /** the reference layer's copy for a slot, on top of the enhanced material */
-  private assignReference(mesh: THREE.Mesh, index: number, material: THREE.Material) {
+  /**
+   * AI Enhance: the slot gets the photo's texture set on box-projected UVs (in
+   * tiles of the texture's real size, item space), or a glass / hand-set
+   * material without maps. A mesh that carries several materials keeps its UVs
+   * (they are shared with its other slots): it gets the colour look instead.
+   */
+  private async withTexture(ref: NonNullable<ResolvedReference['floor']>, base: THREE.Material, meshes: { mesh: THREE.Mesh; index: number }[], inv: THREE.Matrix4, rep: SlotReport): Promise<boolean> {
+    const single = meshes.filter(({ mesh }) => !Array.isArray(mesh.material) || mesh.material.length === 1);
+    if (ref.texture && !single.length) return false;
+    let set = null;
+    if (ref.texture) {
+      try {
+        set = await loadTextureSet(ref.texture, TIER_MAX[this.tier] >= 2048 ? 2048 : 1024);
+      } catch (e) {
+        console.warn('AI texture', e);
+        return false;
+      }
+    }
+    const material = textureMaterial(base, ref, set, ref.look.roughness ?? 0.6);
+    this.referenceMade.push(material);
+    rep.reference = true;
+    const tile = ref.texture ? tileOf(ref.texture, ref.adjust) : null;
+    for (const { mesh, index } of ref.texture ? single : meshes) {
+      let geo: THREE.BufferGeometry | undefined;
+      if (tile && ref.texture) {
+        const local = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
+        const sc = new THREE.Vector3().setFromMatrixScale(local);
+        const g = mesh.geometry;
+        const k = `${g.uuid}|${sc.toArray().map((v) => Math.round(v * 1000)).join('x')}|${tile.map((v) => v.toFixed(3)).join('x')}|${ref.texture.grain}`;
+        let entry = this.refBoxCopies.get(k);
+        if (!entry) {
+          entry = { geo: boxProjected(g, local, tile, longestAxis(g, local), ref.texture.grain), used: true };
+          this.refBoxCopies.set(k, entry);
+        }
+        entry.used = true;
+        geo = entry.geo;
+      }
+      this.assignReference(mesh, index, material, geo);
+    }
+    return true;
+  }
+
+  /** the reference layer's copy for a slot, on top of the enhanced material (and its own UVs, for a photo texture) */
+  private assignReference(mesh: THREE.Mesh, index: number, material: THREE.Material, geo?: THREE.BufferGeometry) {
     const rec = this.record(mesh);
+    if (geo) {
+      rec.baseGeo ??= mesh.geometry;
+      rec.refGeo = geo;
+    }
     rec.reference ??= Array.isArray(rec.enhanced) ? [...rec.enhanced] : rec.enhanced;
     if (Array.isArray(rec.reference)) rec.reference[index] = material;
     else rec.reference = material;
   }
 
-  /** shows the enhanced (with the reference layer, when there is one) or the original materials */
-  apply(mode: EnhanceSettings['mode']) {
+  /**
+   * Shows the enhanced (with the reference layer, when there is one) or the
+   * original materials. Returns true when a mesh's geometry was swapped (photo
+   * texture UVs), which a path tracer scene must be rebuilt for.
+   */
+  apply(mode: EnhanceSettings['mode']): boolean {
     this.mode = mode;
-    for (const r of this.swaps) r.mesh.material = mode === 'enhanced' ? (r.reference ?? r.enhanced) : r.original;
+    let geometry = false;
+    for (const r of this.swaps) {
+      const ref = mode === 'enhanced' && !!r.reference;
+      r.mesh.material = mode === 'enhanced' ? (r.reference ?? r.enhanced) : r.original;
+      if (r.refGeo && r.baseGeo) {
+        const g = ref ? r.refGeo : r.baseGeo;
+        if (r.mesh.geometry !== g) {
+          r.mesh.geometry = g;
+          geometry = true;
+        }
+      }
+    }
+    return geometry;
   }
 
   private restoreAll() {
-    for (const r of this.swaps) r.mesh.material = r.original;
+    for (const r of this.swaps) {
+      r.mesh.material = r.original;
+      if (r.baseGeo) r.mesh.geometry = r.baseGeo;
+    }
   }
 
   /** meshes whose material the engine changes, with both versions (for AOVs and export) */

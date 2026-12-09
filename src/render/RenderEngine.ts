@@ -24,6 +24,7 @@ import { createEmptyPasses, FramePerfTracker, registerPerfTarget, type PassBreak
 import { estimateTextureBytes, initKtx2Support } from '../lib/ktx2';
 import { purgeUnusedResources } from '../lib/resourceCache';
 import { ReferenceSurfaces } from './reference/surfaces';
+import { pruneLoaded } from './enhance/textureSet';
 import { SceneBatcher } from './sceneBatcher';
 import type { ResolvedReference } from './reference/types';
 import type { IdLegendEntry } from './reference/storage';
@@ -760,6 +761,13 @@ export class RenderEngine {
     this.floorEnhanced = mat;
     this.floorPbrSize = wantSize;
     mesh.material = this.settings.material.mode === 'enhanced' ? mat : (this.ensureFloorOriginal() ?? base);
+    // the photo layer was built on the floor material just replaced: build it again on the new one
+    if (this.reference?.floor && this.room) {
+      await this.surfaces.prepare(this.room, this.reference);
+      this.surfaces.apply(this.settings.material.mode === 'enhanced');
+      this.trace(t('engine.reason.materialSwitch'), (pt) => pt.updateMaterials());
+      this.dirty = true;
+    }
   }
 
   /**
@@ -1745,6 +1753,10 @@ export class RenderEngine {
    */
   async setReference(r: ResolvedReference | null) {
     this.reference = r;
+    // decoded AI texture sets no binding uses any more are freed
+    const used = new Set<string>();
+    if (r) for (const e of [...[...r.furniture.values()].flat(), r.floor, r.walls]) if (e?.texture) used.add(e.texture.id);
+    pruneLoaded(used);
     this.enhancer.setReference(r);
     await this.enhance(true);
   }
@@ -1796,18 +1808,22 @@ export class RenderEngine {
   private applyMaterialMode() {
     this.batcher.dispose();
     const enhanced = this.settings.material.mode === 'enhanced';
-    this.enhancer.apply(this.settings.material.mode);
+    let geometry = this.enhancer.apply(this.settings.material.mode);
     const origFloor = enhanced ? this.floorOriginal : this.ensureFloorOriginal();
     if (this.floorMesh && this.floorEnhanced) {
       this.floorMesh.material = enhanced ? this.floorEnhanced : (origFloor ?? this.floorRaw ?? this.floorMesh.material);
     }
-    this.surfaces.apply(enhanced);
+    geometry = this.surfaces.apply(enhanced) || geometry;
     if (!enhanced && this.floorMesh && origFloor) {
       this.floorMesh.material = origFloor;
     }
     this.rebuildBatches();
     this.measureScene();
-    this.trace(t('engine.reason.materialSwitch'), (pt) => pt.updateMaterials());
+    if (geometry && this.pathTracer && this.pathScene) {
+      // photo-texture UVs came in or went out: the path tracer's scene is rebuilt
+      this.pathScene = false;
+      if (this.settings.mode === 'photo') void this.startPath();
+    } else this.trace(t('engine.reason.materialSwitch'), (pt) => pt.updateMaterials());
     this.dirty = true;
   }
 

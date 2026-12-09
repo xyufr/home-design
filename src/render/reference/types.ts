@@ -129,6 +129,106 @@ export interface Binding {
   enabled: boolean;
   /** per-binding switch for colour transfer (keeps IKEA colours when off) */
   transferColor: boolean;
+  /** AI Enhance: the detected object this binding was made from */
+  aiObjectId?: string;
+  /** AI Enhance: PBR texture set extracted from the photo (replaces the slot's colour map) */
+  texture?: AiTextureRef;
+  /** hand-set material parameters (AI Enhance's sliders) */
+  adjust?: MaterialAdjust;
+}
+
+/** maps of an extracted texture set (IndexedDB assets `aitex:<id>:<map>`) */
+export type AiMapKind = 'color' | 'normal' | 'roughness' | 'ao' | 'height';
+export const AI_MAPS: AiMapKind[] = ['color', 'normal', 'roughness', 'ao', 'height'];
+
+export interface AiTextureRef {
+  id: string;
+  /** pixels per side */
+  size: number;
+  /** metres covered by one tile (u, v) */
+  tile: [number, number];
+  /** grain direction measured in the texture: 'h' along u */
+  grain: 'h' | 'v';
+  /** mean linear colour of the colour map */
+  mean: [number, number, number];
+  /** made seamless by Nano Banana 3 (paid) instead of the browser only */
+  refined?: boolean;
+  /** photo pixels across the sample patch (small = soft texture) */
+  sourcePx?: number;
+  madeAt: number;
+}
+
+export interface MaterialAdjust {
+  roughness?: number;
+  metalness?: number;
+  /** 1 = opaque */
+  opacity?: number;
+  /** multiplies the normal map, 0 – 2 */
+  normalStrength?: number;
+  /** multiplies the tile size, 0.25 – 4 */
+  tileScale?: number;
+  /** multiplies the colour (sRGB hex, #ffffff = as extracted) */
+  tint?: string;
+}
+
+/** what AI Enhance's photo analysis calls an object */
+export type AiCategory =
+  | 'sofa' | 'armchair' | 'coffee_table' | 'dining_table' | 'side_table' | 'desk' | 'chair' | 'stool' | 'tv_unit' | 'cabinet' | 'kitchen_cabinet'
+  | 'countertop' | 'glass_door' | 'shelf' | 'wardrobe' | 'bed' | 'rug' | 'curtain' | 'lamp' | 'floor' | 'wall' | 'ceiling' | 'door' | 'window' | 'other';
+
+export const AI_CATEGORIES: AiCategory[] = ['sofa', 'armchair', 'coffee_table', 'dining_table', 'side_table', 'desk', 'chair', 'stool', 'tv_unit', 'cabinet', 'kitchen_cabinet', 'countertop', 'glass_door', 'shelf', 'wardrobe', 'bed', 'rug', 'curtain', 'lamp', 'floor', 'wall', 'ceiling', 'door', 'window', 'other'];
+
+export type AiPattern = 'plain' | 'wood_grain' | 'planks' | 'weave' | 'knit' | 'leather_grain' | 'stone_veining' | 'terrazzo' | 'tiles' | 'print' | 'brushed' | 'other';
+export const AI_PATTERNS: AiPattern[] = ['plain', 'wood_grain', 'planks', 'weave', 'knit', 'leather_grain', 'stone_veining', 'terrazzo', 'tiles', 'print', 'brushed', 'other'];
+
+/** one object the vision model found in a photo, matched to the scene */
+export interface AiObject {
+  id: string;
+  photoId: string;
+  category: AiCategory;
+  name: string;
+  /** bounding box, normalised 0 – 1: x0, y0, x1, y1 */
+  box: [number, number, number, number];
+  /** a flat, unoccluded patch of the main surface: 4 corners (normalised x, y) in texture order (top-left, top-right, bottom-right, bottom-left) */
+  sample: [number, number][] | null;
+  /** real-world size of that patch, metres (width, height) */
+  sampleSize: [number, number];
+  material: {
+    cls: MaterialClass;
+    pattern: AiPattern;
+    /** as the model saw it (sRGB hex) */
+    color: string;
+    roughness: number;
+    metalness: number;
+    /** 1 = opaque */
+    opacity: number;
+    description: string;
+  };
+  /** the scene object it stands for; null = not matched (the user picks one) */
+  match: { target: BindingTarget | null; confidence: number; reason: string; manual?: boolean };
+  confidence: number;
+}
+
+export interface AiLighting {
+  sources: { kind: 'window' | 'ceiling' | 'lamp' | 'sun' | 'other'; x: number; y: number; kelvin: number }[];
+  kelvin: number;
+  /** 0 dark … 1 very bright */
+  brightness: number;
+  directSun: boolean;
+  /** 0 hard … 1 soft */
+  softness: number;
+  description: string;
+}
+
+export interface AiAnalysis {
+  photoId: string;
+  model: string;
+  at: number;
+  objects: AiObject[];
+  lighting: AiLighting | null;
+  summary: string;
+  /** a sample answer from mock mode (no API call) */
+  mock?: boolean;
 }
 
 /** light measured in a photo */
@@ -198,12 +298,14 @@ export interface ReferenceState {
   channels: ReferenceChannels;
   /** IDs of furniture items added from Photo Reference Studio (only these may be moved/deleted here) */
   addedFurnitureIds: string[];
+  /** AI Enhance: the last analysis per photo */
+  ai: AiAnalysis[];
 }
 
 export const DEFAULT_CHANNELS: ReferenceChannels = { color: true, normal: true, roughness: true, metalness: true, sheen: true, clearcoat: true };
 
 export function emptyReference(): ReferenceState {
-  return { version: 1, photos: [], bindings: [], light: null, lightApplied: null, enabled: true, strength: 0.75, channels: { ...DEFAULT_CHANNELS }, addedFurnitureIds: [] };
+  return { version: 1, photos: [], bindings: [], light: null, lightApplied: null, enabled: true, strength: 0.75, channels: { ...DEFAULT_CHANNELS }, addedFurnitureIds: [], ai: [] };
 }
 
 /** saved state, checked */
@@ -221,14 +323,28 @@ export function restoreReference(saved: unknown): ReferenceState {
     strength: typeof s.strength === 'number' ? s.strength : base.strength,
     channels: { ...DEFAULT_CHANNELS, ...(s.channels ?? {}) },
     addedFurnitureIds: Array.isArray(s.addedFurnitureIds) ? s.addedFurnitureIds.filter((x): x is string => typeof x === 'string') : [],
+    ai: Array.isArray(s.ai) ? s.ai.filter((a) => a && typeof a === 'object' && Array.isArray(a.objects)) : [],
   };
 }
 
 /** what the render engine needs per target, already blended by strength and channels */
 export interface ResolvedReference {
   /** furniture id → slots and look */
-  furniture: Map<string, { slots: 'main' | 'top' | number[]; materialId: string; look: ReferenceLook; strength: number }[]>;
-  floor: { materialId: string; look: ReferenceLook; strength: number } | null;
-  walls: { look: ReferenceLook; strength: number } | null;
+  furniture: Map<string, ResolvedBinding[]>;
+  floor: ResolvedBinding | null;
+  walls: ResolvedBinding | null;
   channels: ReferenceChannels;
+}
+
+/** one binding as the engine applies it */
+export interface ResolvedBinding {
+  slots: 'main' | 'top' | number[];
+  materialId: string;
+  look: ReferenceLook;
+  strength: number;
+  /** extracted PBR maps: they replace the slot's colour, normal and roughness maps */
+  texture?: AiTextureRef;
+  adjust?: MaterialAdjust;
+  /** material class (glass / metal handling) */
+  cls?: MaterialClass;
 }
