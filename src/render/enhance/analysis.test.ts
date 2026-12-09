@@ -69,4 +69,29 @@ describe('AI Enhance analysis', () => {
     expect(parseVisionJson({ candidates: [{ content: { parts: [{ text: '{"c":3}' }] } }] })).toEqual({ c: 3 });
     expect(() => parseVisionJson({ steps: [] })).toThrow();
   });
+
+  it('retries a busy Gemini answer (503) but not other errors', async () => {
+    const { retryBusy, AiRenderError } = await import('../../services/aiRender/client');
+    const signal = new AbortController().signal;
+    let calls = 0;
+    const tries: number[] = [];
+    const ok = await retryBusy(async () => {
+      if (++calls < 3) throw new AiRenderError('gemini-3.8-flash is currently experiencing high demand', 503, 'UNAVAILABLE');
+      return 'done';
+    }, signal, (n) => tries.push(n), [1, 1, 1]);
+    expect(ok).toBe('done');
+    expect(tries).toEqual([1, 2]);
+    calls = 0;
+    await expect(retryBusy(async () => {
+      calls++;
+      throw new AiRenderError('quota exceeded', 429, 'RESOURCE_EXHAUSTED');
+    }, signal, undefined, [1, 1])).rejects.toThrow('quota');
+    expect(calls).toBe(1);
+    calls = 0;
+    await expect(retryBusy(async () => {
+      calls++;
+      throw new AiRenderError('high demand', 503);
+    }, signal, undefined, [1, 1])).rejects.toThrow('high demand');
+    expect(calls).toBe(3);
+  });
 });

@@ -3,7 +3,7 @@ import { t, useLang } from '../../i18n';
 import { useScene } from '../../store/sceneStore';
 import { saveProject } from '../../lib/projectIO';
 import { itemName } from '../../lib/appliances';
-import { fetchConfig, savedApiKey, saveApiKey, AiRenderError } from '../../services/aiRender/client';
+import { BUSY_RETRY_MS, fetchConfig, isBusyError, savedApiKey, saveApiKey, AiRenderError } from '../../services/aiRender/client';
 import { OUTPUT_PRICE_USD, type AiRenderConfig } from '../../services/aiRender/protocol';
 import { CLASS_LABEL } from '../materials/types';
 import { addPhoto, photoBlob } from '../reference/storage';
@@ -147,7 +147,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
   const [size, setSize] = useState<TextureSize>(() => (Number(localStorage.getItem(SIZE_KEY)) === 2048 ? 2048 : 1024));
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState<{ kind: 'analyze' | 'apply' | 'refine' | 'light'; id?: string; at: number; done?: number; total?: number } | null>(null);
+  const [busy, setBusy] = useState<{ kind: 'analyze' | 'apply' | 'refine' | 'light'; id?: string; at: number; done?: number; total?: number; retry?: number } | null>(null);
   const [now, setNow] = useState(Date.now());
   const [ack, setAck] = useState(() => localStorage.getItem(REFINE_ACK) === '1');
   const [msg, setMsg] = useState<string | null>(null);
@@ -177,7 +177,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
   const fail = (e: unknown) => {
     if ((e as Error).name === 'AbortError') return;
     const err = e as AiRenderError;
-    onError(`${t('studio.tab.enhance')}: ${err.message}${err.status === 401 || err.status === 403 ? ` — ${t('ai.errApiKey')}` : ''}`);
+    onError(`${t('studio.tab.enhance')}: ${isBusyError(err) ? t('enh.err.busy') : err.message}${err.status === 401 || err.status === 403 ? ` — ${t('ai.errApiKey')}` : ''}`);
   };
   const run = async (b: NonNullable<typeof busy>, fn: (signal: AbortSignal) => Promise<void>) => {
     ctrl.current?.abort();
@@ -214,7 +214,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
   const analyze = () => {
     if (!photo || !config) return;
     void run({ kind: 'analyze', at: Date.now() }, async (signal) => {
-      const a = await analyzePhoto(config, photo, note.trim(), signal);
+      const a = await analyzePhoto(config, photo, note.trim(), signal, (retry) => setBusy((b) => (b ? { ...b, retry } : b)));
       setOpen(null);
       setMsg(a.objects.length ? null : t('enh.noObjects'));
     });
@@ -367,7 +367,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
             </label>
             {busy?.kind === 'analyze' ? (
               <div className="studio-row">
-                <span className="ai-running small">{t('enh.analyzing', { sec })}</span>
+                <span className="ai-running small">{busy.retry ? t('enh.busyRetry', { n: busy.retry, max: BUSY_RETRY_MS.length, sec }) : t('enh.analyzing', { sec })}</span>
                 <button onClick={() => ctrl.current?.abort()}>{t('enh.cancel')}</button>
               </div>
             ) : (

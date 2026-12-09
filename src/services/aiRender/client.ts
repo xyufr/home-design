@@ -127,6 +127,39 @@ export async function generate(config: AiRenderConfig, req: GenerateRequest, sig
 }
 
 /** AI Enhance: photo analysis by the vision model (/api/ai-vision); the answer's JSON */
+/** Google is overloaded for a moment (503 "high demand", 504): worth trying again; quota (429) and bad requests are not */
+export function isBusyError(e: unknown): boolean {
+  if (!(e instanceof AiRenderError)) return false;
+  return e.status === 503 || e.status === 504 || e.code === 'UNAVAILABLE' || /high demand|overloaded/i.test(e.message);
+}
+
+/** waits between tries when Google is busy */
+export const BUSY_RETRY_MS = [5_000, 15_000, 30_000];
+
+/** runs `fn` again after a pause while Google answers "busy"; stops at once when `signal` aborts */
+export async function retryBusy<T>(fn: () => Promise<T>, signal: AbortSignal, onRetry?: (attempt: number, waitMs: number) => void, delays = BUSY_RETRY_MS): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (signal.aborted || attempt >= delays.length || !isBusyError(e)) throw e;
+      const wait = delays[attempt];
+      onRetry?.(attempt + 1, wait);
+      await new Promise<void>((resolve, reject) => {
+        const id = setTimeout(() => {
+          signal.removeEventListener('abort', stop);
+          resolve();
+        }, wait);
+        function stop() {
+          clearTimeout(id);
+          reject(new DOMException('aborted', 'AbortError'));
+        }
+        signal.addEventListener('abort', stop, { once: true });
+      });
+    }
+  }
+}
+
 export async function analyzeVision(config: AiRenderConfig, req: VisionRequest, signal: AbortSignal): Promise<{ json: unknown; model: string }> {
   const { body, model } = await post('/api/ai-vision', config, buildVisionBody(config.apiStyle, req), signal);
   try {

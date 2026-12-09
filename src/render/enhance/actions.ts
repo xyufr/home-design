@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
 import { useScene } from '../../store/sceneStore';
-import { analyzeVision, compressImage, generate } from '../../services/aiRender/client';
+import { analyzeVision, compressImage, generate, retryBusy } from '../../services/aiRender/client';
 import type { AiRenderConfig } from '../../services/aiRender/protocol';
 import { loadLibrary } from '../materials/library';
 import { estimateIlluminant, extractFeatures, maskBox, photoKey } from '../reference/features';
@@ -28,16 +28,21 @@ export const ANALYSIS_PX = 1536;
 export const AUTO_CONFIDENCE = 0.5;
 
 /** one photo → its analysis (vision model, or a sample in mock mode); stored with the project */
-export async function analyzePhoto(config: AiRenderConfig, photo: ReferencePhoto, note: string, signal: AbortSignal): Promise<AiAnalysis> {
+export async function analyzePhoto(config: AiRenderConfig, photo: ReferencePhoto, note: string, signal: AbortSignal, onRetry?: (attempt: number, waitMs: number) => void): Promise<AiAnalysis> {
   const furniture = useScene.getState().scene.furniture;
   let analysis: AiAnalysis;
   const blob = await photoBlob(photo.id);
   if (!blob) throw new Error(`photo missing: ${photo.name}`);
   const img = await compressImage(blob, ANALYSIS_PX);
-  const { json, model } = await analyzeVision(
-    config,
-    { prompt: analysisPrompt(sceneInventory(useScene.getState().scene), note), images: [{ caption: 'Image 1: the room photo', mimeType: 'image/jpeg', data: img.base64 }], schema: ANALYSIS_SCHEMA },
+  const { json, model } = await retryBusy(
+    () =>
+      analyzeVision(
+        config,
+        { prompt: analysisPrompt(sceneInventory(useScene.getState().scene), note), images: [{ caption: 'Image 1: the room photo', mimeType: 'image/jpeg', data: img.base64 }], schema: ANALYSIS_SCHEMA },
+        signal,
+      ),
     signal,
+    onRetry,
   );
   if (json && typeof json === 'object' && (json as { mock?: unknown }).mock === true) analysis = mockAnalysis(photo.id, furniture, () => nanoid(8));
   else analysis = readAnalysis(json, photo.id, furniture, model, () => nanoid(8));
