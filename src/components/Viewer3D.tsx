@@ -646,12 +646,12 @@ function LockedRooms3D() {
   return (
     <>
       {rooms.map((r) => {
-        const size = Math.max(0.22, Math.min(0.36, Math.sqrt(r.area) * 0.08));
+        const size = Math.max(0.3, Math.min(0.5, Math.sqrt(r.area) * 0.1));
         return (
           // drawn over the rug and furniture standing on that spot, so it always shows
           <mesh key={r.index} rotation-x={-Math.PI / 2} position={[r.centre.x, 0.02, r.centre.y]} raycast={noRaycast} renderOrder={10} userData={NO_EXPORT}>
             <planeGeometry args={[size, size]} />
-            <meshBasicMaterial map={tex} transparent opacity={0.55} depthWrite={false} depthTest={false} toneMapped={false} />
+            <meshBasicMaterial map={tex} transparent opacity={0.85} depthWrite={false} depthTest={false} toneMapped={false} />
           </mesh>
         );
       })}
@@ -660,27 +660,33 @@ function LockedRooms3D() {
 }
 
 let lockTex: THREE.CanvasTexture | null = null;
-/** an amber padlock on a transparent ground */
+/** an amber padlock with a light rim, on a transparent ground */
 function lockTexture() {
   if (lockTex) return lockTex;
   const n = 128;
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d')!;
-  // just the padlock, no backing square; the keyhole is cut through
-  g.strokeStyle = '#b7791f';
-  g.fillStyle = '#b7791f';
-  g.lineWidth = 12;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.arc(64, 50, 20, Math.PI, 0);
-  g.lineTo(84, 60);
-  g.moveTo(44, 50);
-  g.lineTo(44, 60);
-  g.stroke();
-  g.beginPath();
-  g.roundRect(30, 58, 68, 50, 9);
-  g.fill();
+  // just the padlock, no backing square; a thin light rim keeps it readable on
+  // dark floors as well as pale ones, and the keyhole is cut through
+  const lock = (col: string, grow: number) => {
+    g.strokeStyle = col;
+    g.fillStyle = col;
+    g.lineWidth = 12 + grow * 2;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.arc(64, 50, 20, Math.PI, 0);
+    g.lineTo(84, 60);
+    g.moveTo(44, 50);
+    g.lineTo(44, 60);
+    g.stroke();
+    g.beginPath();
+    g.roundRect(30 - grow, 58 - grow, 68 + grow * 2, 50 + grow * 2, 9 + grow);
+    g.fill();
+  };
+  lock('#ffffff', 5);
+  lock('#e8961c', 0);
   g.globalCompositeOperation = 'destination-out';
   g.beginPath();
   g.arc(64, 79, 7, 0, Math.PI * 2);
