@@ -19,6 +19,19 @@ export async function rememberProject(id: string) {
   if (await projectsDb.get(id)) await kv.set(LAST_PROJECT, id);
 }
 
+/**
+ * Save a copy of a project under a new id and a "… copy" name; it does not
+ * open it. The open project is copied as it is now, unsaved changes included.
+ * Returns the copy's id, or null if the project is gone.
+ */
+export async function duplicateProject(id: string, open?: Scene): Promise<string | null> {
+  const source = open?.id === id ? open : await projectsDb.get(id);
+  if (!source) return null;
+  const copy: Scene = { ...structuredClone(source), id: nanoid(), name: t('menu.copyName', { name: source.name }), updatedAt: Date.now() };
+  await projectsDb.put(copy);
+  return copy.id;
+}
+
 export async function loadLastProject(): Promise<Scene | null> {
   const id = await kv.get<string>(LAST_PROJECT);
   return id ? (await projectsDb.get(id)) ?? null : null;

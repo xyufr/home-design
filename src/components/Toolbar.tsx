@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { createEmptyScene, useScene, type Layout, type Tool, type ViewMode } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
-import { exportSceneJson, parseSceneJson, saveProject } from '../lib/projectIO';
+import { duplicateProject, exportSceneJson, parseSceneJson, saveProject } from '../lib/projectIO';
+import { DuplicateIcon } from './ActionIcons';
 import { canExportGlb, exportSceneGlb } from '../lib/exportGlb';
 import { useRuntime } from '../store/runtimeStore';
 import { projectsDb } from '../lib/db';
@@ -244,6 +245,12 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
           </button>
           )}
           <button className="icon-btn" title={t('menu.rename')} aria-label={t('menu.rename')} onClick={() => setEditing(p.id)}>✎</button>
+          <button className="icon-btn" title={t('menu.duplicate')} aria-label={t('menu.duplicate')} onClick={async () => {
+            const id = await duplicateProject(p.id, useScene.getState().scene);
+            if (!id) return;
+            setList(await projectsDb.list());
+            setEditing(id); // name the copy right away
+          }}><DuplicateIcon /></button>
           <button className="icon-btn" title={t('menu.delete')} onClick={async () => {
             if (!confirm(t('menu.confirmDelete', { name: p.name }))) return;
             await projectsDb.remove(p.id);
