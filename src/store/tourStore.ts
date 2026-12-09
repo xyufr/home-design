@@ -65,3 +65,11 @@ export const useTour = create<TourState>((set) => ({
   skip: () => set((s) => ({ skipSeq: s.skipSeq + 1, playing: true })),
   report: (s) => set(s),
 }));
+
+/**
+ * Where 豆豆 is right now (metres, plan coordinates) and which way it faces
+ * (yaw: facing (sin yaw, cos yaw) in the plan). Written every frame by the 3D
+ * tour, read every frame by the 2D plan: a plain object, not React state, so
+ * it re-renders nothing. `live` is false when no tour is running.
+ */
+export const guidePose = { x: 0, y: 0, yaw: 0, live: false };

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, PerspectiveCamera } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
-import { useTour } from '../store/tourStore';
+import { guidePose, useTour } from '../store/tourStore';
 import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPiece, type TourPlan, type TourStop } from '../lib/tourRoute';
 import { zhFurnitureType } from '../lib/furnitureTypes';
 import { NO_EXPORT } from '../lib/exportGlb';
@@ -113,6 +113,14 @@ export function TourMode() {
 
   const restartSeq = useTour((s) => s.restartSeq);
   const skipSeq = useTour((s) => s.skipSeq);
+
+  // the 2D plan stops showing the guide when the tour closes
+  useEffect(
+    () => () => {
+      guidePose.live = false;
+    },
+    [],
+  );
 
   // (re)start whenever the route or the user asks
   useEffect(() => {
@@ -227,6 +235,10 @@ export function TourMode() {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     c.yaw += dy * (1 - Math.exp(-dt * 6));
     root.rotation.y = c.yaw;
+    guidePose.x = p.x;
+    guidePose.y = p.y;
+    guidePose.yaw = c.yaw;
+    guidePose.live = true;
     g.walking = c.phase === 'walk' && tour.playing;
     g.waving = c.phase !== 'walk' && !shown;
     g.pointing = !!shown;

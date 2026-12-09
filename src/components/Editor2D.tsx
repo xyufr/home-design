@@ -24,7 +24,7 @@ import {
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { walkEntryOf, walkStart, WALK_RADIUS } from '../lib/walkStart';
-import { useTour } from '../store/tourStore';
+import { guidePose, useTour } from '../store/tourStore';
 import { flashLevel, useFlash } from '../store/flashStore';
 import { bendRoute, moveRoutePoint, nearestOnRoute } from '../lib/tourRoute';
 import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
@@ -549,6 +549,7 @@ export const Editor2D = memo(function Editor2D() {
         {tourVisible && (
           <Layer listening={tool === 'select'}>
             <TourRouteMarker px={px} interactive={tool === 'select'} />
+            <GuideMarker px={px} />
           </Layer>
         )}
       </Stage>
@@ -682,6 +683,52 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
 const TOUR_COLOR = '#f6a23c';
 
 /** the guided tour's route: a dashed line and numbered stops */
+/**
+ * 豆豆 in the plan during the tour: a little orange figure with its red hat
+ * pointing the way it faces, moved every frame from the 3D tour (no React
+ * re-render: the Konva node is updated directly).
+ */
+const GuideMarker = memo(function GuideMarker({ px }: { px: number }) {
+  const t = useT();
+  const node = useRef<Konva.Group>(null);
+  const turn = useRef<Konva.Group>(null);
+  useEffect(() => {
+    let raf = 0;
+    let last = '';
+    const tick = () => {
+      const g = node.current;
+      if (g) {
+        const key = guidePose.live ? `${guidePose.x.toFixed(3)},${guidePose.y.toFixed(3)},${guidePose.yaw.toFixed(3)}` : 'off';
+        if (key !== last) {
+          last = key;
+          g.visible(guidePose.live);
+          g.position({ x: guidePose.x, y: guidePose.y });
+          // facing (sin yaw, cos yaw); the hat points along the group's +y
+          turn.current?.rotation(-deg(guidePose.yaw));
+          g.getLayer()?.batchDraw();
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const r = 11 * px;
+  return (
+    <Group ref={node} listening={false} visible={false}>
+      <Circle radius={r * 1.9} fill={TOUR_COLOR} opacity={0.18} />
+      <Group ref={turn}>
+        {/* the hat: a red wedge pointing where 豆豆 faces */}
+        <Line points={[-r * 0.75, r * 0.45, 0, r * 1.75, r * 0.75, r * 0.45]} closed fill="#d9443a" stroke="#fff" strokeWidth={1.5 * px} />
+        <Circle radius={r} fill="#f2a33a" stroke="#fff" strokeWidth={2 * px} shadowColor="#000" shadowOpacity={0.25} shadowBlur={4 * px} />
+        <Circle x={-r * 0.35} y={r * 0.35} radius={r * 0.14} fill="#3b2a1a" />
+        <Circle x={r * 0.35} y={r * 0.35} radius={r * 0.14} fill="#3b2a1a" />
+      </Group>
+      <Text text={t('tour.guideName')} x={-30 * px} y={r * 2 + 2 * px} width={60 * px} align="center" fontSize={11 * px} fontStyle="bold" fill="#c76a00" />
+    </Group>
+  );
+});
+
 const FLASH_COLOR = '#ff8a00';
 
 /** a blinking outline on the item just picked from the list, so it is easy to find */
