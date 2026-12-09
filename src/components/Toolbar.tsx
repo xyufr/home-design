@@ -178,6 +178,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
 
 function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onNew: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
   const [list, setList] = useState<{ id: string; name: string; updatedAt: number }[] | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const currentId = useScene((s) => s.scene.id);
   const t = useT();
   useEffect(() => {
@@ -186,6 +187,17 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
   const act = (fn: () => void) => () => {
     fn();
     onClose();
+  };
+  /** renames a saved project (and the open one, if it is the same project) without changing its save time */
+  const renameProject = async (id: string, raw: string) => {
+    setEditing(null);
+    const name = raw.trim();
+    const old = list?.find((p) => p.id === id);
+    if (!name || !old || name === old.name) return;
+    if (id === useScene.getState().scene.id) useScene.getState().rename(name);
+    const saved = await projectsDb.get(id);
+    if (saved) await projectsDb.put({ ...saved, name });
+    setList(await projectsDb.list());
   };
   return (
     <div className="menu">
@@ -202,6 +214,24 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
       {list?.length === 0 && <div className="muted small pad">{t('menu.none')}</div>}
       {list?.map((p) => (
         <div key={p.id} className={`menu-item ${p.id === currentId ? 'current' : ''}`}>
+          {editing === p.id ? (
+            <input
+              className="menu-rename"
+              autoFocus
+              defaultValue={p.name}
+              aria-label={t('menu.rename')}
+              onFocus={(e) => e.target.select()}
+              onBlur={(e) => renameProject(p.id, e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                  e.currentTarget.value = p.name;
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+          ) : (
           <button onClick={act(async () => {
             const s = await projectsDb.get(p.id);
             if (s) {
@@ -212,6 +242,8 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
             {p.name}
             <small>{new Date(p.updatedAt).toLocaleString()}</small>
           </button>
+          )}
+          <button className="icon-btn" title={t('menu.rename')} aria-label={t('menu.rename')} onClick={() => setEditing(p.id)}>✎</button>
           <button className="icon-btn" title={t('menu.delete')} onClick={async () => {
             if (!confirm(t('menu.confirmDelete', { name: p.name }))) return;
             await projectsDb.remove(p.id);

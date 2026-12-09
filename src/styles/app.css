@@ -102,6 +102,7 @@ input[type='range'] { padding: 0; accent-color: var(--blue); }
 .menu-item > button:first-child { flex-direction: column; align-items: flex-start; gap: 0; }
 .menu-item small { color: var(--muted); font-size: 10.5px; }
 .menu-item.current > button:first-child { color: var(--blue); font-weight: 600; }
+.menu-rename { flex: 1; min-width: 0; margin: 2px 4px; padding: 6px 8px; font: inherit; }
 .menu-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 8px; }
 .pad { padding: 4px 8px; margin: 0; }
 
