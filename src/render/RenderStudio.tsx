@@ -49,6 +49,10 @@ const MODES: RenderMode[] = ['realtime', 'enhanced', 'photo'];
 type StudioTab = 'view' | 'material' | 'light' | 'export' | 'enhance' | 'ai';
 const STUDIO_TABS: StudioTab[] = ['view', 'material', 'light', 'export', 'enhance', 'ai'];
 
+const PANEL_WIDTH_KEY = 'studio-panel-width';
+/** the side panel can be dragged between 260 px and 70% of the window */
+const clampPanelWidth = (w: number) => Math.round(Math.max(260, Math.min(w, Math.max(320, window.innerWidth * 0.7))));
+
 /** Image 1 of AI Render: 16:9 like the studio frame, at the size it is sent */
 const AI_SOURCE = { w: 2048, h: 1152 };
 
@@ -158,6 +162,41 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
   const [refOpen, setRefOpen] = useState(initialRefOpen);
+  // the side panel's width, set by dragging its left edge (null: the default for the tab)
+  const [panelWidth, setPanelWidth] = useState<number | null>(() => {
+    const w = Number(localStorage.getItem(PANEL_WIDTH_KEY));
+    return w > 0 ? clampPanelWidth(w) : null;
+  });
+  const savePanelWidth = (w: number | null) => {
+    setPanelWidth(w);
+    try {
+      if (w) localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(w)));
+      else localStorage.removeItem(PANEL_WIDTH_KEY);
+    } catch {
+      /* storage unavailable: the width lasts this session */
+    }
+  };
+  const startPanelResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const panel = e.currentTarget.parentElement!;
+    const x0 = e.clientX;
+    const w0 = panel.getBoundingClientRect().width;
+    let w = w0;
+    const move = (ev: PointerEvent) => {
+      w = clampPanelWidth(w0 + (x0 - ev.clientX));
+      setPanelWidth(w);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing-x');
+      savePanelWidth(w);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    document.body.classList.add('resizing-x');
+  };
   const [panelTab, setPanelTab] = useState<StudioTab>(() => (initialAiOpen ? 'ai' : (STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view')));
   /** AI Render: camera mode and its room (-1 = the whole home, dollhouse only) */
   const [aiCamera, setAiCamera] = useState<CameraMode>('current');
@@ -881,7 +920,15 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
           )}
         </div>
 
-        <aside className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'}>
+        <aside className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'} style={panelWidth ? { width: panelWidth } : undefined}>
+          <div
+            className="studio-resize"
+            role="separator"
+            aria-orientation="vertical"
+            title={t('studio.resizePanel')}
+            onPointerDown={startPanelResize}
+            onDoubleClick={() => savePanelWidth(null)}
+          />
           <div className="studio-tabbody">
             {panelTab === 'view' && (
               <>
