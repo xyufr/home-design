@@ -412,7 +412,8 @@ export function TourMode() {
 
   return (
     <>
-      <PerspectiveCamera ref={camRef} makeDefault fov={62} near={0.05} far={200} position={[0, CAM_HEIGHT, 0]} />
+      {/* near 0.15: the camera never comes that close to anything, and the depth precision this buys stops flush surfaces (frames on a wall, rugs) flickering */}
+      <PerspectiveCamera ref={camRef} makeDefault fov={62} near={0.15} far={80} position={[0, CAM_HEIGHT, 0]} />
       {plan && (
         <group ref={guideRoot} userData={NO_EXPORT}>
           <group scale={GUIDE_SCALE}>

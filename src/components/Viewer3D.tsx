@@ -450,6 +450,8 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
   const height = useScene((s) => s.scene.settings.wallHeight);
   const selection = useScene((s) => s.selection);
   const collisions = useScene((s) => s.collisions);
+  // the guided tour is for looking, not editing: no collision outlines (they flicker against the floor)
+  const touring = useScene((s) => s.viewMode === 'tour');
   // which walls are on the outline (and which way is outdoors): only those
   // fade when they stand between the camera and the rooms
   const mask = useMemo(() => floorMask(walls), [walls]);
@@ -497,7 +499,7 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
         />
       ))}
       {furniture.map((f) => (
-        <Furniture3D key={f.id} item={f} selected={selection?.kind === 'furniture' && selection.id === f.id} colliding={!!collisions[f.id]} />
+        <Furniture3D key={f.id} item={f} selected={selection?.kind === 'furniture' && selection.id === f.id} colliding={!touring && !!collisions[f.id]} />
       ))}
     </group>
   );
