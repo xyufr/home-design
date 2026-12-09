@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLIANCES, applianceDef, cabinetDoors, FURNITURE_GROUPS, furnitureFromAppliance, isFurnitureGroup, isOtherGroup, migrateLegacyFurniture, shelfCount } from './appliances';
+import { APPLIANCES, applianceDef, cabinetDoors, FURNITURE_GROUPS, furnitureFromAppliance, isFurnitureGroup, migrateLegacyFurniture, shelfCount } from './appliances';
 import type { FurnitureItem } from '../types/scene';
 
 describe('appliances', () => {
@@ -34,27 +34,26 @@ describe('appliances', () => {
     expect(shelfCount(applianceDef('base-cabinet'), 3)).toBeNull();
   });
 
-  it('puts cabinets, the bar counter and bathroom fixtures in 家具, plants and wall decor in 其他, appliances in 家电', () => {
+  it('puts cabinets, the bar counter, bathroom fixtures, plants and wall decor in 家具, appliances in 家电', () => {
     expect(applianceDef('hall-tree')?.group).toBe('fStorage');
     expect(applianceDef('sliding-wardrobe')?.group).toBe('fStorage');
     expect(applianceDef('bar-counter')?.group).toBe('fTable');
     for (const id of ['bathtub', 'vanity', 'shower', 'toilet']) expect(applianceDef(id)?.group, id).toBe('fBath');
     expect(isFurnitureGroup(applianceDef('hall-tree'))).toBe(true);
-    expect(isOtherGroup(applianceDef('hall-tree'))).toBe(false);
-    expect(isOtherGroup(applianceDef('fridge'))).toBe(false);
+    expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
   });
 
-  it('offers a potted ficus bonsai standing on the floor in 其他 > 植物', () => {
+  it('offers a potted ficus bonsai standing on the floor in 家具 > 绿植', () => {
     const b = applianceDef('bonsai');
     expect(b).toMatchObject({ kind: 'bonsai', group: 'plants', elevation: 0 });
-    expect(isOtherGroup(b)).toBe(true);
+    expect(isFurnitureGroup(b)).toBe(true);
   });
 
-  it('offers several potted plants, all standing on the floor in 其他 > 植物', () => {
+  it('offers several potted plants, all standing on the floor in 家具 > 绿植', () => {
     for (const id of ['monstera', 'snake-plant', 'fiddle-fig', 'areca-palm']) {
       const p = applianceDef(id);
       expect(p, id).toMatchObject({ group: 'plants', elevation: 0 });
-      expect(isOtherGroup(p)).toBe(true);
+      expect(isFurnitureGroup(p)).toBe(true);
       expect(p!.name).toMatch(/^绿植/);
     }
   });
@@ -62,7 +61,7 @@ describe('appliances', () => {
   it('hangs the picture frame on the wall in 墙上装饰', () => {
     const p = applianceDef('picture-frame');
     expect(p).toMatchObject({ kind: 'pictureFrame', group: 'wallDecor' });
-    expect(isOtherGroup(p)).toBe(true);
+    expect(isFurnitureGroup(p)).toBe(true);
     expect(p!.elevation).toBeGreaterThan(0.8);
     expect(p!.dims.depth).toBeLessThan(0.05);
   });
@@ -78,13 +77,13 @@ describe('appliances', () => {
     const c = applianceDef('wall-clock');
     expect(c).toMatchObject({ kind: 'wallClock', group: 'wallDecor' });
     expect(c!.dims.width).toBe(c!.dims.height);
-    expect(isOtherGroup(c)).toBe(true);
+    expect(isFurnitureGroup(c)).toBe(true);
   });
 
   it('offers a hanging wall planter in 植物, still hung on the wall', () => {
     const p = applianceDef('wall-plant');
     expect(p).toMatchObject({ kind: 'wallPlant', group: 'plants' });
-    expect(isOtherGroup(p)).toBe(true);
+    expect(isFurnitureGroup(p)).toBe(true);
     expect(p!.elevation).toBeGreaterThan(0.5);
   });
 
@@ -103,12 +102,11 @@ describe('appliances', () => {
     }
   });
 
-  it('has a furniture range in every 家具 sub-tab, kept out of 家电 and 其他', () => {
+  it('has a furniture range in every 家具 sub-tab, kept out of 家电', () => {
     for (const g of FURNITURE_GROUPS) expect(APPLIANCES.some((a) => a.group === g.id), g.id).toBe(true);
     const sofa = applianceDef('sofa-3')!;
     expect(isFurnitureGroup(sofa)).toBe(true);
-    expect(isOtherGroup(sofa)).toBe(false);
-    expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
+        expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
   });
 
   it('turns a piece from the former IKEA catalogue in an old save into the closest house piece', () => {

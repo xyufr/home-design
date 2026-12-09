@@ -20,7 +20,7 @@ import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
 import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
-import { applianceDef, cabinetDoors, isFurnitureGroup, isOtherGroup, shelfCount } from '../lib/appliances';
+import { applianceDef, cabinetDoors, isFurnitureGroup, shelfCount } from '../lib/appliances';
 import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
@@ -970,7 +970,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   }, [url, initialCached, item.id, gl, invalidate]);
 
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
-  const perfKind = appliance && !isFurnitureGroup(appliance) ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';
+  const perfKind = appliance?.group === 'plants' || appliance?.group === 'wallDecor' ? 'decor' : appliance && !isFurnitureGroup(appliance) ? 'appliances' : 'furniture';
   const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
   // a frame or clock hung flush on a wall is drawn a little off it, or the two surfaces flicker
   const walls = useScene((s) => s.scene.walls);

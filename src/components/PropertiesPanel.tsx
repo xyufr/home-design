@@ -1,4 +1,4 @@
-import { applianceDef, cabinetDoors, isFurnitureGroup, isOtherGroup, itemName, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
+import { applianceDef, cabinetDoors, isFurnitureGroup, itemName, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -226,7 +226,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
     <>
       <div className="panel-head">
         <h2>{itemName(f)}</h2>
-        <span className="tag">{f.source === 'appliance' ? (isFurnitureGroup(applianceDef(f.catalogId)) ? t('props.tag.furniture') : isOtherGroup(applianceDef(f.catalogId)) ? t('props.tag.other') : t('props.tag.appliance')) : t('props.tag.custom')}</span>
+        <span className="tag">{f.source === 'appliance' ? (isFurnitureGroup(applianceDef(f.catalogId)) ? t('props.tag.furniture') : t('props.tag.appliance')) : t('props.tag.custom')}</span>
       </div>
       <div className="section">
         <DisplayNameField f={f} />

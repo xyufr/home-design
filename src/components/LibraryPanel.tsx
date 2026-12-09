@@ -8,7 +8,7 @@ import { OpeningPalette } from './OpeningPalette';
 import { CollapseButton } from './PanelToggle';
 import { StylePanel } from './StylePanel';
 import { ApplianceLibrary } from './ApplianceLibrary';
-import { FURNITURE_GROUPS, OTHER_GROUPS } from '../lib/appliances';
+import { FURNITURE_GROUPS } from '../lib/appliances';
 import { useT } from '../i18n';
 
 function placementPoint() {
@@ -18,7 +18,7 @@ function placementPoint() {
 }
 
 export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
-  const [tab, setTab] = useState<'furniture' | 'appliances' | 'other' | 'openings' | 'style'>('furniture');
+  const [tab, setTab] = useState<'furniture' | 'appliances' | 'openings' | 'style'>('furniture');
   const t = useT();
   if (collapsed) return null;
   return (
@@ -26,12 +26,11 @@ export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }
       <div className="library-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'furniture'} className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>{t('lib.tab.furniture')}</button>
         <button role="tab" aria-selected={tab === 'appliances'} className={tab === 'appliances' ? 'active' : ''} onClick={() => setTab('appliances')}>{t('lib.tab.appliances')}</button>
-        <button role="tab" aria-selected={tab === 'other'} className={tab === 'other' ? 'active' : ''} onClick={() => setTab('other')}>{t('lib.tab.other')}</button>
         <button role="tab" aria-selected={tab === 'openings'} className={tab === 'openings' ? 'active' : ''} onClick={() => setTab('openings')}>{t('lib.tab.openings')}</button>
         <button role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>{t('lib.tab.style')}</button>
         <CollapseButton side="left" onClick={onCollapse} />
       </div>
-      {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'other' ? <ApplianceLibrary key="other" title={t('lib.otherTitle')} groups={OTHER_GROUPS} tabbed /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
+      {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}
     </aside>
   );
 });

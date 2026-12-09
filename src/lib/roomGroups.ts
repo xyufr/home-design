@@ -1,5 +1,5 @@
 import type { FurnitureItem, Scene } from '../types/scene';
-import { applianceDef, isFurnitureGroup, isOtherGroup, itemName } from './appliances';
+import { applianceDef, isFurnitureGroup, itemName } from './appliances';
 import { roomIndexAt, sceneRooms } from './rooms';
 import { t } from '../i18n';
 
@@ -11,16 +11,16 @@ export interface RoomGroup {
   room?: { index: number; area: number; locked: boolean; named: boolean };
 }
 
-function kindOf(f: FurnitureItem): 'furniture' | 'appliance' | 'other' {
+function kindOf(f: FurnitureItem): 'furniture' | 'appliance' {
   if (f.source === 'appliance') {
     const def = applianceDef(f.catalogId);
-    return isFurnitureGroup(def) ? 'furniture' : isOtherGroup(def) ? 'other' : 'appliance';
+    return !def || isFurnitureGroup(def) ? 'furniture' : 'appliance';
   }
   return 'furniture';
 }
 
-const ORDER = { furniture: 0, appliance: 1, other: 2 } as const;
-const KINDS = ['furniture', 'appliance', 'other'] as const;
+const ORDER = { furniture: 0, appliance: 1 } as const;
+const KINDS = ['furniture', 'appliance'] as const;
 const labelCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
 const compareLabel = (a: string, b: string) => labelCollator.compare(a, b);
 const byKindAndName = (a: FurnitureItem, b: FurnitureItem) =>

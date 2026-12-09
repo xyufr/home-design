@@ -19,7 +19,7 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 
 ## 家具
 
-**家具** 标签页是规划工具自己的一套家具：29 件原创设计，另有固定柜体和卫浴设备，用简单几何体按真实尺寸绘制（清单在 `src/lib/appliances.ts`，3D 模型在 `src/components/FurnitureModels.tsx`）。不需要下载任何东西，也不涉及第三方素材或许可。每张卡片使用线稿家具图标（`src/components/ProductIcon.tsx`）。
+**家具** 标签页是规划工具自己的一套家具：29 件原创设计，另有固定柜体、卫浴设备、绿植和墙上装饰，用简单几何体按真实尺寸绘制（清单在 `src/lib/appliances.ts`，3D 模型在 `src/components/FurnitureModels.tsx`）。不需要下载任何东西，也不涉及第三方素材或许可。每张卡片使用线稿家具图标（`src/components/ProductIcon.tsx`）。
 
 | 子标签 | 家具 |
 |---|---|
@@ -30,6 +30,8 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 | 柜架 | 双门与三门衣柜、五斗柜、餐边柜、电视柜、书架（带书）、上柜与底柜、墙面层架、推拉门墙柜、四门储物柜、鞋凳衣帽架 |
 | 卫浴 | 浴缸、洗漱台、淋浴、马桶 |
 | 灯镜毯 | 落地灯、落地镜、长方形地毯、圆地毯 |
+| 绿植 | 盆栽（人参榕盆景、龟背竹、虎尾兰、琴叶榕、散尾葵）、壁挂垂吊绿植 |
+| 墙上装饰 | 画框、照片墙、墙面镜、挂钟、壁灯、装饰搁板、编织挂毯、藤编挂盘 |
 
 每件家具都可以改尺寸，模型会跟着变化（沙发加宽会多出座位，斗柜加高会多出抽屉）。衣柜和餐边柜可以设置门数，书架可以设置层数。地毯可以压在家具下面，不算碰撞。
 

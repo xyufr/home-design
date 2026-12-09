@@ -1283,7 +1283,7 @@ function Bonsai({ w, d, h, color }: { w: number; d: number; h: number; color: st
   );
 }
 
-// ── Potted plants (其他 > 植物) ──────────────────────────────────────────
+// ── Potted plants (家具 > 绿植) ──────────────────────────────────────────
 // Leaves are flat outlines bent into a gentle arch and a centre fold, then
 // placed by a base point, a midrib direction and a facing direction; one
 // merged mesh per green keeps each plant to a handful of draw calls.

@@ -19,7 +19,7 @@ React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Thr
 
 ## Furniture
 
-The **Furniture** tab is the planner's own range: 29 original pieces, plus the built-in cabinets and bathroom fixtures, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card uses the line-art furniture icons (`src/components/ProductIcon.tsx`).
+The **Furniture** tab is the planner's own range: 29 original pieces, plus the built-in cabinets, bathroom fixtures, plants and wall decor, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card uses the line-art furniture icons (`src/components/ProductIcon.tsx`).
 
 | Sub-tab | Pieces |
 |---|---|
@@ -30,6 +30,8 @@ The **Furniture** tab is the planner's own range: 29 original pieces, plus the b
 | Storage | 2- and 3-door wardrobes, chest of drawers, sideboard, TV bench, bookcase (with books), wall and base cabinets, wall shelving, built-in sliding wardrobe, 4-door cabinet, hall tree |
 | Bath | bathtub, vanity, shower, toilet |
 | Decor | floor lamp, floor mirror, rectangular rug, round rug |
+| Plants | potted plants (bonsai, monstera, snake plant, fiddle-leaf fig, areca palm), hanging wall planter |
+| Wall decor | picture frame, gallery frames, wall mirror, wall clock, wall lamp, decor shelf, macramé, rattan wall baskets |
 
 Every piece can be resized; models follow the new size (a wider sofa gets more seats, a taller chest more drawers). Wardrobes and the sideboard have a door count, the bookcase a shelf count. Rugs lie under furniture without counting as a collision.
 

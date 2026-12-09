@@ -14,13 +14,13 @@ function placementPoint() {
 
 /**
  * Generic models at typical sizes, dragged in like furniture: the 家电 tab
- * (appliances) and the 其他 tab (fittings such as a bar counter).
+ * (appliances) and the 家具 tab (furniture, fittings, plants and wall decor).
  */
 /** sub-tab last open in a tabbed library, kept while the panel switches tabs */
 let lastSubTab: ApplianceGroup | null = null;
 
 /**
- * The 家电 / 其他 item lists. With `tabbed`, each group is a sub-tab (one group
+ * The 家电 / 家具 item lists. With `tabbed`, each group is a sub-tab (one group
  * shown at a time); a search looks through every group and lists matches by group.
  */
 export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS, tabbed = false }: { title?: string; groups?: { id: ApplianceGroup; label: string }[]; tabbed?: boolean }) {
@@ -115,7 +115,7 @@ function furnitureIconColour(color: string): string {
 
 /**
  * Front-view icons of each appliance and fitting (original drawings).
- * One style for the 家电 and 其他 tabs: a 2.4 outline and 1.6 detail stroke on
+ * One style for the 家电 and 家具 tabs: a 2.4 outline and 1.6 detail stroke on
  * an 80×72 grid, white bodies, a pale blue panel tint, glass, one blue accent
  * and a warm accent for heat, plus a soft floor shadow for free-standing items.
  * Colours live in app.css (.appliance-icon) so the palette stays in one place.

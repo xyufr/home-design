@@ -319,7 +319,7 @@ body.split-dragging .pane { pointer-events: none; }
 .floor-grid img { width: 100%; height: 100%; display: block; }
 .floor-grid button.active { box-shadow: 0 0 0 2px var(--d-ring, #fff), 0 0 0 4px var(--text); }
 
-/* sub-tab chips of the 家具 / 其他 tabs (wrap onto more rows), then the cards */
+/* sub-tab chips of the 家具 / 家电 tabs (wrap onto more rows), then the cards */
 .quick-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 8px; }
 .quick-chips button {
   border: 0; border-radius: 999px; background: var(--d-soft, #f1f0ec); padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -403,7 +403,7 @@ body.split-dragging .pane { pointer-events: none; }
 .appliance-img { color: #4a6a8a; }
 .appliance-img .product-icon { filter: none; }
 .appliance-img .appliance-icon { width: 68%; }
-/* one palette and two stroke weights for every 家电 / 其他 icon */
+/* one palette and two stroke weights for every 家电 / 家具 icon */
 .appliance-icon {
   --ai-ink: #2b4763; --ai-body: #fff; --ai-tint: #e2ebf4; --ai-glass: #c6daee; --ai-accent: var(--blue); --ai-warm: #f0a23a;
   overflow: visible; stroke-linejoin: round; stroke-linecap: round;
