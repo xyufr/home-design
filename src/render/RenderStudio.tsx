@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { useTheme } from '../lib/theme';
 import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
 import { sceneRooms } from '../lib/rooms';
@@ -10,7 +11,11 @@ import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type 
 import { aiRunning } from './reference/segment';
 import { LIGHTING, loadHdriFile, SCENE_LIGHTING_PROFILES, type LightingPreset, type LightingProfile } from './environments';
 import { DEFAULT_SETTINGS, RenderEngine, SAMPLE_STEPS, type BenchmarkResult, type RenderMode, type ToneMappingKind, type StudioSettings, type StudioStats, type StudioStatus } from './RenderEngine';
-import { frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
+import { EYE_HEIGHT, frontWallIds, isoView, roomView, VIEW_LABEL, walkView, type ViewKind } from './views';
+import { AiRenderPanel, type EyeParams } from './ai/AiRenderPanel';
+import { AiGallery } from './ai/AiGallery';
+import { useAiRender } from './ai/store';
+import type { CameraMode } from './ai/prompt';
 import { applianceDef, itemName } from '../lib/appliances';
 import type { Scene } from '../types/scene';
 import { MaterialPanel } from './MaterialPanel';
@@ -40,8 +45,11 @@ const RESOLUTIONS = [
 ] as const;
 
 const MODES: RenderMode[] = ['realtime', 'enhanced', 'photo'];
-type StudioTab = 'view' | 'material' | 'light' | 'export';
-const STUDIO_TABS: StudioTab[] = ['view', 'material', 'light', 'export'];
+type StudioTab = 'view' | 'material' | 'light' | 'export' | 'ai';
+const STUDIO_TABS: StudioTab[] = ['view', 'material', 'light', 'export', 'ai'];
+
+/** Image 1 of AI Render: 16:9 like the studio frame, at the size it is sent */
+const AI_SOURCE = { w: 2048, h: 1152 };
 
 const stageText = (stage: StudioStatus['stage']) => (stage === 'idle' ? '' : t(`studio.stage.${stage}`));
 
@@ -103,7 +111,7 @@ const baselineLabel = (b: { kind: BaselineKind; label?: string }) => (b.kind ===
 /** m:ss for render times */
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-export default function RenderStudio({ onClose, initialRefOpen = false }: { onClose: () => void; initialRefOpen?: boolean }) {
+export default function RenderStudio({ onClose, initialRefOpen = false, initialAiOpen = false }: { onClose: () => void; initialRefOpen?: boolean; initialAiOpen?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<RenderEngine | null>(null);
@@ -149,7 +157,11 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
   const [refOpen, setRefOpen] = useState(initialRefOpen);
-  const [panelTab, setPanelTab] = useState<StudioTab>(() => STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view');
+  const [panelTab, setPanelTab] = useState<StudioTab>(() => (initialAiOpen ? 'ai' : (STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view')));
+  /** AI Render: camera mode and its room (-1 = the whole home, dollhouse only) */
+  const [aiCamera, setAiCamera] = useState<CameraMode>('current');
+  const [aiRoom, setAiRoom] = useState(0);
+  const aiGalleryOpen = useAiRender((s) => s.galleryOpen);
   const choosePanelTab = (tab: StudioTab) => {
     setPanelTab(tab);
     localStorage.setItem('studio-panel-tab', tab);
@@ -353,6 +365,8 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
       if (e.key !== 'Escape') return;
       // Photo Reference handles its own Esc and is left only with its 返回 button
       if (refOpen) return;
+      // the AI Render Gallery closes first (full screen leaves on its own)
+      if (useAiRender.getState().galleryOpen && !document.fullscreenElement) return useAiRender.getState().setGalleryOpen(false);
       if (abortRef.current) abortRef.current.abort();
       else onClose();
     };
@@ -585,6 +599,102 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
+  // ---------------------------------------------------------------- AI Render
+
+  /**
+   * AI Render camera modes on the studio's own camera:
+   *   current    the editor's 3D view, as the View tab's 当前视角
+   *   eye        standing at 1.6 m with a 70° lens, full walls and ceiling
+   *   dollhouse  from above, front walls and ceiling removed (one room or the whole home)
+   */
+  const applyAiCamera = (mode: CameraMode, index: number) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const st = useScene.getState().scene;
+    const map = sceneRooms(st);
+    setAiCamera(mode);
+    engine.setLookUp(mode === 'eye');
+    if (mode === 'current') {
+      setView('current');
+      viewRef.current.view = 'current';
+      return applyView('current', 0);
+    }
+    if (mode === 'eye') {
+      const idx = Math.max(0, index);
+      const live = getLiveView();
+      // standing where the editor's walk view stands, else in the chosen room
+      const v = useScene.getState().viewMode === 'walk' && live?.camera && index === aiRoom ? engine.viewFromCamera(live.camera) : map ? walkView(map, idx) : null;
+      if (!v) return setError(t('studio.noRooms'));
+      const dir = v.target.clone().sub(v.position).setY(0);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      const position = new THREE.Vector3(v.position.x, EYE_HEIGHT, v.position.z);
+      setAiRoom(idx);
+      setRoomIndex(idx);
+      setView('walk');
+      viewRef.current = { view: 'walk', roomIndex: idx };
+      engine.setView({ position, target: position.clone().addScaledVector(dir, 3), fov: 70 });
+      setFov(70);
+      if (settingsRef.current.ceiling !== 'show') set({ ceiling: 'show' });
+      return updateCutaway();
+    }
+    const v = index >= 0 && map ? roomView(map, index, st.settings.wallHeight) : isoView(st.walls, st.settings.wallHeight);
+    if (!v) return setError(t('studio.noRooms'));
+    setAiRoom(index);
+    if (index >= 0) setRoomIndex(index);
+    const kind: ViewKind = index >= 0 ? 'room' : 'iso';
+    setView(kind);
+    viewRef.current = { view: kind, roomIndex: Math.max(0, index) };
+    engine.setView(v);
+    setFov(v.fov);
+    const patch: Partial<StudioSettings> = {};
+    if (settingsRef.current.cutaway !== 'hide') patch.cutaway = 'hide';
+    if (settingsRef.current.ceiling !== 'hide') patch.ceiling = 'hide';
+    if (Object.keys(patch).length) set(patch);
+    updateCutaway();
+  };
+
+  const readEye = (): EyeParams | null => {
+    const engine = engineRef.current;
+    if (!engine) return null;
+    const p = engine.camera.position;
+    const d = engine.cameraTarget.sub(p);
+    const len = d.length() || 1;
+    return { x: p.x, z: p.z, height: p.y, yaw: THREE.MathUtils.radToDeg(Math.atan2(d.x, d.z)), pitch: THREE.MathUtils.radToDeg(Math.asin(Math.max(-1, Math.min(1, d.y / len)))), fov: engine.camera.fov };
+  };
+  const applyEye = (q: EyeParams) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const yaw = THREE.MathUtils.degToRad(q.yaw);
+    const pitch = THREE.MathUtils.degToRad(q.pitch);
+    const position = new THREE.Vector3(q.x, q.height, q.z);
+    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    engine.setView({ position, target: position.clone().addScaledVector(dir, 3), fov: q.fov });
+    setFov(q.fov);
+    updateCutaway();
+  };
+  const planBounds = useMemo(() => {
+    const xs = scene.walls.flatMap((w) => [w.a.x, w.b.x]);
+    const zs = scene.walls.flatMap((w) => [w.a.y, w.b.y]);
+    return xs.length ? { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) } : { minX: -5, maxX: 5, minZ: -5, maxZ: 5 };
+  }, [scene.walls]);
+
+  /** Image 1: straight from the render engine (the studio copy has no grid, gizmos, labels or editor UI) */
+  const captureAi = async (): Promise<Blob> => {
+    const engine = engineRef.current;
+    if (!engine || exporting) throw new Error(t('studio.open3d'));
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const label = t('ai.exportLabel');
+    setExporting({ label, done: 0 });
+    try {
+      return (await engine.exportImage(AI_SOURCE.w, AI_SOURCE.h, settingsRef.current.samples, (done) => setExporting({ label, done }), ctrl.signal)).blob;
+    } finally {
+      abortRef.current = null;
+      setExporting(null);
+    }
+  };
+
   const exportImage = async (r: (typeof RESOLUTIONS)[number]) => {
     const engine = engineRef.current;
     if (!engine || exporting) return;
@@ -716,6 +826,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
               <div className="handle" style={{ left: `${ab * 100}%` }} onPointerDown={(e) => dragAb(e)} title={t('studio.dragCompare')} />
             </div>
           )}
+          {aiGalleryOpen && <AiGallery onClose={() => useAiRender.getState().setGalleryOpen(false)} />}
           {pip && <img className="studio-pip" src={pip.url} alt={t('studio.refPhoto')} title={t('studio.refPhotoTitle')} />}
           {perfOpen && !refOpen && <PerfMonitor />}
           <div className="studio-status">
@@ -769,7 +880,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
           )}
         </div>
 
-        <aside className="studio-panel">
+        <aside className={panelTab === 'ai' ? 'studio-panel wide' : 'studio-panel'}>
           <div className="studio-tabbody">
             {panelTab === 'view' && (
               <>
@@ -777,7 +888,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
                   <h3>{t('studio.view')}</h3>
                   <div className="seg studio-seg">
                     {(Object.keys(VIEW_LABEL) as ViewKind[]).map((k) => (
-                      <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; applyView(k, roomIndex, true); }}>
+                      <button key={k} className={view === k ? 'active' : ''} disabled={!ready || ((k === 'room' || k === 'walk') && !rooms?.rooms.length)} onClick={() => { setView(k); viewRef.current.view = k; engineRef.current?.setLookUp(k === 'walk'); setAiCamera('current'); applyView(k, roomIndex, true); }}>
                         {VIEW_LABEL[k]}
                       </button>
                     ))}
@@ -1057,6 +1168,22 @@ export default function RenderStudio({ onClose, initialRefOpen = false }: { onCl
                   </section>
                 )}
               </>
+            )}
+            {panelTab === 'ai' && (
+              <AiRenderPanel
+                ready={ready}
+                busy={!!exporting}
+                camera={aiCamera}
+                onCamera={applyAiCamera}
+                roomIndex={aiRoom}
+                rooms={rooms?.rooms.map((r) => ({ index: r.index, name: r.name, area: r.area })) ?? []}
+                readEye={readEye}
+                applyEye={applyEye}
+                planBounds={planBounds}
+                capture={captureAi}
+                referencePhotos={reference.photos}
+                onError={setError}
+              />
             )}
           </div>
           <div className="studio-tabs" role="tablist">

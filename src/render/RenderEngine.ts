@@ -1014,6 +1014,14 @@ export class RenderEngine {
     return this.controls.target.clone();
   }
 
+  /**
+   * Standing views (AI Render's Eye Level) look level or up at the ceiling;
+   * overviews keep the orbit above the horizon.
+   */
+  setLookUp(allow: boolean) {
+    this.controls.maxPolarAngle = allow ? Math.PI - 0.05 : Math.PI / 2 - 0.01;
+  }
+
   setFov(fov: number) {
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();

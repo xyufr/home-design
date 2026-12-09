@@ -25,7 +25,9 @@ interface RuntimeState {
   studioOpen: boolean;
   /** Open Photo Reference Studio directly inside Render Studio */
   studioOpenRef: boolean;
-  setStudioOpen: (v: boolean, openRef?: boolean) => void;
+  /** Open Render Studio on its AI Render tab */
+  studioOpenAi: boolean;
+  setStudioOpen: (v: boolean, openRef?: boolean, openAi?: boolean) => void;
   /** Performance monitor overlay (Shift+D or ?debug) */
   perfOpen: boolean;
   setPerfOpen: (v: boolean) => void;
@@ -48,7 +50,8 @@ export const useRuntime = create<RuntimeState>((set) => ({
   setDragging3D: (dragging3D) => set({ dragging3D }),
   studioOpen: false,
   studioOpenRef: false,
-  setStudioOpen: (studioOpen, openRef = false) => set({ studioOpen, studioOpenRef: studioOpen && openRef }),
+  studioOpenAi: false,
+  setStudioOpen: (studioOpen, openRef = false, openAi = false) => set({ studioOpen, studioOpenRef: studioOpen && openRef, studioOpenAi: studioOpen && openAi }),
   perfOpen: hasDebugQuery(),
   setPerfOpen: (perfOpen) => set({ perfOpen }),
   togglePerfOpen: () => set((s) => ({ perfOpen: !s.perfOpen })),

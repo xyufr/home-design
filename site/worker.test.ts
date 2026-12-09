@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import worker from './worker';
+
+const assets = { fetch: async () => new Response('<html>', { headers: { 'content-type': 'text/html' } }) };
+const KEY = 'AIzaTestKey_0123456789abcdef';
+const body = JSON.stringify({ input: [{ type: 'text', text: 'Image 1' }, { type: 'image', mime_type: 'image/jpeg', data: 'SRC' }, { type: 'text', text: 'p' }], response_format: { type: 'image', aspect_ratio: '16:9', image_size: '1K' } });
+const post = (url: string, headers: Record<string, string> = {}, b = body) => new Request(url, { method: 'POST', body: b, headers: { 'content-type': 'application/json', ...headers } });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('site worker: AI Render relay (bring your own key)', () => {
+  it('reports its config, with no key of its own', async () => {
+    const res = await worker.fetch(new Request('https://diyhome.example.com/api/ai-render/config'), { ASSETS: assets });
+    expect(await res.json()).toEqual({ enabled: true, model: 'gemini-nano-banana-3', apiStyle: 'interactions', mock: false });
+  });
+
+  it('passes the visitor’s key on to Google with the configured model', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response('{"steps":[]}', { headers: { 'content-type': 'application/json' } });
+    });
+    const res = await worker.fetch(post('https://diyhome.example.com/api/ai-render', { 'x-goog-api-key': KEY }), { ASSETS: assets, NANO_BANANA_API_REVISION: '2026-05-20' });
+    expect(res.status).toBe(200);
+    expect(calls[0].url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
+    const h = calls[0].init.headers as Record<string, string>;
+    expect(h['x-goog-api-key']).toBe(KEY);
+    expect(h['api-revision']).toBe('2026-05-20');
+    const sent = JSON.parse(calls[0].init.body as string);
+    expect(sent.model).toBe('gemini-nano-banana-3');
+    expect(sent.input).toHaveLength(3);
+  });
+
+  it('asks for a key when the request has none, and refuses a malformed one', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const none = await worker.fetch(post('http://localhost:8787/api/ai-render'), { ASSETS: assets });
+    expect(none.status).toBe(401);
+    expect(((await none.json()) as { error: { code: string } }).error.code).toBe('no-key');
+    expect((await worker.fetch(post('http://localhost:8787/api/ai-render', { 'x-goog-api-key': 'short key!' }), { ASSETS: assets })).status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses a body that picks its own model', async () => {
+    const res = await worker.fetch(post('http://localhost:8787/api/ai-render', { 'x-goog-api-key': KEY }, '{"input":[],"model":"pricey"}'), { ASSETS: assets });
+    expect(res.status).toBe(400);
+  });
+
+  it('calls generateContent with the model in the URL', async () => {
+    let url = '';
+    vi.stubGlobal('fetch', async (u: string) => ((url = u), new Response('{}')));
+    await worker.fetch(post('http://localhost:8787/api/ai-render', { 'x-goog-api-key': KEY }), { ASSETS: assets, NANO_BANANA_API_STYLE: 'generateContent', NANO_BANANA_MODEL: 'gemini-3-pro-image-preview' });
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent');
+  });
+
+  it('refuses cross-origin calls and oversized bodies', async () => {
+    const cross = post('https://diyhome.example.com/api/ai-render', { origin: 'https://evil.example', 'x-goog-api-key': KEY });
+    expect((await worker.fetch(cross, { ASSETS: assets })).status).toBe(403);
+    const big = post('http://localhost:8787/api/ai-render', { 'content-length': String(40 * 2 ** 20), 'x-goog-api-key': KEY });
+    expect((await worker.fetch(big, { ASSETS: assets })).status).toBe(413);
+  });
+
+  it('mock mode answers with Image 1 and needs no key', async () => {
+    const res = await worker.fetch(post('http://localhost:8787/api/ai-render'), { ASSETS: assets, AI_RENDER_MOCK: '1' });
+    const j = (await res.json()) as { steps: { content: { type: string; data?: string }[] }[] };
+    expect(j.steps[0].content.find((c) => c.type === 'image')?.data).toBe('SRC');
+  });
+});

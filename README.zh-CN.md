@@ -226,6 +226,33 @@ Studio 右侧面板底部有三个分栏：**材质与光照**（选区绑定、
 
 **建议**：照片的拍摄角度尽量接近 3D 视角，光线自然、没有太重的滤镜，提取出的颜色和光照会更准。
 
+### AI 渲染（Nano Banana）
+
+**AI 渲染**（工具栏按钮，或渲染工作室的「AI 渲染」标签）用 Google 的 Nano Banana 图像模型，把当前视角变成照片级室内效果图。这是材质迁移，不是重新设计：3D 场景（Image 1）决定几何结构、家具布局和相机，真实室内照片（Image 2、3…）决定材质、颜色和光照。
+
+- **相机**：当前视角（3D 视图的相机）、人眼视角（1.6 米、70°、完整墙面和天花板；位置、高度、朝向、俯仰和视场角可调）、剖面俯视（从上方看，去掉天花板和前方墙体，可选单个房间或整套户型）。
+- **Image 1** 由渲染引擎直接导出（2048 × 1152），不含网格、选中框、标注和编辑器界面，使用工作室当前的渲染模式。
+- **参考照片**：拖拽或选择，最多 13 张；上传前压缩为最长边 1536 像素的 JPEG。照片参考中已有的照片可一键加入。
+- **参数**：光照、材质、几何结构选项和自定义提示词共同生成最终提示词（`src/render/ai/prompt.ts`），也可手动编辑。输出 1K / 2K / 4K。
+- **画廊**：AI 渲染图、原始 3D 渲染、参考照片、前后对比滑块、全屏、PNG / WebP 下载、重新生成、历史记录（IndexedDB，保留最近 40 张）。生成结果不会修改场景数据。
+- 生成在后台进行（可取消、重试，显示耗时和错误），关闭工作室也不会中断。
+
+**API Key：使用用户自己的 Key。** Cloudflare 上不配置任何 API Key。每个用户在面板里粘贴自己的 Google API Key（在 [Google AI Studio](https://aistudio.google.com/apikey) 获取），它和提示词一起只保存在该浏览器的 localStorage。每次生成时，页面把 Key 放在请求头里发给本站 Worker（`site/worker.ts` 的 `/api/ai-render`），Worker 写入配置的模型后转发给 Google，再把结果原样流式返回，不保存也不记录任何一项。`wrangler.jsonc` 的 `vars` 中可配置：
+
+| 变量 | 默认值 | |
+| --- | --- | --- |
+| `NANO_BANANA_MODEL` | `gemini-nano-banana-3` | 模型 ID |
+| `NANO_BANANA_ENDPOINT` | `https://generativelanguage.googleapis.com/v1beta` | API 地址 |
+| `NANO_BANANA_API_STYLE` | `interactions` | `interactions`（Nano Banana 3）或 `generateContent`（更早的 Nano Banana 模型） |
+| `NANO_BANANA_API_REVISION` | `2026-05-20` | Interactions API 的 `Api-Revision` 请求头 |
+| `AI_RENDER_MOCK` | `0` | 设为 `1` 时直接返回 Image 1，不调用 API（免费测试） |
+
+不需要设置任何密钥。任何人都可以用自己的 Key 使用这个转发，本站只消耗 Cloudflare 的请求数。本地开发在 `npm run dev` 之外运行 `npx wrangler dev --port 8787`（Vite 会代理 `/api`），然后在面板里填入自己的 Key；也可以启动 `worker-mock` 启动配置，在不调用 API 的情况下测试完整流程。
+
+**费用。** `gemini-nano-banana-3` **没有免费额度**：每次生成、重试和重新生成都由 Google 向用户所填 Key 的项目计费，每张约 $0.034（1K）、$0.050（2K）、$0.113（4K），另加输入 token（价格页面，2026-12-09 核对）。面板会显示价格，首次付费生成前需要明确勾选确认。不会自动开通任何付费服务。Worker 本身在 Cloudflare 免费套餐内运行。
+
+预留接口（`src/render/ai/extensions.ts`）：深度图 / 法线图 / 分割图导出（已复用照片参考的控制图导出），以及交互式场景（PlayBanana3）和室内漫游视频（Google Flow）的接口定义，未假设任何 API。
+
 ## 第二阶段预留接口
 
 - `src/services/recognition/`：`FloorplanRecognizer` 接口。识别器以图片像素为单位返回墙体和门窗，`applyRecognition()` 根据校准结果换算。

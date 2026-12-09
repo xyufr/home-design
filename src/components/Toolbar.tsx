@@ -10,6 +10,7 @@ import { isDemoScene } from '../lib/demoScene';
 import { HTML_LANG, LANGS, useLang, useT } from '../i18n';
 import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
 import { NewProjectDialog } from './NewProjectDialog';
+import { runningJobs, useAiRender } from '../render/ai/store';
 
 // `hidden` tools have no toolbar button but keep their keyboard shortcut
 const tools: { id: Tool; key: string; icon?: ToolbarIconName; hidden?: boolean }[] = [
@@ -34,6 +35,8 @@ export const TOOL_KEYS = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(
 
 export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: string) => void }) {
   const tool = useScene((s) => s.tool);
+  /** AI Render generations still waiting for the API (they run on with the studio closed) */
+  const aiRunning = useAiRender(runningJobs);
   const viewMode = useScene((s) => s.viewMode);
   const layout = useScene((s) => s.layout);
   const dirty = useScene((s) => s.dirty);
@@ -167,6 +170,14 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         aria-label={t('toolbar.photoRef')}
       >
         <ToolbarIcon name="photoRef" />
+      </button>
+      <button
+        className={aiRunning ? 'render-btn ai-render-btn busy' : 'render-btn ai-render-btn'}
+        onClick={() => (canExportGlb() ? useRuntime.getState().setStudioOpen(true, false, true) : onSaved(t('toast.renderNeeds3d')))}
+        title={aiRunning ? t('toolbar.aiRenderBusy', { n: aiRunning }) : t('toolbar.aiRenderTitle')}
+        aria-label={t('toolbar.aiRender')}
+      >
+        <ToolbarIcon name="aiRender" />
       </button>
       <div className="menu-wrap">
         <button onClick={() => setMenu(menu === 'settings' ? null : 'settings')} title={plain(t('toolbar.settings'))} aria-label={plain(t('toolbar.settings'))}><ToolbarIcon name="settings" /><Caret /></button>

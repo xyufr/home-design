@@ -56,6 +56,9 @@ export const assetsDb = {
   async get(id: string) {
     return (await db()).get('assets', id);
   },
+  async remove(id: string) {
+    await (await db()).delete('assets', id);
+  },
 };
 
 export const cacheDb = {

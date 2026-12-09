@@ -1,0 +1,118 @@
+import { buildRequestBody, errorMessage, parseResponse, type AiRenderConfig, type GenerateRequest } from './protocol';
+
+/**
+ * Browser side of AI Render: talks only to this site's own Worker
+ * (`/api/ai-render`, site/worker.ts), which relays to Google. The visitor's
+ * own Google API key lives in this browser's localStorage only and goes with
+ * each request as a header; the server never keeps it. In development Vite proxies /api to `wrangler dev` on :8787.
+ */
+
+const BASE = '/api/ai-render';
+/** a generation that has not answered in this long is given up */
+export const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
+export const API_KEY_KEY = 'ai-render-api-key';
+
+export const savedApiKey = () => localStorage.getItem(API_KEY_KEY) ?? '';
+export const saveApiKey = (v: string) => (v ? localStorage.setItem(API_KEY_KEY, v) : localStorage.removeItem(API_KEY_KEY));
+
+export async function fetchConfig(signal?: AbortSignal): Promise<AiRenderConfig | null> {
+  try {
+    const res = await fetch(`${BASE}/config`, { signal, cache: 'no-store' });
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return null;
+    return (await res.json()) as AiRenderConfig;
+  } catch {
+    return null;
+  }
+}
+
+export interface Compressed {
+  blob: Blob;
+  base64: string;
+  width: number;
+  height: number;
+}
+
+/** longest side ≤ maxSide, re-encoded as JPEG: photos are sent at a size the model can use, not as taken */
+export async function compressImage(src: Blob, maxSide: number, quality = 0.88): Promise<Compressed> {
+  const bmp = await createImageBitmap(src);
+  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const width = Math.max(1, Math.round(bmp.width * k));
+  const height = Math.max(1, Math.round(bmp.height * k));
+  const c = new OffscreenCanvas(width, height);
+  const ctx = c.getContext('2d')!;
+  // JPEG has no alpha: transparent pixels become white, not black
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(bmp, 0, 0, width, height);
+  bmp.close();
+  const blob = await c.convertToBlob({ type: 'image/jpeg', quality });
+  return { blob, base64: await blobToBase64(blob), width, height };
+}
+
+export async function blobToBase64(blob: Blob): Promise<string> {
+  const url = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  return url.slice(url.indexOf(',') + 1);
+}
+
+export function base64ToBlob(data: string, mimeType: string): Blob {
+  const bin = atob(data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mimeType });
+}
+
+export class AiRenderError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'AiRenderError';
+  }
+}
+
+export interface GenerateResult {
+  blob: Blob;
+  mimeType: string;
+  text: string;
+  model: string;
+}
+
+/** one generation through the Worker; aborts with `signal` or after REQUEST_TIMEOUT_MS */
+export async function generate(config: AiRenderConfig, req: GenerateRequest, signal: AbortSignal): Promise<GenerateResult> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const both = AbortSignal.any([signal, timeout]);
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const key = savedApiKey();
+  if (key && !config.mock) headers['x-goog-api-key'] = key;
+  let res: Response;
+  try {
+    res = await fetch(BASE, { method: 'POST', headers, body: JSON.stringify(buildRequestBody(config.apiStyle, req)), signal: both });
+  } catch (e) {
+    if (timeout.aborted && !signal.aborted) throw new AiRenderError('timeout', 504, 'timeout');
+    throw e;
+  }
+  const text = await res.text().catch(() => '');
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    // not JSON: a proxy or gateway page
+  }
+  if (!res.ok) {
+    const code = body && typeof body === 'object' ? ((body as { error?: { code?: unknown; status?: unknown } }).error?.code ?? (body as { error?: { status?: unknown } }).error?.status) : undefined;
+    throw new AiRenderError(errorMessage(body) ?? (text.slice(0, 300) || res.statusText), res.status, code == null ? undefined : String(code));
+  }
+  const parsed = parseResponse(body);
+  if (!parsed.image) {
+    const why = parsed.blocked ? `blocked: ${parsed.blocked}` : parsed.text || 'no image in the answer';
+    throw new AiRenderError(why, 422, parsed.blocked ? 'blocked' : 'no-image');
+  }
+  return { blob: base64ToBlob(parsed.image.data, parsed.image.mimeType), mimeType: parsed.image.mimeType, text: parsed.text, model: res.headers.get('x-ai-render-model') ?? config.model };
+}

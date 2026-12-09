@@ -226,6 +226,33 @@ Or switch to the **AI recognition** tab at the bottom right and click **Recognis
 
 **Tip**: the closer the photo's angle is to the 3D view, and the more natural its light (no heavy filters), the more accurate the extracted colours and lighting.
 
+### AI Render (Nano Banana)
+
+**AI Render** (toolbar, or the studio's *AI Render* tab) turns the current studio view into a photorealistic interior photo with Google's Nano Banana image model. It is a material transfer, not a redesign: the 3D scene (Image 1) fixes the geometry, furniture layout and camera, and your real interior photos (Image 2, 3, …) set the materials, colours and light.
+
+- **Camera**: *Current View* (the 3D view's camera), *Eye Level* (1.6 m, 70°, full walls and ceiling; position, height, direction, tilt and FOV adjustable) or *Dollhouse* (from above, ceiling and front walls removed, one room or the whole home).
+- **Image 1** is exported by the render engine itself at 2048 × 1152 (no grid, gizmos, labels or editor UI), in the studio's current mode.
+- **Reference photos**: drag and drop or pick up to 13; they are resized to 1536 px JPEG before upload. Photos already in Photo Reference Studio can be added with one click.
+- **Settings**: Lighting, Material and Geometry options and your own instructions build the prompt (`src/render/ai/prompt.ts`), which can also be edited by hand. Output 1K / 2K / 4K.
+- **Gallery**: AI render, Original 3D Render, reference photos, before / after slider, full screen, PNG / WebP download, regenerate, history (IndexedDB, last 40). Results never change the scene.
+- Generations run in the background (cancel, retry, elapsed time, errors); they keep going with the studio closed.
+
+**API key: bring your own.** No API key is configured on Cloudflare. Each user pastes their own Google API key (from [Google AI Studio](https://aistudio.google.com/apikey)) into the panel; it is kept only in that browser's localStorage together with the prompts. On each generation the page sends it in a header to this site's Worker (`site/worker.ts`, `/api/ai-render`), which writes in the configured model and relays the request to Google, streaming the answer back. The Worker stores and logs none of it. Settings in `wrangler.jsonc` `vars`:
+
+| Variable | Default | |
+| --- | --- | --- |
+| `NANO_BANANA_MODEL` | `gemini-nano-banana-3` | model id |
+| `NANO_BANANA_ENDPOINT` | `https://generativelanguage.googleapis.com/v1beta` | API base |
+| `NANO_BANANA_API_STYLE` | `interactions` | `interactions` (Nano Banana 3) or `generateContent` (earlier Nano Banana models) |
+| `NANO_BANANA_API_REVISION` | `2026-05-20` | `Api-Revision` header of the Interactions API |
+| `AI_RENDER_MOCK` | `0` | `1` returns Image 1 instead of calling the API (free, for testing) |
+
+No secrets are needed. Anyone can use the relay with their own key, which costs the site only Cloudflare requests. Locally run `npx wrangler dev --port 8787` beside `npm run dev` (Vite proxies `/api`) and enter your key in the panel, or start the `worker-mock` launch config to try the whole flow without any API call.
+
+**Cost.** `gemini-nano-banana-3` has **no free tier**: every generation, retry and regenerate is billed by Google to the project of the key the user entered, about $0.034 (1K), $0.050 (2K) or $0.113 (4K) per image plus input tokens (pricing page, checked 2026-12-09). The panel shows the price and asks for an explicit acknowledgement before the first paid generation. Nothing turns on paid services by itself. The Worker itself stays within Cloudflare's free plan.
+
+Reserved for later (`src/render/ai/extensions.ts`): depth / normal / segmentation map export (already backed by the Photo Reference control maps), and interfaces for interactive scenes (PlayBanana3) and walkthrough videos (Google Flow), with no API assumed.
+
 ## Phase 2 hooks
 
 - `src/services/recognition/`: the `FloorplanRecognizer` interface. Recognizers return walls and openings in image pixels, and `applyRecognition()` converts them with the calibration.

@@ -11,5 +11,16 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": true
+  },
+  // AI Render relay (site/worker.ts → /api/ai-render). No API key is set here
+  // or as a secret: each visitor enters their own Google API key in the page
+  // (kept in their browser only) and pays for their own generations.
+  // AI_RENDER_MOCK=1 answers with the 3D render itself, for testing without cost.
+  "vars": {
+    "NANO_BANANA_MODEL": "gemini-nano-banana-3",
+    "NANO_BANANA_ENDPOINT": "https://generativelanguage.googleapis.com/v1beta",
+    "NANO_BANANA_API_STYLE": "interactions",
+    "NANO_BANANA_API_REVISION": "2026-05-20",
+    "AI_RENDER_MOCK": "0"
   }
 }
