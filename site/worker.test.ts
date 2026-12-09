@@ -122,3 +122,15 @@ describe('site worker: AI Render relay (bring your own key)', () => {
     expect(j.steps[0].content.find((c) => c.type === 'image')?.data).toBe('SRC');
   });
 });
+
+describe('site worker: static files', () => {
+  it('answers a missing code or dataset file with 404, not the SPA page', async () => {
+    for (const path of ['/assets/PhotoReferenceStudio-old.js', '/ikea/raw/00/0000/model.glb']) {
+      const res = await worker.fetch(new Request(`https://diyhome.example.com${path}`), { ASSETS: assets });
+      expect(res.status).toBe(404);
+    }
+    // app routes still get the SPA page
+    const page = await worker.fetch(new Request('https://diyhome.example.com/some/route'), { ASSETS: assets });
+    expect(page.status).toBe(200);
+  });
+});

@@ -23,11 +23,11 @@ describe('photorealistic render presets and camera', () => {
   it('keeps independent lighting profiles for isometric floorplan and interior photography', () => {
     const iso = SCENE_LIGHTING_PROFILES.iso;
     const interior = SCENE_LIGHTING_PROFILES.interior;
-    expect(iso.ceiling).toBe('hide');
+    expect(iso.ceiling).toBe('auto');
     expect(iso.cutaway).toBe('lower');
     expect(iso.roomLights).toBe(false);
 
-    expect(interior.ceiling).toBe('show');
+    expect(interior.ceiling).toBe('auto');
     expect(interior.cutaway).toBe('none');
     expect(interior.sunElevation).toBeLessThan(iso.sunElevation);
     expect(interior.envIntensity).toBeGreaterThan(iso.envIntensity);

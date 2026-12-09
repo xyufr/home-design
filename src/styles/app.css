@@ -736,7 +736,7 @@ html[data-theme="dark"] {
 .refstudio-binding-head { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; padding-bottom: 6px; border-bottom: 1px dashed var(--s-line); }
 .refstudio-binding.collapsed { padding: 7px 10px; gap: 0; }
 .refstudio-binding.collapsed .refstudio-binding-head { padding-bottom: 0; border-bottom: 0; }
-.studio .refstudio-binding-head .refstudio-binding-toggle {
+.studio .refstudio-binding-head .refstudio-binding-toggle, .studio .refstudio-sec-head .refstudio-toggle-all {
   margin-left: auto;
   flex: none;
   width: 22px;
@@ -751,7 +751,7 @@ html[data-theme="dark"] {
   cursor: pointer;
   transition: background .12s, border-color .12s, color .12s;
 }
-.studio .refstudio-binding-head .refstudio-binding-toggle:hover {
+.studio .refstudio-binding-head .refstudio-binding-toggle:hover, .studio .refstudio-sec-head .refstudio-toggle-all:hover {
   background: var(--s-control-hover);
   border-color: var(--s-accent);
   color: var(--s-accent);

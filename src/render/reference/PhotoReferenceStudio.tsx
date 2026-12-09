@@ -1956,6 +1956,25 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <section className="refstudio-section">
                 <div className="refstudio-sec-head">
                   <h3>{tr('ref.bindings', { n: photoBindings.length })}</h3>
+                  {photoBindings.length > 0 && (() => {
+                    // one switch for the whole list: collapse all, or expand all once every one is collapsed
+                    const allCollapsed = photoBindings.every((b) => collapsedBindings[b.id]);
+                    const label = allCollapsed ? tr('ref.expandAll') : tr('ref.collapseAll');
+                    return (
+                      <button
+                        type="button"
+                        className="refstudio-binding-toggle refstudio-toggle-all"
+                        aria-expanded={!allCollapsed}
+                        aria-label={label}
+                        title={label}
+                        onClick={() => setCollapsedBindings((prev) => ({ ...prev, ...Object.fromEntries(photoBindings.map((b) => [b.id, !allCollapsed])) }))}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path d={allCollapsed ? 'M3 4.5L6 7.5L9 4.5' : 'M3 7.5L6 4.5L9 7.5'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    );
+                  })()}
                 </div>
                 {!photoBindings.length && <div className="refstudio-pill muted small">{tr('ref.noBindings')}</div>}
                 {photoBindings.length > 0 && (

@@ -3,7 +3,8 @@
  * Render requests to the Nano Banana image API.
  *
  * /ikea/* is the local copy of the IKEA dataset (scripts/fetch-ikea.mjs); a
- * missing file there is a 404, not the SPA page the asset fallback would give.
+ * missing file there, or under /assets/, is a 404, not the SPA page the asset
+ * fallback would give.
  *
  * AI Render (src/services/aiRender):
  *   GET  /api/ai-render/config   model, request style, whether it is set up (no secrets)
@@ -201,7 +202,8 @@ export default {
       return aiRender(req, env, url, url.pathname === '/api/ai-vision', ctx);
     }
     const res = await env.ASSETS.fetch(req);
-    const missing = url.pathname.startsWith('/ikea/') && (res.headers.get('content-type') || '').includes('text/html');
+    // a missing dataset file or code file (/assets/, e.g. from a page open on an older deploy) is a 404, not the SPA page
+    const missing = (url.pathname.startsWith('/ikea/') || url.pathname.startsWith('/assets/')) && (res.headers.get('content-type') || '').includes('text/html');
     return missing ? new Response('not found', { status: 404, headers: { 'cache-control': 'no-store' } }) : res;
   },
 };

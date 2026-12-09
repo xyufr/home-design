@@ -109,6 +109,8 @@ export function restoreSettings(saved: Record<string, unknown> | undefined): Stu
       }
     } else if (key in DEFAULT_SETTINGS && typeof v === typeof DEFAULT_SETTINGS[key]) (out as unknown as Record<string, unknown>)[key] = v;
   }
+  // the ceiling always starts on auto (shown when the camera is under it), whatever was saved
+  out.ceiling = 'auto';
   return out;
 }
 
@@ -698,7 +700,8 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
       viewRef.current = { view: 'walk', roomIndex: idx };
       engine.setView({ position, target: position.clone().addScaledVector(dir, 3), fov: 70 });
       setFov(70);
-      if (settingsRef.current.ceiling !== 'show') set({ ceiling: 'show' });
+      // every view starts on auto: the ceiling shows when the camera is under it
+      if (settingsRef.current.ceiling !== 'auto') set({ ceiling: 'auto' });
       return updateCutaway();
     }
     const v = index >= 0 && map ? roomView(map, index, st.settings.wallHeight) : isoView(st.walls, st.settings.wallHeight);
@@ -712,7 +715,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     setFov(v.fov);
     const patch: Partial<StudioSettings> = {};
     if (settingsRef.current.cutaway !== 'hide') patch.cutaway = 'hide';
-    if (settingsRef.current.ceiling !== 'hide') patch.ceiling = 'hide';
+    if (settingsRef.current.ceiling !== 'auto') patch.ceiling = 'auto';
     if (Object.keys(patch).length) set(patch);
     updateCutaway();
   };
