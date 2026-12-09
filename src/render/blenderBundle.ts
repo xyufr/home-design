@@ -247,7 +247,7 @@ Other options: \`--samples N\`, \`--gpu\` (render on the GPU), \`--output path\`
 - Units: meters. Resolution ${json.resolution.width}×${json.resolution.height}.
 - Light intensity: sun strength = DirectionalLight intensity (W/m²); ceiling lights are disk area lights with power = π·L·A.
 - Tone mapping: Blender has no ACES, so AgX / Filmic is used and the image looks slightly different from the browser render.
-- Material textures come from Poly Haven and ambientCG (CC0); the original IKEA model files are not modified.
+- Material textures come from Poly Haven and ambientCG (CC0); the original model files are not modified.
 `;
   const zh = `# Blender 场景包 · Blender scene bundle
 
@@ -289,7 +289,7 @@ blender --python render_cycles.py -- --no-render
 - 单位：米。分辨率 ${json.resolution.width}×${json.resolution.height}。
 - 灯光强度换算：太阳强度 = DirectionalLight 强度（W/m²）；吸顶灯为圆形面光源，功率 = π·L·A。
 - 色调映射：Blender 没有 ACES 时使用 AgX / Filmic，画面会与浏览器中的渲染略有不同。
-- 材质贴图来自 Poly Haven 与 ambientCG（CC0），IKEA 模型原始文件未被修改。
+- 材质贴图来自 Poly Haven 与 ambientCG（CC0），模型原始文件未被修改。
 `;
   return pick(en, zh);
 }

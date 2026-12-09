@@ -1,12 +1,13 @@
 /**
- * Line-art pictograms for catalogue items, picked from the product type.
- * Original drawings, shown when product photos are not loaded (the IKEA
- * image opt-in is off, or an item has no photo).
+ * Line-art pictograms for furniture: the cards of the house furniture range
+ * (家具 tab) and any piece picked by its product type (custom models, old saves).
+ * Original drawings.
  */
 
 export type IconKind =
   | 'sofa' | 'armchair' | 'bed' | 'wardrobe' | 'drawers' | 'desk' | 'table' | 'chair'
-  | 'shelf' | 'tvbench' | 'lamp' | 'mirror' | 'rug' | 'plant' | 'door' | 'cabinet' | 'box' | 'generic';
+  | 'shelf' | 'tvbench' | 'lamp' | 'mirror' | 'rug' | 'plant' | 'door' | 'cabinet' | 'box' | 'generic'
+  | 'cornerSofa' | 'ottoman' | 'bedside' | 'roundTable' | 'officeChair' | 'stool' | 'bench';
 
 const RULES: [RegExp, IconKind][] = [
   [/sofa|loveseat|couch|chaise/i, 'sofa'],
@@ -142,6 +143,50 @@ export function ProductIcon({ kind }: { kind: IconKind }) {
       <>
         <path d="M14 28l26-10 26 10-26 10z" {...p} />
         <path d="M14 28v24l26 10 26-10V28M40 38v24" {...p} />
+      </>
+    ),
+    cornerSofa: (
+      <>
+        <path d="M8 46V30a5 5 0 0 1 5-5h34a5 5 0 0 1 5 5v8" {...p} />
+        <path d="M52 38h14a6 6 0 0 1 6 6v10H8V46" {...p} />
+        <path d="M8 46h44v8M12 54v5M68 54v5" {...p} />
+      </>
+    ),
+    ottoman: (
+      <>
+        <rect x="16" y="30" width="48" height="22" rx="7" {...p} />
+        <path d="M24 52v6M56 52v6M22 38h36" {...p} />
+      </>
+    ),
+    bedside: (
+      <>
+        <rect x="22" y="24" width="36" height="30" rx="1.5" {...p} />
+        <path d="M22 39h36M36 31h8M36 46h8M25 54v6M55 54v6" {...p} />
+        <path d="M30 24v-6h4M30 18c0-4 10-4 10 0" {...p} strokeWidth={1.6} />
+      </>
+    ),
+    roundTable: (
+      <>
+        <ellipse cx="40" cy="26" rx="28" ry="7" {...p} />
+        <path d="M40 33v24M28 60c4-3 20-3 24 0" {...p} />
+      </>
+    ),
+    officeChair: (
+      <>
+        <rect x="27" y="8" width="26" height="24" rx="6" {...p} />
+        <path d="M22 38h36M40 32v6M40 38v12M26 58l14-8 14 8M40 50v8" {...p} />
+        <path d="M22 34v8M58 34v8" {...p} />
+      </>
+    ),
+    stool: (
+      <>
+        <ellipse cx="40" cy="16" rx="15" ry="4" {...p} />
+        <path d="M30 20l-6 42M50 20l6 42M28 44h24" {...p} />
+      </>
+    ),
+    bench: (
+      <>
+        <path d="M8 34h64v6H8zM14 40v20M66 40v20M14 52h52" {...p} />
       </>
     ),
     generic: (

@@ -523,7 +523,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
 
   /**
    * Same-camera before/after comparison: renders the pre-optimization baseline
-   * (original IKEA materials, procedural floor, procedural sky, ACES) from the
+   * (original model materials, procedural floor, procedural sky, ACES) from the
    * exact current camera, captures it on the left, then restores the full
    * optimized PBR + HDRI + AgX look on the right.
    */

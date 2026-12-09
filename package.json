@@ -12,10 +12,8 @@
     "gen:test-model": "node scripts/gen-test-model.mjs",
     "postinstall": "node scripts/copy-draco.mjs && node scripts/copy-basis.mjs",
     "encode:ktx2": "node scripts/encode-ktx2.mjs",
-    "fetch:ikea": "node scripts/fetch-ikea.mjs",
     "fetch:materials": "node scripts/fetch-materials.mjs",
-    "analyze:materials": "node scripts/analyze-ikea-materials.mjs",
-    "deploy": "npm run fetch:ikea && npm run fetch:materials && npm run build && wrangler deploy"
+    "deploy": "npm run fetch:materials && npm run build && wrangler deploy"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

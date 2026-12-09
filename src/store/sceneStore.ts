@@ -1,3 +1,4 @@
+import { migrateLegacyFurniture } from '../lib/appliances';
 import { create } from 'zustand';
 import { nanoid } from 'nanoid';
 import {
@@ -213,7 +214,8 @@ export const useScene = create<SceneState>((set, get) => {
       if (ok.length === 1) set({ selection: ok[0], picked: [] });
       else set({ selection: null, picked: ok });
     },
-    loadScene: (scene) =>
+    loadScene: (loaded) => {
+      const scene = { ...loaded, furniture: loaded.furniture.map(migrateLegacyFurniture) };
       set({
         scene: { ...scene, settings: { ...defaultSettings, ...scene.settings } },
         selection: null,
@@ -222,7 +224,8 @@ export const useScene = create<SceneState>((set, get) => {
         future: [],
         dirty: false,
         collisions: computeCollisions({ ...scene, settings: { ...defaultSettings, ...scene.settings } }),
-      }),
+      });
+    },
     markSaved: () => set({ dirty: false }),
 
     checkpoint: () => set((st) => ({ past: [...st.past, st.scene].slice(-HISTORY_LIMIT), future: [] })),

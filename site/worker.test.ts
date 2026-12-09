@@ -124,8 +124,8 @@ describe('site worker: AI Render relay (bring your own key)', () => {
 });
 
 describe('site worker: static files', () => {
-  it('answers a missing code or dataset file with 404, not the SPA page', async () => {
-    for (const path of ['/assets/PhotoReferenceStudio-old.js', '/ikea/raw/00/0000/model.glb']) {
+  it('answers a missing code file with 404, not the SPA page', async () => {
+    for (const path of ['/assets/PhotoReferenceStudio-old.js']) {
       const res = await worker.fetch(new Request(`https://diyhome.example.com${path}`), { ASSETS: assets });
       expect(res.status).toBe(404);
     }

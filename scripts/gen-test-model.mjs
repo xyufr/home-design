@@ -1,7 +1,7 @@
 // Generates public/models/test-chair.glb — a simple box chair authored for this
 // project and released as CC0. Used to test the GLB pipeline without relying
-// on third-party (IKEA) assets. Units: metres, Y-up, origin bottom-centre,
-// front facing +Z (same convention as the IKEA dataset).
+// on third-party assets. Units: metres, Y-up, origin bottom-centre,
+// front facing +Z (same convention as every piece of furniture in the app).
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 /** [cx, cy, cz, sx, sy, sz, materialIndex] */

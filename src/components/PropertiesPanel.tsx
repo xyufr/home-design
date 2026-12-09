@@ -1,5 +1,4 @@
-import { applianceDef, cabinetDoors, isOtherGroup, itemName, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
-import { useIkeaAsset } from '../lib/useIkeaAsset';
+import { applianceDef, cabinetDoors, isFurnitureGroup, isOtherGroup, itemName, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -7,7 +6,6 @@ import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan, removeWallClutter } from '../lib/autoDetect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
-import { formatArticle, ikeaFranceUrl } from '../lib/catalog';
 import { wallLength, wallDir, add, mul, wallJoint, wallEndAtJointAngle } from '../lib/geometry';
 import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
@@ -220,9 +218,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const locked = useMemo(() => isFurnitureLocked({ walls, rooms }, f), [walls, rooms, f]);
   const mesh = useRuntime((s) => s.meshSizes[f.id]);
   const modelError = useRuntime((s) => s.modelErrors[f.id]);
-  const mayLoad = useIkeaAsset();
   const deg = Math.round((f.rotation * 180) / Math.PI);
-  const isIkea = f.source === 'ikea';
   const t = useT();
   const doors = f.source === 'appliance' ? cabinetDoors(applianceDef(f.catalogId), f.doors) : null;
   const shelves = f.source === 'appliance' ? shelfCount(applianceDef(f.catalogId), f.shelves) : null;
@@ -230,19 +226,12 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
     <>
       <div className="panel-head">
         <h2>{itemName(f)}</h2>
-        <span className="tag">{isIkea ? 'IKEA' : f.source === 'appliance' ? (isOtherGroup(applianceDef(f.catalogId)) ? t('props.tag.other') : t('props.tag.appliance')) : t('props.tag.custom')}</span>
+        <span className="tag">{f.source === 'appliance' ? (isFurnitureGroup(applianceDef(f.catalogId)) ? t('props.tag.furniture') : isOtherGroup(applianceDef(f.catalogId)) ? t('props.tag.other') : t('props.tag.appliance')) : t('props.tag.custom')}</span>
       </div>
       <div className="section">
         <DisplayNameField f={f} />
         <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>
         {f.source === 'appliance' && <div className="muted small">{t('props.applianceNote')}</div>}
-        {isIkea && (
-          <>
-            <div className="kv"><span>{t('props.article')}</span><b className="mono">{formatArticle(f.catalogId)}</b></div>
-            <a className="btn block primary" href={f.productUrl ?? ikeaFranceUrl(undefined, f.catalogId)} target="_blank" rel="noreferrer">{t('props.viewIkea')}</a>
-          </>
-        )}
-        {mayLoad(f.imageUrl) && <img className="product-img" src={mayLoad(f.imageUrl)!} alt="" />}
       </div>
 
       {(isBedFrame(f) || f.mattress != null) && (
@@ -250,7 +239,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
           <label className="check">
             <input type="checkbox" checked={showsMattress(f)} onChange={(e) => updateFurniture(f.id, { mattress: e.target.checked })} /> {t('props.mattress')}
           </label>
-          {showsMattress(f) && <div className="muted small">{mayLoad(f.modelUrl) ? t('props.mattressShown') : t('props.mattressNeedsModel')}</div>}
+          {showsMattress(f) && <div className="muted small">{f.modelUrl ? t('props.mattressShown') : t('props.mattressNeedsModel')}</div>}
         </div>
       )}
       {doors != null && (
@@ -295,7 +284,6 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             <button className="link" onClick={() => updateFurniture(f.id, { dims: { ...mesh }, scaleModel: false, fittedToModel: true })}>{t('props.use')}</button>
           </div>
         )}
-        {isIkea && !mayLoad(f.modelUrl) && <div className="muted small">{t('props.placeholderNote')}</div>}
         {modelError && <div className="error-box small">{t('props.modelFailed', { msg: modelError })}</div>}
       </div>
 

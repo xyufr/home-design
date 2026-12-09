@@ -1,5 +1,5 @@
 /**
- * Chinese names for the English product types the IKEA catalogue gives
+ * Chinese names for English furniture types
  * ("2-seat sofa", "TV bench"), for the tour guide to say. Longer phrases are
  * tried first, so "coffee table" wins over "table".
  */

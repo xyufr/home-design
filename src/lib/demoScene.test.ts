@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import fs from 'fs';
 import { demoScene, isDemoScene } from './demoScene';
 import { computeAllCollisions } from './geometry';
 import { roomIndexAt, sceneRooms } from './rooms';
-import { DATASET_BASE } from './catalog';
+import { applianceDef, isFurnitureGroup } from './appliances';
 
 describe('starter flat (first visit)', () => {
   const s = demoScene();
@@ -31,13 +30,14 @@ describe('starter flat (first visit)', () => {
     for (const id of ['demo-toilet', 'demo-vanity', 'demo-shower']) expect(roomOf(id)).toBe('demo-bathroom');
   });
 
-  it('only uses IKEA models and photos this site hosts (no Hugging Face on first visit)', () => {
-    const local = JSON.parse(fs.readFileSync('public/ikea/local.json', 'utf8')) as { models: string[]; thumbnails: string[] };
-    const models = new Set(local.models);
-    const thumbs = new Set(local.thumbnails);
-    for (const f of s.furniture.filter((f) => f.source === 'ikea')) {
-      expect(models.has(f.catalogId), f.name).toBe(true);
-      expect(thumbs.has(f.imageUrl!.slice(DATASET_BASE.length)), f.name).toBe(true);
+  it('is furnished from the built-in range only: nothing to download', () => {
+    for (const f of s.furniture) {
+      expect(f.source, f.id).toBe('appliance');
+      expect(applianceDef(f.catalogId), f.id).not.toBeNull();
+      expect(f.modelUrl, f.id).toBeUndefined();
+    }
+    for (const id of ['demo-sofa', 'demo-bed', 'demo-wardrobe', 'demo-table', 'demo-rug']) {
+      expect(isFurnitureGroup(applianceDef(s.furniture.find((f) => f.id === id)!.catalogId)), id).toBe(true);
     }
   });
 });

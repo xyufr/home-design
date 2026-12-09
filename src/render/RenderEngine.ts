@@ -50,7 +50,7 @@ function ensureRectAreaLtc() {
  *               illumination, soft shadows, glass reflection and refraction
  * One WebGPURenderer serves all three (path tracing needs WebGPU; the raster
  * modes also run on its WebGL 2 fallback). The scene is a copy of the 3D view:
- * IKEA models keep their geometry, size, position and materials.
+ * Models keep their geometry, size, position and materials.
  */
 export type RenderMode = 'realtime' | 'enhanced' | 'photo';
 
@@ -595,7 +595,7 @@ export class RenderEngine {
    * - the app's window glass becomes real glass (transmission, IOR 1.5)
    * - materials the path tracer cannot use become MeshStandardMaterial
    * - textures over the device's size limit are scaled down (on copies)
-   * IKEA materials are otherwise kept as they are.
+   * Model materials are otherwise kept as they are.
    */
   private prepareMaterials(root: THREE.Object3D): number {
     // Cap raster/studio texture dimension at <=2048 px (4096² RGBA8 costs 85 MB per texture!)
@@ -1749,7 +1749,7 @@ export class RenderEngine {
 
   /**
    * Photo Reference Studio bindings (null = layer off). Shown with the
-   * enhanced materials; Original Material shows the IKEA materials untouched.
+   * enhanced materials; Original Material shows the model materials untouched.
    */
   async setReference(r: ResolvedReference | null) {
     this.reference = r;

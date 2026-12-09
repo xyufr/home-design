@@ -46,7 +46,7 @@ describe('photorealistic render presets and camera', () => {
     expect(cam.target.y).toBeLessThanOrEqual(1.5);
   });
 
-  it('applies visible fabric sheen from reference look even when preserving original IKEA colour', () => {
+  it('applies visible fabric sheen from reference look even when preserving the model’s original colour', () => {
     const base = new THREE.MeshStandardMaterial({ color: '#6b7075', roughness: 0.9 });
     const out = applyLook(
       base,
@@ -60,7 +60,7 @@ describe('photorealistic render presets and camera', () => {
     expect(out.sheenColor.r).toBeGreaterThan(0.4);
     expect(out.sheenColor.g).toBeGreaterThan(0.4);
     expect(out.sheenColor.b).toBeGreaterThan(0.4);
-    // original IKEA colour is preserved untouched
+    // the model's original colour is preserved untouched
     expect(out.color.getHexString()).toBe(base.color.getHexString());
     base.dispose();
     out.dispose();

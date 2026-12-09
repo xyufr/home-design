@@ -1,22 +1,25 @@
 import type { Classification, MaterialChoice } from './types';
 import { t, type MessageKey } from '../../i18n';
+import { isFurnitureKind } from '../../lib/appliances';
 
 /**
  * Which library material fits a material slot of a furniture model.
  *
- * IKEA models carry no useful material names ("material_0",
- * "SimplygonCastMaterial") and usually pack the whole product into one texture
- * atlas, so the product text decides: the catalog `variant` names the finish
- * ("oak veneer", "Gunnared beige", "stainless steel"), the `type` names the
- * product ("3-seat sofa", "TV bench"). The slot's own data (transparency,
- * metalness, colour, share of the surface) refines it. Anything that is not
- * recognised with enough confidence keeps its original material.
+ * Models often carry no useful material names ("material_0",
+ * "SimplygonCastMaterial") and may pack the whole product into one texture
+ * atlas, so the product text decides: the `variant` names the finish
+ * ("oak veneer", "beige fabric", "stainless steel"), the `type` names the
+ * product ("3-seat sofa", "TV bench"). Pieces of the house furniture range
+ * name their finish after the first comma of their type ("Sofa, linen
+ * fabric, oak legs"). The slot's own data (transparency, metalness, colour,
+ * share of the surface) refines it. Anything that is not recognised with
+ * enough confidence keeps its original material.
  */
 export interface ItemInfo {
   name: string;
   type: string;
   variant?: string;
-  source: 'ikea' | 'custom' | 'placeholder' | 'appliance';
+  source: 'custom' | 'placeholder' | 'appliance';
   /** built-in appliance kind (lib/appliances) */
   kind?: string;
 }
@@ -43,16 +46,16 @@ export interface SlotInfo {
 
 const has = (text: string, re: RegExp) => re.test(text);
 
-// IKEA cover names: fabric covers, and leather / coated fabric covers
-const FABRIC_NAMES = /gunnared|knisa|viarp|vissle|tallmyra|samsala|kilanda|tibbleby|hakebo|lejde|remmarn|hillared|djuparp|kelinge|hallarp|tonerud|blekinge|lofallet|orrsta|totebo|saxemara|tresund|vansbro|risane|finnsta|kabusa|skiftebo|ebbarp|idekulla|hemlingby|ransta|naggen|fridtuna|svanby|kimstad\s*fabric|dansbo|gräsbo|grasbo|beige\s*fabric|fabric|cotton|linen|wool|polyester|chenille|velvet|bouclé|boucle|corduroy|textile/;
-const LEATHER_NAMES = /leather|bomstad|grann|kimstad|glose|robust|seglora|kavat|murum/;
+// cover names: fabric covers, and leather / coated fabric covers
+const FABRIC_NAMES = /fabric|cotton|linen|wool|polyester|chenille|velvet|bouclé|boucle|corduroy|textile|tweed|melange|mélange/;
+const LEATHER_NAMES = /leather|faux leather|nubuck|suede/;
 const UPHOLSTERED = /sofa|armchair|loveseat|chaise|footstool|ottoman|pouffe|pouf|sectional|sleeper|futon|headboard|upholstered|cushion|seat pad|daybed/;
 
 function fabricKind(text: string): string {
-  if (has(text, /djuparp|velvet|plush|kabusa/)) return 'fabric_velvet';
-  if (has(text, /boucl|ebbarp|teddy|shaggy|high pile/)) return 'fabric_boucle';
-  if (has(text, /wool|herringbone|kelinge|tweed|rug|carpet/)) return 'fabric_wool';
-  if (has(text, /gunnared|knisa|melange|mélange|tallmyra|hakebo|kilanda/)) return 'fabric_melange';
+  if (has(text, /velvet|plush/)) return 'fabric_velvet';
+  if (has(text, /boucl|teddy|shaggy|high pile/)) return 'fabric_boucle';
+  if (has(text, /wool|herringbone|tweed|rug|carpet/)) return 'fabric_wool';
+  if (has(text, /melange|mélange|woven|heather/)) return 'fabric_melange';
   return 'fabric_linen';
 }
 
@@ -112,16 +115,18 @@ function hsv([r, g, b]: [number, number, number]) {
 
 /** classification of the product as a whole, from its text */
 export function classifyItem(item: ItemInfo): Classification {
-  const full = (item.variant ?? '').toLowerCase();
-  const type = item.type.toLowerCase();
+  // the house furniture range names its finish in the type, after the first comma
+  const furniture = item.source === 'appliance' && isFurnitureKind(item.kind ?? '');
+  const full = (item.variant ?? (furniture ? item.type.split(',').slice(1).join(',') : '')).toLowerCase();
+  const type = (furniture ? item.type.split(',')[0] : item.type).toLowerCase();
   const all = `${type} ${full} ${item.name.toLowerCase()}`;
 
-  if (item.source === 'appliance') return classifyAppliance(item.kind ?? '', all);
+  if (item.source === 'appliance' && !furniture) return classifyAppliance(item.kind ?? '', all);
   // upholstery is named anywhere in the variant ("white/Vissle grey", "Gunnared dark grey/wood")
   if (has(type, UPHOLSTERED) || has(full, FABRIC_NAMES) || has(full, LEATHER_NAMES)) {
     const leather = full.match(LEATHER_NAMES);
     const fabric = full.match(FABRIC_NAMES);
-    if (leather && (!fabric || leather.index! <= fabric.index!)) return { choice: has(full, /grann|robust|glose/) ? 'leather_grain' : 'leather_smooth', confidence: 'high', reason: 'why.variantLeather' };
+    if (leather && (!fabric || leather.index! <= fabric.index!)) return { choice: has(full, /grain|textured|aniline/) ? 'leather_grain' : 'leather_smooth', confidence: 'high', reason: 'why.variantLeather' };
     if (fabric) return { choice: fabricKind(full), confidence: 'high', reason: 'why.variantFabric' };
   }
   const variant = mainFinish(full);
@@ -136,12 +141,12 @@ export function classifyItem(item: ItemInfo): Classification {
   if (has(variant, /quartz|granite|stone|mineral|concrete/)) return { choice: 'stone_granite', confidence: 'high', reason: 'why.variantStone' };
   if (has(variant, /ceramic|stoneware|porcelain|earthenware/)) return { choice: 'ceramic_glazed', confidence: 'high', reason: 'why.variantCeramic' };
   if (has(variant, /high-gloss|high gloss|gloss|lacquer/)) return { choice: 'painted_gloss', confidence: 'high', reason: 'why.variantGloss' };
-  if (has(variant, LEATHER_NAMES)) return { choice: has(variant, /grann|robust|glose/) ? 'leather_grain' : 'leather_smooth', confidence: 'high', reason: 'why.variantLeather' };
+  if (has(variant, LEATHER_NAMES)) return { choice: has(variant, /grain|textured|aniline/) ? 'leather_grain' : 'leather_smooth', confidence: 'high', reason: 'why.variantLeather' };
   if (has(variant, FABRIC_NAMES)) return { choice: fabricKind(variant), confidence: 'high', reason: 'why.variantFabric' };
   if (has(variant, /plastic|polypropylene|polyethylene|acrylic|pvc|abs/)) return { choice: has(variant, /gloss/) ? 'plastic_gloss' : 'plastic_matte', confidence: 'high', reason: 'why.variantPlastic' };
   if (has(variant, WOOD_WORDS)) {
     // "oak effect", "walnut effect": printed foil; "oak veneer": thin real wood; both read as veneer;
-    // IKEA's "black-brown" and "... stained" are stained ash / oak
+    // "black-brown" and "... stained" are stained ash / oak
     const veneer = has(variant, /effect|veneer|foil|laminate|black-brown|brown-black/);
     const stained = has(variant, /stain/) && !has(variant, /oak|pine|birch|ash|beech|walnut/);
     return { choice: stained ? woodKind(`${variant} ${has(variant, /white/) ? 'light' : 'dark'}`, true) : woodKind(variant, veneer), confidence: 'high', reason: veneer || stained ? 'why.variantVeneer' : 'why.variantWood' };
@@ -164,8 +169,8 @@ export function classifyItem(item: ItemInfo): Classification {
     // plain white / painted dining chairs and bar stools get satin-matte painted finish
     return { choice: 'painted_matte', confidence: 'medium', reason: 'why.typePaintedSeat' };
   }
-  // fallback for unrecognised plain-colour IKEA furniture (keeps colour, adds subtle painted micro-surface)
-  if (plain && variant.length > 0 && item.source === 'ikea') {
+  // fallback for unrecognised plain-colour furniture (keeps colour, adds subtle painted micro-surface)
+  if (plain && variant.length > 0 && item.source !== 'placeholder') {
     return { choice: 'painted_matte', confidence: 'medium', reason: 'why.variantSolidFinish' };
   }
   return { choice: 'original', confidence: 'low', reason: 'why.unknown' };
@@ -184,7 +189,7 @@ function classifyAppliance(kind: string, all: string): Classification {
 /**
  * The slot's own evidence, on top of the product's classification:
  *  - see-through slots become glass only when the product mentions glass (lamp shades stay as they are)
- *  - metal slots (IKEA marks them with metalness) become metal
+ *  - metal slots (marked with metalness in the model) become metal
  *  - smaller extra slots of a fabric / leather product (legs, frames) keep their original material
  *    unless they are clearly metal or wood
  */
@@ -214,7 +219,7 @@ export function classifySlot(item: ItemInfo, slot: SlotInfo, whole: Classificati
   if (item.source === 'appliance') return applianceSlot(item, slot, whole, c);
   if (slot.metalness >= 0.5) {
     if (/steel_stainless|metal_chrome|metal_brushed/.test(whole.choice)) return { ...whole, reason: `${whole.reason}+why.metalPartSuffix` };
-    return { choice: c.v > 0.7 && slot.roughness < 0.25 ? 'metal_chrome' : 'metal_brushed', confidence: 'high', reason: 'why.ikeaMetal' };
+    return { choice: c.v > 0.7 && slot.roughness < 0.25 ? 'metal_chrome' : 'metal_brushed', confidence: 'high', reason: 'why.modelMetal' };
   }
 
   // opal / milk glass is opaque white in the models: it is not the metal the product is named after

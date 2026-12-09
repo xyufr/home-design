@@ -263,7 +263,7 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
 }
 
 function SettingsMenu() {
-  const { remoteIkeaAssets, setRemoteIkeaAssets, showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang, theme, setTheme } = usePrefs();
+  const { showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang, theme, setTheme } = usePrefs();
   const perfOpen = useRuntime((s) => s.perfOpen);
   const lang = useLang();
   const t = useT();
@@ -314,14 +314,6 @@ function SettingsMenu() {
           <b className="mono">{Math.round((1 - frontWallOpacity) * 100)}%</b>
         </label>
       )}
-      <hr />
-      <label className="check">
-        <input type="checkbox" checked={remoteIkeaAssets} onChange={(e) => setRemoteIkeaAssets(e.target.checked)} />
-        {t('settings.remoteIkea')}
-      </label>
-      <p className="muted small pad">
-        {t('settings.remoteIkeaNote1')}<b>{t('settings.remoteIkeaNote2')}</b>{t('settings.remoteIkeaNote3')}
-      </p>
       <hr />
       <div className="menu-label">{t('settings.recognition')}</div>
       {recognizers.map((r) => (

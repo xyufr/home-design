@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { APPLIANCES, applianceDef, cabinetDoors, furnitureFromAppliance, isOtherGroup, shelfCount } from './appliances';
+import { APPLIANCES, applianceDef, cabinetDoors, FURNITURE_GROUPS, furnitureFromAppliance, isFurnitureGroup, isOtherGroup, migrateLegacyFurniture, shelfCount } from './appliances';
+import type { FurnitureItem } from '../types/scene';
 
 describe('appliances', () => {
   it('have unique ids and real sizes', () => {
     expect(new Set(APPLIANCES.map((a) => a.id)).size).toBe(APPLIANCES.length);
-    for (const a of APPLIANCES) for (const v of Object.values(a.dims)) expect(v).toBeGreaterThan(0.02);
+    for (const a of APPLIANCES) for (const v of Object.values(a.dims)) expect(v, a.id).toBeGreaterThan(0.01); // rugs are about 1 cm thick
   });
 
   it('round-trips a placed item back to its definition', () => {
@@ -33,9 +34,13 @@ describe('appliances', () => {
     expect(shelfCount(applianceDef('base-cabinet'), 3)).toBeNull();
   });
 
-  it('puts furniture and wall decor in the 其他 tab, appliances in 家电', () => {
-    expect(isOtherGroup(applianceDef('hall-tree'))).toBe(true);
-    expect(isOtherGroup(applianceDef('bar-counter'))).toBe(true);
+  it('puts cabinets, the bar counter and bathroom fixtures in 家具, plants and wall decor in 其他, appliances in 家电', () => {
+    expect(applianceDef('hall-tree')?.group).toBe('fStorage');
+    expect(applianceDef('sliding-wardrobe')?.group).toBe('fStorage');
+    expect(applianceDef('bar-counter')?.group).toBe('fTable');
+    for (const id of ['bathtub', 'vanity', 'shower', 'toilet']) expect(applianceDef(id)?.group, id).toBe('fBath');
+    expect(isFurnitureGroup(applianceDef('hall-tree'))).toBe(true);
+    expect(isOtherGroup(applianceDef('hall-tree'))).toBe(false);
     expect(isOtherGroup(applianceDef('fridge'))).toBe(false);
   });
 
@@ -96,5 +101,31 @@ describe('appliances', () => {
       expect(a!.nameEn.length).toBeGreaterThan(3);
       expect(a!.elevation).toBeGreaterThan(1);
     }
+  });
+
+  it('has a furniture range in every 家具 sub-tab, kept out of 家电 and 其他', () => {
+    for (const g of FURNITURE_GROUPS) expect(APPLIANCES.some((a) => a.group === g.id), g.id).toBe(true);
+    const sofa = applianceDef('sofa-3')!;
+    expect(isFurnitureGroup(sofa)).toBe(true);
+    expect(isOtherGroup(sofa)).toBe(false);
+    expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
+  });
+
+  it('turns a piece from the former IKEA catalogue in an old save into the closest house piece', () => {
+    const old = {
+      id: 'f1', catalogId: '09305704', name: 'SÖDERHAMN', type: '3-seat sofa', variant: 'beige', label: 'Our sofa',
+      dims: { width: 1.98, depth: 0.99, height: 0.83 }, position: { x: 1, y: 2 }, rotation: 0.5, elevation: 0,
+      source: 'ikea', modelUrl: 'https://huggingface.co/x/model.glb', productUrl: 'https://example.com', imageUrl: 'https://huggingface.co/x.jpg',
+    } as unknown as FurnitureItem;
+    const f = migrateLegacyFurniture(old);
+    expect(f).toMatchObject({ id: 'f1', source: 'appliance', catalogId: 'appliance:sofa-3', label: 'Our sofa', rotation: 0.5, position: { x: 1, y: 2 }, dims: old.dims });
+    expect(f.modelUrl).toBeUndefined();
+    expect(f.productUrl).toBeUndefined();
+    expect(f.imageUrl).toBeUndefined();
+    expect(migrateLegacyFurniture({ ...old, type: 'Bed frame with storage' }).catalogId).toBe('appliance:bed-double');
+    expect(migrateLegacyFurniture({ ...old, type: 'Bedside table' }).catalogId).toBe('appliance:bedside');
+    expect(migrateLegacyFurniture({ ...old, type: 'Gadget' })).toMatchObject({ source: 'placeholder', catalogId: '09305704' });
+    const mine = { ...old, source: 'custom' } as FurnitureItem;
+    expect(migrateLegacyFurniture(mine)).toBe(mine);
   });
 });

@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useIkeaAsset } from '../lib/useIkeaAsset';
 import * as THREE from 'three';
 import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -21,7 +20,7 @@ import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
 import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
-import { applianceDef, cabinetDoors, isOtherGroup, shelfCount } from '../lib/appliances';
+import { applianceDef, cabinetDoors, isFurnitureGroup, isOtherGroup, shelfCount } from '../lib/appliances';
 import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
@@ -912,14 +911,13 @@ const SelectionOutline = memo(function SelectionOutline({
 });
 
 const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selected: boolean; colliding: boolean }) {
-  const mayLoad = useIkeaAsset();
   const showDims = usePrefs((s) => s.showDimensions);
   const viewMode = useScene((s) => s.viewMode);
   const gl = useThree((s) => s.gl);
   const getThree = useThree((s) => s.get);
   const setEvents = useThree((s) => s.setEvents);
   const invalidate = useThree((s) => s.invalidate);
-  const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && mayLoad(item.modelUrl))) ? item.modelUrl : null;
+  const url = item.modelUrl && item.source === 'custom' ? item.modelUrl : null;
   const initialCached = useMemo(() => (url ? getCachedModel(url) : null), [url]);
   const [model, setModel] = useState<THREE.Group | null>(() => initialCached?.group ?? null);
   const [naturalSize, setNaturalSize] = useState<{ width: number; depth: number; height: number } | null>(() => initialCached?.size ?? null);
@@ -942,7 +940,6 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       setModel(initialCached.group);
       setNaturalSize(initialCached.size);
       useRuntime.getState().setMeshSize(item.id, initialCached.size);
-      fitDimsToModel(item.id, initialCached.size);
       useRuntime.getState().setModelError(item.id, null);
       shadowTelemetry.markDirty(gl);
       invalidate();
@@ -961,7 +958,6 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
         const m = measure(g);
         setNaturalSize(m);
         useRuntime.getState().setMeshSize(item.id, m);
-        fitDimsToModel(item.id, m);
         useRuntime.getState().setModelError(item.id, null);
         shadowTelemetry.markDirty(gl);
         invalidate();
@@ -974,7 +970,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   }, [url, initialCached, item.id, gl, invalidate]);
 
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
-  const perfKind = appliance ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';
+  const perfKind = appliance && !isFurnitureGroup(appliance) ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';
   const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
   // a frame or clock hung flush on a wall is drawn a little off it, or the two surfaces flicker
   const walls = useScene((s) => s.scene.walls);
@@ -1593,27 +1589,6 @@ const Cameras = memo(function Cameras({ mode, onLockChange }: { mode: ViewMode; 
     </>
   );
 });
-
-/**
- * Catalogue sizes are sometimes wrong (a 205 cm day-bed listed as 87×50), so
- * the plan footprint is smaller than the model and the model pokes through
- * walls. The first time a model loads noticeably larger than its item, grow
- * the item to the model's size; the wall check then moves it clear. Done once
- * per item, so a size the user sets afterwards is kept.
- */
-const MODEL_FIT_TOLERANCE = 0.05;
-function fitDimsToModel(id: string, m: { width: number; depth: number; height: number }) {
-  const f = useScene.getState().scene.furniture.find((x) => x.id === id);
-  if (!f || f.fittedToModel || f.source !== 'ikea') return;
-  const { dims } = f;
-  if (m.width <= dims.width + MODEL_FIT_TOLERANCE && m.depth <= dims.depth + MODEL_FIT_TOLERANCE) return;
-  const round = (v: number) => Math.round(v * 100) / 100;
-  useScene.getState().updateFurniture(
-    id,
-    { dims: { width: round(Math.max(dims.width, m.width)), depth: round(Math.max(dims.depth, m.depth)), height: round(Math.max(dims.height, m.height)) }, fittedToModel: true },
-    { history: false },
-  );
-}
 
 /** Chrome blocks re-locking the pointer for ~1 s after the user presses Esc. */
 const RELOCK_COOLDOWN_MS = 1300;

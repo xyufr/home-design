@@ -5,7 +5,7 @@ import type { MaterialParams } from './types';
 /**
  * The texture bake, on the visitor's GPU (WebGL 2, its own small canvas).
  *
- * IKEA models pack a whole product into one texture atlas, so a library
+ * Imported models often pack a whole product into one texture atlas, so a library
  * texture cannot simply be tiled over their UVs. Instead each triangle is
  * drawn at its place in the atlas (UV space) and every texel computes, in the
  * item's own space in metres:

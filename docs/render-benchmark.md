@@ -4,7 +4,7 @@ Measured on 2026-12-07 with the real layout `plan.room.json`:
 
 - 11 walls and 12 openings.
 - 4 rooms (客厅, 客房, 主卧, 浴室), about 12 × 4.7 m.
-- 26 furniture items: 10 IKEA, 16 appliances.
+- 26 furniture items: 10 textured GLB models, 16 appliances.
 
 In the Studio the scene is 421 meshes, 126,514 triangles and 46 textures.
 
@@ -69,7 +69,7 @@ In the Studio the scene is 421 meshes, 126,514 triangles and 46 textures.
 导出完整场景 GLB took a few seconds and produced a 24.7 MB file:
 
 - Contents: 611 nodes, 421 meshes, 40 images.
-- Images: 31 PNG (converted from the IKEA models' WebP) and 9 JPEG.
+- Images: 31 PNG (converted from the GLB models' WebP) and 9 JPEG.
 - Extensions used: `KHR_texture_transform` and `KHR_materials_emissive_strength`. Neither is required, so Blender's glTF importer opens the file without add-ons.
 
 ## Observations

@@ -2,14 +2,14 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-A browser-only 3D interior planner: upload a floor plan, calibrate its scale, draw walls, doors and windows, and furnish the room from the IKEA catalog. The 2D plan and 3D view edit the same Scene JSON live.
+A browser-only 3D interior planner: upload a floor plan, calibrate its scale, draw walls, doors and windows, and furnish the room from the planner's own furniture range. The 2D plan and 3D view edit the same Scene JSON live.
 
 No backend, no Blender, no paid AI APIs. The UI is in English by default and can be switched to 简体中文 (see [Language](#language)).
 
 ```bash
 npm install          # also copies the Draco decoder to public/draco
 npm run dev
-npm test             # geometry, catalog and JSON round-trip tests
+npm test             # geometry, furniture and JSON round-trip tests
 npm run build
 ```
 
@@ -17,27 +17,23 @@ npm run build
 
 React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Three Fiber + Drei (3D) · Zustand (state) · IndexedDB via `idb` (projects, cache, uploaded models).
 
-## Dataset findings: `T-K-233/ikea-furniture`
+## Furniture
 
-Inspected at commit `a6dea1bb…` (snapshot 2026-10-28). The app pins this commit so URLs and geometry stay stable.
+The **Furniture** tab is the planner's own range: 29 original pieces, plus the built-in cabinets and bathroom fixtures, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card uses the line-art furniture icons (`src/components/ProductIcon.tsx`).
 
-| Item | Finding |
+| Sub-tab | Pieces |
 |---|---|
-| Layout | `data/manifest.json` (70 KB: columns, 874 categories, chunk list) · `data/catalog-0..7.json` (~1.9 MB each, rows as arrays in column order) · `raw/<id[0:2]>/<id>/model.glb` · `thumbnails/<h[0:2]>/<h>.jpg` |
-| Size | 36,447 rows / GLBs (26,561 unique geometries), about 9.9 GB of models in total. Only metadata (~15 MB) is fetched, then cached in IndexedDB. |
-| Columns | `id, name, type, path, variant, image, url, bytes, hash, dimensions, colors, productUrl, inferred` |
-| Dimensions | In metres, but the keys vary: `width/depth/height`, `diameter`, `length`, height only, or none. Missing values are estimated and flagged in the UI (amber). Catalog dimensions are not the same as mesh bounds; the properties panel shows both. |
-| GLB format | glTF 2.0 from glTF-Transform, with **`KHR_draco_mesh_compression` + `EXT_texture_webp`** (needs DRACOLoader). |
-| Coordinates | **Metres, Y-up, origin at bottom-centre**, width along X and depth along Z. Checked on two models: bounds matched the catalog (OMAR 46×35.5×94 cm → mesh 46.1×35.8×93.1). |
-| CORS | `huggingface.co/.../resolve/` returns `Access-Control-Allow-Origin` for the requesting origin, so direct browser fetches work. |
-| Licence | The README says: *"This dataset does not grant a new license to the source assets."* Names, photos and models remain IKEA's. **There is no licence to redistribute or use them commercially.** |
+| Sofas | 3-seat and 2-seat sofa, corner sofa-bed with storage chaise, armchair, footstool |
+| Beds | double 160×200, king 180×200 (upholstered), single 90×200 (all with mattress, duvet and pillows), bedside table |
+| Tables | dining tables for 6 and 4, round dining table, coffee table, round side table, desk with drawers, bar counter, gateleg table |
+| Chairs | dining chair, swivel office chair, bar stool, bench |
+| Storage | 2- and 3-door wardrobes, chest of drawers, sideboard, TV bench, bookcase (with books), wall and base cabinets, wall shelving, built-in sliding wardrobe, 4-door cabinet, hall tree |
+| Bath | bathtub, vanity, shower, toilet |
+| Decor | floor lamp, floor mirror, rectangular rug, round rug |
 
-### What the licence means for the app
+Every piece can be resized; models follow the new size (a wider sofa gets more seats, a taller chest more drawers). Wardrobes and the sideboard have a door count, the bookcase a shelf count. Rugs lie under furniture without counting as a collision.
 
-- No IKEA model or photo is committed to this repo.
-- By default, furniture is drawn as **placeholder boxes sized from catalog dimensions**. Only catalog metadata is downloaded.
-- **Settings → Load IKEA 3D models and product photos on demand** is an explicit opt-in for personal preview. When it is on, each GLB is fetched only when that item is placed, then cached in IndexedDB.
-- **Server copy (`npm run fetch:ikea`, run by `npm run deploy`)**: downloads the catalog plus the models and photos of up to ~2,500 room-design items into `public/ikea/` (git-ignored, under 5,000 files, about 0.9 GB) and deployed with the site. The selection is one size-variant per product, one colour per size, no outdoor / office / café furniture (`src/lib/ikeaLocal.ts`). Only missing files are downloaded on later runs. The app reads `/ikea/local.json` and fetches listed files from `/ikea/`; everything else still comes from Hugging Face.
+- Projects saved when the planner still used the IKEA catalogue open with each IKEA piece replaced by the closest piece of the range (`migrateLegacyFurniture`), at the same place, size and angle; the browser cache those downloads used is cleared on start.
 - To test the GLB pipeline, use `public/models/test-chair.glb`, generated by `scripts/gen-test-model.mjs` (CC0), or your own GLB via **Import your own GLB model**.
 
 ## Scene JSON
@@ -47,7 +43,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 - **Plan:** metres, x to the right, y downward.
 - **World:** plan `(x, y)` maps to `(x, 0, y)`, with Y up.
 - **Rotation:** furniture `rotation` is clockwise on the plan in radians. In three.js it becomes `rotation.y = -rotation`.
-- **Front:** a furniture item's front faces local +y on the plan (+z in 3D), the same convention as the dataset.
+- **Front:** a furniture item's front faces local +y on the plan (+z in 3D); origin at the bottom centre of the footprint.
 
 ## Features (phase 1)
 
@@ -60,7 +56,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Delete.
 4. Doors and windows: click a wall to place one, drag it along the wall, edit its size and sill, flip door swing, or delete it.
 5. 3D room built from wall coordinates (default storey height 2.5 m), with openings cut out. In orbit views, walls between the camera and the room drop to a low "dollhouse" height.
-6. Catalog search by text (name, type, variant, article number, category), top-level category, and width/depth/height in cm.
+6. Furniture library in six sub-tabs (sofas, beds, tables, chairs, storage, decor), with search by name or type in any UI language.
 7. Furniture:
    - Drag in 2D or 3D, or drag from the library onto the plan.
    - Rotate with a handle (15° steps, Shift for 1°) or the R key.
@@ -70,7 +66,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 8. 2D and 3D sync live through a single Zustand store, with undo/redo (Ctrl+Z / Ctrl+Shift+Z).
 9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m).
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
-11. Properties panel: real size, article number (`000.000.00`), and a link to the product on IKEA France (any locale URL is rewritten to `ikea.com/fr/fr/`).
+11. Properties panel: real size, and the door or shelf count where a piece has one.
 
 Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` calibrate, `R` rotate, `Del` delete, `Esc` cancel.
 
@@ -81,11 +77,11 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 - Strings live in `src/i18n/messages/`, one file per area. Each file exports `en` and `zh`; `zh` is typed `Record<keyof typeof en, string>`, so a key missing from either language fails the type check, and `src/i18n/i18n.test.ts` also checks that both have the same keys and `{placeholders}`.
 - To add a string: add the key to `en` and `zh` in the right file, then use `const t = useT()` in a component (it re-renders on a switch) or `t('key', { name })` elsewhere. `pick(en, zh)` chooses between two inline strings, for data that carries its own English text.
 - Scenes store no translated text. Built-in items (appliances, wall decor…) keep their Chinese `name` in the scene and have a `nameEn`; `itemName()` shows the name in the UI language until the user renames the item. Saved explanations (material classification, photo guesses) are stored as keys and turned into text when shown.
-- IKEA data (product names and types), user-entered names and code comments are not translated. Exported READMEs (Blender bundle, ComfyUI workflow) follow the UI language.
+- Product types (English text used for search and materials), user-entered names and code comments are not translated. Exported READMEs (Blender bundle, ComfyUI workflow) follow the UI language.
 
 ## Render Studio
 
-**Render** (between **Walk** and **Settings**) opens Render Studio (`src/render/`), loaded as its own chunk on first use. It renders a copy of the 3D view with its own `WebGPURenderer` (WebGL 2 fallback); the editor canvas stops drawing while it is open. IKEA models keep their geometry, size, position and materials. Selection boxes, gizmos, the ground grid, the floor plan image and other editor objects are left out.
+**Render** (between **Walk** and **Settings**) opens Render Studio (`src/render/`), loaded as its own chunk on first use. It renders a copy of the 3D view with its own `WebGPURenderer` (WebGL 2 fallback); the editor canvas stops drawing while it is open. Models keep their geometry, size, position and materials. Selection boxes, gizmos, the ground grid, the floor plan image and other editor objects are left out.
 
 - **Modes**:
   - **Real-time**: the editor's own lighting.
@@ -119,7 +115,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
   | Low | 1024 | 2560 px | 0.5 | no |
 
   Larger textures are scaled down on copies of the materials.
-- **Material enhancement** (`src/render/materials/`, details in [docs/material-engine.md](docs/material-engine.md)): **Original Material** / **Enhanced Material**, applied in Enhanced and Photorealistic. 28 CC0 PBR materials (Poly Haven, ambientCG) are matched to each item from its IKEA name, variant and type. The engine adds detail (fibre, grain, relief, gloss variation) without changing an item's geometry, size, colour or design. Uncertain items keep their original material, and every slot can be set by hand.
+- **Material enhancement** (`src/render/materials/`, details in [docs/material-engine.md](docs/material-engine.md)): **Original Material** / **Enhanced Material**, applied in Enhanced and Photorealistic. 28 CC0 PBR materials (Poly Haven, ambientCG) are matched to each item from its name, finish and type. The engine adds detail (fibre, grain, relief, gloss variation) without changing an item's geometry, size, colour or design. Uncertain items keep their original material, and every slot can be set by hand.
   - Controls: strength, normal-map strength, roughness offset, bevel, texture size.
   - **Environment**: 4 CC0 HDRIs (day, dusk, night, overcast).
   - **Original vs enhanced materials** comparison with a drag handle.
@@ -149,7 +145,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
   - `Xenova/clip-vit-base-patch32` (MIT) checks the material type (**AI material check**).
   - **Bind the whole photo’s furniture after recognition** (on by default): every recognised region (sofa, floor, walls, cabinets…) is bound to the scene items that fit it, in one undo step. Targets the photo is already bound to are left as they are. Turn it off to tick suggestions by hand. Only materials change: no item is moved, deleted or replaced.
   - **Apply the photo’s lighting after recognition** (on by default): the same run estimates the photo's light and applies it, in the same undo step. **Restore original lighting** still brings back the light from before.
-  - **In the photo, not in the scene**: recognised sofas, beds, tables, chairs, rugs, cabinets and shelves that no scene item stands for, each with up to four products from the planner's IKEA library, ranked by the photo's colour. Nothing is added until the user clicks **＋ Add**; the item goes to the middle of the plan as one editor undo step, and **Remove** takes it out again.
+  - **In the photo, not in the scene**: recognised sofas, beds, tables, chairs, rugs, cabinets and shelves that no scene item stands for, each with up to four pieces from the planner's furniture range, ranked by the photo's colour. Nothing is added until the user clicks **＋ Add**; the item goes to the middle of the plan as one editor undo step, and **Remove** takes it out again.
   - **Add furniture missing from the scene after recognition** (on by default, at the user's request; untick it to keep the scene as it is): the same run adds the best-matching product for each missing kind, as many bar stools / chairs as the photo shows (up to 4), in one editor undo step. Bar stools line up in front of a bar counter (or another counter) facing it, chairs at a table, shelves / cabinets / sofas / beds with their back to a wall, rugs and the rest in a free spot of the room the photo shows; never in a wall, another piece or a locked room. The new pieces are bound to the photo, and the studio reloads the room once their models are in.
   - Bar stools: the models have one chair class, so a chair standing at a recognised counter in the photo is taken as a bar stool. When no counter is recognised behind it, CLIP zero-shot looks at the chair with its surroundings (bar stool / dining chair / office chair / armchair); the verdict is saved with the segmentation. It binds to the scene's bar stools only (never a desk or dining chair), and **In the photo, not in the scene** suggests bar stools for it.
 - **Undo**: **Undo** / **Redo** (Ctrl+Z / Ctrl+Shift+Z) covers bindings, strength, channels and light. Settings are saved with the project, outside the editor's undo history.
@@ -195,7 +191,7 @@ Or switch to the **AI recognition** tab at the bottom right and click **Recognis
 - Only materials change; no furniture is moved, deleted or replaced.
 - When it is unticked, the results are only listed as suggestions; tick the ones you want and click **Bind selected**.
 - With **Apply the photo’s lighting after recognition** ticked (the default), the same run also estimates the photo's lighting and applies it to the render, which does step 5 for you. It is the same undo step as the automatic binding; **Restore original lighting** still brings back the earlier light.
-- Objects in the photo with no matching item in the scene (sofas, beds, tables, chairs, rugs, cabinets, shelves) are listed under **In the photo, not in the scene**, each with IKEA products of a similar colour from the library. Only **＋ Add** puts one in the middle of the scene (undoable, or click **Remove**). Then place it on the 2D plan, click **Refresh scene** and then **Regenerate binding suggestions**, and the new item gets the photo's material.
+- Objects in the photo with no matching item in the scene (sofas, beds, tables, chairs, rugs, cabinets, shelves) are listed under **In the photo, not in the scene**, each with pieces of a similar colour from the furniture range. Only **＋ Add** puts one in the middle of the scene (undoable, or click **Remove**). Then place it on the 2D plan, click **Refresh scene** and then **Regenerate binding suggestions**, and the new item gets the photo's material.
 - With **Add furniture missing from the scene after recognition** ticked (the default), those missing items are added straight to the scene and bound to the photo's materials: bar stools in a row in front of the bar counter, facing it; chairs at a table; shelves / cabinets / sofas / beds against a wall; rugs and the rest in a free spot of the room the photo shows. Undo it with one Ctrl+Z in the editor, or **Remove** items one by one under **In the photo, not in the scene**. Untick it to leave the scene as it is.
 - Clicking **Recognise again** replaces the bindings AI made automatically for this photo last time (one undo step); bindings from hand-drawn regions or with materials you changed are kept. Hall trees, footstools and step stools do not count as chairs.
 - A chair standing in front of a counter / bar counter in the photo is taken as a **Bar stool** (when no counter is recognised, CLIP looks at the chair and its surroundings to decide between bar stool, dining chair, office chair and armchair; the first use downloads the CLIP model). It binds only to the scene's bar stools, never to a desk or dining chair; if the scene has no bar stool, **In the photo, not in the scene** suggests one.
@@ -281,6 +277,6 @@ The site keeps nothing about its visitors. Projects, photos, settings and the Go
 
 ## Known limitations
 
-- The Draco decode path (needed by IKEA GLBs) is wired and its decoder is served from `/draco/`. It has not been checked end-to-end with a Draco file in this repo, because the CC0 test chair is uncompressed.
+- The Draco decode path (for compressed GLBs) is wired and its decoder is served from `/draco/`. It has not been checked end-to-end with a Draco file in this repo, because the CC0 test chair is uncompressed.
 - Walk mode has no wall collision yet. Pointer lock needs a top-level browser tab, not an embedded preview.
 - Walls are joined by extending each segment by half its thickness, which is fine for right angles. Mitred joints are planned for phase 2.

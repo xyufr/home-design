@@ -3,7 +3,7 @@ import { analysisPrompt, mockAnalysis, readAnalysis, sceneInventory } from './an
 import { parseVisionJson, buildVisionBody } from '../../services/aiRender/protocol';
 import type { FurnitureItem, Scene } from '../../types/scene';
 
-const item = (id: string, name: string, type: string): FurnitureItem => ({ id, catalogId: '1', name, type, dims: { width: 2, depth: 0.9, height: 0.8 }, position: { x: 1, y: 2 }, rotation: Math.PI / 2, elevation: 0, source: 'ikea' } as FurnitureItem);
+const item = (id: string, name: string, type: string): FurnitureItem => ({ id, catalogId: '1', name, type, dims: { width: 2, depth: 0.9, height: 0.8 }, position: { x: 1, y: 2 }, rotation: Math.PI / 2, elevation: 0, source: 'custom' } as FurnitureItem);
 const furniture = [item('sofa1', 'KIVIK', 'Sofa, 3-seat'), item('tv1', 'BESTÅ', 'TV bench'), item('cab1', 'METOD', 'Kitchen base cabinet')];
 let n = 0;
 const id = () => `o${++n}`;

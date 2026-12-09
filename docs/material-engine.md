@@ -1,18 +1,13 @@
 # Photorealistic material enhancement engine
 
-The engine lives in `src/render/materials/` and runs only in the browser (WebGL 2 / WebGPU). It uses no paid service, cloud GPU or AI API, and Cloudflare only serves static files. The original IKEA GLB files are never modified: every change is made on copies in GPU memory while Render Studio is open.
+The engine lives in `src/render/materials/` and runs only in the browser (WebGL 2 / WebGPU). It uses no paid service, cloud GPU or AI API, and Cloudflare only serves static files. The original GLB files are never modified: every change is made on copies in GPU memory while Render Studio is open.
 
-## 1. IKEA model analysis
+## 1. What the engine works with
 
-Run it with `npm run analyze:materials -- --json out.json` (`scripts/analyze-ikea-materials.mjs`). The script reads each GLB's JSON chunk and image headers and joins them with the catalog. Results for the 2,498 local models:
+Models can come in two forms, and both are handled:
 
-| Finding | Consequence |
-| --- | --- |
-| 64% have one material: a texture atlas. Names are generic (`material_0`, `SimplygonCastMaterial`). | Material names are no use for classification; the catalog `variant` (for example "Gunnared medium grey", "ash veneer") is. |
-| metallicRoughness texture on 3,011 of 4,158 materials; normal maps on 2,061; occlusion on 2,689 | The original maps are kept and combined with the detail, never replaced. |
-| Mostly WebP (7,405), then JPEG (2,059) and PNG (17); many 1024 px, many 64×64 flat-colour textures | Detail is added at a texel density in metres, not in texture pixels. |
-| No uv1 anywhere; 454 primitives without UVs; Draco everywhere | Detail is projected triplanar in item space and baked into the model's own UV layout. Parts without UVs get box UVs in metres. |
-| 509 BLEND materials | See-through slots become glass only when the product text mentions glass. Lamp shades keep their material. |
+- **Textured GLB models** (your own imports): often one material holding a texture atlas, with generic names (`material_0`, `SimplygonCastMaterial`), so the item's text (type, finish) decides, not the material name. Original maps (metallic-roughness, normal, occlusion) are kept and combined with the detail, never replaced.
+- **Built-in pieces** (the furniture range, appliances, decor): boxes and cylinders with plain colours, one material per finish. The furniture range names its finish in its type, after the first comma ("3-seat sofa, linen fabric, oak legs").
 
 ## 2. Material library
 
@@ -39,17 +34,16 @@ The maps are cached in IndexedDB. You can replace any material with your own map
 
 ## 3. Matching (`classify.ts`)
 
-An item's IKEA cover names (Gunnared, Tallmyra, Grann…), variant text, type and source give a material and a confidence. Each slot then adds its own evidence: metalness, transparency, colour, and whether it is a worktop slab.
+An item's finish words (linen fabric, velvet, oak veneer, stainless steel…), type and source give a material and a confidence. Each slot then adds its own evidence: metalness, transparency, colour, and whether it is a worktop slab.
 
 - Low confidence → the original material is kept.
 - Every slot can be set by hand (自动 / 保留原始 / any library material). The choice is saved in the project.
-- Catalog run, 36,447 rows: 14,131 high, 13,086 medium, 9,230 low (kept original).
 
 ## 4. How a material is enhanced (`enhancer.ts`, `bake.ts`)
 
 | Strategy | When | What |
 | --- | --- | --- |
-| bake | Textured IKEA models | Library detail is rasterised in UV space on a separate WebGL 2 canvas and combined with the original maps. Colour keeps its mean; relief is added to the original normal map; roughness keeps its level, plus variation; metalness and AO are kept. Grain follows each part's longest axis, with a random offset per part. Legs of upholstered items are masked out. Optional bevel normals on sharp edges. |
+| bake | Textured models | Library detail is rasterised in UV space on a separate WebGL 2 canvas and combined with the original maps. Colour keeps its mean; relief is added to the original normal map; roughness keeps its level, plus variation; metalness and AO are kept. Grain follows each part's longest axis, with a random offset per part. Legs of upholstered items are masked out. Optional bevel normals on sharp edges. |
 | tiled | Untextured or box-built parts, parts without UVs | Box UVs in metres. The library maps hold only variation and are shared by every slot using that material; colour and gloss come from the original factors. |
 | glass | See-through slots of glass products | Transmission, IOR 1.5, thickness; the original tint is kept. |
 | params | Other recognised slots | Physical response only (sheen, clearcoat…); every map is kept. |

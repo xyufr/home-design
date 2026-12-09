@@ -1,5 +1,5 @@
 import type { FurnitureItem, Scene } from '../types/scene';
-import { applianceDef, isOtherGroup, itemName } from './appliances';
+import { applianceDef, isFurnitureGroup, isOtherGroup, itemName } from './appliances';
 import { roomIndexAt, sceneRooms } from './rooms';
 import { t } from '../i18n';
 
@@ -12,7 +12,10 @@ export interface RoomGroup {
 }
 
 function kindOf(f: FurnitureItem): 'furniture' | 'appliance' | 'other' {
-  if (f.source === 'appliance') return isOtherGroup(applianceDef(f.catalogId)) ? 'other' : 'appliance';
+  if (f.source === 'appliance') {
+    const def = applianceDef(f.catalogId);
+    return isFurnitureGroup(def) ? 'furniture' : isOtherGroup(def) ? 'other' : 'appliance';
+  }
   return 'furniture';
 }
 

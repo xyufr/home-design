@@ -5,7 +5,7 @@ import { classifyMeshCategory, type PerfCategory } from '../lib/perfMonitor';
 /**
  * Render Studio scene batcher:
  *  1. Collapses repeated meshes sharing identical (geometry, material, shadow flags)
- *     into `THREE.InstancedMesh` — covering repeated IKEA furniture, doors/windows,
+ *     into `THREE.InstancedMesh` — covering repeated furniture, doors/windows,
  *     appliances, cabinets, and unit primitives.
  *  2. Merges remaining static same-material wall meshes (and static same-material
  *     sub-meshes within individual non-instanced items) into single BufferGeometries.

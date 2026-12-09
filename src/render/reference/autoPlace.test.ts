@@ -14,7 +14,7 @@ const piece = (id: string, type: string, x: number, y: number, width: number, de
   ({ id, catalogId: id, name: id.toUpperCase(), type, dims: { width, depth, height: 1 }, position: { x, y }, rotation, elevation: 0, source: 'placeholder' }) as FurnitureItem;
 const v2 = (x: number, y: number) => ({ x, y });
 const scene = (furniture: FurnitureItem[]): Scene => ({ ...demoScene(), walls, openings: [], furniture, rooms: [] });
-const stool: PlaceRequest['piece'] = { catalogId: 's', name: 'NORDVIKEN', type: 'Bar stool', dims: { width: 0.4, depth: 0.45, height: 1 }, elevation: 0, source: 'ikea' };
+const stool: PlaceRequest['piece'] = { catalogId: 's', name: 'NORDVIKEN', type: 'Bar stool', dims: { width: 0.4, depth: 0.45, height: 1 }, elevation: 0, source: 'custom' };
 
 describe('placing pieces from a photo', () => {
   it('lines bar stools up along the free side of the bar counter, facing it', () => {
@@ -36,7 +36,7 @@ describe('placing pieces from a photo', () => {
   it('puts other pieces in a free spot of the photo room, clear of walls and furniture', () => {
     const sofa = piece('sofa', '3-seat sofa', 2, 2, 2, 0.9);
     const s = scene([sofa]);
-    const shelf: PlaceRequest['piece'] = { catalogId: 'k', name: 'KALLAX', type: 'Shelving unit', dims: { width: 0.8, depth: 0.4, height: 1.5 }, elevation: 0, source: 'ikea' };
+    const shelf: PlaceRequest['piece'] = { catalogId: 'k', name: 'KALLAX', type: 'Shelving unit', dims: { width: 0.8, depth: 0.4, height: 1.5 }, elevation: 0, source: 'custom' };
     const [f] = placePieces(s, [{ kind: 'other', piece: shelf, count: 1 }], 0);
     const map = sceneRooms(s)!;
     expect(furnitureCorners(f).every((p) => roomIndexAt(map, p) === 0)).toBe(true);
@@ -45,7 +45,7 @@ describe('placing pieces from a photo', () => {
 
   it('stands shelves with their back to a wall of the room, facing in', () => {
     const s = scene([piece('sofa', '3-seat sofa', 2, 2, 2, 0.9)]);
-    const shelf: PlaceRequest['piece'] = { catalogId: 'k', name: 'KALLAX', type: 'Shelving unit', dims: { width: 0.8, depth: 0.4, height: 1.5 }, elevation: 0, source: 'ikea' };
+    const shelf: PlaceRequest['piece'] = { catalogId: 'k', name: 'KALLAX', type: 'Shelving unit', dims: { width: 0.8, depth: 0.4, height: 1.5 }, elevation: 0, source: 'custom' };
     const [f] = placePieces(s, [{ kind: 'wall', piece: shelf, count: 1 }], 0);
     const map = sceneRooms(s)!;
     expect(furnitureCorners(f).every((p) => roomIndexAt(map, p) === 0)).toBe(true);
@@ -57,7 +57,7 @@ describe('placing pieces from a photo', () => {
 
   it('lets a rug lie under furniture', () => {
     const table = piece('t', 'Coffee table', 2, 2, 1, 0.6);
-    const rug: PlaceRequest['piece'] = { catalogId: 'r', name: 'VOLLERSLEV', type: 'Rug, high pile', dims: { width: 2, depth: 1.33, height: 0.02 }, elevation: 0, source: 'ikea' };
+    const rug: PlaceRequest['piece'] = { catalogId: 'r', name: 'VOLLERSLEV', type: 'Rug, high pile', dims: { width: 2, depth: 1.33, height: 0.02 }, elevation: 0, source: 'custom' };
     const [f] = placePieces(scene([table]), [{ kind: 'rug', piece: rug, count: 1 }], 0);
     expect(Math.hypot(f.position.x - 2, f.position.y - 2)).toBeLessThan(0.5);
   });

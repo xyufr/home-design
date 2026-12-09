@@ -7,6 +7,7 @@ public/basis
 .wrangler
 *.tsbuildinfo
 .dev.vars
-public/ikea
 # CC0 material textures and HDRIs: downloaded by npm run fetch:materials (library.json and SOURCES.md stay)
 public/materials/*/
+# former IKEA download folder (no longer used): kept ignored so a leftover local copy is never committed
+public/ikea

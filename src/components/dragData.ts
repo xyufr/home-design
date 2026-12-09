@@ -1,6 +1,4 @@
 import type { FurnitureItem, OpeningStyle, Vec2 } from '../types/scene';
-import type { CatalogItem } from '../lib/catalog';
-import { furnitureFromCatalog } from '../lib/furnitureFactory';
 
 /** builds the item that a library drag would drop at a plan point */
 export type FurnitureMaker = (position: Vec2) => Omit<FurnitureItem, 'id'>;
@@ -10,7 +8,7 @@ let dragged: FurnitureMaker | null = null;
 const MIME = 'application/x-irp-catalog';
 
 /**
- * Drag only the card's picture (line icon or product photo), not the whole
+ * Drag only the card's picture (its line icon), not the whole
  * card with its text: a copy of it, without the + button and background, is
  * put off-screen for the browser to snapshot, then removed.
  */
@@ -34,7 +32,7 @@ function setIconDragImage(e: React.DragEvent, size = 64) {
   copy.removeAttribute('class');
   copy.setAttribute('width', String(size));
   copy.setAttribute('height', String(size));
-  // keep the look the card's stylesheet gives it (catalogue icons are darkened by a filter)
+  // keep the look the card's stylesheet gives it (furniture icons are darkened by a filter)
   Object.assign(copy.style, { width: `${size}px`, height: `${size}px`, objectFit: 'contain', filter: getComputedStyle(src).filter });
   ghost.appendChild(copy);
   document.body.appendChild(ghost);
@@ -47,10 +45,6 @@ export function startFurnitureDrag(e: React.DragEvent, id: string, make: Furnitu
   e.dataTransfer.setData(MIME, id);
   e.dataTransfer.effectAllowed = 'copy';
   setIconDragImage(e);
-}
-
-export function startCatalogDrag(e: React.DragEvent, item: CatalogItem) {
-  startFurnitureDrag(e, item.id, (p) => furnitureFromCatalog(item, p));
 }
 
 export function getDraggedFurniture(e: React.DragEvent): FurnitureMaker | null {

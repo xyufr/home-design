@@ -127,7 +127,7 @@ export interface Binding {
   /** user pointed the binding at its scene target by hand */
   targetManual?: boolean;
   enabled: boolean;
-  /** per-binding switch for colour transfer (keeps IKEA colours when off) */
+  /** per-binding switch for colour transfer (keeps the piece's own colours when off) */
   transferColor: boolean;
   /** AI Enhance: the detected object this binding was made from */
   aiObjectId?: string;

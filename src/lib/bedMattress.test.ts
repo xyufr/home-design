@@ -21,7 +21,7 @@ function bed() {
 
 describe('bed mattress', () => {
   it('recognises bare bed frames only', () => {
-    const f = (type: string) => ({ type, source: 'ikea' as const });
+    const f = (type: string) => ({ type, source: 'custom' as const });
     expect(isBedFrame(f('Bed frame'))).toBe(true);
     expect(isBedFrame(f('Bed frame, high, w 2 storage boxes'))).toBe(true);
     expect(isBedFrame(f('Upholstered bed frame'))).toBe(true);

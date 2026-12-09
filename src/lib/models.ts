@@ -3,7 +3,6 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { assetsDb, cacheDb } from './db';
-import { downloadUrl, loadLocalIndex } from './catalog';
 import { t } from '../i18n';
 
 // Patch BufferGeometry / Mesh prototypes once so any geometry with a precomputed
@@ -130,7 +129,7 @@ async function getBytes(url: string): Promise<ArrayBuffer> {
   }
   const cached = await cacheDb.get(url).catch(() => undefined);
   if (cached && cached.data instanceof ArrayBuffer) return cached.data;
-  const res = await fetch(downloadUrl(url, await loadLocalIndex()));
+  const res = await fetch(url);
   if (!res.ok) throw new Error(t('model.downloadFailed', { status: res.status }));
   const buf = await res.arrayBuffer();
   cacheDb.put(url, buf).catch(() => undefined);

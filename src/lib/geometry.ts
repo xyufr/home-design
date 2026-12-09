@@ -133,7 +133,12 @@ function boxesOverlap(a: PolyBox, b: PolyBox, eps = 1e-3): boolean {
   return a.maxX - eps > b.minX && b.maxX - eps > a.minX && a.maxY - eps > b.minY && b.maxY - eps > a.minY;
 }
 
+/** a rug or mat: flat on the floor, so other furniture may stand on it */
+const FLAT = 0.03;
+const liesFlat = (f: FurnitureItem) => f.elevation <= 0.001 && f.dims.height <= FLAT;
+
 function verticalOverlap(a: FurnitureItem, b: FurnitureItem) {
+  if (liesFlat(a) !== liesFlat(b)) return false;
   return a.elevation < b.elevation + b.dims.height && b.elevation < a.elevation + a.dims.height;
 }
 

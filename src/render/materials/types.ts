@@ -2,7 +2,7 @@
  * Material enhancement engine: shared types.
  *
  * A library material is a CC0 PBR texture set (Poly Haven / ambientCG) with
- * physical parameters. The engine never replaces an IKEA texture: it keeps the
+ * physical parameters. The engine never replaces a model's texture: it keeps the
  * original colour, geometry and UV layout, and adds the library material's
  * relief (normal), gloss variation (roughness) and fine colour variation,
  * projected at the material's real-world size.
@@ -72,7 +72,7 @@ export interface Library {
   hdri: HdriEntry[];
 }
 
-/** what a material slot became: a library id, or kept as IKEA made it */
+/** what a material slot became: a library id, or kept as the model has it */
 export type MaterialChoice = string | 'original';
 
 export type Confidence = 'high' | 'medium' | 'low';
@@ -86,7 +86,7 @@ export interface Classification {
 
 /** user settings of the engine (saved with the project) */
 export interface EnhanceSettings {
-  /** 'original' keeps IKEA materials as they are */
+  /** 'original' keeps the model's materials as they are */
   mode: 'original' | 'enhanced';
   /** 0 – 1: overall amount of added detail */
   strength: number;

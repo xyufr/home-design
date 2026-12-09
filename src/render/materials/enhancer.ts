@@ -16,10 +16,10 @@ import { t } from '../../i18n';
  * finds every furniture item (Viewer3D tags its group with `furnitureId`),
  * classifies each material slot, and builds an enhanced MeshPhysicalMaterial
  * next to the original. `apply()` switches between them; nothing of the
- * editor's scene, the IKEA files or the item's geometry and size changes.
+ * editor's scene, the model files or the item's geometry and size changes.
  *
  * Strategies per slot:
- *  - bake:   textured atlas (IKEA): colour / normal / roughness-metalness
+ *  - bake:   textured atlas (imported models): colour / normal / roughness-metalness
  *            baked on the GPU at the original UVs (materials/bake.ts)
  *  - tiled:  untextured parts without a usable UV layout (built-in cabinets,
  *            placeholder boxes, models without UVs): box-projected UVs in
@@ -627,7 +627,7 @@ export class MaterialEnhancer {
             roughnessOffset: s.roughnessOffset,
             pullRoughness: pullsRoughness(lib),
             grain,
-            // the IKEA texture already shows grain / veining: use it for relief, add no second pattern
+            // the model's texture already shows grain / veining: use it for relief, add no second pattern
             originalPattern: (lib.class === 'wood' || lib.class === 'veneer' || lib.class === 'stone') ? THREE.MathUtils.clamp((patternCv - 0.05) / 0.1, 0, 1) : 0,
             bevel: s.bevel ? 0.0035 : 0,
             size: colorSize,
@@ -675,7 +675,7 @@ export class MaterialEnhancer {
   private strategyFor(_meta: FurnitureMeta, m: THREE.MeshStandardMaterial, meshes: THREE.Mesh[], lib: LibraryMaterial): Built['strategy'] {
     if (lib.class === 'glass') return 'glass';
     const textured = !!(m.map || m.normalMap || m.roughnessMap);
-    // any untextured solid-colour mesh (white IKEA cabinets/chairs, appliances, placeholders)
+    // any untextured solid-colour mesh (built-in furniture, appliances, placeholders)
     // gets real-world box-projected CC0 PBR micro-texture, normal map and roughness variation
     if (!textured) return 'tiled';
     const hasUv = meshes.every((x) => !!x.geometry.getAttribute('uv'));
@@ -789,7 +789,7 @@ function refsBySlot(refs: ResolvedBinding[], info: { slot: SlotInfo; auto: Class
 function refTargets(slots: 'main' | 'top' | number[], k: number, slot: SlotInfo, largest: boolean, auto: Classification, lib: LibraryMaterial | undefined): boolean {
   if (Array.isArray(slots)) return slots.includes(k);
   if (slots === 'top') return !!slot.topSlab;
-  // a fabric / leather sofa whose raw IKEA atlas carries stray metalness is still a soft main slot
+  // a fabric / leather sofa whose raw texture atlas carries stray metalness is still a soft main slot
   const isSoftAuto = /^fabric|^leather/.test(auto.choice);
   const metalSlot = !isSoftAuto && (slot.metalness >= 0.5 || /metal|steel|chrome/.test(auto.choice));
   const metalRef = lib?.class === 'metal' || lib?.class === 'steel';

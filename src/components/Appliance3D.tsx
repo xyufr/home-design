@@ -10,7 +10,8 @@ import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTexture
 import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
-import type { ApplianceKind } from '../lib/appliances';
+import { isFurnitureKind, type ApplianceKind } from '../lib/appliances';
+import { FurnitureModel } from './FurnitureModels';
 import { NO_EXPORT } from '../lib/exportGlb';
 import type { Dimensions } from '../types/scene';
 
@@ -84,6 +85,7 @@ function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
 export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number }) {
   const { width: w, depth: d, height: h } = dims;
   const front = d / 2 + 0.003;
+  if (isFurnitureKind(kind)) return <FurnitureModel kind={kind} dims={dims} color={color} doors={doors} shelves={shelves} />;
 
   switch (kind) {
     case 'tv':

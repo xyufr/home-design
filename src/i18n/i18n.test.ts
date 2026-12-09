@@ -86,7 +86,7 @@ describe('i18n', () => {
     const placed = { name: frame.name, catalogId: `appliance:${frame.id}`, source: 'appliance' as const };
     expect(itemName(placed)).toBe('Picture frame (canvas)');
     expect(itemName({ ...placed, name: 'My art' })).toBe('My art');
-    expect(itemName({ name: 'BILLY', catalogId: '123', source: 'ikea' })).toBe('BILLY');
+    expect(itemName({ name: 'chair.glb', catalogId: '123', source: 'custom' })).toBe('chair.glb');
     usePrefs.getState().setLang('zh');
     expect(itemName(placed)).toBe('画框 (油画布)');
     usePrefs.getState().setLang('fr');

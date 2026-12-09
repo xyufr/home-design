@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useIkeaAsset } from '../../lib/useIkeaAsset';
+import { useMemo } from 'react';
 import type { FurnitureItem } from '../../types/scene';
-import { useCatalog } from '../../store/catalogStore';
 import { useScene } from '../../store/sceneStore';
-import { formatArticle, loadLocalIndex, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
-import { furnitureFromCatalog } from '../../lib/furnitureFactory';
+import { applianceName, furnitureFromAppliance, type ApplianceDef } from '../../lib/appliances';
 import { sceneBounds } from '../../lib/geometry';
-import { catalogMatches, missingGroups, type AddKind } from './catalogMatch';
+import { ApplianceIcon } from '../../components/ApplianceLibrary';
+import { furnitureMatches, missingGroups, type AddKind } from './catalogMatch';
 import type { Segment } from './segment';
 import { useReference } from './store';
 import { useT } from '../../i18n';
@@ -34,41 +32,25 @@ const hex = ([r, g, b]: [number, number, number]) => `#${[r, g, b].map((v) => Ma
 
 /**
  * 照片里有、场景里没有: recognised objects the scene has nothing for, with
- * IKEA products that could stand in. Nothing is added until the user clicks;
+ * pieces of the house furniture range that could stand in. Nothing is added until the user clicks;
  * an added item is one step of the editor's undo, and can be taken out here.
  */
 export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixels, onReloadScene, onAdjust }: Props) {
   const t = useT();
   const furniture = useScene((s) => s.scene.furniture);
-  const items = useCatalog((s) => s.items);
-  const status = useCatalog((s) => s.status);
-  // product photos follow the library's setting (设置 → 按需加载 IKEA 3D 模型与商品图片)
-  const mayLoad = useIkeaAsset();
-  const [local, setLocal] = useState<Set<string> | null>(null);
-
-  useEffect(() => {
-    if (status === 'idle') void useCatalog.getState().load();
-  }, [status]);
-  useEffect(() => {
-    void loadLocalIndex().then((i) => setLocal(i?.models ?? null));
-  }, []);
-
   const groups = useMemo(() => missingGroups(segments, pixels, roomFurniture), [segments, pixels, roomFurniture]);
 
-  // kinds the library has no product for are left out
-  const shown = useMemo(
-    () => groups.map((g) => ({ ...g, items: catalogMatches(items, g.kind, g.colour, local) })).filter((g) => status !== 'ready' || g.items.length),
-    [groups, items, local, status],
-  );
+  // kinds the range has no piece for are left out
+  const shown = useMemo(() => groups.map((g) => ({ ...g, items: furnitureMatches(g.kind, g.colour) })).filter((g) => g.items.length), [groups]);
   const present = added.filter((a) => furniture.some((f) => f.id === a.id));
 
   if (!shown.length && !present.length) return null;
 
-  const add = (it: CatalogItem, kind: AddKind) => {
+  const add = (it: ApplianceDef, kind: AddKind) => {
     const { walls, furniture: all } = useScene.getState().scene;
     const b = sceneBounds(walls, all);
-    const id = useScene.getState().addFurniture(furnitureFromCatalog(it, { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }));
-    onAdded([{ id, label: `${kind.name} · ${it.name} ${it.type}` }]);
+    const id = useScene.getState().addFurniture(furnitureFromAppliance(it, { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }));
+    onAdded([{ id, label: `${kind.name} · ${applianceName(it)}` }]);
   };
   const remove = (id: string) => {
     const st = useScene.getState();
@@ -83,7 +65,6 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
       <div className="muted small">
         {t('ref.missing.note')}
       </div>
-      {status !== 'ready' && <div className="muted small">{t('ref.missing.loading')}</div>}
       {shown.map((g) => (
         <div key={g.kind.key} className="refstudio-missing">
           <div className="row1">
@@ -91,18 +72,15 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
             <b>{g.kind.name}</b>
           </div>
           <div className="refstudio-products">
-            {g.items.map((it) => {
-              const thumb = thumbnailUrl(it.imagePath);
-              return (
-                <div key={it.id} className="refstudio-product" title={`${it.name} · ${it.type}${it.variant ? `, ${it.variant}` : ''} · ${formatArticle(it.id)}`}>
-                  {mayLoad(thumb) ? <img src={mayLoad(thumb)!} alt="" loading="lazy" /> : <div className="ph" />}
-                  <div className="name">{it.name}</div>
-                  <div className="muted">{it.variant || it.type}</div>
-                  <div className="muted">{Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</div>
-                  <button className="small-btn" onClick={() => add(it, g.kind)}>{t('ref.missing.add')}</button>
-                </div>
-              );
-            })}
+            {g.items.map((it) => (
+              <div key={it.id} className="refstudio-product" title={`${applianceName(it)} · ${it.type}`}>
+                <div className="ph refstudio-product-icon"><ApplianceIcon kind={it.kind} /></div>
+                <div className="name">{applianceName(it)}</div>
+                <div className="muted">{it.type}</div>
+                <div className="muted">{Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</div>
+                <button className="small-btn" onClick={() => add(it, g.kind)}>{t('ref.missing.add')}</button>
+              </div>
+            ))}
           </div>
         </div>
       ))}

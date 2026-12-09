@@ -319,7 +319,7 @@ body.split-dragging .pane { pointer-events: none; }
 .floor-grid img { width: 100%; height: 100%; display: block; }
 .floor-grid button.active { box-shadow: 0 0 0 2px var(--d-ring, #fff), 0 0 0 4px var(--text); }
 
-/* furniture as product cards */
+/* sub-tab chips of the 家具 / 其他 tabs (wrap onto more rows), then the cards */
 .quick-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 8px; }
 .quick-chips button {
   border: 0; border-radius: 999px; background: var(--d-soft, #f1f0ec); padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -1248,9 +1248,6 @@ html[data-theme="gold"] {
 html[data-theme="gold"] ::selection { background: rgba(148, 113, 26, .22); }
 html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { box-shadow: 0 1px 2px rgba(148, 113, 26, .35), inset 0 1px 0 rgba(255, 255, 255, .15); }
 
-/* 其他: one segmented control of sub-tabs (固定装置 · 家具 · 绿植 · 墙上装饰) */
-.seg.appliance-subtabs { display: flex; }
-.seg.appliance-subtabs button { flex: 1; min-width: 0; padding: 5px 4px; font-size: 12px; }
 
 /* ---------------------------------------------------------------- AI Render */
 .studio-panel.wide { width: 340px; }

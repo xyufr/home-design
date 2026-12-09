@@ -96,7 +96,7 @@ export function exportableCopy(scene: THREE.Object3D, opts: CopyOptions = {}): T
 export async function exportSceneGlb(name: string): Promise<void> {
   if (!liveScene) throw new Error(t('glb.open3d'));
   const root = exportableCopy(liveScene);
-  // WebP textures (IKEA models) are written as PNG, so Blender and other tools
+  // WebP textures (imported models) are written as PNG, so Blender and other tools
   // without EXT_texture_webp import them; restored afterwards
   const webp: THREE.Texture[] = [];
   root.traverse((o) => {

@@ -1,4 +1,4 @@
-import { isDesignItem, type CatalogItem } from '../../lib/catalog';
+import { applianceDef, type ApplianceDef } from '../../lib/appliances';
 import type { FurnitureItem } from '../../types/scene';
 import type { RegionLabel } from './types';
 import { BAR_STOOL, furnitureKind, suggestTargets } from './targets';
@@ -6,25 +6,26 @@ import { t } from '../../i18n';
 
 /**
  * Objects a photo shows that the scene has nothing for (a sofa, shelves,
- * plants…), each with a few IKEA products that could stand in for it. Only
- * suggestions: an item is added to the scene when the user clicks it.
+ * plants…), each with a few pieces of the house furniture range that could
+ * stand in for it. Only suggestions: an item is added to the scene when the
+ * user clicks it.
  */
 export interface AddKind {
   key: string;
   name: string;
-  /** catalogue types that fit, tested on the lower-case type */
-  types: RegExp;
+  /** built-in pieces (lib/appliances ids) that fit, the usual choice first */
+  ids: string[];
 }
 
 const KINDS: Record<string, AddKind> = {
-  sofa: { key: 'sofa', get name() { return t('ref.kind.sofa'); }, types: /^(?!cover)(?!.*(sofa-bed|frame|module|section)).*(sofa|loveseat)/ },
-  bed: { key: 'bed', get name() { return t('ref.kind.bed'); }, types: /^(bed frame|day-bed|bed with storage)/ },
-  table: { key: 'table', get name() { return t('ref.kind.table'); }, types: /^(coffee table|side table|table|dining table)$/ },
-  chair: { key: 'chair', get name() { return t('ref.kind.chair'); }, types: /^(chair|armchair|stool|bench)$/ },
-  barStool: { key: 'barStool', get name() { return t('ref.kind.barStool'); }, types: /^(bar stool|bar stool with backrest|bar stool with backrest, foldable)$/ },
-  rug: { key: 'rug', get name() { return t('ref.kind.rug'); }, types: /^rug\b/ },
-  cabinet: { key: 'cabinet', get name() { return t('ref.kind.cabinet'); }, types: /^(sideboard|cabinet|cabinet with doors|chest of \d+ drawers|storage combination|tv bench|tv bench with doors|tv bench with drawers)$/ },
-  shelf: { key: 'shelf', get name() { return t('ref.kind.shelf'); }, types: /^(bookcase|shelving unit|open shelving unit|shelving unit with underframe)$/ },
+  sofa: { key: 'sofa', get name() { return t('ref.kind.sofa'); }, ids: ['sofa-3', 'sofa-2', 'corner-sofa', 'armchair'] },
+  bed: { key: 'bed', get name() { return t('ref.kind.bed'); }, ids: ['bed-double', 'bed-king', 'bed-single'] },
+  table: { key: 'table', get name() { return t('ref.kind.table'); }, ids: ['coffee-table', 'dining-table', 'dining-table-4', 'round-table', 'side-table'] },
+  chair: { key: 'chair', get name() { return t('ref.kind.chair'); }, ids: ['dining-chair', 'armchair', 'office-chair', 'bench'] },
+  barStool: { key: 'barStool', get name() { return t('ref.kind.barStool'); }, ids: ['bar-stool'] },
+  rug: { key: 'rug', get name() { return t('ref.kind.rug'); }, ids: ['rug', 'round-rug'] },
+  cabinet: { key: 'cabinet', get name() { return t('ref.kind.cabinet'); }, ids: ['sideboard', 'drawers', 'tv-bench', 'wardrobe-2'] },
+  shelf: { key: 'shelf', get name() { return t('ref.kind.shelf'); }, ids: ['bookcase'] },
 };
 
 /** the kind a recognised class asks for, or none (walls, floors, windows, a TV…) */
@@ -41,59 +42,32 @@ export function sceneHas(region: RegionLabel | null, cls: string, furniture: Fur
   return region ? suggestTargets(region, furniture, cls).length > 0 : false;
 }
 
-/** IKEA colour words for a colour: the names the catalogue's variants use */
-export function colourWords([r, g, b]: [number, number, number]): string[] {
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const l = (max + min) / 510;
-  const s = max === min ? 0 : (max - min) / (l > 0.5 ? 510 - max - min : max + min);
-  let h = 0;
-  if (max !== min) {
-    if (max === r) h = ((g - b) / (max - min) + 6) % 6;
-    else if (max === g) h = (b - r) / (max - min) + 2;
-    else h = (r - g) / (max - min) + 4;
-    h *= 60;
-  }
-  if (s < 0.15 || (s < 0.25 && l > 0.8)) {
-    if (l > 0.82) return ['white', 'off-white'];
-    if (l < 0.2) return ['black', 'anthracite'];
-    return l > 0.55 ? ['light grey', 'grey'] : ['dark grey', 'grey', 'anthracite'];
-  }
-  // greige, tan, sand: warm but washed out
-  if (h >= 8 && h < 65 && s < 0.35) return l > 0.5 ? ['beige', 'light beige', 'grey-beige', 'off-white'] : ['brown', 'grey-beige', 'dark brown'];
-  if (h < 8 || h >= 345) return l > 0.65 ? ['pink'] : ['red', 'dark red'];
-  if (h < 40) return l > 0.7 ? ['beige', 'light beige', 'off-white'] : l < 0.35 ? ['brown', 'dark brown'] : ['orange', 'rust', 'red', 'brown'];
-  if (h < 65) return l > 0.65 ? ['beige', 'light beige'] : s > 0.5 ? ['yellow'] : ['beige', 'brown'];
-  if (h < 170) return ['green', 'grey-green', 'dark green'];
-  if (h < 260) return ['blue', 'dark blue', 'light blue'];
-  return ['pink', 'lilac'];
+const rgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+/** how far apart two colours look (weighted RGB distance, 0 … ~765) */
+export function colourDistance(a: [number, number, number], b: [number, number, number]): number {
+  const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+  const r = (a[0] + b[0]) / 2;
+  return Math.sqrt((2 + r / 256) * dr * dr + 4 * dg * dg + (2 + (255 - r) / 256) * db * db);
 }
 
 /**
- * A few products for a kind, best first: the photo's colour in the variant,
- * a 3D model on our own server (quick to load), real dimensions, a photo.
- * One size per product name.
+ * A few pieces for a kind, best first: closest in colour to the photo
+ * (a piece's finish as shown in the library), then the usual choice.
  */
-export function catalogMatches(items: CatalogItem[], kind: AddKind, colour: [number, number, number] | null, localModels: Set<string> | null, limit = 4): CatalogItem[] {
-  const words = colour ? colourWords(colour) : [];
-  const scored: { it: CatalogItem; score: number }[] = [];
-  for (const it of items) {
-    if (!kind.types.test(it.type.toLowerCase()) || !isDesignItem(it) || it.categoryPath[0] === 'od001' || /outdoor/i.test(it.type)) continue;
-    const variant = it.variant.toLowerCase();
-    const hit = words.findIndex((w) => new RegExp(`(^|[^a-z-])${w}($|[^a-z-])`).test(variant));
-    // the photo's colour first: a product in another colour is a worse stand-in than one that loads slowly
-    const score = (hit >= 0 ? 6 - hit * 2 : 0) + (localModels?.has(it.id) ? 1.5 : 0) + (it.dimsEstimated ? 0 : 1) + (it.imagePath ? 0.5 : 0);
-    scored.push({ it, score });
-  }
-  scored.sort((a, b) => b.score - a.score || a.it.id.localeCompare(b.it.id));
-  const out: CatalogItem[] = [];
-  const names = new Set<string>();
-  for (const { it } of scored) {
-    if (names.has(it.name)) continue;
-    names.add(it.name);
-    out.push(it);
-    if (out.length >= limit) break;
-  }
-  return out;
+export function furnitureMatches(kind: AddKind, colour: [number, number, number] | null, limit = 4): ApplianceDef[] {
+  const defs = kind.ids.map((id) => applianceDef(id)).filter((d): d is ApplianceDef => !!d);
+  if (!colour) return defs.slice(0, limit);
+  // a near tie in colour keeps the usual order
+  const score = (d: ApplianceDef, i: number) => Math.round(colourDistance(rgb(d.color), colour) / 60) * 10 + i;
+  return defs
+    .map((d, i) => ({ d, s: score(d, i) }))
+    .sort((a, b) => a.s - b.s)
+    .slice(0, limit)
+    .map((x) => x.d);
 }
 
 export interface MissingGroup {

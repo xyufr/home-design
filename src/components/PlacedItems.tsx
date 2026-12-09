@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useFlash } from '../store/flashStore';
 import { useScene } from '../store/sceneStore';
 import { applianceDef, itemName } from '../lib/appliances';
-import { formatArticle } from '../lib/catalog';
 import type { FurnitureItem, Opening } from '../types/scene';
 import { openingStyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
@@ -190,7 +189,6 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                     <b>{itemName(f)}</b>
                     <small>
                       {f.label?.trim() ? `${itemName({ ...f, label: undefined })} · ` : ''}
-                      {f.source === 'ikea' ? `${formatArticle(f.catalogId)} · ` : ''}
                       {Math.round(d.width * 100)}×{Math.round(d.depth * 100)}×{Math.round(d.height * 100)} cm
                       {collisions[f.id] ? <em className="placed-warn">{t('placed.collision')}</em> : null}
                     </small>

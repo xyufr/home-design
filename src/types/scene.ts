@@ -65,7 +65,7 @@ export interface Dimensions {
 }
 
 /** appliance = built-in generic model (lib/appliances), drawn from primitives */
-export type FurnitureSource = 'ikea' | 'custom' | 'placeholder' | 'appliance';
+export type FurnitureSource = 'custom' | 'placeholder' | 'appliance';
 
 /** a point of the user's own tour route: a stop, or (via) a point the route passes through */
 export interface TourPoint extends Vec2 {
@@ -74,7 +74,7 @@ export interface TourPoint extends Vec2 {
 
 export interface FurnitureItem {
   id: string;
-  /** IKEA article number (8 digits) or custom id */
+  /** built-in piece ("appliance:<id>", lib/appliances) or custom model id */
   catalogId: string;
   name: string;
   /** the user's own name for this piece (shown instead of the product name); unset = the product name */
@@ -89,7 +89,7 @@ export interface FurnitureItem {
   /** metres above floor */
   elevation: number;
   source: FurnitureSource;
-  /** remote GLB url (IKEA dataset, pinned commit) or custom asset key "asset:<id>" */
+  /** custom model asset key "asset:<id>" (the GLB stays in IndexedDB) */
   modelUrl?: string;
   productUrl?: string;
   imageUrl?: string;

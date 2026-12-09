@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { sceneBounds } from '../lib/geometry';
-import { APPLIANCE_GROUPS, APPLIANCES, applianceName, furnitureFromAppliance, type ApplianceDef, type ApplianceGroup, type ApplianceKind } from '../lib/appliances';
+import { APPLIANCE_GROUPS, APPLIANCES, applianceName, FURNITURE_ICONS, furnitureFromAppliance, isFurnitureKind, type ApplianceDef, type ApplianceGroup, type ApplianceKind, type FurnitureKind } from '../lib/appliances';
+import { ProductIcon } from './ProductIcon';
 import { startFurnitureDrag } from './dragData';
 import { useLang, useT } from '../i18n';
 
@@ -48,16 +49,16 @@ export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS, 
       </div>
       <div className="library-filters">
         <input className="search" type="search" placeholder={t('appl.search', { title: lang === 'en' ? title.toLowerCase() : title })} value={text} onChange={(e) => setText(e.target.value)} />
-        {tabbed && (
-          <div className="seg appliance-subtabs" role="tablist" aria-label={title}>
-            {groups.map((g) => (
-              <button key={g.id} role="tab" aria-selected={!searching && sub === g.id} className={!searching && sub === g.id ? 'active' : ''} onClick={() => { pickSub(g.id); setText(''); }}>
-                {g.label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
+      {tabbed && (
+        <div className="quick-chips" role="tablist" aria-label={title}>
+          {groups.map((g) => (
+            <button key={g.id} role="tab" aria-selected={!searching && sub === g.id} className={!searching && sub === g.id ? 'active' : ''} onClick={() => { pickSub(g.id); setText(''); }}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="muted small appliance-note">{t('appl.note')}</p>
       <div className="library-list">
         {shown.map((g) => {
@@ -90,7 +91,7 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
       onDoubleClick={add}
       title={t('appl.cardTitle')}
     >
-      <div className="product-img appliance-img">
+      <div className={`product-img ${isFurnitureKind(a.kind) ? 'furniture-img' : 'appliance-img'}`} style={isFurnitureKind(a.kind) ? { color: furnitureIconColour(a.color) } : undefined}>
         <ApplianceIcon kind={a.kind} />
         <button className="icon-btn add" onClick={add} title={t('appl.add')}>＋</button>
       </div>
@@ -101,6 +102,17 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
   );
 }
 
+/** a furniture finish as an icon stroke: pale finishes darkened so the line art stays readable */
+function furnitureIconColour(color: string): string {
+  const n = parseInt(color.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum < 0.62) return color;
+  const f = 0.55 / lum;
+  const hex = (v: number) => Math.round(v * f).toString(16).padStart(2, '0');
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
+}
+
 /**
  * Front-view icons of each appliance and fitting (original drawings).
  * One style for the 家电 and 其他 tabs: a 2.4 outline and 1.6 detail stroke on
@@ -109,9 +121,10 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
  * Colours live in app.css (.appliance-icon) so the palette stays in one place.
  */
 export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
+  if (isFurnitureKind(kind)) return <ProductIcon kind={FURNITURE_ICONS[kind]} />;
   const shadow = (rx: number, cy = 67) => <ellipse className="ai-sh" cx="40" cy={cy} rx={rx} ry="2.6" />;
   const glare = (d: string) => <path className="ai-hl" d={d} />;
-  const shapes: Record<ApplianceKind, React.ReactNode> = {
+  const shapes: Record<Exclude<ApplianceKind, FurnitureKind>, React.ReactNode> = {
     tv: (
       <>
         {shadow(18, 65)}

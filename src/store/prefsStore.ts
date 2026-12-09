@@ -13,13 +13,6 @@ interface PrefsState {
   setLang: (v: Lang) => void;
   theme: ThemePref;
   setTheme: (v: ThemePref) => void;
-  /**
-   * Fetch IKEA GLB models and product photos from the Hugging Face dataset
-   * (on by default; the dataset grants no licence to IKEA's assets, so it can
-   * be turned off). When off, furniture is rendered as dimensioned
-   * placeholder boxes.
-   */
-  remoteIkeaAssets: boolean;
   showDimensions: boolean;
   /** orbit views: walls between the camera and the room — see-through, lowered to a stub, or left solid */
   frontWalls: FrontWalls;
@@ -30,7 +23,6 @@ interface PrefsState {
   /** opacity of every wall in 3D, 0.05 … 1 (1 = solid); set under 户型图 */
   allWallsOpacity: number;
   setAllWallsOpacity: (v: number) => void;
-  setRemoteIkeaAssets: (v: boolean) => void;
   setShowDimensions: (v: boolean) => void;
 }
 
@@ -41,7 +33,6 @@ export const usePrefs = create<PrefsState>()(
       setLang: (lang) => set({ lang }),
       theme: 'light',
       setTheme: (theme) => set({ theme }),
-      remoteIkeaAssets: true,
       showDimensions: true,
       frontWalls: 'transparent',
       setFrontWalls: (frontWalls) => set({ frontWalls }),
@@ -49,7 +40,6 @@ export const usePrefs = create<PrefsState>()(
       setFrontWallOpacity: (v) => set({ frontWallOpacity: Math.min(1, Math.max(0, v)) }),
       allWallsOpacity: 1,
       setAllWallsOpacity: (v) => set({ allWallsOpacity: Math.min(1, Math.max(0.05, v)) }),
-      setRemoteIkeaAssets: (remoteIkeaAssets) => set({ remoteIkeaAssets }),
       setShowDimensions: (showDimensions) => set({ showDimensions }),
     }),
     { name: 'irp-prefs' },

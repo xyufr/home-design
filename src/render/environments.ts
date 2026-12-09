@@ -80,7 +80,7 @@ export const LIGHTING: Record<LightingPreset, Lighting> = {
 /**
  * Independent lighting profiles for the two main architectural render modes:
  *  - iso:      open-top isometric floorplan (even daylight, soft grounding shadows, no ceiling)
- *  - interior: eye-level IKEA-style interior photography (real ceiling, natural daylight streaming
+ *  - interior: eye-level catalogue-style interior photography (real ceiling, natural daylight streaming
  *              through windows + soft indirect bounce + subtle warm interior fill)
  */
 export type LightingProfile = 'iso' | 'interior';

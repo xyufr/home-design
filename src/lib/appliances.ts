@@ -1,5 +1,6 @@
 import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
 import { pick, t } from '../i18n';
+import type { IconKind } from '../components/ProductIcon';
 
 /**
  * Common household appliances. Not catalogue products: generic models drawn
@@ -9,10 +10,43 @@ import { pick, t } from '../i18n';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
+  | FurnitureKind
   | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
-/** 'other', 'furniture', 'plants' and 'wallDecor' items (fittings, furniture, potted plants, wall art) live in the 其他 tab */
-export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'plants' | 'wallDecor';
+/**
+ * The house furniture range (家具 tab): original designs drawn from simple
+ * shapes (components/FurnitureModels), one kind per piece of furniture.
+ */
+export type FurnitureKind =
+  | 'sofa' | 'cornerSofa' | 'armchair' | 'ottoman'
+  | 'bed' | 'bedside'
+  | 'diningTable' | 'roundTable' | 'coffeeTable' | 'sideTable' | 'desk'
+  | 'diningChair' | 'officeChair' | 'barStool' | 'bench'
+  | 'wardrobe' | 'drawers' | 'sideboard' | 'tvBench' | 'bookcase'
+  | 'floorLamp' | 'floorMirror' | 'rug' | 'roundRug';
+
+const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
+  'sofa', 'cornerSofa', 'armchair', 'ottoman', 'bed', 'bedside', 'diningTable', 'roundTable', 'coffeeTable', 'sideTable', 'desk',
+  'diningChair', 'officeChair', 'barStool', 'bench', 'wardrobe', 'drawers', 'sideboard', 'tvBench', 'bookcase',
+  'floorLamp', 'floorMirror', 'rug', 'roundRug',
+]);
+
+/** the line-art icon (components/ProductIcon) each piece of furniture is shown with */
+export const FURNITURE_ICONS: Record<FurnitureKind, IconKind> = {
+  sofa: 'sofa', cornerSofa: 'cornerSofa', armchair: 'armchair', ottoman: 'ottoman',
+  bed: 'bed', bedside: 'bedside',
+  diningTable: 'table', roundTable: 'roundTable', coffeeTable: 'table', sideTable: 'roundTable', desk: 'desk',
+  diningChair: 'chair', officeChair: 'officeChair', barStool: 'stool', bench: 'bench',
+  wardrobe: 'wardrobe', drawers: 'drawers', sideboard: 'cabinet', tvBench: 'tvbench', bookcase: 'shelf',
+  floorLamp: 'lamp', floorMirror: 'mirror', rug: 'rug', roundRug: 'rug',
+};
+
+export const isFurnitureKind = (kind: string): kind is FurnitureKind => FURNITURE_KINDS.has(kind);
+
+/** 'plants' and 'wallDecor' items (potted plants, wall art) live in the 其他 tab; the f* groups (furniture, built-in cabinets, bathroom fixtures) are the 家具 tab */
+export type ApplianceGroup =
+  | 'living' | 'kitchen' | 'laundry' | 'climate' | 'plants' | 'wallDecor'
+  | 'fSofa' | 'fBed' | 'fTable' | 'fChair' | 'fStorage' | 'fBath' | 'fDecor';
 
 export interface ApplianceDef {
   id: string;
@@ -62,7 +96,14 @@ const group = (id: ApplianceGroup) => ({
 
 export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'kitchen', 'laundry', 'climate'] as const).map(group);
 
-export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = (['other', 'furniture', 'plants', 'wallDecor'] as const).map(group);
+export const OTHER_GROUPS: { id: ApplianceGroup; label: string }[] = (['plants', 'wallDecor'] as const).map(group);
+
+export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fTable', 'fChair', 'fStorage', 'fBath', 'fDecor'] as const).map(group);
+
+/** whether an item is one of the house furniture range (家具 tab) */
+export function isFurnitureGroup(def: ApplianceDef | null): boolean {
+  return !!def && FURNITURE_GROUPS.some((g) => g.id === def.group);
+}
 
 /** whether an item belongs in the 其他 tab rather than 家电 */
 export function isOtherGroup(def: ApplianceDef | null): boolean {
@@ -70,6 +111,15 @@ export function isOtherGroup(def: ApplianceDef | null): boolean {
 }
 
 const WHITE = '#f2f2f0';
+// house furniture finishes
+const OAK = '#c49a6c';
+const WALNUT = '#7a5a40';
+const ASH = '#dcc8a6';
+const LINEN = '#cfc4b2';
+const SAGE = '#7f9384';
+const SLATE = '#6f7a83';
+const CHALK = '#eeebe4';
+const CHARCOAL = '#34363a';
 const STEEL = '#c4c7ca';
 const BLACK = '#25272b';
 
@@ -95,22 +145,22 @@ export const APPLIANCES: ApplianceDef[] = [
 
   { id: 'ac', kind: 'ac', group: 'climate', name: '壁挂空调', nameEn: 'Wall AC unit', nameFr: 'Climatiseur mural', type: 'Wall AC unit', dims: d(85, 22, 29), elevation: 2.05, color: WHITE },
   { id: 'ac-tower', kind: 'acTower', group: 'climate', name: '立式空调', nameEn: 'Floor AC unit', nameFr: 'Climatiseur colonne', type: 'Floor AC unit', dims: d(50, 35, 180), elevation: 0, color: WHITE },
-  { id: 'bar-counter', kind: 'barCounter', group: 'other', name: '吧台', nameEn: 'Bar counter', nameFr: 'Comptoir de bar', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
-  { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'other', name: '上柜 (磨砂玻璃门)', nameEn: 'Wall cabinet (frosted glass doors)', nameFr: 'Élément mural (portes en verre dépoli)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
-  { id: 'base-cabinet', kind: 'baseCabinet', group: 'other', name: '底柜 (抽屉+门)', nameEn: 'Base cabinet (drawer + door)', nameFr: 'Élément bas (tiroir + porte)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
-  { id: 'wall-shelves', kind: 'wallShelves', group: 'other', name: '墙面层架', nameEn: 'Wall shelving', nameFr: 'Étagères murales', type: 'Wall-mounted shelving on rails', dims: d(80, 38, 180), elevation: 0, color: '#f4f3ef', shelves: 4 },
-  { id: 'sliding-wardrobe', kind: 'slidingWardrobe', group: 'other', name: '墙柜 (推拉门)', nameEn: 'Built-in wardrobe (sliding doors)', nameFr: 'Placard intégré (portes coulissantes)', type: 'Built-in wardrobe, floral sliding doors', dims: d(240, 65, 248), elevation: 0, color: '#f6f5f2', doors: 3 },
-  { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'furniture', name: '折叠桌柜 (双翻板)', nameEn: 'Gateleg table cabinet (2 drop leaves)', nameFr: 'Table pliante à abattants (2 abattants)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
-  { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'furniture', name: '四门储物柜 (白色)', nameEn: '4-door storage cabinet (white)', nameFr: 'Armoire de rangement 4 portes (blanche)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
-  { id: 'hall-tree', kind: 'hallTree', group: 'furniture', name: '鞋凳衣帽架 (带镜)', nameEn: 'Hall tree (with mirror)', nameFr: 'Vestiaire d’entrée (avec miroir)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
+  { id: 'bar-counter', kind: 'barCounter', group: 'fTable', name: '吧台', nameEn: 'Bar counter', nameFr: 'Comptoir de bar', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
+  { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'fStorage', name: '上柜 (磨砂玻璃门)', nameEn: 'Wall cabinet (frosted glass doors)', nameFr: 'Élément mural (portes en verre dépoli)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
+  { id: 'base-cabinet', kind: 'baseCabinet', group: 'fStorage', name: '底柜 (抽屉+门)', nameEn: 'Base cabinet (drawer + door)', nameFr: 'Élément bas (tiroir + porte)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },
+  { id: 'wall-shelves', kind: 'wallShelves', group: 'fStorage', name: '墙面层架', nameEn: 'Wall shelving', nameFr: 'Étagères murales', type: 'Wall-mounted shelving on rails', dims: d(80, 38, 180), elevation: 0, color: '#f4f3ef', shelves: 4 },
+  { id: 'sliding-wardrobe', kind: 'slidingWardrobe', group: 'fStorage', name: '墙柜 (推拉门)', nameEn: 'Built-in wardrobe (sliding doors)', nameFr: 'Placard intégré (portes coulissantes)', type: 'Built-in wardrobe, floral sliding doors', dims: d(240, 65, 248), elevation: 0, color: '#f6f5f2', doors: 3 },
+  { id: 'gateleg-cabinet', kind: 'gatelegCabinet', group: 'fTable', name: '折叠桌柜 (双翻板)', nameEn: 'Gateleg table cabinet (2 drop leaves)', nameFr: 'Table pliante à abattants (2 abattants)', type: 'Drop-leaf gateleg table, folded, solid birch', dims: d(89, 26, 74), elevation: 0, color: '#e3d0b0' },
+  { id: 'shaker-cabinet', kind: 'shakerCabinet', group: 'fStorage', name: '四门储物柜 (白色)', nameEn: '4-door storage cabinet (white)', nameFr: 'Armoire de rangement 4 portes (blanche)', type: 'Storage cabinet, 4 panel doors, white', dims: d(80, 40, 140), elevation: 0, color: '#f1efe9' },
+  { id: 'hall-tree', kind: 'hallTree', group: 'fStorage', name: '鞋凳衣帽架 (带镜)', nameEn: 'Hall tree (with mirror)', nameFr: 'Vestiaire d’entrée (avec miroir)', type: 'Hall tree: shoe bench, coat hooks, mirror', dims: d(100, 40, 183), elevation: 0, color: '#b48c60' },
   { id: 'bonsai', kind: 'bonsai', group: 'plants', name: '绿植 (人参榕盆景)', nameEn: 'Potted plant (ficus bonsai)', nameFr: 'Plante en pot (bonsaï ficus)', type: 'Ficus ginseng bonsai in black ceramic pot', dims: d(38, 32, 45), elevation: 0, color: '#1f2023' },
   { id: 'monstera', kind: 'monstera', group: 'plants', name: '绿植 (龟背竹)', nameEn: 'Potted plant (monstera)', nameFr: 'Plante en pot (monstera)', type: 'Monstera deliciosa in white ceramic pot', dims: d(75, 70, 95), elevation: 0, color: '#ece9e3' },
   { id: 'snake-plant', kind: 'snakePlant', group: 'plants', name: '绿植 (虎尾兰)', nameEn: 'Potted plant (snake plant)', nameFr: 'Plante en pot (sansevieria)', type: 'Sansevieria snake plant in stone pot', dims: d(36, 36, 80), elevation: 0, color: '#bdb8ad' },
   { id: 'fiddle-fig', kind: 'fiddleFig', group: 'plants', name: '绿植 (琴叶榕，落地)', nameEn: 'Potted plant (fiddle-leaf fig, floor)', nameFr: 'Plante en pot (ficus lyrata, au sol)', type: 'Fiddle-leaf fig tree in woven basket', dims: d(60, 55, 165), elevation: 0, color: '#c4a273' },
   { id: 'areca-palm', kind: 'arecaPalm', group: 'plants', name: '绿植 (散尾葵)', nameEn: 'Potted plant (areca palm)', nameFr: 'Plante en pot (palmier areca)', type: 'Areca palm in dark grey pot', dims: d(90, 90, 150), elevation: 0, color: '#3b3c3f' },
   { id: 'wall-plant', kind: 'wallPlant', group: 'plants', name: '壁挂绿植 (垂吊)', nameEn: 'Wall planter (trailing)', nameFr: 'Jardinière murale (retombante)', type: 'Wall planter with trailing plant', dims: d(40, 20, 70), elevation: 1.1, color: '#ece9e2' },
-  { id: 'bathtub', kind: 'bathtub', group: 'other', name: '浴缸 (嵌入式，瓷砖面板)', nameEn: 'Bathtub (built-in, tiled panel)', nameFr: 'Baignoire (encastrée, tablier carrelé)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
-  { id: 'vanity', kind: 'vanity', group: 'other', name: '洗漱台 (台盆+双抽屉)', nameEn: 'Vanity (basin + 2 drawers)', nameFr: 'Meuble vasque (vasque + 2 tiroirs)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
+  { id: 'bathtub', kind: 'bathtub', group: 'fBath', name: '浴缸 (嵌入式，瓷砖面板)', nameEn: 'Bathtub (built-in, tiled panel)', nameFr: 'Baignoire (encastrée, tablier carrelé)', type: 'Built-in bathtub, tiled front panel', dims: d(170, 70, 56), elevation: 0, color: '#f7f6f2' },
+  { id: 'vanity', kind: 'vanity', group: 'fBath', name: '洗漱台 (台盆+双抽屉)', nameEn: 'Vanity (basin + 2 drawers)', nameFr: 'Meuble vasque (vasque + 2 tiroirs)', type: 'Bathroom vanity, basin top, 2 drawers', dims: d(60, 46, 85), elevation: 0, color: '#f4f4f2' },
   { id: 'picture-frame', kind: 'pictureFrame', group: 'wallDecor', name: '画框 (油画布)', nameEn: 'Picture frame (canvas)', nameFr: 'Tableau (toile)', type: 'Wall art, stretched canvas print, garden painting', dims: d(60, 3, 90), elevation: 1.05, color: '#2a2722' },
   { id: 'wall-mirror', kind: 'wallMirror', group: 'wallDecor', name: '墙面镜 (无框拼接)', nameEn: 'Wall mirror (frameless, tiled)', nameFr: 'Miroir mural (sans cadre, en carreaux)', type: 'Frameless wall mirror, 2 stacked tiles', dims: d(50, 2.5, 100), elevation: 0.75, color: '#ffffff' },
   { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', nameEn: 'Wall clock (round)', nameFr: 'Horloge murale (ronde)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
@@ -119,8 +169,44 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'decor-shelf', kind: 'decorShelf', group: 'wallDecor', name: '装饰搁板 (带摆件)', nameEn: 'Decor shelf (with ornaments)', nameFr: 'Étagère déco (avec objets)', type: 'Floating wall shelf with books, vase and plant', dims: d(80, 20, 32), elevation: 1.4, color: '#b98a5a' },
   { id: 'macrame', kind: 'macrame', group: 'wallDecor', name: '编织挂毯 (流苏)', nameEn: 'Macrame wall hanging', nameFr: 'Tenture murale en macramé', type: 'Macrame wall hanging on a wooden rod', dims: d(50, 3, 80), elevation: 1.2, color: '#a97c50' },
   { id: 'wall-baskets', kind: 'wallBaskets', group: 'wallDecor', name: '藤编挂盘 (三件套)', nameEn: 'Rattan wall baskets (set of 3)', nameFr: 'Paniers muraux en rotin (lot de 3)', type: 'Wall decor, 3 round woven rattan baskets', dims: d(90, 5, 60), elevation: 1.3, color: '#c79d63' },
-  { id: 'shower', kind: 'shower', group: 'other', name: '淋浴 (玻璃隔断)', nameEn: 'Shower (glass enclosure)', nameFr: 'Douche (paroi en verre)', type: 'Corner shower: tray, glass screens, rain head', dims: d(90, 90, 200), elevation: 0, color: '#f4f3ef' },
-  { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', nameFr: 'WC (réservoir attenant)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
+  { id: 'shower', kind: 'shower', group: 'fBath', name: '淋浴 (玻璃隔断)', nameEn: 'Shower (glass enclosure)', nameFr: 'Douche (paroi en verre)', type: 'Corner shower: tray, glass screens, rain head', dims: d(90, 90, 200), elevation: 0, color: '#f4f3ef' },
+  { id: 'toilet', kind: 'toilet', group: 'fBath', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', nameFr: 'WC (réservoir attenant)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
+  // ── house furniture range (家具 tab) ──
+  { id: 'sofa-3', kind: 'sofa', group: 'fSofa', name: '三人沙发 (亚麻)', nameEn: '3-seat sofa (linen)', nameFr: 'Canapé 3 places (lin)', type: '3-seat sofa, linen fabric, oak legs', dims: d(214, 92, 82), elevation: 0, color: LINEN },
+  { id: 'sofa-2', kind: 'sofa', group: 'fSofa', name: '双人沙发 (灰蓝)', nameEn: '2-seat sofa (slate blue)', nameFr: 'Canapé 2 places (bleu ardoise)', type: '2-seat sofa, woven fabric, oak legs', dims: d(166, 90, 82), elevation: 0, color: SLATE },
+  { id: 'corner-sofa', kind: 'cornerSofa', group: 'fSofa', name: '转角沙发床 (储物贵妃位)', nameEn: 'Corner sofa-bed (storage chaise)', nameFr: 'Canapé d’angle convertible (méridienne coffre)', type: 'Corner sofa-bed, grey-green fabric, storage chaise on the right', dims: d(240, 151, 85), elevation: 0, color: '#7f938f' },
+  { id: 'armchair', kind: 'armchair', group: 'fSofa', name: '扶手椅 (鼠尾草绿)', nameEn: 'Armchair (sage green)', nameFr: 'Fauteuil (vert sauge)', type: 'Armchair, fabric, oak legs', dims: d(84, 82, 84), elevation: 0, color: SAGE },
+  { id: 'ottoman', kind: 'ottoman', group: 'fSofa', name: '脚凳 (方形软包)', nameEn: 'Footstool (square, upholstered)', nameFr: 'Repose-pieds (carré, rembourré)', type: 'Footstool, upholstered fabric', dims: d(62, 62, 42), elevation: 0, color: '#c6b399' },
+
+  { id: 'bed-double', kind: 'bed', group: 'fBed', name: '双人床 160×200 (橡木)', nameEn: 'Double bed 160x200 (oak)', nameFr: 'Lit double 160×200 (chêne)', type: 'Bed frame with headboard and mattress, oak', dims: d(170, 212, 98), elevation: 0, color: OAK },
+  { id: 'bed-king', kind: 'bed', group: 'fBed', name: '大床 180×200 (软包)', nameEn: 'King bed 180x200 (upholstered)', nameFr: 'Grand lit 180×200 (rembourré)', type: 'Bed frame with upholstered headboard and mattress', dims: d(192, 216, 110), elevation: 0, color: '#9a948b' },
+  { id: 'bed-single', kind: 'bed', group: 'fBed', name: '单人床 90×200 (白色)', nameEn: 'Single bed 90x200 (white)', nameFr: 'Lit simple 90×200 (blanc)', type: 'Bed frame with headboard and mattress, white', dims: d(98, 208, 88), elevation: 0, color: CHALK },
+  { id: 'bedside', kind: 'bedside', group: 'fBed', name: '床头柜 (两抽)', nameEn: 'Bedside table (2 drawers)', nameFr: 'Table de chevet (2 tiroirs)', type: 'Bedside table, oak, 2 drawers', dims: d(45, 40, 52), elevation: 0, color: OAK },
+
+  { id: 'dining-table', kind: 'diningTable', group: 'fTable', name: '餐桌 (橡木，6 人)', nameEn: 'Dining table (oak, 6 seats)', nameFr: 'Table à manger (chêne, 6 places)', type: 'Dining table, solid oak', dims: d(160, 90, 75), elevation: 0, color: OAK },
+  { id: 'dining-table-4', kind: 'diningTable', group: 'fTable', name: '餐桌 (4 人)', nameEn: 'Dining table (4 seats)', nameFr: 'Table à manger (4 places)', type: 'Dining table, ash veneer', dims: d(125, 75, 75), elevation: 0, color: ASH },
+  { id: 'round-table', kind: 'roundTable', group: 'fTable', name: '圆餐桌 (白色)', nameEn: 'Round dining table (white)', nameFr: 'Table ronde (blanche)', type: 'Round dining table, white, pedestal base', dims: d(110, 110, 75), elevation: 0, color: CHALK },
+  { id: 'coffee-table', kind: 'coffeeTable', group: 'fTable', name: '茶几 (胡桃木)', nameEn: 'Coffee table (walnut)', nameFr: 'Table basse (noyer)', type: 'Coffee table with shelf, walnut', dims: d(110, 60, 42), elevation: 0, color: WALNUT },
+  { id: 'side-table', kind: 'sideTable', group: 'fTable', name: '边几 (圆形)', nameEn: 'Side table (round)', nameFr: 'Table d’appoint (ronde)', type: 'Round side table, black metal', dims: d(45, 45, 55), elevation: 0, color: CHARCOAL },
+  { id: 'desk', kind: 'desk', group: 'fTable', name: '书桌 (带抽屉)', nameEn: 'Desk (with drawers)', nameFr: 'Bureau (avec tiroirs)', type: 'Desk with drawer unit, ash', dims: d(140, 70, 75), elevation: 0, color: ASH },
+
+  { id: 'dining-chair', kind: 'diningChair', group: 'fChair', name: '餐椅 (实木)', nameEn: 'Dining chair (solid wood)', nameFr: 'Chaise (bois massif)', type: 'Chair, solid oak, slatted back', dims: d(45, 52, 86), elevation: 0, color: OAK },
+  { id: 'office-chair', kind: 'officeChair', group: 'fChair', name: '办公椅 (转椅)', nameEn: 'Office chair (swivel)', nameFr: 'Chaise de bureau (pivotante)', type: 'Swivel office chair, mesh back', dims: d(62, 62, 104), elevation: 0, color: CHARCOAL },
+  { id: 'bar-stool', kind: 'barStool', group: 'fChair', name: '吧台凳', nameEn: 'Bar stool', nameFr: 'Tabouret de bar', type: 'Bar stool, wooden seat, black metal', dims: d(40, 40, 75), elevation: 0, color: OAK },
+  { id: 'bench', kind: 'bench', group: 'fChair', name: '长凳 (实木)', nameEn: 'Bench (solid wood)', nameFr: 'Banc (bois massif)', type: 'Bench, solid oak', dims: d(120, 36, 45), elevation: 0, color: OAK },
+
+  { id: 'wardrobe-2', kind: 'wardrobe', group: 'fStorage', name: '衣柜 (双门)', nameEn: 'Wardrobe (2 doors)', nameFr: 'Armoire (2 portes)', type: 'Wardrobe, white, 2 doors', dims: d(100, 60, 200), elevation: 0, color: CHALK, doors: 2 },
+  { id: 'wardrobe-3', kind: 'wardrobe', group: 'fStorage', name: '衣柜 (三门)', nameEn: 'Wardrobe (3 doors)', nameFr: 'Armoire (3 portes)', type: 'Wardrobe, white, 3 doors', dims: d(150, 60, 220), elevation: 0, color: CHALK, doors: 3 },
+  { id: 'drawers', kind: 'drawers', group: 'fStorage', name: '五斗柜', nameEn: 'Chest of 5 drawers', nameFr: 'Commode 5 tiroirs', type: 'Chest of drawers, ash', dims: d(80, 45, 110), elevation: 0, color: ASH },
+  { id: 'sideboard', kind: 'sideboard', group: 'fStorage', name: '餐边柜 (胡桃木)', nameEn: 'Sideboard (walnut)', nameFr: 'Buffet (noyer)', type: 'Sideboard with doors, walnut', dims: d(160, 45, 78), elevation: 0, color: WALNUT, doors: 3 },
+  { id: 'tv-bench', kind: 'tvBench', group: 'fStorage', name: '电视柜 (低柜)', nameEn: 'TV bench (low)', nameFr: 'Meuble TV (bas)', type: 'TV bench with drawers and open shelf, oak', dims: d(180, 40, 48), elevation: 0, color: OAK },
+  { id: 'bookcase', kind: 'bookcase', group: 'fStorage', name: '书架 (开放式)', nameEn: 'Bookcase (open)', nameFr: 'Bibliothèque (ouverte)', type: 'Bookcase, white, open shelves', dims: d(80, 30, 200), elevation: 0, color: CHALK, shelves: 5 },
+
+  { id: 'floor-lamp', kind: 'floorLamp', group: 'fDecor', name: '落地灯 (布艺灯罩)', nameEn: 'Floor lamp (fabric shade)', nameFr: 'Lampadaire (abat-jour en tissu)', type: 'Floor lamp, fabric shade, black stand', dims: d(40, 40, 158), elevation: 0, color: '#f1e8d8' },
+  { id: 'floor-mirror', kind: 'floorMirror', group: 'fDecor', name: '落地镜 (实木框)', nameEn: 'Floor mirror (wooden frame)', nameFr: 'Miroir sur pied (cadre en bois)', type: 'Standing floor mirror, oak frame', dims: d(55, 40, 170), elevation: 0, color: OAK },
+  { id: 'rug', kind: 'rug', group: 'fDecor', name: '地毯 160×230', nameEn: 'Rug 160x230', nameFr: 'Tapis 160×230', type: 'Rug, low pile, bordered', dims: d(160, 230, 1.2), elevation: 0, color: '#c9bca5' },
+  { id: 'round-rug', kind: 'roundRug', group: 'fDecor', name: '圆地毯 Ø200', nameEn: 'Round rug 200 cm', nameFr: 'Tapis rond Ø200', type: 'Round rug, low pile', dims: d(200, 200, 1.2), elevation: 0, color: '#9aa7a1' },
+
   { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', nameEn: 'Radiator', nameFr: 'Radiateur', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];
 
@@ -139,7 +225,7 @@ export function applianceName(a: ApplianceDef): string {
 /**
  * The name to show for a placed item. Built-in appliances store their Chinese
  * name (as scenes always have), so while that name is unchanged it is shown
- * in the current language; any other name is the user's or IKEA's and is shown as is.
+ * in the current language; any other name is the user's own and is shown as is.
  */
 export function itemName(f: Pick<FurnitureItem, 'name' | 'catalogId' | 'source' | 'label'>): string {
   if (f.label?.trim()) return f.label.trim();
@@ -161,5 +247,65 @@ export function furnitureFromAppliance(a: ApplianceDef, position: Vec2): Omit<Fu
     color: a.color,
     ...(a.doors ? { doors: a.doors } : {}),
     ...(a.shelves ? { shelves: a.shelves } : {}),
+  };
+}
+
+/**
+ * The house furniture piece closest to a product type ("3-seat sofa",
+ * "Bed frame with storage"…): what a piece from the former IKEA catalogue
+ * in an old save becomes. Null when nothing in the range fits.
+ */
+const STAND_INS: [RegExp, string][] = [
+  [/corner sofa|sectional|chaise/i, 'corner-sofa'],
+  [/2-seat|two-seat|loveseat/i, 'sofa-2'],
+  [/sofa|couch/i, 'sofa-3'],
+  [/armchair|recliner/i, 'armchair'],
+  [/footstool|pouffe|ottoman/i, 'ottoman'],
+  [/bedside|nightstand/i, 'bedside'],
+  [/bunk|loft bed|single|90x|day-?bed|cot\b|crib/i, 'bed-single'],
+  [/\bbed\b|bed frame/i, 'bed-double'],
+  [/coffee table/i, 'coffee-table'],
+  [/side table|lamp table/i, 'side-table'],
+  [/round/i, 'round-table'],
+  [/desk/i, 'desk'],
+  [/table/i, 'dining-table'],
+  [/office chair|swivel/i, 'office-chair'],
+  [/bar stool/i, 'bar-stool'],
+  [/bench(?!.*tv)/i, 'bench'],
+  [/chair|stool/i, 'dining-chair'],
+  [/wardrobe/i, 'wardrobe-2'],
+  [/chest of|drawer|commode|dresser/i, 'drawers'],
+  [/tv bench|tv unit|tv storage/i, 'tv-bench'],
+  [/bookcase|shelving|shelf/i, 'bookcase'],
+  [/sideboard|cabinet|cupboard|storage/i, 'sideboard'],
+  [/lamp|light/i, 'floor-lamp'],
+  [/mirror/i, 'floor-mirror'],
+  [/rug|carpet/i, 'rug'],
+];
+
+export function furnitureStandIn(type: string): ApplianceDef | null {
+  const hit = STAND_INS.find(([re]) => re.test(type));
+  return hit ? applianceDef(hit[1]) : null;
+}
+
+/**
+ * Old saves can hold pieces from the former IKEA catalogue (source "ikea",
+ * with links to its models and photos). On load each becomes the closest piece
+ * of the house range, keeping its place, size, turn and the user's own name;
+ * with no close piece it stays as a plain box of its size.
+ */
+export function migrateLegacyFurniture(f: FurnitureItem): FurnitureItem {
+  if ((f.source as string) !== 'ikea') return f;
+  const { modelUrl, productUrl, imageUrl, variant, fittedToModel, scaleModel, materials, mattress, ...rest } = f;
+  const def = furnitureStandIn(f.type);
+  if (!def) return { ...rest, source: 'placeholder' };
+  return {
+    ...rest,
+    ...furnitureFromAppliance(def, f.position),
+    id: f.id,
+    dims: f.dims,
+    rotation: f.rotation,
+    elevation: f.elevation,
+    ...(f.label ? { label: f.label } : {}),
   };
 }

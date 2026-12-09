@@ -15,7 +15,7 @@ const PATTERNS: Partial<Record<RegionLabel, RegExp>> = {
   countertop: /worktop|countertop|kitchen island|island|bar counter|counter|台面|吧台|岛台/,
   table: /table|desk|桌/,
   chair: /(?<!arm)chair|stool|(?<!tv |storage |shoe )bench|椅|凳/,
-  bed: /\bbed\b|bed frame|daybed|床(?!垫)/,
+  bed: /\bbed\b|bed frame|daybed|床(?!垫|头柜)/,
   rug: /rug|carpet|地毯/,
   // by type only: a lamp or a table with a glass part is not a glass item
   glass: /glass-door|glass door|glass cabinet|glass (display )?shel(f|ves)|vitrine|display cabinet|玻璃柜/,
@@ -26,7 +26,7 @@ const KIND: Partial<Record<RegionLabel, RegExp>> = {
   countertop: /barcounter|cabinet|kitchen|vanity/i,
   table: /table|desk/i,
   chair: /chair|stool/i,
-  bed: /bed/i,
+  bed: /^bed$/i,
   sofa: /sofa/i,
 };
 

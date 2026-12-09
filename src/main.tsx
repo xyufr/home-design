@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { loadLocalIndex } from './lib/catalog';
 import { saveProject } from './lib/projectIO';
+import { cacheDb } from './lib/db';
 import { useScene } from './store/sceneStore';
 import './styles/app.css';
 
@@ -19,8 +19,9 @@ window.addEventListener('vite:preloadError', (e) => {
   void saved.then(() => location.reload());
 });
 
-// learn early which IKEA files this site serves itself
-loadLocalIndex();
+// the furniture catalogue the app once loaded (models, photos, metadata) is no
+// longer used: free the space its downloads took in this browser
+void cacheDb.dropPrefix('https://huggingface.co/datasets/T-K-233/ikea-furniture/').catch(() => undefined);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

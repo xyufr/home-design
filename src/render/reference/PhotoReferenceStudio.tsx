@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useIkeaAsset } from '../../lib/useIkeaAsset';
 import { kv } from '../../lib/db';
 import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
@@ -29,13 +28,9 @@ import { BAR_STOOL_CLASS, isAbortError, looksLikeBarStool, markBarStools, recogn
 import { addPhoto, analysisSize, blobPixels, loadMask, loadSegmentation, loadSource, photoPixels, saveMask, saveSegmentation, saveSource, type SourceRenderMeta } from './storage';
 import { useReference } from './store';
 import { MissingFurniture, type AddedPiece } from './MissingFurniture';
-import { catalogMatches, missingGroups } from './catalogMatch';
+import { furnitureMatches, missingGroups } from './catalogMatch';
 import { itemsInRoom, photoRoom, placePieces, roomOfPhoto, type PlaceRequest } from './autoPlace';
 import { nudgeFurniture, placeFromSourceClick, type NudgeDir } from './sourcePlace';
-import { useCatalog } from '../../store/catalogStore';
-import { loadLocalIndex, searchCatalog, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
-import { iconKind, ProductIcon } from '../../components/ProductIcon';
-import { colorFor, furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
 import { BAR_STOOL, furnitureKind, itemText, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
@@ -52,8 +47,8 @@ import { guessReasonText } from './guess';
  *  3. colour, texture and gloss are measured; a CC0 PBR material is matched
  *  4. the photo's light (direction, colour temperature, exposure, shadows) is estimated
  *  5. export control maps and a ComfyUI workflow for optional AI photo-realism
- * Every change is one undo step; nothing moves, nothing is deleted, the IKEA
- * models keep their geometry, size and position.
+ * Every change is one undo step; nothing moves, nothing is deleted, the
+ * pieces keep their geometry, size and position.
  */
 type Tool = 'rect' | 'polygon' | 'brush' | 'wand' | 'grabcut' | 'light' | 'pick';
 
@@ -1371,7 +1366,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   };
 
   /**
-   * 识别后自动添加: one IKEA piece per kind the photo shows and the scene
+   * 识别后自动添加: one piece of the house range per kind the photo shows and the scene
    * lacks (as many bar stools / chairs as the photo has, up to 4), placed at
    * the counter / table or in a free spot of the photo's room, in one editor
    * undo step. The studio reloads the room once their models are in.
@@ -1383,19 +1378,15 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const groups = missingGroups(segs, pixels, inRoom);
     if (!groups.length) return null;
     setBusy(tr('ref.busy.pickMissing'));
-    const items = await catalogItems();
-    const local = (await loadLocalIndex())?.models ?? null;
     const requests: PlaceRequest[] = [];
     const names: string[] = [];
     for (const g of groups) {
-      const it = catalogMatches(items, g.kind, g.colour, local, 1)[0];
+      const it = furnitureMatches(g.kind, g.colour, 1)[0];
       if (!it) continue;
       const seat = g.kind.key === 'barStool' || g.kind.key === 'chair';
-      const { position: _p, rotation: _r, ...piece } = furnitureFromCatalog(it, { x: 0, y: 0 });
+      const { position: _p, rotation: _r, ...piece } = furnitureFromAppliance(it, { x: 0, y: 0 });
       void _p;
       void _r;
-      // the catalogue often has no height for a rug, and guesses half a metre
-      if (g.kind.key === 'rug') piece.dims = { ...piece.dims, height: Math.min(piece.dims.height, 0.01) };
       requests.push({ kind: g.kind.key === 'barStool' ? 'barStool' : g.kind.key === 'chair' ? 'chair' : g.kind.key === 'rug' ? 'rug' : ['shelf', 'cabinet', 'sofa', 'bed'].includes(g.kind.key) ? 'wall' : 'other', piece, count: seat ? Math.min(4, g.count) : 1 });
     }
     // the room the photo shows: where the items it is already bound to stand
@@ -1403,7 +1394,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     const pieces = placePieces(st, requests, room ?? photoRoom(st, targets));
     if (!pieces.length) return tr('ref.added.noRoom');
     const ids = useScene.getState().addFurnitureBatch(pieces);
-    const label = (f: (typeof pieces)[number]) => `${f.name} ${f.type}`;
+    const label = (f: (typeof pieces)[number]) => itemName(f);
     recordAdded(ids.map((id, i) => ({ id, label: label(pieces[i]) })));
     for (const f of pieces) {
       const n = label(f);
@@ -2411,23 +2402,10 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
   );
 }
 
-/** a search hit's product photo (when the library may load IKEA images), else its type icon */
-function IkeaThumb({ item }: { item: CatalogItem }) {
-  const mayLoad = useIkeaAsset();
-  const [failed, setFailed] = useState(false);
-  const url = thumbnailUrl(item.imagePath);
-  const thumb = mayLoad(url);
-  return (
-    <span className="refstudio-quickadd-ico refstudio-quickadd-thumb" style={{ color: colorFor(item.categoryPath[0] ?? item.type) }}>
-      {thumb && !failed ? <img src={thumb} loading="lazy" alt="" draggable={false} onError={() => setFailed(true)} /> : <ProductIcon kind={iconKind(item.type, item.name)} />}
-    </span>
-  );
-}
-
 /** made or changed by hand (region, material or target): a new recognition run keeps it, and it tells the photo's room */
 const handMade = (b: Binding) => b.source !== 'ai' || !!b.manual || !!b.targetManual;
 
-/** the search word for a region type's pieces (understood by the catalogue's Chinese search) */
+/** the search word for a region type's pieces (matched against the pieces' Chinese names) */
 const LABEL_SEARCH: Partial<Record<RegionLabel, string>> = {
   sofa: '沙发',
   chair: '椅',
@@ -2437,11 +2415,11 @@ const LABEL_SEARCH: Partial<Record<RegionLabel, string>> = {
   rug: '地毯',
 };
 
-const QUICK_GROUP_ORDER: ApplianceGroup[] = ['wallDecor', 'furniture', 'plants', 'other', 'living', 'kitchen', 'laundry', 'climate'];
+const QUICK_GROUP_ORDER: ApplianceGroup[] = ['fSofa', 'fBed', 'fTable', 'fChair', 'fStorage', 'fBath', 'fDecor', 'wallDecor', 'plants', 'living', 'kitchen', 'laundry', 'climate'];
 const ORDERED_BUILTIN = [...APPLIANCES].sort((a, b) => QUICK_GROUP_ORDER.indexOf(a.group) - QUICK_GROUP_ORDER.indexOf(b.group));
 
 const isWallMountedBuiltIn = (a: ApplianceDef) =>
-  a.group === 'wallDecor' || a.elevation > 0 || /wall|cabinet|shelf|wardrobe|radiator|ac|hood/i.test(a.kind);
+  a.group === 'wallDecor' || a.elevation > 0 || /wall|cabinet|shelf|wardrobe|radiator|ac|hood|sofa|^bed$|bookcase|sideboard|tvBench|drawers|desk|floorMirror/i.test(a.kind);
 
 const isWallMountedFurniture = (f: FurnitureItem) => {
   if (f.source === 'appliance') {
@@ -2487,15 +2465,9 @@ function TargetPicker({
   label?: RegionLabel;
 }) {
   const furniture = useScene((s) => s.scene.furniture);
-  const catalogItemsList = useCatalog((s) => s.items);
-  const catalogStatus = useCatalog((s) => s.status);
   const [quickOpen, setQuickOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [addedNote, setAddedNote] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (quickOpen && catalogStatus === 'idle') void useCatalog.getState().load();
-  }, [quickOpen, catalogStatus]);
 
   // nothing typed: search for the kind of region chosen above (椅子 → chairs)
   const auto = !query.trim() && label ? LABEL_SEARCH[label] ?? null : null;
@@ -2509,16 +2481,6 @@ function TargetPicker({
       return terms.every((term) => hay.includes(term));
     });
   }, [effective]);
-
-  const ikeaHits = useMemo(() => {
-    const q = effective;
-    if (!q || !catalogItemsList.length) return [];
-    return searchCatalog(
-      catalogItemsList,
-      { text: q, category: '', maxWidth: null, maxDepth: null, maxHeight: null, minWidth: null, onlyKnownSize: false },
-      12,
-    ).results;
-  }, [effective, catalogItemsList]);
 
   const placeInRoom = (piece: Omit<FurnitureItem, 'id' | 'position' | 'rotation'>, wallMount: boolean): Omit<FurnitureItem, 'id'> => {
     const st = useScene.getState().scene;
@@ -2559,24 +2521,6 @@ function TargetPicker({
     setQuickOpen(false);
     setQuery('');
     onPickSpot({ kind: 'add', piece, wallMount: isWallMountedBuiltIn(a), displayName: applianceName(a) });
-  };
-
-  const addIkea = (it: CatalogItem) => {
-    const { position: _p, rotation: _r, ...piece } = furnitureFromCatalog(it, { x: 0, y: 0 });
-    void _p;
-    void _r;
-    const wallMount = /sofa|bed|wardrobe|bookcase|shelf|cabinet|desk|tv|drawer/i.test(it.type);
-    commitAdded(placeInRoom(piece, wallMount), `${it.name} · ${it.type}`);
-  };
-
-  const pickIkea = (it: CatalogItem) => {
-    if (!onPickSpot) return addIkea(it);
-    const { position: _p, rotation: _r, ...piece } = furnitureFromCatalog(it, { x: 0, y: 0 });
-    void _p;
-    void _r;
-    setQuickOpen(false);
-    setQuery('');
-    onPickSpot({ kind: 'add', piece, wallMount: false, displayName: `${it.name} · ${it.type}` });
   };
 
   const selectedFurniture = target?.kind === 'furniture' ? furniture.find((f) => f.id === target.id) ?? null : null;
@@ -2692,29 +2636,7 @@ function TargetPicker({
                 ))}
               </>
             )}
-            {ikeaHits.length > 0 && (
-              <>
-                <div className="refstudio-quickadd-group">{tr('ref.quickAddIkea')}</div>
-                {ikeaHits.map((it) => (
-                  <div key={it.id} className="refstudio-quickadd-row" onClick={() => (onPickSpot ? pickIkea(it) : addIkea(it))}>
-                    <IkeaThumb item={it} />
-                    <span className="refstudio-quickadd-info">
-                      <b>{it.name}</b>
-                      <small>{it.variant || it.type} · {Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</small>
-                    </span>
-                    <span className="refstudio-quickadd-btns">
-                      {onPickSpot && (
-                        <button type="button" className="small-btn" title={tr('ref.quickAddPickTitle')} onClick={(e) => { e.stopPropagation(); pickIkea(it); }}>
-                          {tr('ref.quickAddPick')}
-                        </button>
-                      )}
-                      <button type="button" className="small-btn" onClick={(e) => { e.stopPropagation(); addIkea(it); }}>{tr('ref.quickAddBtn')}</button>
-                    </span>
-                  </div>
-                ))}
-              </>
-            )}
-            {builtinHits.length === 0 && ikeaHits.length === 0 && (
+            {builtinHits.length === 0 && (
               <div className="muted small refstudio-quickadd-empty">{tr('ref.quickAddEmpty')}</div>
             )}
           </div>
@@ -2813,20 +2735,3 @@ const PANEL_TABS: PanelTab[] = ['bind', 'light', 'ai', 'export'];
 
 /** pieces added from the studio, kept while the page is open so 移除 still works after reopening it */
 let addedThisSession: AddedPiece[] = [];
-
-/** the IKEA catalogue, loaded if it is not yet */
-async function catalogItems(): Promise<CatalogItem[]> {
-  const st = useCatalog.getState();
-  if (st.status === 'ready') return st.items;
-  if (st.status !== 'loading') await st.load();
-  await new Promise<void>((resolve) => {
-    if (useCatalog.getState().status !== 'loading') return resolve();
-    const off = useCatalog.subscribe((s) => {
-      if (s.status !== 'loading') {
-        off();
-        resolve();
-      }
-    });
-  });
-  return useCatalog.getState().items;
-}

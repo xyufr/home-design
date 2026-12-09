@@ -55,7 +55,7 @@ describe('tour route', () => {
   it('lists the biggest pieces of each room, alike pieces counted once', () => {
     const scene = twoRooms();
     const f = (id: string, x: number, w: number, type: string, name = 'METOD') => ({
-      id, catalogId: id, name, type, source: 'ikea' as const, dims: { width: w, depth: 0.6, height: 0.9 }, position: { x, y: 1 }, rotation: 0, elevation: 0,
+      id, catalogId: id, name, type, source: 'custom' as const, dims: { width: w, depth: 0.6, height: 0.9 }, position: { x, y: 1 }, rotation: 0, elevation: 0,
     });
     const furniture = [f('a', 1, 0.8, 'Base cabinet'), f('b', 2, 0.8, 'Base cabinet'), f('c', 3, 1.8, '2-seat sofa', 'VIMLE'), f('d', 6, 1, 'Desk', 'MICKE')];
     const plan = planTour({ ...scene, furniture })!;

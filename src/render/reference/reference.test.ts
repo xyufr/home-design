@@ -216,7 +216,7 @@ describe('ComfyUI workflow', () => {
 });
 
 describe('targets and labels', () => {
-  const f = (id: string, type: string, name = 'X'): FurnitureItem => ({ id, catalogId: id, name, type, dims: { width: 1, depth: 1, height: 1 }, position: { x: 0, y: 0 }, rotation: 0, elevation: 0, source: 'ikea' });
+  const f = (id: string, type: string, name = 'X'): FurnitureItem => ({ id, catalogId: id, name, type, dims: { width: 1, depth: 1, height: 1 }, position: { x: 0, y: 0 }, rotation: 0, elevation: 0, source: 'custom' });
   const items = [f('a', '3-seat sofa', 'KIVIK'), f('b', 'Armchair', 'POÄNG'), f('c', 'Base cabinet with drawers', 'METOD'), f('d', 'Dining chair', 'ADDE'), f('e', 'Dining table', 'EKEDALEN')];
 
   it('suggests furniture by type', () => {
