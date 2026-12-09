@@ -4,7 +4,8 @@ import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
 import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdlib';
-import { fitInsideWalls, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
+import { fitInsideWalls, isInsideView, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
+import { TourMode, TourOverlay } from './TourGuide';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { BackgroundImage, FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
@@ -214,6 +215,8 @@ export const Viewer3D = memo(function Viewer3D() {
       {viewMode === 'walk' && !locked && (
         <WalkEntryPicker />
       )}
+      {viewMode === 'tour' && <TourOverlay />}
+      {viewMode === 'tour' && <WalkEntryPicker />}
       {ctxMenu && <FloorPlanContextMenu pos={ctxMenu} onClose={closeCtxMenu} />}
     </div>
   );
@@ -633,7 +636,7 @@ const Wall3D = memo(function Wall3D({
     const grp = ref.current;
     if (!grp) return;
     let front = false;
-    if (outward && viewMode !== 'walk' && viewMode !== 'top' && frontWalls !== 'solid') {
+    if (outward && !isInsideView(viewMode) && viewMode !== 'top' && frontWalls !== 'solid') {
       _wallToCam.copy(camera.position).sub(mid).setY(0);
       front = _wallToCam.dot(outward) > 0.2;
     }
@@ -852,7 +855,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
     const st = useScene.getState();
     if (isFurnitureLocked(st.scene, item)) return;
     st.select({ kind: 'furniture', id: item.id });
-    if (viewMode === 'walk' || st.tool !== 'select') return;
+    if (isInsideView(viewMode) || st.tool !== 'select') return;
     const p = hit(e);
     if (!p) return;
     st.checkpoint();
@@ -933,8 +936,8 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
           <Edges color={outline} lineWidth={2} />
         </mesh>
       )}
-      {selected && viewMode !== 'walk' && <FurnitureGizmo item={item} showDims={showDims} />}
-      {selected && showDims && viewMode === 'walk' && (
+      {selected && !isInsideView(viewMode) && <FurnitureGizmo item={item} showDims={showDims} />}
+      {selected && showDims && isInsideView(viewMode) && (
         <Html position={[0, height + 0.1, 0]} center className="dim-label" pointerEvents="none">
           {`${Math.round(width * 100)} × ${Math.round(depth * 100)} × ${Math.round(height * 100)} cm`}
         </Html>
@@ -1270,6 +1273,7 @@ function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boo
   if (mode === 'walk') {
     return <WalkControls key={key} onLockChange={onLockChange} />;
   }
+  if (mode === 'tour') return <TourMode />;
   // distance that fits `span` in the narrower screen dimension
   const fov = 45;
   const aspect = size.width / Math.max(1, size.height);

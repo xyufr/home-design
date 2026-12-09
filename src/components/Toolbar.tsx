@@ -20,9 +20,9 @@ const tools: { id: Tool; key: string; icon?: ToolbarIconName; hidden?: boolean }
   { id: 'window', key: 'N', hidden: true },
   { id: 'calibrate', key: 'C', icon: 'calibrate' },
 ];
-const views: ViewMode[] = ['top', 'iso', 'perspective', 'walk'];
+const views: ViewMode[] = ['top', 'iso', 'perspective', 'walk', 'tour'];
 const layouts: Layout[] = ['2d', 'split', '3d'];
-const VIEW_ICON: Record<ViewMode, ToolbarIconName> = { top: 'viewTop', iso: 'viewIso', perspective: 'viewPerspective', walk: 'viewWalk' };
+const VIEW_ICON: Record<ViewMode, ToolbarIconName> = { top: 'viewTop', iso: 'viewIso', perspective: 'viewPerspective', walk: 'viewWalk', tour: 'viewTour' };
 const LAYOUT_ICON: Record<Layout, ToolbarIconName> = { '2d': 'layout2d', split: 'layoutSplit', '3d': 'layout3d' };
 
 /** a label without its menu caret / unsaved dot, for tooltips */

@@ -17,7 +17,10 @@ import { clampOpeningOffset, computeAllCollisions, dot, findCollisions, pushOutO
 import { t } from '../i18n';
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
-export type ViewMode = 'top' | 'iso' | 'perspective' | 'walk';
+export type ViewMode = 'top' | 'iso' | 'perspective' | 'walk' | 'tour';
+
+/** views standing inside the home at eye height (first-person walk, guided tour) */
+export const isInsideView = (m: ViewMode) => m === 'walk' || m === 'tour';
 export type Layout = '2d' | '3d' | 'split';
 
 export const defaultSettings: SceneSettings = {

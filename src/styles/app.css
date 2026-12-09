@@ -208,6 +208,21 @@ body.split-dragging .pane { pointer-events: none; }
   background: var(--d-overlay, rgba(255,255,255,.92)); border: 1px solid var(--line); border-radius: 8px; padding: 4px 4px 4px 10px; font-size: 12px;
 }
 .walk-entry span { color: var(--muted); }
+.tour-bar {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 4px;
+  background: rgba(20,25,35,.78); color: #fff; padding: 4px 4px 4px 14px; border-radius: 22px; font-size: 12px; white-space: nowrap;
+  backdrop-filter: blur(8px); box-shadow: var(--shadow-md);
+}
+.tour-bar .tour-where { margin-right: 6px; }
+.tour-bar button { background: transparent; border: 0; color: #fff; min-width: 30px; height: 28px; border-radius: 14px; padding: 0 8px; font-size: 12px; box-shadow: none; }
+.tour-bar button:hover { background: rgba(255,255,255,.16); }
+.tour-bubble {
+  position: relative; transform: translateY(-50%); max-width: 240px; width: max-content; padding: 8px 12px; border-radius: 14px;
+  background: #fff; color: #2a2a33; font-size: 13px; line-height: 1.45; box-shadow: 0 4px 16px rgba(0,0,0,.18); border: 2px solid #f6a23c;
+}
+.tour-bubble::after {
+  content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 0; border-top-color: #f6a23c;
+}
 .walk-entry select { width: auto; padding: 3px 6px; }
 .dim-label { font-size: 11px; font-weight: 600; color: var(--text); background: var(--d-overlay, rgba(255,255,255,.92)); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
 

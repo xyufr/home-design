@@ -4,7 +4,7 @@ import { useTheme } from '../lib/theme';
 import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
 import { sceneRooms } from '../lib/rooms';
 import { floorMask } from '../lib/floorMask';
-import { useScene } from '../store/sceneStore';
+import { isInsideView, useScene } from '../store/sceneStore';
 import { useRuntime } from '../store/runtimeStore';
 import { PerfMonitor } from '../components/PerfMonitor';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
@@ -176,7 +176,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
   const updateCutaway = () => {
     const engine = engineRef.current;
     if (!engine) return;
-    const inside = viewRef.current.view === 'walk' || (viewRef.current.view === 'current' && useScene.getState().viewMode === 'walk');
+    const inside = viewRef.current.view === 'walk' || (viewRef.current.view === 'current' && isInsideView(useScene.getState().viewMode));
     engine.setCutWalls(inside ? new Set() : frontWallIds(useScene.getState().scene.walls, engine.camera.position, engine.cameraTarget));
   };
 
@@ -624,7 +624,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
       const idx = Math.max(0, index);
       const live = getLiveView();
       // standing where the editor's walk view stands, else in the chosen room
-      const v = useScene.getState().viewMode === 'walk' && live?.camera && index === aiRoom ? engine.viewFromCamera(live.camera) : map ? walkView(map, idx) : null;
+      const v = isInsideView(useScene.getState().viewMode) && live?.camera && index === aiRoom ? engine.viewFromCamera(live.camera) : map ? walkView(map, idx) : null;
       if (!v) return setError(t('studio.noRooms'));
       const dir = v.target.clone().sub(v.position).setY(0);
       if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);

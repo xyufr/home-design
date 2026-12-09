@@ -160,7 +160,7 @@ export const Editor2D = memo(function Editor2D() {
   const highlight = useRuntime((s) => s.highlightRoom);
   const showDims = usePrefs((s) => s.showDimensions);
   // the walk entry marker only matters while walking in the 3D pane
-  const walkVisible = useScene((s) => s.viewMode === 'walk' && s.layout !== '2d');
+  const walkVisible = useScene((s) => (s.viewMode === 'walk' || s.viewMode === 'tour') && s.layout !== '2d');
   const bgImg = useImage(background?.src);
   const px = 1 / view.scale; // one screen pixel in metres
 

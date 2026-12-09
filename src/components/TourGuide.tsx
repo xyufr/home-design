@@ -1,0 +1,436 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Html, PerspectiveCamera } from '@react-three/drei';
+import { useScene } from '../store/sceneStore';
+import { useTour } from '../store/tourStore';
+import { planTour, pointAt, type TourPlan, type TourStop } from '../lib/tourRoute';
+import { NO_EXPORT } from '../lib/exportGlb';
+import { currentLang, t, useT } from '../i18n';
+
+/**
+ * Guided tour: 豆豆, a little cartoon guide in a roof-shaped hat, walks from
+ * the entrance through every room and says a few words in each, while the
+ * camera follows a couple of steps behind.
+ */
+
+/** guide walking speed, m/s */
+const SPEED = 0.85;
+/** how far behind the guide the camera stands, at most / at least */
+const FOLLOW = 2.1;
+const FOLLOW_MIN = 0.7;
+const CAM_HEIGHT = 1.45;
+/** where the guide stands, along the route, while greeting */
+const GREET_AT = 1.2;
+
+type Phase = 'greet' | 'walk' | 'talk' | 'done';
+
+function speechFor(stop: TourStop): string {
+  if (stop.roomIndex < 0) return t('tour.openPlan');
+  const sep = currentLang() === 'zh' ? '、' : ', ';
+  let text = t('tour.room', { name: stop.name, area: Math.round(stop.area) });
+  if (stop.items.length) text += ' ' + t('tour.roomItems', { items: stop.items.join(sep) });
+  return text;
+}
+
+/** seconds to leave a line of speech up */
+const talkTime = (text: string) => Math.max(3.5, 1.5 + text.length * (currentLang() === 'zh' ? 0.13 : 0.06));
+
+/**
+ * Where the camera stands: behind the guide along `back`, or, when a wall or
+ * furniture is in the way, the nearest direction to it with a clear view.
+ */
+function cameraSpot(plan: TourPlan, p: { x: number; y: number }, back: { x: number; y: number }) {
+  const base = Math.atan2(back.y, back.x);
+  let best: { x: number; y: number } | null = null;
+  let bestD = 0;
+  for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+    const a = base + turn;
+    for (let d = FOLLOW; d >= FOLLOW_MIN - 1e-6; d -= 0.35) {
+      const q = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
+      if (!plan.viewFree(p, q)) continue;
+      // straight behind wins unless a turn gives a much longer view
+      if (bestD === 0 || d > bestD + 0.4) {
+        best = q;
+        bestD = d;
+      }
+      break;
+    }
+    if (bestD >= FOLLOW - 1e-6) break;
+  }
+  return best;
+}
+
+const _camGoal = new THREE.Vector3();
+const _lookGoal = new THREE.Vector3();
+
+export function TourMode() {
+  const invalidate = useThree((s) => s.invalidate);
+  const walls = useScene((s) => s.scene.walls);
+  const openings = useScene((s) => s.scene.openings);
+  const furniture = useScene((s) => s.scene.furniture);
+  const rooms = useScene((s) => s.scene.rooms);
+  const settings = useScene((s) => s.scene.settings);
+  const plan = useMemo<TourPlan | null>(
+    () => planTour({ walls, openings, furniture, rooms, settings }),
+    // only what changes the route: not, say, a wall colour
+    [walls, openings, furniture, rooms, settings.wallHeight, settings.walkEntry],
+  );
+
+  const camRef = useRef<THREE.PerspectiveCamera>(null);
+  const guide = useRef<GuideHandle>({ walking: false, waving: false });
+  const guideRoot = useRef<THREE.Group>(null);
+  const look = useRef(new THREE.Vector3());
+  const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, next: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
+
+  const restartSeq = useTour((s) => s.restartSeq);
+  const skipSeq = useTour((s) => s.skipSeq);
+
+  // (re)start whenever the route or the user asks
+  useEffect(() => {
+    const report = useTour.getState().report;
+    if (!plan) {
+      report({ empty: true, total: 0, stop: 0, room: '', speech: null });
+      return;
+    }
+    const s0 = Math.min(GREET_AT, plan.stops[0].s);
+    const start = pointAt(plan, 0);
+    st.current = { s: s0, phase: 'greet', timer: 3.5, next: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
+    report({ empty: false, total: plan.stops.length, stop: 0, room: plan.stops[0].name, speech: t('tour.greet') });
+    useTour.getState().setPlaying(true);
+    invalidate();
+  }, [plan, restartSeq, invalidate]);
+
+  // skip: finish talking now, or walk straight on to the next stop
+  const lastSkip = useRef(skipSeq);
+  useEffect(() => {
+    if (skipSeq === lastSkip.current || !plan) return;
+    lastSkip.current = skipSeq;
+    const c = st.current;
+    if (c.phase === 'walk') c.s = plan.stops[c.next].s - 1e-3;
+    c.timer = 0;
+    invalidate();
+  }, [skipSeq, plan, invalidate]);
+
+  useEffect(() => () => useTour.getState().report({ speech: null }), []);
+
+  useFrame((_, rawDt) => {
+    const cam = camRef.current;
+    const root = guideRoot.current;
+    if (!cam || !root || !plan) return;
+    const dt = Math.min(rawDt, 0.05);
+    const tour = useTour.getState();
+    const c = st.current;
+    const g = guide.current;
+
+    if (tour.playing) {
+      if (c.phase === 'walk') {
+        c.s += SPEED * dt;
+        const target = plan.stops[c.next];
+        if (c.s >= target.s) {
+          c.s = target.s;
+          c.phase = 'talk';
+          const line = speechFor(target);
+          c.timer = talkTime(line);
+          tour.report({ speech: line, stop: c.next, room: target.name });
+        }
+      } else if (c.phase === 'greet' || c.phase === 'talk') {
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          if (c.phase === 'talk') c.next++;
+          if (c.next >= plan.stops.length) {
+            c.phase = 'done';
+            tour.report({ speech: t('tour.end'), stop: plan.stops.length });
+          } else {
+            c.phase = 'walk';
+            tour.report({ speech: null, stop: c.next, room: plan.stops[c.next].name });
+          }
+        }
+      }
+    }
+
+    // guide: on the route, facing where it walks, or turned to the camera while talking
+    const { p, dir } = pointAt(plan, c.s);
+    root.position.set(p.x, 0, p.y);
+    let yawGoal = Math.atan2(dir.x, dir.y);
+    if (c.phase !== 'walk') {
+      const dx = cam.position.x - p.x, dz = cam.position.z - p.y;
+      if (dx * dx + dz * dz > 0.04) yawGoal = Math.atan2(dx, dz);
+    }
+    let dy = yawGoal - c.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    c.yaw += dy * (1 - Math.exp(-dt * 6));
+    root.rotation.y = c.yaw;
+    g.walking = c.phase === 'walk' && tour.playing;
+    g.waving = c.phase !== 'walk';
+
+    // camera: a couple of metres from the guide with a clear view of it —
+    // walking, behind it (on floor it has just crossed, or straight back);
+    // standing, on the side the camera is already on. Candidates are scored
+    // on distance, being behind, and not jumping about.
+    if (c.phase === 'walk') c.back = { x: -dir.x, y: -dir.y };
+    else if (!c.snap) {
+      const dx = cam.position.x - p.x, dz = cam.position.z - p.y;
+      const l = Math.hypot(dx, dz);
+      if (l > 0.1) c.back = { x: dx / l, y: dz / l };
+    }
+    const prevX = c.snap ? null : _camGoal.x, prevZ = _camGoal.z;
+    let behind: { x: number; y: number } | null = null;
+    let bestScore = -Infinity;
+    const consider = (q: { x: number; y: number }) => {
+      const ex = q.x - p.x, ey = q.y - p.y;
+      const e = Math.hypot(ex, ey);
+      if (e < 0.5) return;
+      const backness = (ex * c.back.x + ey * c.back.y) / e;
+      const jump = prevX === null ? 0 : Math.hypot(q.x - prevX, q.y - prevZ);
+      const score = Math.min(e, FOLLOW) + 0.8 * backness - 0.25 * jump;
+      if (score > bestScore) {
+        bestScore = score;
+        behind = q;
+      }
+    };
+    if (c.phase === 'walk') {
+      for (let d = Math.min(FOLLOW + 0.4, c.s); d >= 0.6; d -= 0.3) {
+        const q = pointAt(plan, c.s - d).p;
+        if (plan.viewFree(p, q)) consider(q);
+      }
+    }
+    const spot = cameraSpot(plan, p, c.back);
+    if (spot) consider(spot);
+    const chosen = behind as { x: number; y: number } | null;
+    // nowhere clear (a cramped corner): stay where the camera is
+    if (chosen) _camGoal.set(chosen.x, 0, chosen.y);
+    else if (c.snap) _camGoal.set(p.x + c.back.x * FOLLOW_MIN, 0, p.y + c.back.y * FOLLOW_MIN);
+    else _camGoal.set(cam.position.x, 0, cam.position.z);
+    // the closer the camera has to be, the higher it rises to look down over the guide
+    const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
+    _camGoal.y = CAM_HEIGHT + Math.min(0.6, Math.max(0, 1.8 - near) * 0.6);
+    // walking: look a little ahead of the guide; talking: at the guide, so its words are in view
+    const ahead = c.phase === 'walk' ? 0.8 : 0;
+    _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.85 : 1.0, p.y + dir.y * ahead);
+    if (c.snap) {
+      cam.position.copy(_camGoal);
+      look.current.copy(_lookGoal);
+      c.snap = false;
+    } else {
+      const k = 1 - Math.exp(-dt * 3);
+      cam.position.lerp(_camGoal, k);
+      look.current.lerp(_lookGoal, k);
+      // gliding across a corner put a wall between camera and guide: cut straight to the clear spot
+      if (!plan.viewFree(p, { x: cam.position.x, y: cam.position.z })) {
+        cam.position.copy(_camGoal);
+        look.current.copy(_lookGoal);
+      }
+    }
+    cam.lookAt(look.current);
+    invalidate();
+  });
+
+  const speech = useTour((s) => s.speech);
+  return (
+    <>
+      <PerspectiveCamera ref={camRef} makeDefault fov={62} near={0.05} far={200} position={[0, CAM_HEIGHT, 0]} />
+      {plan && (
+        <group ref={guideRoot} userData={NO_EXPORT}>
+          <Guide handle={guide} />
+          {speech && (
+            <Html position={[0, 1.55, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+              <div className="tour-bubble">{speech}</div>
+            </Html>
+          )}
+        </group>
+      )}
+    </>
+  );
+}
+
+interface GuideHandle {
+  walking: boolean;
+  waving: boolean;
+}
+
+const BODY = '#f6a23c';
+const HEAD = '#f8b357';
+const CREAM = '#fde7c3';
+const ROOF = '#d94f45';
+const LEGS = '#3b4a6b';
+const FLAG = '#2bb3a3';
+
+function mat(color: string) {
+  return <meshStandardMaterial color={color} roughness={0.55} />;
+}
+
+/** 豆豆: round orange body, big head, roof hat with a chimney, and a guide's flag */
+function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
+  const root = useRef<THREE.Group>(null);
+  const bob = useRef<THREE.Group>(null);
+  const head = useRef<THREE.Group>(null);
+  const legL = useRef<THREE.Group>(null);
+  const legR = useRef<THREE.Group>(null);
+  const armL = useRef<THREE.Group>(null);
+  const armR = useRef<THREE.Group>(null);
+  const flag = useRef<THREE.Mesh>(null);
+  const phase = useRef(0);
+  const flagShape = useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.lineTo(0.2, -0.06);
+    s.lineTo(0, -0.13);
+    s.closePath();
+    return s;
+  }, []);
+
+  // decoration only: never picked by clicks, never casts into the cached shadow map
+  useLayoutEffect(() => {
+    root.current?.traverse((o) => {
+      o.raycast = () => {};
+      o.userData = { ...o.userData, ...NO_EXPORT };
+    });
+  }, []);
+
+  useFrame(({ clock }, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
+    const time = clock.elapsedTime;
+    const { walking, waving } = handle.current;
+    if (walking) phase.current += dt * 9;
+    const swing = walking ? Math.sin(phase.current) : 0;
+    const ease = (o: THREE.Object3D | null, axis: 'x' | 'z', goal: number, rate = 10) => {
+      if (o) o.rotation[axis] += (goal - o.rotation[axis]) * (1 - Math.exp(-dt * rate));
+    };
+    ease(legL.current, 'x', swing * 0.6);
+    ease(legR.current, 'x', -swing * 0.6);
+    // left hand holds the flag up; right arm swings, or waves while talking
+    ease(armL.current, 'x', -0.9 + swing * 0.15);
+    ease(armR.current, 'x', waving ? 0 : swing * 0.5);
+    ease(armR.current, 'z', waving ? -2.5 + Math.sin(time * 7) * 0.35 : -0.1, 8);
+    if (bob.current) bob.current.position.y = walking ? Math.abs(Math.sin(phase.current)) * 0.045 : Math.sin(time * 2) * 0.008;
+    if (head.current) head.current.rotation.z = walking ? Math.sin(phase.current) * 0.05 : Math.sin(time * 1.3) * 0.06;
+    if (flag.current) flag.current.rotation.y = Math.sin(time * 4) * 0.35;
+  });
+
+  return (
+    <group ref={root}>
+      {/* soft contact shadow (the real shadow map is cached and would not follow) */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.012, 0]} renderOrder={2}>
+        <circleGeometry args={[0.28, 24]} />
+        <meshBasicMaterial color="#000" transparent opacity={0.22} depthWrite={false} />
+      </mesh>
+      <group ref={bob}>
+        {[legL, legR].map((ref, i) => (
+          <group key={i} ref={ref} position={[i ? -0.085 : 0.085, 0.34, 0]}>
+            <mesh position={[0, -0.14, 0]}>
+              <capsuleGeometry args={[0.052, 0.16, 4, 10]} />
+              {mat(LEGS)}
+            </mesh>
+            <mesh position={[0, -0.3, 0.035]} scale={[0.075, 0.045, 0.11]}>
+              <sphereGeometry args={[1, 14, 10]} />
+              {mat('#2a2f3d')}
+            </mesh>
+          </group>
+        ))}
+        <mesh position={[0, 0.53, 0]}>
+          <capsuleGeometry args={[0.2, 0.2, 6, 16]} />
+          {mat(BODY)}
+        </mesh>
+        <mesh position={[0, 0.5, 0.15]} scale={[0.13, 0.15, 0.06]}>
+          <sphereGeometry args={[1, 16, 12]} />
+          {mat(CREAM)}
+        </mesh>
+        {/* left arm (+X) holds the flag */}
+        <group ref={armL} position={[0.22, 0.68, 0]} rotation={[-0.9, 0, 0.15]}>
+          <mesh position={[0, -0.12, 0]}>
+            <capsuleGeometry args={[0.045, 0.17, 4, 10]} />
+            {mat(BODY)}
+          </mesh>
+          <mesh position={[0, -0.25, 0]}>
+            <sphereGeometry args={[0.055, 14, 10]} />
+            {mat(CREAM)}
+          </mesh>
+          <group position={[0, -0.25, 0]} rotation={[0.9, 0, -0.15]}>
+            <mesh position={[0, 0.2, 0]}>
+              <cylinderGeometry args={[0.008, 0.008, 0.55, 6]} />
+              {mat('#7a5a3a')}
+            </mesh>
+            <mesh ref={flag} position={[0, 0.47, 0]}>
+              <shapeGeometry args={[flagShape]} />
+              <meshStandardMaterial color={FLAG} side={THREE.DoubleSide} roughness={0.6} />
+            </mesh>
+          </group>
+        </group>
+        {/* right arm (−X) waves */}
+        <group ref={armR} position={[-0.22, 0.68, 0]} rotation={[0, 0, -0.1]}>
+          <mesh position={[0, -0.12, 0]}>
+            <capsuleGeometry args={[0.045, 0.17, 4, 10]} />
+            {mat(BODY)}
+          </mesh>
+          <mesh position={[0, -0.25, 0]}>
+            <sphereGeometry args={[0.055, 14, 10]} />
+            {mat(CREAM)}
+          </mesh>
+        </group>
+        <group ref={head} position={[0, 0.98, 0]}>
+          <mesh>
+            <sphereGeometry args={[0.25, 28, 20]} />
+            {mat(HEAD)}
+          </mesh>
+          {[1, -1].map((sx) => (
+            <group key={sx} position={[sx * 0.088, 0.03, 0.218]}>
+              <mesh scale={[1, 1.2, 0.6]}>
+                <sphereGeometry args={[0.04, 14, 10]} />
+                <meshStandardMaterial color="#1d1d24" roughness={0.3} />
+              </mesh>
+              <mesh position={[0.013, 0.018, 0.022]}>
+                <sphereGeometry args={[0.013, 8, 6]} />
+                <meshBasicMaterial color="#fff" />
+              </mesh>
+              <mesh position={[sx * 0.065, -0.075, -0.03]} scale={[0.045, 0.028, 0.02]}>
+                <sphereGeometry args={[1, 12, 8]} />
+                <meshStandardMaterial color="#ff8fa3" roughness={0.8} />
+              </mesh>
+            </group>
+          ))}
+          {/* smile */}
+          <mesh position={[0, -0.05, 0.232]} rotation={[0.25, 0, Math.PI]}>
+            <torusGeometry args={[0.045, 0.011, 6, 16, Math.PI]} />
+            <meshStandardMaterial color="#7a2e2e" roughness={0.6} />
+          </mesh>
+          {/* roof hat with a chimney */}
+          <mesh position={[0, 0.27, 0]} rotation-y={Math.PI / 4}>
+            <coneGeometry args={[0.27, 0.2, 4]} />
+            {mat(ROOF)}
+          </mesh>
+          <mesh position={[0.09, 0.33, -0.02]}>
+            <boxGeometry args={[0.055, 0.1, 0.055]} />
+            {mat('#8a5a44')}
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
+
+/** Tour controls over the 3D view: where the guide is, pause, next stop, start again. */
+export function TourOverlay() {
+  const t = useT();
+  const { playing, stop, total, room, empty, setPlaying, restart, skip } = useTour();
+  if (empty) return <div className="walk-hint">{t('tour.empty')}</div>;
+  const done = stop >= total;
+  return (
+    <div className="tour-bar" onPointerDown={(e) => e.stopPropagation()}>
+      <span className="tour-where">{done ? t('tour.finished') : `${t('tour.stop', { n: stop + 1, total })}${room ? ` · ${room}` : ''}`}</span>
+      {!done && (
+        <button onClick={() => setPlaying(!playing)} title={playing ? t('tour.pause') : t('tour.play')} aria-label={playing ? t('tour.pause') : t('tour.play')}>
+          {playing ? '❚❚' : '▶'}
+        </button>
+      )}
+      {!done && (
+        <button onClick={skip} title={t('tour.next')} aria-label={t('tour.next')}>
+          ⏭
+        </button>
+      )}
+      <button onClick={restart} title={t('tour.restart')} aria-label={t('tour.restart')}>
+        ↺
+      </button>
+    </div>
+  );
+}

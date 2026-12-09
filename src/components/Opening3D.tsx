@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
-import { useScene } from '../store/sceneStore';
+import { isInsideView, useScene } from '../store/sceneStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { Opening, Wall } from '../types/scene';
 import { projectOnSegment, wallLength } from '../lib/geometry';
@@ -260,7 +260,7 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
     if (ghost || e.button !== 0 || st.scene.settings.lockWalls) return;
     e.stopPropagation();
     st.select({ kind: 'opening', id: o.id });
-    if (st.viewMode === 'walk' || st.tool !== 'select') return;
+    if (isInsideView(st.viewMode) || st.tool !== 'select') return;
     st.checkpoint();
     drag.current = true;
     useRuntime.getState().setDragging3D(true);

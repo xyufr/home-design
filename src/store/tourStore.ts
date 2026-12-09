@@ -1,0 +1,37 @@
+import { create } from 'zustand';
+
+/** Live state of the guided tour, shared between the 3D guide and its on-screen controls. */
+interface TourState {
+  playing: boolean;
+  /** stop the guide is at or heading to (0-based); equals total when the tour is over */
+  stop: number;
+  total: number;
+  /** room name of the current stop */
+  room: string;
+  /** what the guide is saying, null when quiet */
+  speech: string | null;
+  /** no route could be planned (no walls) */
+  empty: boolean;
+  /** bumped to ask the guide to restart / skip ahead */
+  restartSeq: number;
+  skipSeq: number;
+  setPlaying: (v: boolean) => void;
+  restart: () => void;
+  skip: () => void;
+  report: (s: Partial<Pick<TourState, 'stop' | 'total' | 'room' | 'speech' | 'empty'>>) => void;
+}
+
+export const useTour = create<TourState>((set) => ({
+  playing: true,
+  stop: 0,
+  total: 0,
+  room: '',
+  speech: null,
+  empty: false,
+  restartSeq: 0,
+  skipSeq: 0,
+  setPlaying: (playing) => set({ playing }),
+  restart: () => set((s) => ({ restartSeq: s.restartSeq + 1, playing: true })),
+  skip: () => set((s) => ({ skipSeq: s.skipSeq + 1, playing: true })),
+  report: (s) => set(s),
+}));

@@ -18,6 +18,7 @@ export type ToolbarIconName =
   | 'viewIso'
   | 'viewPerspective'
   | 'viewWalk'
+  | 'viewTour'
   | 'render'
   | 'photoRef'
   | 'settings';
@@ -134,6 +135,15 @@ const PATHS: Record<ToolbarIconName, React.ReactNode> = {
       <path d="m9 21 2.5-6.5L14 17v4" />
       <path d="M7 11l3-3h4l2 4 3 1" />
       <path d="M10 8l1.5 6.5" />
+    </>
+  ),
+  // a little guide holding up a flag
+  viewTour: (
+    <>
+      <circle cx="8" cy="6.5" r="2.5" />
+      <path d="M8 9v6M5 21l3-6 3 6M8 11.5l-3 2.5" />
+      <path d="M8 11.5l6-2.5" />
+      <path d="M14 13V3h6l-1.5 2.5L20 8h-6" />
     </>
   ),
   // a sparkle
