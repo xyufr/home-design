@@ -273,12 +273,11 @@ AI is only called by *AI Analyze Room* and *Refine*. Orbiting, walking, moving f
 
 - `src/services/recognition/`: the `FloorplanRecognizer` interface. Recognizers return walls and openings in image pixels, and `applyRecognition()` converts them with the calibration.
   - `opencv.ts`: client-side OpenCV.js pipeline (planned).
-  - `gemini.ts`: calls the Worker so the API key stays server-side.
-- `src/services/deploy/cloudflare.ts` + `worker/`: Cloudflare Worker scaffold, enabled by `VITE_WORKER_URL`. Routes:
-  - Metadata proxy, allow-listed to catalog JSON only.
-  - `/api/recognize/gemini` (returns 501 for now).
-  - KV-backed `/api/projects/:id`.
 - The SPA itself (`dist/`) can be deployed to Cloudflare Pages as-is.
+
+## No user data on the server
+
+The site keeps nothing about its visitors. Projects, photos, settings and the Google API key stay in the visitor's own browser (IndexedDB and localStorage). The Worker (`site/worker.ts`) has no storage bindings (no KV, R2, D1, Durable Objects or cache writes) and no logging: it serves the static files and passes each AI request, with the key in its header, straight on to Google, keeping nothing. `site/privacy.test.ts` checks this, so a storage binding, a log call or a cloud-save route cannot be added by accident.
 
 ## Known limitations
 

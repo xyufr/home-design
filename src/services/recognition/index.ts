@@ -1,11 +1,10 @@
 import type { BackgroundImage, Scene } from '../../types/scene';
 import type { FloorplanRecognizer, RecognitionResult } from './types';
-import { geminiRecognizer } from './gemini';
 import { opencvRecognizer } from './opencv';
 import { localRecognizer } from './local';
 
 export * from './types';
-export const recognizers: FloorplanRecognizer[] = [localRecognizer, opencvRecognizer, geminiRecognizer];
+export const recognizers: FloorplanRecognizer[] = [localRecognizer, opencvRecognizer];
 export { localRecognizer };
 
 /**

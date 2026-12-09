@@ -273,12 +273,11 @@ Studio 右侧面板底部有三个分栏：**材质与光照**（选区绑定、
 
 - `src/services/recognition/`：`FloorplanRecognizer` 接口。识别器以图片像素为单位返回墙体和门窗，`applyRecognition()` 根据校准结果换算。
   - `opencv.ts`：客户端 OpenCV.js 流程（计划中）。
-  - `gemini.ts`：通过 Worker 调用，API 密钥只保存在服务器端。
-- `src/services/deploy/cloudflare.ts` + `worker/`：Cloudflare Worker 脚手架，设置 `VITE_WORKER_URL` 后启用。路由：
-  - 元数据代理，只允许访问家具目录 JSON。
-  - `/api/recognize/gemini`（目前返回 501）。
-  - 基于 KV 的 `/api/projects/:id`。
 - SPA 本身（`dist/`）可以直接部署到 Cloudflare Pages。
+
+## 服务器不保存用户数据
+
+网站不保存任何访客数据。项目、照片、设置和 Google API Key 都只留在访客自己的浏览器里（IndexedDB 和 localStorage）。Worker（`site/worker.ts`）没有任何存储绑定（没有 KV、R2、D1、Durable Objects，也不写缓存），也不记录日志：它只提供静态文件，并把每个 AI 请求连同请求头里的 Key 直接转给 Google，什么都不留。`site/privacy.test.ts` 会检查这一点，防止以后不小心加上存储、日志或云端保存。
 
 ## 已知限制
 
