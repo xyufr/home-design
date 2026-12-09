@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, PerspectiveCamera } from '@react-three/drei';
@@ -9,7 +9,7 @@ import { zhFurnitureType } from '../lib/furnitureTypes';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
-import { pauseVoice, resumeVoice, speak, stopVoice, voiceBusy, voiceSupported } from '../lib/guideVoice';
+import { listVoices, onVoicesChanged, pauseVoice, resumeVoice, setVoiceChoice, speak, stopVoice, voiceBusy, voiceChoice, voiceSupported } from '../lib/guideVoice';
 import { usePrefs } from '../store/prefsStore';
 import type { Vec2 } from '../types/scene';
 
@@ -533,6 +533,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
 export function TourOverlay() {
   const t = useT();
   const { playing, stop, total, room, empty, editing, muted, setPlaying, restart, skip, setEditing, setMuted } = useTour();
+  const [voiceOpen, setVoiceOpen] = useState(false);
   if (empty) return <div className="walk-hint">{t('tour.empty')}</div>;
   const done = stop >= total;
   return (
@@ -561,12 +562,61 @@ export function TourOverlay() {
             {muted ? '🔇' : '🔊'}
           </button>
         )}
+        {voiceSupported && (
+          <button className={voiceOpen ? 'active' : ''} onClick={() => setVoiceOpen(!voiceOpen)} title={t('tour.voice')}>
+            {t('tour.voice')}
+          </button>
+        )}
         <button className={editing ? 'active' : ''} onClick={() => setEditing(!editing)} title={t('tour.route')}>
           {t('tour.route')}
         </button>
       </div>
       {editing && <TourRouteEditor onClose={() => setEditing(false)} />}
+      {voiceOpen && <TourVoicePicker onClose={() => setVoiceOpen(false)} />}
     </>
+  );
+}
+
+/** choose 豆豆's voice from the ones this browser has, and hear it */
+function TourVoicePicker({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const lang = usePrefs((s) => s.lang);
+  const [voices, setVoices] = useState(() => listVoices(lang));
+  const [choice, setChoice] = useState(() => voiceChoice() ?? '');
+  useEffect(() => {
+    setVoices(listVoices(lang));
+    return onVoicesChanged(() => setVoices(listVoices(lang)));
+  }, [lang]);
+  const pick = (name: string) => {
+    setChoice(name);
+    setVoiceChoice(name || null);
+    speak(t('tour.voiceSample'), lang);
+  };
+  return (
+    <div className="tour-voice" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="tour-route-head">
+        <strong>{t('tour.voiceTitle')}</strong>
+        <button className="icon-btn" onClick={onClose} aria-label={t('tour.close')} title={t('tour.close')}>
+          ✕
+        </button>
+      </div>
+      {voices.length ? (
+        <>
+          <select value={choice} onChange={(e) => pick(e.target.value)}>
+            <option value="">{t('tour.voiceAuto', { name: voices[0].name })}</option>
+            {voices.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => speak(t('tour.voiceSample'), lang)}>▶ {t('tour.voiceTry')}</button>
+          <p className="muted small">{t('tour.voiceHint')}</p>
+        </>
+      ) : (
+        <p className="muted small">{t('tour.voiceNone')}</p>
+      )}
+    </div>
   );
 }
 
