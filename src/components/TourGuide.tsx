@@ -8,6 +8,8 @@ import { planTour, pointAt, type TourPlan, type TourStop } from '../lib/tourRout
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
+import { pauseVoice, resumeVoice, speak, stopVoice, voiceBusy, voiceSupported } from '../lib/guideVoice';
+import { usePrefs } from '../store/prefsStore';
 import type { Vec2 } from '../types/scene';
 
 /**
@@ -85,7 +87,7 @@ export function TourMode() {
   const guide = useRef<GuideHandle>({ walking: false, waving: false });
   const guideRoot = useRef<THREE.Group>(null);
   const look = useRef(new THREE.Vector3());
-  const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, next: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
+  const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, hold: 0, next: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
 
   const restartSeq = useTour((s) => s.restartSeq);
   const skipSeq = useTour((s) => s.skipSeq);
@@ -99,7 +101,7 @@ export function TourMode() {
     }
     const s0 = Math.min(GREET_AT, plan.stops[0].s);
     const start = pointAt(plan, 0);
-    st.current = { s: s0, phase: 'greet', timer: 3.5, next: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
+    st.current = { s: s0, phase: 'greet', timer: 3.5, hold: 0, next: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
     report({ empty: false, total: plan.stops.length, stop: 0, room: plan.stops[0].name, speech: t('tour.greet'), plan });
     useTour.getState().setPlaying(true);
     invalidate();
@@ -112,11 +114,25 @@ export function TourMode() {
     lastSkip.current = skipSeq;
     const c = st.current;
     if (c.phase === 'walk') c.s = plan.stops[c.next].s - 1e-3;
+    else stopVoice();
     c.timer = 0;
+    c.hold = 0;
     invalidate();
   }, [skipSeq, plan, invalidate]);
 
   useEffect(() => () => useTour.getState().report({ speech: null, plan: null }), []);
+
+  // read each line out (unless muted); pausing the tour pauses the voice
+  const speech = useTour((s) => s.speech);
+  const muted = useTour((s) => s.muted);
+  const playing = useTour((s) => s.playing);
+  const lang = usePrefs((s) => s.lang);
+  useEffect(() => {
+    if (!speech || muted) return stopVoice();
+    speak(speech, lang);
+  }, [speech, muted, lang]);
+  useEffect(() => (playing ? resumeVoice() : pauseVoice()), [playing]);
+  useEffect(() => () => stopVoice(), []);
 
   useFrame((_, rawDt) => {
     const cam = camRef.current;
@@ -140,7 +156,10 @@ export function TourMode() {
         }
       } else if (c.phase === 'greet' || c.phase === 'talk') {
         c.timer -= dt;
-        if (c.timer <= 0) {
+        // let 豆豆 finish the sentence (up to 12 s more) before walking on
+        if (c.timer <= 0 && voiceBusy() && c.hold < 12) c.hold += dt;
+        else if (c.timer <= 0) {
+          c.hold = 0;
           if (c.phase === 'talk') c.next++;
           if (c.next >= plan.stops.length) {
             c.phase = 'done';
@@ -230,7 +249,6 @@ export function TourMode() {
     invalidate();
   });
 
-  const speech = useTour((s) => s.speech);
   return (
     <>
       <PerspectiveCamera ref={camRef} makeDefault fov={62} near={0.05} far={200} position={[0, CAM_HEIGHT, 0]} />
@@ -418,7 +436,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
 /** Tour controls over the 3D view: where the guide is, pause, next stop, start again, edit the route. */
 export function TourOverlay() {
   const t = useT();
-  const { playing, stop, total, room, empty, editing, setPlaying, restart, skip, setEditing } = useTour();
+  const { playing, stop, total, room, empty, editing, muted, setPlaying, restart, skip, setEditing, setMuted } = useTour();
   if (empty) return <div className="walk-hint">{t('tour.empty')}</div>;
   const done = stop >= total;
   return (
@@ -441,6 +459,11 @@ export function TourOverlay() {
               ↺
             </button>
           </>
+        )}
+        {voiceSupported && (
+          <button onClick={() => setMuted(!muted)} title={muted ? t('tour.unmute') : t('tour.mute')} aria-label={muted ? t('tour.unmute') : t('tour.mute')}>
+            {muted ? '🔇' : '🔊'}
+          </button>
         )}
         <button className={editing ? 'active' : ''} onClick={() => setEditing(!editing)} title={t('tour.route')}>
           {t('tour.route')}

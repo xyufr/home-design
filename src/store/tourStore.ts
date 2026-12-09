@@ -15,6 +15,9 @@ interface TourState {
   empty: boolean;
   /** the planned route, for the 2D preview and the route editor */
   plan: TourPlan | null;
+  /** 豆豆's voice is off (kept in localStorage) */
+  muted: boolean;
+  setMuted: (v: boolean) => void;
   /** the route editor panel is open */
   editing: boolean;
   setEditing: (v: boolean) => void;
@@ -27,6 +30,15 @@ interface TourState {
   report: (s: Partial<Pick<TourState, 'stop' | 'total' | 'room' | 'speech' | 'empty' | 'plan'>>) => void;
 }
 
+const MUTED_KEY = 'tour-voice-muted';
+function readMuted() {
+  try {
+    return localStorage.getItem(MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const useTour = create<TourState>((set) => ({
   playing: true,
   stop: 0,
@@ -35,6 +47,15 @@ export const useTour = create<TourState>((set) => ({
   speech: null,
   empty: false,
   plan: null,
+  muted: readMuted(),
+  setMuted: (muted) => {
+    try {
+      localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
+    } catch {
+      /* storage unavailable: the choice lasts this session */
+    }
+    set({ muted });
+  },
   editing: false,
   setEditing: (editing) => set({ editing }),
   restartSeq: 0,
