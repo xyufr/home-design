@@ -3,7 +3,7 @@ import { t, useLang } from '../../i18n';
 import { useScene } from '../../store/sceneStore';
 import { saveProject } from '../../lib/projectIO';
 import { itemName } from '../../lib/appliances';
-import { BUSY_RETRY_MS, fetchConfig, isBusyError, savedApiKey, saveApiKey, AiRenderError } from '../../services/aiRender/client';
+import { BUSY_RETRY_MS, fetchConfig, isBusyError, savedApiKey, saveApiKey, savedVisionModel, saveVisionModel, AiRenderError } from '../../services/aiRender/client';
 import { OUTPUT_PRICE_USD, type AiRenderConfig } from '../../services/aiRender/protocol';
 import { CLASS_LABEL } from '../materials/types';
 import { addPhoto, photoBlob } from '../reference/storage';
@@ -133,6 +133,14 @@ function PhotoOverlay({ photo, analysis, hover, selected, onPick }: { photo: Ref
   );
 }
 
+/** display names of the vision models the Worker offers (Google's model pages) */
+const VISION_MODEL_NAMES: Record<string, string> = {
+  'gemini-3.8-flash': 'Gemini 3.8 Flash',
+  'gemini-3.6-flash': 'Gemini 3.6 Flash',
+  'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
+  'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
+};
+
 export default function AiEnhancePanel({ ready, engine, getLight, materialMode, onMaterialMode, onOpenReference, onError }: Props) {
   useLang();
   const ref = useReference((s) => s.state);
@@ -141,6 +149,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
   const furniture = useScene((s) => s.scene.furniture);
   const [config, setConfig] = useState<AiRenderConfig | null | undefined>(undefined);
   const [apiKey, setApiKey] = useState(savedApiKey);
+  const [, setModelTick] = useState(0);
   const [showKey, setShowKey] = useState(false);
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -304,11 +313,32 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
           <div className="ai-note ai-cost small">{t('ai.unreachable')}</div>
         ) : (
           <>
-            <div className="ai-config small">
-              <code>{config.visionModel ?? 'gemini-3.8-flash'}</code>
-              {config.mock && <b className="ai-badge">{t('ai.mock')}</b>}
-            </div>
-            <p className="muted small">{config.mock ? t('enh.apiMock') : t('enh.apiFree', { model: config.visionModel ?? 'gemini-3.8-flash' })}</p>
+            {config.visionModels && config.visionModels.length > 1 && !config.mock ? (
+              <label className="studio-field">
+                <span>{t('enh.model')}</span>
+                <select
+                  value={savedVisionModel(config)}
+                  disabled={busy?.kind === 'analyze'}
+                  onChange={(e) => {
+                    saveVisionModel(e.target.value);
+                    setModelTick((n) => n + 1);
+                  }}
+                >
+                  {config.visionModels.map((m) => (
+                    <option key={m} value={m}>
+                      {VISION_MODEL_NAMES[m] ? `${VISION_MODEL_NAMES[m]} (${m})` : m}
+                      {m === config.visionModel ? ` · ${t('enh.modelDefault')}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div className="ai-config small">
+                <code>{config.visionModel ?? 'gemini-3.8-flash'}</code>
+                {config.mock && <b className="ai-badge">{t('ai.mock')}</b>}
+              </div>
+            )}
+            <p className="muted small">{config.mock ? t('enh.apiMock') : t('enh.apiFree', { model: savedVisionModel(config) })}</p>
             {!config.mock && (
               <label className="studio-field">
                 <span>

@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('site worker: AI Render relay (bring your own key)', () => {
   it('reports its config, with no key of its own', async () => {
     const res = await worker.fetch(new Request('https://diyhome.example.com/api/ai-render/config'), { ASSETS: assets });
-    expect(await res.json()).toEqual({ enabled: true, model: 'gemini-nano-banana-3', apiStyle: 'interactions', mock: false, visionModel: 'gemini-3.8-flash' });
+    expect(await res.json()).toEqual({ enabled: true, model: 'gemini-nano-banana-3', apiStyle: 'interactions', mock: false, visionModel: 'gemini-3.8-flash', visionModels: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'] });
   });
 
   it('passes the visitor’s key on to Google with the configured model', async () => {
@@ -98,6 +98,22 @@ describe('site worker: AI Render relay (bring your own key)', () => {
     expect(JSON.parse(calls[0].init.body as string).model).toBe('gemini-3.8-flash');
     const mock = await worker.fetch(post('http://localhost:8787/api/ai-vision'), { ASSETS: assets, AI_RENDER_MOCK: '1' });
     expect(await mock.json()).toEqual({ output_text: '{"mock":true}' });
+  });
+
+  it('lets AI Enhance pick an allow-listed vision model and refuses others', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response('{"output_text":"{}"}')));
+    const res = await worker.fetch(post('http://localhost:8787/api/ai-vision', { 'x-goog-api-key': KEY, 'x-ai-vision-model': 'gemini-3.6-flash' }), { ASSETS: assets });
+    expect(res.headers.get('x-ai-render-model')).toBe('gemini-3.6-flash');
+    expect(JSON.parse(calls[0].init.body as string).model).toBe('gemini-3.6-flash');
+    const bad = await worker.fetch(post('http://localhost:8787/api/ai-vision', { 'x-goog-api-key': KEY, 'x-ai-vision-model': 'gemini-4-carbon' }), { ASSETS: assets });
+    expect(bad.status).toBe(400);
+    expect(calls).toHaveLength(1);
+    // the image route ignores the header: it always uses NANO_BANANA_MODEL
+    await worker.fetch(post('http://localhost:8787/api/ai-render', { 'x-goog-api-key': KEY, 'x-ai-vision-model': 'gemini-3.6-flash' }), { ASSETS: assets });
+    expect(JSON.parse(calls[1].init.body as string).model).toBe('gemini-nano-banana-3');
+    const custom = await worker.fetch(new Request('http://localhost:8787/api/ai-render/config'), { ASSETS: assets, VISION_MODEL: 'gemini-3.6-flash', VISION_MODELS: 'gemini-3.8-flash, BAD ID' });
+    expect(((await custom.json()) as { visionModels: string[] }).visionModels).toEqual(['gemini-3.6-flash', 'gemini-3.8-flash']);
   });
 
   it('mock mode answers with Image 1 and needs no key', async () => {

@@ -247,6 +247,7 @@ Or switch to the **AI recognition** tab at the bottom right and click **Recognis
 | `NANO_BANANA_API_REVISION` | `2026-05-20` | `Api-Revision` header of the Interactions API |
 | `AI_RENDER_MOCK` | `0` | `1` returns Image 1 instead of calling the API (free, for testing) |
 | `VISION_MODEL` | `gemini-3.8-flash` | AI Enhance photo analysis (vision, JSON answer) |
+| `VISION_MODELS` | `gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-4-hydrogen` | vision models a visitor may pick in the AI Enhance panel (the Worker refuses any other) |
 
 No secrets are needed. Anyone can use the relay with their own key, which costs the site only Cloudflare requests. Locally run `npx wrangler dev --port 8787` beside `npm run dev` (Vite proxies `/api`) and enter your key in the panel, or start the `worker-mock` launch config to try the whole flow without any API call.
 

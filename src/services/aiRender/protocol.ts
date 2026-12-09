@@ -34,6 +34,8 @@ export interface AiRenderConfig {
   mock: boolean;
   /** AI Enhance: the vision model that reads the photos and answers in JSON (POST /api/ai-vision) */
   visionModel?: string;
+  /** vision models the Worker lets a visitor pick; the first is the default */
+  visionModels?: string[];
 }
 
 export interface InputImage {

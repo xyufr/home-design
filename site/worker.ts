@@ -32,6 +32,8 @@ interface Env {
   NANO_BANANA_API_REVISION?: string;
   /** AI Enhance vision model (photo analysis, structured JSON), default gemini-3.8-flash */
   VISION_MODEL?: string;
+  /** comma-separated: the vision models a visitor may pick (the default is always allowed) */
+  VISION_MODELS?: string;
   /** "1": answer with Image 1 instead of calling the API (free, for testing the flow) */
   AI_RENDER_MOCK?: string;
   /** "0" turns the route off */
@@ -42,6 +44,9 @@ interface Env {
 
 const DEFAULT_MODEL = 'gemini-nano-banana-3';
 const DEFAULT_VISION_MODEL = 'gemini-3.8-flash';
+/** Gemini models with image input, structured output and a free tier (Google's model pages, checked 2026-12-09) */
+const DEFAULT_VISION_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+const MODEL_ID = /^[a-z0-9][a-z0-9.-]{1,63}$/;
 const DEFAULT_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta';
 
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -49,11 +54,18 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
 
 const isLocalHost = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
 
+function visionModels(env: Env): string[] {
+  const main = (env.VISION_MODEL || DEFAULT_VISION_MODEL).trim();
+  const listed = env.VISION_MODELS ? env.VISION_MODELS.split(',').map((m) => m.trim()).filter((m) => MODEL_ID.test(m)) : DEFAULT_VISION_MODELS;
+  return [main, ...listed.filter((m) => m !== main)];
+}
+
 function settings(env: Env) {
   const style: ApiStyle = env.NANO_BANANA_API_STYLE === 'generateContent' ? 'generateContent' : 'interactions';
   return {
     model: (env.NANO_BANANA_MODEL || DEFAULT_MODEL).trim(),
     visionModel: (env.VISION_MODEL || DEFAULT_VISION_MODEL).trim(),
+    visionModels: visionModels(env),
     endpoint: (env.NANO_BANANA_ENDPOINT || DEFAULT_ENDPOINT).replace(/\/+$/, ''),
     style,
     revision: env.NANO_BANANA_API_REVISION?.trim() || '',
@@ -65,7 +77,7 @@ function config(env: Env): AiRenderConfig {
   const s = settings(env);
   const off = env.AI_RENDER_ENABLED === '0' || env.AI_RENDER_ENABLED === 'false';
   const reason = off ? 'disabled' : undefined;
-  return { enabled: !reason, reason, model: s.model, apiStyle: s.style, mock: s.mock, visionModel: s.visionModel };
+  return { enabled: !reason, reason, model: s.model, apiStyle: s.style, mock: s.mock, visionModel: s.visionModel, visionModels: s.visionModels };
 }
 
 async function aiRender(req: Request, env: Env, url: URL, vision = false, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
@@ -83,7 +95,10 @@ async function aiRender(req: Request, env: Env, url: URL, vision = false, ctx?: 
   const s = settings(env);
   // AI Enhance's photo analysis uses the vision model; mock: the page builds a sample analysis itself
   if (s.mock) return vision ? json({ output_text: '{"mock":true}' }, 200, { 'x-ai-render-model': 'mock' }) : mockAnswer(req, s.style);
-  const model = vision ? s.visionModel : s.model;
+  // AI Enhance may pick another vision model, but only one on the allow-list
+  const picked = vision ? (req.headers.get('x-ai-vision-model') || '').trim() : '';
+  if (picked && !s.visionModels.includes(picked)) return json({ error: { message: `vision model not allowed: ${picked.slice(0, 64)}`, code: 'bad-model' } }, 400);
+  const model = vision ? picked || s.visionModel : s.model;
 
   // the visitor's own key, used for this one call and nothing else
   const key = (req.headers.get('x-goog-api-key') || '').trim();

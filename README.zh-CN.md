@@ -247,6 +247,7 @@ Studio 右侧面板底部有三个分栏：**材质与光照**（选区绑定、
 | `NANO_BANANA_API_REVISION` | `2026-05-20` | Interactions API 的 `Api-Revision` 请求头 |
 | `AI_RENDER_MOCK` | `0` | 设为 `1` 时直接返回 Image 1，不调用 API（免费测试） |
 | `VISION_MODEL` | `gemini-3.8-flash` | AI 增强的照片分析模型（视觉，JSON 回答） |
+| `VISION_MODELS` | `gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-4-hydrogen` | 用户可在 AI 增强面板中选择的视觉模型（Worker 拒绝其他模型） |
 
 不需要设置任何密钥。任何人都可以用自己的 Key 使用这个转发，本站只消耗 Cloudflare 的请求数。本地开发在 `npm run dev` 之外运行 `npx wrangler dev --port 8787`（Vite 会代理 `/api`），然后在面板里填入自己的 Key；也可以启动 `worker-mock` 启动配置，在不调用 API 的情况下测试完整流程。
 

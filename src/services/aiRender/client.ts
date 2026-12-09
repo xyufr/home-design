@@ -86,10 +86,10 @@ export interface GenerateResult {
 
 /** one generation through the Worker; aborts with `signal` or after REQUEST_TIMEOUT_MS */
 /** POSTs a body to the site Worker with the visitor's key; the parsed JSON answer, or an AiRenderError */
-async function post(path: string, config: AiRenderConfig, payload: unknown, signal: AbortSignal): Promise<{ body: unknown; model: string | null }> {
+async function post(path: string, config: AiRenderConfig, payload: unknown, signal: AbortSignal, extra: Record<string, string> = {}): Promise<{ body: unknown; model: string | null }> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const both = AbortSignal.any([signal, timeout]);
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...extra };
   const key = savedApiKey();
   if (key && !config.mock) headers['x-goog-api-key'] = key;
   let res: Response;
@@ -160,8 +160,32 @@ export async function retryBusy<T>(fn: () => Promise<T>, signal: AbortSignal, on
   }
 }
 
+const VISION_MODEL_KEY = 'ai-enhance-model';
+
+/** the vision model picked in AI Enhance (this browser only), if the Worker still offers it */
+export function savedVisionModel(config: AiRenderConfig | null | undefined): string {
+  const fallback = config?.visionModel ?? 'gemini-3.8-flash';
+  let saved = '';
+  try {
+    saved = localStorage.getItem(VISION_MODEL_KEY) || '';
+  } catch {
+    // storage blocked
+  }
+  return saved && config?.visionModels?.includes(saved) ? saved : fallback;
+}
+
+export function saveVisionModel(model: string) {
+  try {
+    localStorage.setItem(VISION_MODEL_KEY, model);
+  } catch {
+    // storage blocked
+  }
+}
+
 export async function analyzeVision(config: AiRenderConfig, req: VisionRequest, signal: AbortSignal): Promise<{ json: unknown; model: string }> {
-  const { body, model } = await post('/api/ai-vision', config, buildVisionBody(config.apiStyle, req), signal);
+  const picked = savedVisionModel(config);
+  const extra: Record<string, string> = picked !== config.visionModel ? { 'x-ai-vision-model': picked } : {};
+  const { body, model } = await post('/api/ai-vision', config, buildVisionBody(config.apiStyle, req), signal, extra);
   try {
     return { json: parseVisionJson(body), model: model ?? config.visionModel ?? '' };
   } catch (e) {
