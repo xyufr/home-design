@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html, PerspectiveCamera } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
 import { useTour } from '../store/tourStore';
-import { planTour, pointAt, type TourPlan, type TourStop } from '../lib/tourRoute';
+import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPlan, type TourStop } from '../lib/tourRoute';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
@@ -69,6 +69,7 @@ function cameraSpot(plan: TourPlan, p: { x: number; y: number }, back: { x: numb
 
 const _camGoal = new THREE.Vector3();
 const _lookGoal = new THREE.Vector3();
+const _glance = new THREE.Vector3();
 
 export function TourMode() {
   const invalidate = useThree((s) => s.invalidate);
@@ -84,7 +85,10 @@ export function TourMode() {
   );
 
   const camRef = useRef<THREE.PerspectiveCamera>(null);
-  const guide = useRef<GuideHandle>({ walking: false, waving: false });
+  const guide = useRef<GuideHandle>({ walking: false, waving: false, lookYaw: 0, lookDown: 0 });
+  const sights = useMemo(() => tourSights(furniture), [furniture]);
+  /** what the guide is looking at, re-picked a few times a second; pieces it has remarked on */
+  const eye = useRef({ sight: null as Sight | null, next: 0, seen: new Set<string>(), lastRemark: -Infinity, remark: null as string | null, remarkUntil: 0 });
   const guideRoot = useRef<THREE.Group>(null);
   const look = useRef(new THREE.Vector3());
   const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, hold: 0, next: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
@@ -101,6 +105,7 @@ export function TourMode() {
     }
     const s0 = Math.min(GREET_AT, plan.stops[0].s);
     const start = pointAt(plan, 0);
+    eye.current = { sight: null, next: 0, seen: new Set(), lastRemark: -Infinity, remark: null, remarkUntil: 0 };
     st.current = { s: s0, phase: 'greet', timer: 3.5, hold: 0, next: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
     report({ empty: false, total: plan.stops.length, stop: 0, room: plan.stops[0].name, speech: t('tour.greet'), plan });
     useTour.getState().setPlaying(true);
@@ -134,7 +139,7 @@ export function TourMode() {
   useEffect(() => (playing ? resumeVoice() : pauseVoice()), [playing]);
   useEffect(() => () => stopVoice(), []);
 
-  useFrame((_, rawDt) => {
+  useFrame(({ clock }, rawDt) => {
     const cam = camRef.current;
     const root = guideRoot.current;
     if (!cam || !root || !plan) return;
@@ -187,6 +192,41 @@ export function TourMode() {
     g.walking = c.phase === 'walk' && tour.playing;
     g.waving = c.phase !== 'walk';
 
+    // walking past furniture: turn the head to look at it, now and then say so
+    const e = eye.current;
+    const now = clock.elapsedTime;
+    if (c.phase !== 'walk') e.sight = null;
+    else if (now >= e.next) {
+      e.next = now + 0.25;
+      // aim just short of the piece: a tall piece blocks the view check at its own centre
+      e.sight = pickSight(sights, p, dir, (a, b) => {
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        const k = Math.max(0, d - 0.6) / d;
+        return plan.viewFree(a, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+      });
+      const sg = e.sight;
+      if (sg && tour.playing && !e.seen.has(sg.id) && now - e.lastRemark > 6 && !tour.speech && !voiceBusy() && Math.hypot(sg.point.x - p.x, sg.point.y - p.y) < 1.9) {
+        e.seen.add(sg.id);
+        e.lastRemark = now;
+        e.remark = t(`tour.glance${(e.seen.size % 3) + 1}` as 'tour.glance1', { name: sg.name });
+        e.remarkUntil = now + 2.8;
+        tour.report({ speech: e.remark });
+      }
+    }
+    if (e.remark && now > e.remarkUntil && !voiceBusy()) {
+      if (useTour.getState().speech === e.remark) tour.report({ speech: null });
+      e.remark = null;
+    }
+    if (e.sight) {
+      let rel = Math.atan2(e.sight.point.x - p.x, e.sight.point.y - p.y) - c.yaw;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      g.lookYaw = Math.max(-1.1, Math.min(1.1, rel));
+      g.lookDown = e.sight.height < 0.7 ? 0.3 : 0.05;
+    } else {
+      g.lookYaw = 0;
+      g.lookDown = 0;
+    }
+
     // camera: a couple of metres from the guide with a clear view of it —
     // walking, behind it (on floor it has just crossed, or straight back);
     // standing, on the side the camera is already on. Candidates are scored
@@ -231,6 +271,9 @@ export function TourMode() {
     // walking: look a little ahead of the guide; talking: at the guide, so its words are in view
     const ahead = c.phase === 'walk' ? 0.8 : 0;
     _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.6 : 0.75, p.y + dir.y * ahead);
+    // and the camera glances the same way
+    const sight = eye.current.sight;
+    if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.6, sight.point.y), 0.35);
     if (c.snap) {
       cam.position.copy(_camGoal);
       look.current.copy(_lookGoal);
@@ -271,6 +314,9 @@ export function TourMode() {
 interface GuideHandle {
   walking: boolean;
   waving: boolean;
+  /** head turn towards what the guide looks at (radians, + = to its left) and nod down */
+  lookYaw: number;
+  lookDown: number;
 }
 
 const BODY = '#f6a23c';
@@ -315,10 +361,10 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const time = clock.elapsedTime;
-    const { walking, waving } = handle.current;
+    const { walking, waving, lookYaw, lookDown } = handle.current;
     if (walking) phase.current += dt * 8;
     const swing = walking ? Math.sin(phase.current) : 0;
-    const ease = (o: THREE.Object3D | null, axis: 'x' | 'z', goal: number, rate = 10) => {
+    const ease = (o: THREE.Object3D | null, axis: 'x' | 'y' | 'z', goal: number, rate = 10) => {
       if (o) o.rotation[axis] += (goal - o.rotation[axis]) * (1 - Math.exp(-dt * rate));
     };
     ease(legL.current, 'x', swing * 0.6);
@@ -328,7 +374,11 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
     ease(armR.current, 'x', waving ? 0 : swing * 0.5);
     ease(armR.current, 'z', waving ? -2.5 + Math.sin(time * 7) * 0.35 : -0.1, 8);
     if (bob.current) bob.current.position.y = walking ? Math.abs(Math.sin(phase.current)) * 0.045 : Math.sin(time * 2) * 0.008;
-    if (head.current) head.current.rotation.z = walking ? Math.sin(phase.current) * 0.05 : Math.sin(time * 1.3) * 0.06;
+    if (head.current) {
+      head.current.rotation.z = walking ? Math.sin(phase.current) * 0.05 : Math.sin(time * 1.3) * 0.06;
+      ease(head.current, 'y', lookYaw, 5);
+      ease(head.current, 'x', lookDown, 5);
+    }
     if (flag.current) flag.current.rotation.y = Math.sin(time * 4) * 0.35;
   });
 

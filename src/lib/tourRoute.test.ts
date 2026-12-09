@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doorLeafBlockers, planTour, pointAt } from './tourRoute';
+import { doorLeafBlockers, pickSight, planTour, pointAt, tourSights } from './tourRoute';
 import { demoScene } from './demoScene';
 import type { Opening, Wall } from '../types/scene';
 import { walkBlockers } from './walkCollision';
@@ -70,6 +70,18 @@ describe('tour route', () => {
     expect(leaf.dir.y).toBeCloseTo(Math.sin((75 * Math.PI) / 180));
     expect(doorLeafBlockers([w('n', 0, 0, 4, 0)], [{ ...door, swing: -1 }])[0].dir.y).toBeLessThan(0);
     expect(doorLeafBlockers([w('n', 0, 0, 4, 0)], [{ ...door, style: 'french' }])).toHaveLength(2);
+  });
+
+  it('looks at big furniture nearby, in front or to the side', () => {
+    const piece = (id: string, x: number, y: number, w: number, d: number, h: number) => ({
+      id, catalogId: id, name: id, type: '', source: 'placeholder' as const, dims: { width: w, depth: d, height: h }, position: { x, y }, rotation: 0, elevation: 0,
+    });
+    const sights = tourSights([piece('sofa', 1, 1.5, 2, 0.9, 0.8), piece('cup', 0.5, 0.3, 0.1, 0.1, 0.1), piece('behind', -1, 0, 2, 1, 1)]);
+    expect(sights.map((s) => s.id)).toEqual(['sofa', 'behind']);
+    // walking along +x from the origin: the sofa ahead-left is seen, the piece behind is not
+    expect(pickSight(sights, { x: 0, y: 0 }, { x: 1, y: 0 })?.id).toBe('sofa');
+    expect(pickSight(sights, { x: 0, y: 0 }, { x: 1, y: 0 }, () => false)).toBeNull();
+    expect(pickSight(sights, { x: 5, y: 0 }, { x: 1, y: 0 })).toBeNull();
   });
 
   it('walks along the route', () => {

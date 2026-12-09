@@ -413,3 +413,54 @@ export function pointAt(plan: Pick<TourPlan, 'points' | 'dist'>, s: number): { p
   const l = Math.hypot(dx, dy) || 1;
   return { p: { x: pa.x + dx * k, y: pa.y + dy * k }, dir: { x: dx / l, y: dy / l } };
 }
+
+/** a piece of furniture worth a glance on the way past */
+export interface Sight {
+  id: string;
+  name: string;
+  point: Vec2;
+  /** metres, top of the piece */
+  height: number;
+  /** footprint, m² */
+  area: number;
+}
+
+/** pieces big enough to notice (not rugs, cups or small décor) */
+export function tourSights(furniture: FurnitureItem[]): Sight[] {
+  const out: Sight[] = [];
+  for (const f of furniture) {
+    const area = f.dims.width * f.dims.depth;
+    if (area < 0.2 && f.dims.height < 0.9) continue;
+    if (f.elevation + f.dims.height < 0.15) continue;
+    const name = itemName(f).trim();
+    if (!name) continue;
+    out.push({ id: f.id, name, point: f.position, height: f.elevation + f.dims.height, area });
+  }
+  return out;
+}
+
+/** how far the guide looks for furniture, metres */
+const SIGHT_RANGE = 2.6;
+
+/**
+ * The piece the guide would look at from `p` while walking along `dir`: near,
+ * big, and to the front or side (never straight behind). Null when nothing
+ * is in view.
+ */
+export function pickSight(sights: Sight[], p: Vec2, dir: Vec2, canSee?: (a: Vec2, b: Vec2) => boolean): Sight | null {
+  let best: Sight | null = null;
+  let bestScore = 0;
+  for (const s of sights) {
+    const dx = s.point.x - p.x, dy = s.point.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d > SIGHT_RANGE || d < 0.25) continue;
+    const front = (dx * dir.x + dy * dir.y) / d;
+    if (front < -0.2) continue;
+    const score = (Math.sqrt(Math.max(s.area, 0.1)) + 0.3 * Math.min(s.height, 2)) * (1 + 0.5 * front) / d;
+    if (score <= bestScore) continue;
+    if (canSee && !canSee(p, s.point)) continue;
+    best = s;
+    bestScore = score;
+  }
+  return best;
+}
