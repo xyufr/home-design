@@ -546,6 +546,7 @@ export function TourOverlay() {
   const t = useT();
   const { playing, stop, total, room, empty, editing, muted, setPlaying, restart, skip, setEditing, setMuted } = useTour();
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const customRoute = useScene((s) => !!s.scene.settings.tourStops?.length);
   if (empty) return <div className="walk-hint">{t('tour.empty')}</div>;
   const done = stop >= total;
   return (
@@ -582,6 +583,11 @@ export function TourOverlay() {
         <button className={editing ? 'active' : ''} onClick={() => setEditing(!editing)} title={t('tour.route')}>
           {t('tour.route')}
         </button>
+        {customRoute && (
+          <button onClick={() => useScene.getState().updateSettings({ tourStops: undefined })} title={t('tour.resetTitle')}>
+            {t('tour.reset')}
+          </button>
+        )}
       </div>
       {editing && <TourRouteEditor onClose={() => setEditing(false)} />}
       {voiceOpen && <TourVoicePicker onClose={() => setVoiceOpen(false)} />}
