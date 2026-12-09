@@ -60,6 +60,36 @@ describe('site worker: AI Render relay (bring your own key)', () => {
     expect((await worker.fetch(big, { ASSETS: assets })).status).toBe(413);
   });
 
+  it('answers at once and carries a Google error in the body (no Cloudflare 524 on slow answers)', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{"error":{"code":400,"message":"bad schema","status":"INVALID_ARGUMENT"}}', { status: 400 }));
+    const res = await worker.fetch(post('http://localhost:8787/api/ai-vision', { 'x-goog-api-key': KEY }), { ASSETS: assets });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-ai-relay')).toBe('stream');
+    expect(JSON.parse(await res.text())).toEqual({ error: { code: 400, message: 'bad schema', status: 'INVALID_ARGUMENT', http_status: 400 } });
+    vi.stubGlobal('fetch', async () => new Response('[{"error":{"code":400,"message":"API key not valid."}}]', { status: 400 }));
+    const wrapped = await worker.fetch(post('http://localhost:8787/api/ai-vision', { 'x-goog-api-key': KEY }), { ASSETS: assets });
+    expect(JSON.parse(await wrapped.text()).error).toEqual({ code: 400, message: 'API key not valid.', http_status: 400 });
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline');
+    });
+    const down = await worker.fetch(post('http://localhost:8787/api/ai-render', { 'x-goog-api-key': KEY }), { ASSETS: assets });
+    expect(JSON.parse(await down.text()).error.http_status).toBe(502);
+  });
+
+  it('keeps the connection alive with blanks while Google works, then passes the answer', async () => {
+    vi.useFakeTimers();
+    let answer!: (r: Response) => void;
+    vi.stubGlobal('fetch', () => new Promise<Response>((r) => (answer = r)));
+    const res = await worker.fetch(post('http://localhost:8787/api/ai-vision', { 'x-goog-api-key': KEY }), { ASSETS: assets });
+    const reading = res.text();
+    await vi.advanceTimersByTimeAsync(25_000);
+    answer(new Response('{"output_text":"{}"}'));
+    vi.useRealTimers();
+    const text = await reading;
+    expect(text.startsWith('  ')).toBe(true);
+    expect(JSON.parse(text)).toEqual({ output_text: '{}' });
+  });
+
   it('relays AI Enhance photo analysis with the vision model', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response('{"output_text":"{}"}')));

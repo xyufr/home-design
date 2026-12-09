@@ -68,7 +68,7 @@ function config(env: Env): AiRenderConfig {
   return { enabled: !reason, reason, model: s.model, apiStyle: s.style, mock: s.mock, visionModel: s.visionModel };
 }
 
-async function aiRender(req: Request, env: Env, url: URL, vision = false): Promise<Response> {
+async function aiRender(req: Request, env: Env, url: URL, vision = false, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   const c = config(env);
   if (!c.enabled) return json({ error: { message: `AI Render is not set up on this server (${c.reason})`, code: c.reason } }, 503);
   // same-origin only (the dev server's proxy counts on a local host)
@@ -104,17 +104,56 @@ async function aiRender(req: Request, env: Env, url: URL, vision = false): Promi
     target = `${s.endpoint}/models/${encodeURIComponent(model)}:generateContent`;
     body = req.body;
   }
-  let upstream: Response;
-  try {
-    upstream = await fetch(target, { method: 'POST', headers, body, signal: req.signal });
-  } catch (e) {
-    return json({ error: { message: `could not reach the Gemini API: ${(e as Error).message}` } }, 502);
-  }
-  // streamed through untouched: the page reads the image (and any error) itself
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store', 'x-ai-render-model': model },
-  });
+  return relay(fetch(target, { method: 'POST', headers, body, signal: req.signal }), model, ctx);
+}
+
+/** a blank sent this often keeps the connection alive while Google is still working */
+const KEEP_ALIVE_MS = 10_000;
+
+/**
+ * Cloudflare drops a request (error 524) whose response has not started
+ * within 100 s, and a large analysis or a 4K image can take Google longer.
+ * So the answer starts at once (200, JSON) with a blank every few seconds,
+ * which JSON ignores, then Google's body follows. A Google error becomes
+ * `{"error": {..., "http_status": N}}` in that body: the page reads it there.
+ */
+function relay(upstream: Promise<Response>, model: string, ctx?: { waitUntil(p: Promise<unknown>): void }): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const enc = new TextEncoder();
+  const work = (async () => {
+    const timer = setInterval(() => void writer.write(enc.encode(' ')).catch(() => undefined), KEEP_ALIVE_MS);
+    let up: Response;
+    try {
+      up = await upstream;
+    } catch (e) {
+      clearInterval(timer);
+      await writer.write(enc.encode(JSON.stringify({ error: { message: `could not reach the Gemini API: ${(e as Error).message}`, http_status: 502 } }))).catch(() => undefined);
+      await writer.close().catch(() => undefined);
+      return;
+    }
+    clearInterval(timer);
+    if (!up.ok || !up.body) {
+      const text = await up.text().catch(() => '');
+      let error: Record<string, unknown> = { message: text.slice(0, 500) || up.statusText };
+      try {
+        // some endpoints wrap the error in an array: [{"error": {...}}]
+        const parsed = JSON.parse(text) as unknown;
+        const j = (Array.isArray(parsed) ? parsed[0] : parsed) as { error?: unknown };
+        if (j.error && typeof j.error === 'object') error = j.error as Record<string, unknown>;
+        else if (typeof j.error === 'string') error = { message: j.error };
+      } catch {
+        // not JSON: a gateway page
+      }
+      await writer.write(enc.encode(JSON.stringify({ error: { ...error, http_status: up.status } }))).catch(() => undefined);
+      await writer.close().catch(() => undefined);
+      return;
+    }
+    writer.releaseLock();
+    await up.body.pipeTo(writable).catch(() => undefined);
+  })();
+  ctx?.waitUntil(work);
+  return new Response(readable, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-ai-render-model': model, 'x-ai-relay': 'stream' } });
 }
 
 /** AI_RENDER_MOCK: Image 1 back as "the result", in the configured style's answer shape */
@@ -139,12 +178,12 @@ async function mockAnswer(req: Request, style: ApiStyle): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/api/ai-render/config' && req.method === 'GET') return json(config(env));
     if (url.pathname === '/api/ai-render' || url.pathname === '/api/ai-vision') {
       if (req.method !== 'POST') return json({ error: { message: 'method not allowed' } }, 405, { allow: 'POST' });
-      return aiRender(req, env, url, url.pathname === '/api/ai-vision');
+      return aiRender(req, env, url, url.pathname === '/api/ai-vision', ctx);
     }
     const res = await env.ASSETS.fetch(req);
     const missing = url.pathname.startsWith('/ikea/') && (res.headers.get('content-type') || '').includes('text/html');

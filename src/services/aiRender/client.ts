@@ -106,9 +106,12 @@ async function post(path: string, config: AiRenderConfig, payload: unknown, sign
   } catch {
     // not JSON: a proxy or gateway page
   }
-  if (!res.ok) {
-    const code = body && typeof body === 'object' ? ((body as { error?: { code?: unknown; status?: unknown } }).error?.code ?? (body as { error?: { status?: unknown } }).error?.status) : undefined;
-    throw new AiRenderError(errorMessage(body) ?? (text.slice(0, 300) || res.statusText), res.status, code == null ? undefined : String(code));
+  // the Worker answers 200 at once and puts a Google error in the body ({error: {…, http_status}})
+  const err = body && typeof body === 'object' ? (body as { error?: { code?: unknown; status?: unknown; http_status?: unknown } }).error : undefined;
+  if (!res.ok || (err && typeof err === 'object')) {
+    const status = typeof err?.http_status === 'number' ? err.http_status : res.ok ? (typeof err?.code === 'number' ? err.code : 502) : res.status;
+    const code = err && typeof err === 'object' ? (err.code ?? err.status) : undefined;
+    throw new AiRenderError(errorMessage(body) ?? (text.slice(0, 300) || res.statusText), status, code == null ? undefined : String(code));
   }
   return { body, model: res.headers.get('x-ai-render-model') };
 }
