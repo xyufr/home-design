@@ -45,4 +45,17 @@ describe('furnitureByRoom', () => {
 
     expect(groups.map((g) => g.label)).toEqual(['V0: 客厅', 'V1: 客厅', 'V2: 客厅', 'Outside rooms']);
   });
+
+  it('puts rooms with a dragged-in order first, in that order, then the rest by name', () => {
+    const groups = furnitureByRoom({
+      walls,
+      rooms: [
+        { id: 'r1', anchor: { x: 2, y: 2 }, name: 'A', order: 1 },
+        { id: 'r2', anchor: { x: 5.5, y: 2 }, name: 'B' },
+        { id: 'r3', anchor: { x: 8, y: 2 }, name: 'C', order: 0 },
+      ],
+      furniture: [],
+    });
+    expect(groups.map((g) => g.label)).toEqual(['C', 'A', 'B']);
+  });
 });

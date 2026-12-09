@@ -173,6 +173,8 @@ export interface RoomMeta {
   name?: string;
   /** furniture in a locked room cannot be moved or rotated, nor moved in */
   locked?: boolean;
+  /** place in the 已添加 list, set by dragging; rooms without one follow, by name */
+  order?: number;
 }
 
 export interface Scene {

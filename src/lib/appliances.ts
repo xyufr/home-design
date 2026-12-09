@@ -22,12 +22,12 @@ export type FurnitureKind =
   | 'bed' | 'bedside'
   | 'diningTable' | 'roundTable' | 'coffeeTable' | 'sideTable' | 'desk' | 'standingDesk' | 'trestleDesk'
   | 'diningChair' | 'officeChair' | 'barStool' | 'barChair' | 'bench'
-  | 'wardrobe' | 'drawers' | 'sideboard' | 'tvBench' | 'bookcase'
+  | 'wardrobe' | 'openWardrobe' | 'drawers' | 'sideboard' | 'tvBench' | 'bookcase'
   | 'floorLamp' | 'floorMirror' | 'rug' | 'roundRug';
 
 const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
   'sofa', 'cornerSofa', 'armchair', 'ottoman', 'daybed', 'bedHigh', 'bed', 'bedside', 'diningTable', 'roundTable', 'coffeeTable', 'sideTable', 'desk', 'standingDesk', 'trestleDesk',
-  'diningChair', 'officeChair', 'barStool', 'barChair', 'bench', 'wardrobe', 'drawers', 'sideboard', 'tvBench', 'bookcase',
+  'diningChair', 'officeChair', 'barStool', 'barChair', 'bench', 'wardrobe', 'openWardrobe', 'drawers', 'sideboard', 'tvBench', 'bookcase',
   'floorLamp', 'floorMirror', 'rug', 'roundRug',
 ]);
 
@@ -37,7 +37,7 @@ export const FURNITURE_ICONS: Record<FurnitureKind, IconKind> = {
   bed: 'bed', bedside: 'bedside',
   diningTable: 'table', roundTable: 'roundTable', coffeeTable: 'table', sideTable: 'roundTable', desk: 'desk', standingDesk: 'standingDesk', trestleDesk: 'trestleDesk',
   diningChair: 'chair', officeChair: 'officeChair', barStool: 'stool', barChair: 'barChair', bench: 'bench',
-  wardrobe: 'wardrobe', drawers: 'drawers', sideboard: 'cabinet', tvBench: 'tvbench', bookcase: 'shelf',
+  wardrobe: 'wardrobe', openWardrobe: 'wardrobe', drawers: 'drawers', sideboard: 'cabinet', tvBench: 'tvbench', bookcase: 'shelf',
   floorLamp: 'lamp', floorMirror: 'mirror', rug: 'rug', roundRug: 'rug',
 };
 
@@ -191,6 +191,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'bar-chair', kind: 'barChair', group: 'fChair', name: '吧台椅 (折叠)', nameEn: 'Bar chair (folding)', nameFr: 'Chaise de bar (pliante)', type: 'Folding bar chair, steel frame, bent plywood seat and backrest', dims: d(44, 52, 95), elevation: 0, color: '#f2f1ec' },
   { id: 'bench', kind: 'bench', group: 'fChair', name: '长凳 (实木)', nameEn: 'Bench (solid wood)', nameFr: 'Banc (bois massif)', type: 'Bench, solid oak', dims: d(120, 36, 45), elevation: 0, color: OAK },
 
+  { id: 'open-wardrobe', kind: 'openWardrobe', group: 'fStorage', name: '开放式衣柜 (双挂杆)', nameEn: 'Open wardrobe (2 hanging rails)', nameFr: 'Dressing ouvert (2 tringles)', type: 'Open wardrobe: 2 shelf towers with a drawer, 2 hanging rails, light oak', dims: d(240, 50, 200), elevation: 0, color: ASH },
   { id: 'wardrobe-2', kind: 'wardrobe', group: 'fStorage', name: '衣柜 (双门)', nameEn: 'Wardrobe (2 doors)', nameFr: 'Armoire (2 portes)', type: 'Wardrobe, 2 doors', dims: d(100, 60, 200), elevation: 0, color: CHALK, doors: 2 },
   { id: 'wardrobe-3', kind: 'wardrobe', group: 'fStorage', name: '衣柜 (三门)', nameEn: 'Wardrobe (3 doors)', nameFr: 'Armoire (3 portes)', type: 'Wardrobe, 3 doors', dims: d(150, 60, 220), elevation: 0, color: CHALK, doors: 3 },
   { id: 'drawers', kind: 'drawers', group: 'fStorage', name: '五斗柜', nameEn: 'Chest of 5 drawers', nameFr: 'Commode 5 tiroirs', type: 'Chest of drawers, ash', dims: d(80, 45, 110), elevation: 0, color: ASH },

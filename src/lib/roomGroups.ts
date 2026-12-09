@@ -8,7 +8,7 @@ export interface RoomGroup {
   id: string;
   label: string;
   items: FurnitureItem[];
-  room?: { index: number; area: number; locked: boolean; named: boolean };
+  room?: { index: number; area: number; locked: boolean; named: boolean; order?: number };
 }
 
 function kindOf(f: FurnitureItem): 'furniture' | 'appliance' {
@@ -23,12 +23,14 @@ const ORDER = { furniture: 0, appliance: 1 } as const;
 const KINDS = ['furniture', 'appliance'] as const;
 const labelCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
 const compareLabel = (a: string, b: string) => labelCollator.compare(a, b);
+/** rooms with a dragged-in place first, in that order */
+const byOrder = (a?: number, b?: number) => (a ?? Infinity) - (b ?? Infinity) || 0;
 const byKindAndName = (a: FurnitureItem, b: FurnitureItem) =>
   ORDER[kindOf(a)] - ORDER[kindOf(b)] || compareLabel(itemName(a), itemName(b));
 
 /**
- * Everything placed, grouped by the room it stands in (rooms sorted
- * alphabetically by label), then pieces outside every room. Without closed
+ * Everything placed, grouped by the room it stands in (rooms in the order
+ * the user dragged them to, the rest after them by label), then pieces outside every room. Without closed
  * rooms, grouped by kind. Empty rooms are kept only when named or locked.
  */
 export function furnitureByRoom(scene: Pick<Scene, 'walls' | 'rooms' | 'furniture'>): RoomGroup[] {
@@ -53,10 +55,10 @@ export function furnitureByRoom(scene: Pick<Scene, 'walls' | 'rooms' | 'furnitur
       id: r.meta ? `room:${r.meta.id}` : `room${r.index}`,
       label: r.name,
       items: (per.get(r.index) ?? []).sort(byKindAndName),
-      room: { index: r.index, area: r.area, locked: r.locked, named: !!r.meta?.name },
+      room: { index: r.index, area: r.area, locked: r.locked, named: !!r.meta?.name, order: r.meta?.order },
     }))
     .filter((g) => g.items.length || g.room?.locked || g.room?.named)
-    .sort((a, b) => compareLabel(a.label, b.label));
+    .sort((a, b) => byOrder(a.room!.order, b.room!.order) || compareLabel(a.label, b.label));
   const outside = per.get(-1);
   if (outside?.length) out.push({ id: 'outside', label: t('placed.outside'), items: outside.sort(byKindAndName) });
   return out;

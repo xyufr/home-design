@@ -327,6 +327,19 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-l" d="M17 54h46" />
       </>
     ),
+    openWardrobe: (
+      <>
+        {shadow(36)}
+        <rect className="ai-o" x="4" y="6" width="72" height="58" rx="1" />
+        <path className="ai-k" d="M22 6v58M58 6v58" />
+        <path className="ai-l" d="M4 18h18M4 30h18M4 42h18M58 18h18M58 30h18M58 42h18" />
+        <rect className="ai-p" x="6" y="44" width="14" height="12" />
+        <rect className="ai-p" x="60" y="44" width="14" height="12" />
+        <path className="ai-l" d="M24 12h32M24 36h32" />
+        <path className="ai-a-soft" d="M30 12l-3 4v14h8V16zM44 36l-3 4v18h7V40z" />
+        <path className="ai-l" d="M64 36h8M63 39h10" />
+      </>
+    ),
     wardrobe: (
       <>
         {shadow(26)}

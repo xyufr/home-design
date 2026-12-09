@@ -57,6 +57,9 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const picked = useScene((s) => s.picked);
   const collisions = useScene((s) => s.collisions);
   const [editing, setEditing] = useState<number | null>(null);
+  // dragging a room's title row to reorder the rooms
+  const [dragRoom, setDragRoom] = useState<number | null>(null);
+  const [dropAt, setDropAt] = useState<{ index: number; after: boolean } | null>(null);
   const t = useT();
   const lang = useLang();
   const highlight = useRuntime((s) => s.highlightRoom);
@@ -92,6 +95,19 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
     st.deleteSelection();
   };
 
+  const roomOrder = groups.filter((g) => g.room).map((g) => g.room!.index);
+  const dropRoom = () => {
+    if (dragRoom === null || !dropAt || dragRoom === dropAt.index) return;
+    const rest = roomOrder.filter((i) => i !== dragRoom);
+    const at = rest.indexOf(dropAt.index) + (dropAt.after ? 1 : 0);
+    rest.splice(at, 0, dragRoom);
+    if (rest.some((i, k) => i !== roomOrder[k])) useScene.getState().reorderRooms(rest);
+  };
+  const endRoomDrag = () => {
+    setDragRoom(null);
+    setDropAt(null);
+  };
+
   if (!furniture.length && !openings.length && !hasWalls) {
     return <div className="placed-empty muted small">{t('placed.empty')}</div>;
   }
@@ -100,8 +116,36 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
     <div className="placed">
       {!furniture.length && <div className="placed-empty muted small">{t('placed.empty')}</div>}
       {groups.map((g) => (
-        <section key={g.id} className={`placed-group${g.room?.locked ? ' locked' : ''}${g.room && highlight === g.room.index ? ' highlighted' : ''}`}>
-          <h3>
+        <section
+          key={g.id}
+          className={`placed-group${g.room?.locked ? ' locked' : ''}${g.room && highlight === g.room.index ? ' highlighted' : ''}${g.room && dragRoom === g.room.index ? ' dragging' : ''}${g.room && dropAt?.index === g.room.index && dragRoom !== g.room.index ? (dropAt.after ? ' drop-after' : ' drop-before') : ''}`}
+          onDragOver={(e) => {
+            if (dragRoom === null || !g.room) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const r = e.currentTarget.getBoundingClientRect();
+            const after = e.clientY > r.top + Math.min(r.height, 34) / 2;
+            if (dropAt?.index !== g.room.index || dropAt.after !== after) setDropAt({ index: g.room.index, after });
+          }}
+          onDrop={(e) => {
+            if (dragRoom === null) return;
+            e.preventDefault();
+            dropRoom();
+            endRoomDrag();
+          }}
+        >
+          <h3
+            draggable={!!g.room && editing !== g.room.index}
+            className={g.room ? 'room-drag' : undefined}
+            title={g.room ? t('placed.dragRoom') : undefined}
+            onDragStart={(e) => {
+              if (!g.room) return;
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', g.label);
+              setDragRoom(g.room.index);
+            }}
+            onDragEnd={endRoomDrag}
+          >
             <button
               className="icon-btn group-fold"
               aria-expanded={!isFolded(g.id)}

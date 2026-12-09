@@ -740,6 +740,46 @@ function Wardrobe({ w, d, h, color, doors }: { w: number; d: number; h: number; 
   );
 }
 
+/**
+ * An open wardrobe: a shelf tower at each end with a white drawer at the
+ * bottom, and between them an open bay with two hanging rails, one above the
+ * other. Uprights run to the floor; the back is a pale panel.
+ */
+function OpenWardrobe({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const t = 0.018;
+  const tw = Math.min(0.62, w * 0.27); // tower width, outside to outside
+  const k = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const frame: BoxPart[] = [];
+  // four uprights and the top
+  for (const x of [-w / 2 + t / 2, -w / 2 + tw - t / 2, w / 2 - tw + t / 2, w / 2 - t / 2]) frame.push({ p: [x, h / 2, 0], s: [t, h, d] });
+  frame.push({ p: [0, h - t / 2, 0], s: [w, t, d] });
+  const drawers: BoxPart[] = [];
+  const drawerTop = Math.min(0.34, h * 0.18);
+  for (const sx of [-1, 1]) {
+    const cx = sx * (w / 2 - tw / 2);
+    const iw = tw - 2 * t;
+    // bottom, the shelf over the drawer, then three shelves up to the top
+    frame.push({ p: [cx, 0.06, 0], s: [iw, t, d - 0.01] });
+    frame.push({ p: [cx, 0.03, d / 2 - 0.03], s: [iw, 0.06, t] });
+    for (let i = 0; i < 4; i++) {
+      const y = drawerTop + ((h - t - drawerTop) / 4) * i;
+      frame.push({ p: [cx, y + t / 2, 0], s: [iw, t, d - 0.01] });
+    }
+    drawers.push({ p: [cx, (0.07 + drawerTop) / 2, d / 2 - 0.012], s: [iw - 0.006, drawerTop - 0.08, t] });
+  }
+  const mid = w - 2 * tw;
+  return (
+    <group>
+      <Merged id={`owr-frame|${k}`} parts={frame} c={color} rough={0.6} />
+      <Box s={[w - 0.004, h - 0.004, 0.006]} p={[0, h / 2, -d / 2 + 0.003]} c={shade(color, 1.08)} rough={0.7} />
+      <Merged id={`owr-drw|${k}`} parts={drawers} c="#f3f3f1" rough={0.45} />
+      {[h - 0.13, h * 0.46].map((y) => (
+        <Tube key={y} a={[-mid / 2, y, 0]} b={[mid / 2, y, 0]} r={0.013} c="#d7d9dc" />
+      ))}
+    </group>
+  );
+}
+
 function Drawers({ w, d, h, color, base = 0.1, cols = 1 }: { w: number; d: number; h: number; color: string; base?: number; cols?: number }) {
   const rows = Math.max(1, Math.min(6, Math.round((h - base) / 0.19)));
   const top = 0.02;
@@ -982,6 +1022,8 @@ export const FurnitureModel = memo(function FurnitureModel({ kind, dims, color, 
       return <Bench {...p} />;
     case 'wardrobe':
       return <Wardrobe {...p} doors={doors} />;
+    case 'openWardrobe':
+      return <OpenWardrobe {...p} />;
     case 'drawers':
       return <Drawers {...p} cols={w > 1.1 ? 2 : 1} />;
     case 'sideboard':

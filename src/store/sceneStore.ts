@@ -114,6 +114,8 @@ interface SceneState {
   rotateFurniture: (id: string, delta: number) => void;
   /** name / lock a room (by its index in sceneRooms); creates its settings entry on first use */
   updateRoom: (index: number, p: Partial<Pick<RoomMeta, 'name' | 'locked'>>) => void;
+  /** put the rooms (by index) in this order in the 已添加 list; one undo step */
+  reorderRooms: (indices: number[]) => void;
   duplicateSelection: () => void;
   deleteSelection: () => void;
   /** move the selection by (dx, dy) metres: furniture and walls move (a wall's joined corners follow), a door or window slides along its wall */
@@ -391,6 +393,21 @@ export const useScene = create<SceneState>((set, get) => {
       const next = fitInsideWalls({ ...f, rotation: normaliseAngle(f.rotation + delta) }, get().scene, f.position);
       if (!next) return;
       commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), true, next);
+    },
+    reorderRooms: (indices) => {
+      const map = sceneRooms(get().scene);
+      if (!map) return;
+      commit((s) => {
+        const rooms = [...(s.rooms ?? [])];
+        indices.forEach((index, order) => {
+          const room = map.rooms[index];
+          if (!room) return;
+          const at = room.meta ? rooms.findIndex((m) => m.id === room.meta!.id) : -1;
+          if (at >= 0) rooms[at] = { ...rooms[at], order };
+          else rooms.push({ id: nanoid(8), anchor: room.centre, order });
+        });
+        return { ...s, rooms };
+      });
     },
     updateRoom: (index, p) => {
       const map = sceneRooms(get().scene);
