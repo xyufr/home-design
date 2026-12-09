@@ -445,6 +445,12 @@ body.split-dragging .pane { pointer-events: none; }
 .placed-row { display: flex; align-items: center; gap: 8px; padding: 6px 14px; cursor: pointer; border-left: 3px solid transparent; }
 .placed-row:hover { background: var(--d-soft, #f3f3f0); }
 .placed-row.active { background: var(--d-active, #eaf1f8); border-left-color: var(--blue); }
+/* a row pointed out after the item was picked in the plan or the 3D view: three orange blinks */
+.placed-row.row-flash { animation: row-flash 1.8s ease-in-out; }
+@keyframes row-flash {
+  0%, 33%, 66%, 100% { box-shadow: inset 0 0 0 0 transparent; }
+  16%, 50%, 83% { box-shadow: inset 0 0 0 2px #ff8a00; background: rgba(255, 138, 0, .18); }
+}
 .placed-icon { flex: none; width: 34px; height: 34px; border-radius: 4px; background: var(--d-photo, #f5f5f3); display: grid; place-items: center; color: #4a6a8a; }
 .placed-icon .product-icon { width: 80%; filter: none; }
 .placed-icon .opening-thumb { width: 84%; height: 84%; }

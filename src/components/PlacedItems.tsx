@@ -14,6 +14,35 @@ import { useLang, useT } from '../i18n';
 
 type Group = RoomGroup;
 
+/** set while a row of the list itself is being clicked: the list then needn't point the item out */
+let pickedInList = false;
+const markListPick = () => {
+  pickedInList = true;
+  setTimeout(() => (pickedInList = false), 0);
+};
+
+/**
+ * When something is selected elsewhere (the 2D plan, the 3D view), scroll its
+ * row into view and make it blink, so it is easy to find in the list.
+ */
+function usePointOutRow(key: string | null) {
+  useEffect(() => {
+    if (!key || pickedInList) return;
+    let raf = requestAnimationFrame(() => {
+      // a second frame: a folded group opens first
+      raf = requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`.placed-row[data-key="${CSS.escape(key)}"]`);
+        if (!row) return;
+        row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        row.classList.remove('row-flash');
+        void row.offsetWidth; // restart the animation
+        row.classList.add('row-flash');
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [key]);
+}
+
 /**
  * Everything placed in the scene, grouped by the room it stands in (rooms are
  * the areas the walls enclose); a room can be renamed and locked. Without
@@ -34,6 +63,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   const overrides = useRuntime((s) => s.collapsedGroups);
   const foldedByDefault = useRuntime((s) => s.groupsFolded);
   const isFolded = (id: string) => overrides[id] ?? foldedByDefault;
+  usePointOutRow(selection && (selection.kind === 'furniture' || selection.kind === 'opening') ? `${selection.kind}:${selection.id}` : null);
   const toggleHighlight = (i: number) => useRuntime.getState().setHighlightRoom(highlight === i ? null : i);
 
   const groups: Group[] = useMemo(
@@ -52,6 +82,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
 
   const select = (f: FurnitureItem) => useScene.getState().select({ kind: 'furniture', id: f.id });
   const pick = (f: FurnitureItem, locked: boolean) => {
+    markListPick();
     if (!locked) select(f);
     useFlash.getState().flash('furniture', f.id);
   };
@@ -138,6 +169,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
               return (
                 <li
                   key={f.id}
+                  data-key={`furniture:${f.id}`}
                   className={`placed-row${active ? ' active' : ''}`}
                   onClick={() => pick(f, locked)}
                   onDoubleClick={
@@ -220,6 +252,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
   }, [openingSelected]);
   const select = (o: Opening) => useScene.getState().select({ kind: 'opening', id: o.id });
   const pick = (o: Opening) => {
+    markListPick();
     if (!locked) select(o);
     useFlash.getState().flash('opening', o.id);
   };
@@ -255,6 +288,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
             return (
               <li
                 key={o.id}
+                data-key={`opening:${o.id}`}
                 className={`placed-row${active ? ' active' : ''}`}
                 onClick={() => pick(o)}
                 onDoubleClick={
