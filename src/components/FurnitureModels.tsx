@@ -315,6 +315,41 @@ function Ply({ s, p, c, rot }: { s: V3; p: V3; c: string; rot?: V3 }) {
 }
 
 /**
+ * A desk on two trestles: a plain top resting on a white A-frame at each end.
+ * Seen from the side each trestle is a near-upright front leg and a back leg
+ * slanting out behind, meeting under the top in a small bracket.
+ */
+function TrestleDesk({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const frame = '#efeee9';
+  const t = 0.025;
+  const under = h - t;
+  const x = w / 2 - Math.min(0.14, w * 0.12);
+  const top = d / 2 - Math.min(0.13, d * 0.22); // where the legs meet, under the top
+  const frontFoot = d / 2 - 0.05;
+  const backFoot = -d / 2 + 0.06;
+  const legW = 0.05;
+  const legT = 0.03;
+  const parts: BoxPart[] = [];
+  const leg = (sx: number, z0: number) => {
+    const dz = top - z0;
+    const len = Math.hypot(dz, under);
+    parts.push({ p: [sx * x, under / 2, (z0 + top) / 2], s: [legT, len, legW], rot: [Math.atan2(dz, under), 0, 0] });
+  };
+  for (const sx of [-1, 1]) {
+    leg(sx, frontFoot);
+    leg(sx, backFoot);
+    // bracket under the top holding both legs
+    parts.push({ p: [sx * x, under - 0.02, top - 0.04], s: [legT + 0.02, 0.04, 0.2] });
+  }
+  return (
+    <group>
+      <Merged id={`trestle|${qmm(w)}|${qmm(d)}|${qmm(h)}`} parts={parts} c={frame} rough={0.45} metal={0.1} />
+      <Box s={[w, t, d]} p={[0, h - t / 2, 0]} c={color} rough={0.55} />
+    </group>
+  );
+}
+
+/**
  * An electric sit-stand desk: a plain top on a white steel frame, two
  * telescopic columns (a wider lower stage) standing on T feet that run front
  * to back, a beam between the columns under the top, and the up/down paddle
@@ -927,6 +962,8 @@ export const FurnitureModel = memo(function FurnitureModel({ kind, dims, color, 
       return <SideTable {...p} />;
     case 'desk':
       return <Desk {...p} />;
+    case 'trestleDesk':
+      return <TrestleDesk {...p} />;
     case 'standingDesk':
       return <StandingDesk {...p} />;
     case 'diningChair':

@@ -7,7 +7,7 @@
 export type IconKind =
   | 'sofa' | 'armchair' | 'bed' | 'wardrobe' | 'drawers' | 'desk' | 'table' | 'chair'
   | 'shelf' | 'tvbench' | 'lamp' | 'mirror' | 'rug' | 'plant' | 'door' | 'cabinet' | 'box' | 'generic'
-  | 'cornerSofa' | 'ottoman' | 'bedside' | 'roundTable' | 'officeChair' | 'stool' | 'barChair' | 'daybed' | 'bedHigh' | 'standingDesk' | 'bench';
+  | 'cornerSofa' | 'ottoman' | 'bedside' | 'roundTable' | 'officeChair' | 'stool' | 'barChair' | 'daybed' | 'bedHigh' | 'standingDesk' | 'trestleDesk' | 'bench';
 
 const RULES: [RegExp, IconKind][] = [
   [/sofa|loveseat|couch|chaise/i, 'sofa'],
@@ -189,6 +189,12 @@ export function ProductIcon({ kind }: { kind: IconKind }) {
         <path d="M50 8q7 6 4 17" {...p} />
         <path d="M22 34h27M22 34q-3 1-3 4" {...p} />
         <path d="M55 14L25 66M27 36l25 30M26 58h9" {...p} />
+      </>
+    ),
+    trestleDesk: (
+      <>
+        <path d="M8 20h64v5H8z" {...p} />
+        <path d="M17 25l-1 37M17 25l9 37M63 25l1 37M63 25l-9 37" {...p} />
       </>
     ),
     standingDesk: (

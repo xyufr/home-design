@@ -109,6 +109,11 @@ describe('appliances', () => {
         expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
   });
 
+  it('no longer offers the 65" TV, but still draws one already placed', () => {
+    expect(APPLIANCES.some((a) => a.id === 'tv-65')).toBe(false);
+    expect(applianceDef('appliance:tv-65')?.kind).toBe('tv');
+  });
+
   it('turns a piece from the former IKEA catalogue in an old save into the closest house piece', () => {
     const old = {
       id: 'f1', catalogId: '09305704', name: 'SÖDERHAMN', type: '3-seat sofa', variant: 'beige', label: 'Our sofa',

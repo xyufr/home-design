@@ -646,12 +646,12 @@ function LockedRooms3D() {
   return (
     <>
       {rooms.map((r) => {
-        const size = Math.max(0.4, Math.min(0.8, Math.sqrt(r.area) * 0.2));
+        const size = Math.max(0.22, Math.min(0.36, Math.sqrt(r.area) * 0.08));
         return (
           // drawn over the rug and furniture standing on that spot, so it always shows
           <mesh key={r.index} rotation-x={-Math.PI / 2} position={[r.centre.x, 0.02, r.centre.y]} raycast={noRaycast} renderOrder={10} userData={NO_EXPORT}>
             <planeGeometry args={[size, size]} />
-            <meshBasicMaterial map={tex} transparent depthWrite={false} depthTest={false} toneMapped={false} />
+            <meshBasicMaterial map={tex} transparent opacity={0.55} depthWrite={false} depthTest={false} toneMapped={false} />
           </mesh>
         );
       })}
@@ -660,35 +660,33 @@ function LockedRooms3D() {
 }
 
 let lockTex: THREE.CanvasTexture | null = null;
-/** an amber rounded square with a padlock, like the lock button of the 已添加 list */
+/** an amber padlock on a transparent ground */
 function lockTexture() {
   if (lockTex) return lockTex;
   const n = 128;
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d')!;
-  g.fillStyle = 'rgba(253, 236, 196, 0.92)';
-  g.beginPath();
-  g.roundRect(6, 6, n - 12, n - 12, 26);
-  g.fill();
+  // just the padlock, no backing square; the keyhole is cut through
   g.strokeStyle = '#b7791f';
   g.fillStyle = '#b7791f';
-  g.lineWidth = 11;
+  g.lineWidth = 12;
   g.lineCap = 'round';
   g.beginPath();
-  g.arc(64, 54, 17, Math.PI, 0);
-  g.lineTo(81, 62);
-  g.moveTo(47, 54);
-  g.lineTo(47, 62);
+  g.arc(64, 50, 20, Math.PI, 0);
+  g.lineTo(84, 60);
+  g.moveTo(44, 50);
+  g.lineTo(44, 60);
   g.stroke();
   g.beginPath();
-  g.roundRect(36, 60, 56, 40, 7);
+  g.roundRect(30, 58, 68, 50, 9);
   g.fill();
-  g.fillStyle = 'rgba(253, 236, 196, 1)';
+  g.globalCompositeOperation = 'destination-out';
   g.beginPath();
-  g.arc(64, 78, 5.5, 0, Math.PI * 2);
+  g.arc(64, 79, 7, 0, Math.PI * 2);
   g.fill();
-  g.fillRect(61.5, 78, 5, 11);
+  g.fillRect(61, 79, 6, 15);
+  g.globalCompositeOperation = 'source-over';
   lockTex = new THREE.CanvasTexture(c);
   lockTex.colorSpace = THREE.SRGBColorSpace;
   lockTex.anisotropy = 4;

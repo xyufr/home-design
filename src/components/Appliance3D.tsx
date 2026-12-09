@@ -104,6 +104,42 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'monitor': {
+      // a flat panel on a neck and a foot plate; the height includes the stand
+      const panelT = 0.025;
+      const ph = Math.min(h - 0.08, w * 0.6);
+      const baseD = Math.min(d, 0.2);
+      const neckZ = -baseD * 0.25;
+      return (
+        <group>
+          <Box s={[Math.min(w * 0.38, 0.26), 0.012, baseD]} p={[0, 0.006, 0]} c={STEEL} rough={0.35} metal={0.5} />
+          <Box s={[0.045, h - ph * 0.55, 0.025]} p={[0, (h - ph * 0.55) / 2, neckZ]} c={STEEL} rough={0.35} metal={0.5} />
+          <Box s={[w, ph, panelT]} p={[0, h - ph / 2, neckZ + 0.025]} c={color} rough={0.4} />
+          <mesh position={[0, h - ph / 2 + 0.004, neckZ + 0.025 + panelT / 2 + 0.001]} material={stdMaterial('#0e1116', 0.08, 0.4)}>
+            <planeGeometry args={[w - 0.016, ph - 0.03]} />
+          </mesh>
+        </group>
+      );
+    }
+    case 'laptop': {
+      // base on the desk, lid hinged at the back and tilted back a little
+      const baseT = 0.016;
+      const tilt = 0.26;
+      const lid = Math.max(0.05, (h - baseT) / Math.cos(tilt));
+      return (
+        <group>
+          <Box s={[w, baseT, d]} p={[0, baseT / 2, 0]} c={color} rough={0.35} metal={0.55} />
+          <Box s={[w * 0.86, 0.001, d * 0.46]} p={[0, baseT + 0.0005, -d * 0.12]} c="#2b2d31" rough={0.6} />
+          <Box s={[w * 0.32, 0.001, d * 0.26]} p={[0, baseT + 0.0005, d * 0.3]} c="#b4b7bb" rough={0.3} metal={0.4} />
+          <group position={[0, baseT, -d / 2 + 0.004]} rotation={[-tilt, 0, 0]}>
+            <Box s={[w, lid, 0.007]} p={[0, lid / 2, 0]} c={color} rough={0.35} metal={0.55} />
+            <mesh position={[0, lid / 2 + 0.005, 0.0036]} material={stdMaterial('#10141a', 0.1, 0.3)}>
+              <planeGeometry args={[w - 0.02, lid - 0.03]} />
+            </mesh>
+          </group>
+        </group>
+      );
+    }
     case 'fridge': {
       const split = h * 0.62;
       const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;

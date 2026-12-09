@@ -133,6 +133,25 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
   const shadow = (rx: number, cy = 67) => <ellipse className="ai-sh" cx="40" cy={cy} rx={rx} ry="2.6" />;
   const glare = (d: string) => <path className="ai-hl" d={d} />;
   const shapes: Record<Exclude<ApplianceKind, FurnitureKind>, React.ReactNode> = {
+    monitor: (
+      <>
+        {shadow(16, 65)}
+        <rect className="ai-o" x="26" y="58" width="28" height="4" rx="2" />
+        <rect className="ai-p" x="37" y="44" width="6" height="14" />
+        <rect className="ai-o" x="9" y="10" width="62" height="38" rx="3" />
+        <rect className="ai-g" x="13" y="14" width="54" height="30" rx="1" />
+        {glare('M19 38l11-18M25 38l7-11')}
+      </>
+    ),
+    laptop: (
+      <>
+        {shadow(22, 65)}
+        <path className="ai-o" d="M8 54h64l-5 8H13z" />
+        <rect className="ai-o" x="16" y="16" width="48" height="36" rx="3" />
+        <rect className="ai-g" x="20" y="20" width="40" height="28" rx="1" />
+        {glare('M25 42l9-15M31 42l6-10')}
+      </>
+    ),
     tv: (
       <>
         {shadow(18, 65)}
