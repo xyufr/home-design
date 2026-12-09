@@ -138,8 +138,8 @@ export interface SceneSettings {
   /** furniture may not cut into walls or leave the indoors; undefined = on */
   keepInsideWalls?: boolean;
   /**
-   * Where first-person walking starts: an opening id (door), "centre" for the
-   * plan centre, or undefined for the first door.
+   * Where first-person walking starts: an opening id (door), "auto" for the
+   * first door, or undefined / "centre" for the plan centre (the default).
    */
   walkEntry?: string;
   /** wall paint, CSS hex; undefined = default warm white */

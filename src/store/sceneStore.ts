@@ -257,7 +257,7 @@ export const useScene = create<SceneState>((set, get) => {
         walls,
         openings,
         // a walk entry pointing at a removed door falls back to the default
-        settings: openings.some((o) => o.id === s.settings.walkEntry) ? s.settings : { ...s.settings, walkEntry: s.settings.walkEntry === 'centre' ? 'centre' : undefined },
+        settings: openings.some((o) => o.id === s.settings.walkEntry) ? s.settings : { ...s.settings, walkEntry: s.settings.walkEntry === 'auto' ? 'auto' : undefined },
       }));
       set({ selection: null });
     },

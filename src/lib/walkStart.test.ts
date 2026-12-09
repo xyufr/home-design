@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isEnclosed, walkStart, WALK_ENTRY_CENTRE } from './walkStart';
+import { isEnclosed, walkEntryOf, walkStart, WALK_ENTRY_CENTRE } from './walkStart';
 import { demoScene } from './demoScene';
 
 describe('walk start', () => {
@@ -32,6 +32,12 @@ describe('walk start', () => {
     const dx = Math.max(0, Math.abs(position.x - 4) - 0.25);
     const dy = Math.max(0, Math.abs(position.y - 3.3) - 0.25);
     expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(0.249);
+  });
+
+  it('starts at the room centre unless a door or "auto" is saved', () => {
+    expect(walkEntryOf(undefined)).toBe(WALK_ENTRY_CENTRE);
+    expect(walkEntryOf('auto')).toBeUndefined();
+    expect(walkEntryOf('d1')).toBe('d1');
   });
 
   it('falls back to the centre without a door', () => {

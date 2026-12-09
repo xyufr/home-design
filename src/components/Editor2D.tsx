@@ -23,7 +23,7 @@ import {
 } from '../lib/geometry';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
-import { walkStart, WALK_RADIUS } from '../lib/walkStart';
+import { walkEntryOf, walkStart, WALK_RADIUS } from '../lib/walkStart';
 import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 import { useLang, useT } from '../i18n';
@@ -624,7 +624,7 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
   const wallHeight = useScene((s) => s.scene.settings.wallHeight);
   const entry = useScene((s) => s.scene.settings.walkEntry);
   const start = useMemo(
-    () => (walls.length ? walkStart(walls, openings, furniture, wallHeight, WALK_RADIUS, entry) : null),
+    () => (walls.length ? walkStart(walls, openings, furniture, wallHeight, WALK_RADIUS, walkEntryOf(entry)) : null),
     [walls, openings, furniture, wallHeight, entry],
   );
   if (!start) return null;

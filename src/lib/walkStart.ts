@@ -17,6 +17,15 @@ export const WALK_RADIUS = 0.2;
 /** `entry` value meaning "start at the plan centre" */
 export const WALK_ENTRY_CENTRE = 'centre';
 
+/** saved `walkEntry` meaning "enter by the first door" (unset means the plan centre) */
+export const WALK_ENTRY_AUTO = 'auto';
+
+/** Maps the saved `walkEntry` setting to walkStart's `entry`: unset → centre, "auto" → first door. */
+export function walkEntryOf(setting?: string): string | undefined {
+  if (setting === WALK_ENTRY_AUTO) return undefined;
+  return setting ?? WALK_ENTRY_CENTRE;
+}
+
 /** Display name of a door, numbered in the order doors were added. */
 export function doorLabel(door: Opening, index: number) {
   return t('walk.doorLabel', { n: index + 1, w: Math.round(door.width * 100) });

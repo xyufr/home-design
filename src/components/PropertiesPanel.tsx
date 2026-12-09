@@ -476,7 +476,7 @@ function WalkEntryToggle({ doorId }: { doorId: string }) {
   const entry = useScene((s) => s.scene.settings.walkEntry);
   const firstDoorId = useScene((s) => s.scene.openings.find((o) => o.type === 'door')?.id);
   const explicit = entry === doorId;
-  const implicit = !entry && firstDoorId === doorId;
+  const implicit = entry === 'auto' && firstDoorId === doorId;
   const t = useT();
   return (
     <label className="check">

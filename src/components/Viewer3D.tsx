@@ -27,7 +27,7 @@ import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
-import { doorLabel, walkStart, WALK_ENTRY_CENTRE, WALK_RADIUS } from '../lib/walkStart';
+import { doorLabel, walkEntryOf, walkStart, WALK_ENTRY_AUTO, WALK_RADIUS } from '../lib/walkStart';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from './ActionIcons';
 import { EditableDims, EditableElevation } from './EditableDims';
 import { useT } from '../i18n';
@@ -1320,7 +1320,7 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
     const cam = camRef.current;
     if (!cam) return;
     const { walls, openings, furniture, settings } = useScene.getState().scene;
-    const { position: p, facing: f } = walkStart(walls, openings, furniture, settings.wallHeight, WALK_RADIUS, walkEntry);
+    const { position: p, facing: f } = walkStart(walls, openings, furniture, settings.wallHeight, WALK_RADIUS, walkEntryOf(walkEntry));
     cam.position.set(p.x, EYE_HEIGHT, p.y);
     cam.lookAt(p.x + f.x, EYE_HEIGHT, p.y + f.y);
     invalidate();
@@ -1446,7 +1446,8 @@ function WalkEntryPicker() {
   const openings = useScene((s) => s.scene.openings);
   const entry = useScene((s) => s.scene.settings.walkEntry);
   const doors = useMemo(() => openings.filter((o) => o.type === 'door'), [openings]);
-  const value = entry === WALK_ENTRY_CENTRE || doors.some((d) => d.id === entry) ? entry! : '';
+  // unset (or a stale door) shows as the room centre, the default
+  const value = entry === WALK_ENTRY_AUTO || doors.some((d) => d.id === entry) ? entry! : '';
   return (
     <label className="walk-entry" onPointerDown={(e) => e.stopPropagation()}>
       <span>{t('walk.entry')}</span>
@@ -1457,11 +1458,11 @@ function WalkEntryPicker() {
           e.target.blur();
         }}
       >
-        <option value="">{t('walk.entryAuto')}</option>
+        <option value="">{t('walk.entryCentre')}</option>
+        <option value={WALK_ENTRY_AUTO}>{t('walk.entryAuto')}</option>
         {doors.map((d, i) => (
           <option key={d.id} value={d.id}>{doorLabel(d, i)}</option>
         ))}
-        <option value={WALK_ENTRY_CENTRE}>{t('walk.entryCentre')}</option>
       </select>
     </label>
   );
