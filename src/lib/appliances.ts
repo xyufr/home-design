@@ -9,7 +9,7 @@ import { pick, t } from '../i18n';
 export type ApplianceKind =
   | 'tv' | 'tvWall' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
 /** 'other', 'furniture', 'plants' and 'wallDecor' items (fittings, furniture, potted plants, wall art) live in the 其他 tab */
 export type ApplianceGroup = 'living' | 'kitchen' | 'laundry' | 'climate' | 'other' | 'furniture' | 'plants' | 'wallDecor';
@@ -119,6 +119,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'decor-shelf', kind: 'decorShelf', group: 'wallDecor', name: '装饰搁板 (带摆件)', nameEn: 'Decor shelf (with ornaments)', nameFr: 'Étagère déco (avec objets)', type: 'Floating wall shelf with books, vase and plant', dims: d(80, 20, 32), elevation: 1.4, color: '#b98a5a' },
   { id: 'macrame', kind: 'macrame', group: 'wallDecor', name: '编织挂毯 (流苏)', nameEn: 'Macrame wall hanging', nameFr: 'Tenture murale en macramé', type: 'Macrame wall hanging on a wooden rod', dims: d(50, 3, 80), elevation: 1.2, color: '#a97c50' },
   { id: 'wall-baskets', kind: 'wallBaskets', group: 'wallDecor', name: '藤编挂盘 (三件套)', nameEn: 'Rattan wall baskets (set of 3)', nameFr: 'Paniers muraux en rotin (lot de 3)', type: 'Wall decor, 3 round woven rattan baskets', dims: d(90, 5, 60), elevation: 1.3, color: '#c79d63' },
+  { id: 'shower', kind: 'shower', group: 'other', name: '淋浴 (玻璃隔断)', nameEn: 'Shower (glass enclosure)', nameFr: 'Douche (paroi en verre)', type: 'Corner shower: tray, glass screens, rain head', dims: d(90, 90, 200), elevation: 0, color: '#f4f3ef' },
   { id: 'toilet', kind: 'toilet', group: 'other', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', nameFr: 'WC (réservoir attenant)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
   { id: 'radiator', kind: 'radiator', group: 'climate', name: '暖气片', nameEn: 'Radiator', nameFr: 'Radiateur', type: 'Radiator', dims: d(80, 10, 60), elevation: 0.15, color: WHITE },
 ];

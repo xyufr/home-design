@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { isEnclosed, walkEntryOf, walkStart, WALK_ENTRY_CENTRE } from './walkStart';
-import { demoScene } from './demoScene';
+import { createEmptyScene } from '../store/sceneStore';
 
 describe('walk start', () => {
-  const s = demoScene(); // 5 × 4 m room, door on the bottom wall (y = 4) at x = 4
+  // 5 × 4 m room, door on the bottom wall (y = 4) at x = 4
+  const s = createEmptyScene('room');
+  const P = [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 4 }, { x: 0, y: 4 }];
+  s.walls = P.map((a, i) => ({ id: `w${i}`, a, b: P[(i + 1) % 4], thickness: 0.15 }));
+  s.openings = [
+    { id: 'o1', wallId: 'w0', type: 'window', offset: 2.5, width: 1.6, height: 1.3, sill: 0.9 },
+    { id: 'o2', wallId: 'w2', type: 'door', offset: 1.0, width: 0.9, height: 2.1, sill: 0, swing: 1 },
+  ];
 
   it('detects points inside the room', () => {
     expect(isEnclosed({ x: 2.5, y: 2 }, s.walls)).toBe(true);

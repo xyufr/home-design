@@ -612,6 +612,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <Vanity w={w} d={d} h={h} color={color} />;
     case 'bathtub':
       return <Bathtub w={w} d={d} h={h} color={color} />;
+    case 'shower':
+      return <Shower w={w} d={d} h={h} color={color} />;
     case 'robot': {
       const r = Math.min(w, d) / 2;
       return (
@@ -702,6 +704,47 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
       {/* drain in the floor, overflow on the end wall */}
       <mesh position={[drainX, h - basinD + 0.003, 0]} scale={[0.035, 0.006, 0.035]} geometry={unitCylinder(24)} material={chrome} />
       <mesh position={[-bw / 2 + 0.004, h - rimT - 0.08, 0]} rotation-z={Math.PI / 2} scale={[0.03, 0.008, 0.03]} geometry={unitCylinder(24)} material={chrome} />
+    </group>
+  );
+}
+
+/**
+ * Corner shower: a low tray with a round drain, clear glass screens on the
+ * open front and left side (the front one leaves a doorway at the left),
+ * thin chrome edge profiles, and a riser rail with a rain head and a mixer on
+ * the back wall. Back and right sit against the walls, so they are open.
+ */
+function Shower({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const trayH = 0.04;
+  const glassT = 0.008;
+  const glassH = Math.min(h - trayH, 1.95);
+  const door = Math.min(0.6, w * 0.6);
+  const chrome = stdMaterial('#e3e6e9', 0.2, 0.6);
+  const glass = stdMaterial('#dfeceb', 0.05, 0, { transparent: true, opacity: 0.22, depthWrite: false });
+  const front = w - door;
+  const y = trayH + glassH / 2;
+  const profile = 0.012;
+  return (
+    <group>
+      {/* tray and drain */}
+      <RoundedBox args={[w, trayH, d]} radius={0.01} smoothness={3} position={[0, trayH / 2, 0]} castShadow receiveShadow material={stdMaterial(color, 0.3)} />
+      <mesh position={[0, trayH + 0.002, 0]} scale={[0.05, 0.004, 0.05]} geometry={unitCylinder(24)} material={chrome} />
+      {/* glass: fixed front panel on the right (the doorway is at the left), side panel on the left */}
+      <mesh position={[w / 2 - front / 2, y, d / 2 - glassT / 2]} raycast={noRaycast} material={glass}>
+        <boxGeometry args={[front, glassH, glassT]} />
+      </mesh>
+      <mesh position={[-w / 2 + glassT / 2, y, 0]} raycast={noRaycast} material={glass}>
+        <boxGeometry args={[glassT, glassH, d]} />
+      </mesh>
+      {/* chrome profiles: the doorway edge, the front-left corner, and a top rail over the front */}
+      <mesh position={[w / 2 - front, y, d / 2 - glassT / 2]} scale={[profile, glassH, profile]} geometry={unitBox()} material={chrome} />
+      <mesh position={[-w / 2 + profile / 2, y, d / 2 - profile / 2]} scale={[profile, glassH, profile]} geometry={unitBox()} material={chrome} />
+      <mesh position={[0, trayH + glassH, d / 2 - glassT / 2]} scale={[w, profile, profile]} geometry={unitBox()} material={chrome} />
+      {/* riser rail, rain head on its arm, and the mixer, on the back wall */}
+      <mesh position={[0, trayH + 1.05, -d / 2 + 0.03]} scale={[0.012, 1.0, 0.012]} geometry={unitCylinder(12)} material={chrome} />
+      <mesh position={[0, trayH + 1.58, -d / 2 + 0.03 + 0.15]} scale={[0.012, 0.012, 0.3]} geometry={unitBox()} material={chrome} />
+      <mesh position={[0, trayH + 1.57, -d / 2 + 0.33]} scale={[0.11, 0.012, 0.11]} geometry={unitCylinder(28)} material={chrome} />
+      <mesh position={[0, trayH + 1.0, -d / 2 + 0.03]} scale={[0.16, 0.05, 0.05]} geometry={unitBox()} material={chrome} />
     </group>
   );
 }

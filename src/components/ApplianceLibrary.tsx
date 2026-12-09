@@ -527,6 +527,16 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-la" d="M26 19v2" />
       </>
     ),
+    shower: (
+      <>
+        {shadow(30, 66)}
+        <rect className="ai-p" x="10" y="58" width="60" height="6" rx="1.5" />
+        <path className="ai-l" d="M14 58V12h52v46M40 12v46" />
+        <path className="ai-k" d="M22 52V18M22 18h10M32 18v4" />
+        <ellipse className="ai-a" cx="32" cy="23" rx="6" ry="1.6" />
+        <path className="ai-w" d="M28 28v6M32 28v8M36 28v6" />
+      </>
+    ),
     vanity: (
       <>
         {shadow(26)}

@@ -174,7 +174,7 @@ export function classifyItem(item: ItemInfo): Classification {
 function classifyAppliance(kind: string, all: string): Classification {
   const k = kind.toLowerCase();
   if (/fridge|oven|hood|microwave|dishwasher|washer|dryer/.test(k)) return { choice: /steel|stainless/.test(all) || /sxs|oven|hood|microwave/.test(k) ? 'steel_stainless' : 'painted_gloss', confidence: 'medium', reason: 'why.appliance' };
-  if (/toilet|bathtub|vanity/.test(k)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: 'why.sanitary' };
+  if (/toilet|bathtub|shower|vanity/.test(k)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: 'why.sanitary' };
   if (/barcounter/.test(k)) return { choice: 'stone_granite', confidence: 'medium', reason: 'why.barTop' };
   if (/cabinet|wardrobe|shelves|halltree/.test(k)) return { choice: /birch|wood|oak|pine/.test(all) ? woodKind(all, false) : 'painted_matte', confidence: 'medium', reason: 'why.cabinet' };
   if (/tv|robot|ac|radiator|cooktop|waterheater/.test(k)) return { choice: /radiator|ac|waterheater/.test(k) ? 'painted_matte' : 'plastic_gloss', confidence: 'medium', reason: 'why.casing' };
@@ -249,7 +249,7 @@ function applianceSlot(item: ItemInfo, slot: SlotInfo, whole: Classification, c:
   if (slot.topSlab && /cabinet|barcounter|vanity|bathtub/.test(kind)) return { choice: 'stone_granite', confidence: 'medium', reason: 'why.top' };
   const brown = c.h >= 15 && c.h <= 50 && c.s > 0.25 && c.v > 0.2 && c.v < 0.9;
   if (brown) return { choice: c.v > 0.65 ? 'wood_ash' : 'wood_oak', confidence: 'medium', reason: 'why.woodColour' };
-  if (/toilet|bathtub|vanity/.test(kind) && c.v > 0.85 && slot.roughness < 0.4) return { choice: 'ceramic_glazed', confidence: 'medium', reason: 'why.whiteGlaze' };
+  if (/toilet|bathtub|shower|vanity/.test(kind) && c.v > 0.85 && slot.roughness < 0.4) return { choice: 'ceramic_glazed', confidence: 'medium', reason: 'why.whiteGlaze' };
   if (c.v < 0.12 && slot.roughness < 0.2) return { choice: 'plastic_gloss', confidence: 'low', reason: 'why.blackGloss' };
   if (whole.choice === 'stone_granite') return { choice: 'painted_matte', confidence: 'medium', reason: 'why.carcass' };
   return whole.choice === 'original' ? whole : { ...whole, confidence: whole.confidence === 'high' ? 'medium' : whole.confidence };
