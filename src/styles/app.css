@@ -236,6 +236,7 @@ body.split-dragging .pane { pointer-events: none; }
 .tour-route li { display: flex; align-items: center; gap: 2px; padding: 2px 0; }
 .tour-route li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tour-route li .icon-btn { width: 24px; height: 24px; padding: 0; }
+.tour-route-hint { margin: 8px 0 0; line-height: 1.45; }
 .tour-route-foot { display: flex; flex-wrap: wrap; gap: 6px; }
 .tour-route-foot select { flex: 1; min-width: 0; }
 .tour-bubble {

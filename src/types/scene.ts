@@ -67,6 +67,11 @@ export interface Dimensions {
 /** appliance = built-in generic model (lib/appliances), drawn from primitives */
 export type FurnitureSource = 'ikea' | 'custom' | 'placeholder' | 'appliance';
 
+/** a point of the user's own tour route: a stop, or (via) a point the route passes through */
+export interface TourPoint extends Vec2 {
+  via?: boolean;
+}
+
 export interface FurnitureItem {
   id: string;
   /** IKEA article number (8 digits) or custom id */
@@ -144,9 +149,10 @@ export interface SceneSettings {
   walkEntry?: string;
   /**
    * The guided tour's stops, in order, as plan points (usually room centres).
-   * Unset or empty: the tour visits every room, nearest first.
+   * Unset or empty: the tour visits every room, nearest first. A point with
+   * `via` is passed through without stopping (it bends the route).
    */
-  tourStops?: Vec2[];
+  tourStops?: TourPoint[];
   /** wall paint, CSS hex; undefined = default warm white */
   wallColor?: string;
   /** floor material id (see lib/floorMaterials); undefined = default oak */

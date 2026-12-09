@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickSight, planTour, pointAt, tourSights } from './tourRoute';
+import { bendRoute, moveRoutePoint, nearestOnRoute, pickSight, planTour, pointAt, tourSights } from './tourRoute';
 import { demoScene } from './demoScene';
 import type { Opening, Wall } from '../types/scene';
 import { walkBlockers } from './walkCollision';
@@ -62,6 +62,43 @@ describe('tour route', () => {
     const left = plan.stops.find((s) => s.point.x < 4)!;
     expect(left.pieces.map((p) => [p.name, p.count])).toEqual([['VIMLE', 1], ['METOD', 2]]);
     expect(left.pieces[0]).toMatchObject({ type: '2-seat sofa', width: 180, depth: 60 });
+  });
+
+  it('passes through a dragged-in point without stopping there', () => {
+    const scene = twoRooms();
+    const auto = planTour(scene)!;
+    // drag the route in the left room up towards its top-left corner
+    const grab = nearestOnRoute(auto, { x: 2, y: 2.5 });
+    const route = bendRoute(auto, grab.s, { x: 1, y: 1 });
+    expect(route.filter((p) => p.via)).toHaveLength(1);
+    const bent = planTour({ ...scene, settings: { ...scene.settings, tourStops: route } })!;
+    expect(bent.stops).toHaveLength(2);
+    expect(bent.waypoints.map((w) => w.via)).toContain(true);
+    expect(Math.min(...bent.points.map((q) => Math.hypot(q.x - 1, q.y - 1)))).toBeLessThan(0.3);
+    expect(bent.length).toBeGreaterThan(auto.length);
+  });
+
+  it('moves a point dropped where the guide cannot go to the nearest place it can', () => {
+    const base = twoRooms();
+    // a closet with no door in the right room's top-right corner
+    const scene = { ...base, walls: [...base.walls, w('c1', 6, 0, 6, 1.5), w('c2', 6, 1.5, 8, 1.5)] };
+    const auto = planTour(scene)!;
+    const route = [auto.editable[0], { x: 7, y: 1, via: true }, auto.editable[1]];
+    const plan = planTour({ ...scene, settings: { ...scene.settings, tourStops: route } })!;
+    const via = plan.waypoints.find((p) => p.via)!;
+    expect(via).toBeTruthy();
+    expect(via.point.y).toBeGreaterThan(1.5);
+    expect(Math.hypot(via.point.x - 7, via.point.y - 1)).toBeLessThan(1.2);
+    expect(plan.stops).toHaveLength(2);
+  });
+
+  it('moves a stop where it is dropped', () => {
+    const scene = twoRooms();
+    const auto = planTour(scene)!;
+    const moved = moveRoutePoint(auto, 1, { x: 7, y: 3 });
+    const plan = planTour({ ...scene, settings: { ...scene.settings, tourStops: moved } })!;
+    expect(plan.stops[1].point.x).toBeCloseTo(7, 0);
+    expect(plan.stops[1].point.y).toBeCloseTo(3, 0);
   });
 
   it('leaves out rooms it cannot reach', () => {

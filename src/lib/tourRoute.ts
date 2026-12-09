@@ -1,4 +1,4 @@
-import type { FurnitureItem, Opening, Scene, Vec2, Wall } from '../types/scene';
+import type { FurnitureItem, Opening, Scene, TourPoint, Vec2, Wall } from '../types/scene';
 import { furnitureBlockers, walkBlockers, type Blocker } from './walkCollision';
 import { isIndoors, roomIndexAt, sceneRooms } from './rooms';
 import { walkEntryOf, walkStart } from './walkStart';
@@ -62,6 +62,15 @@ export interface TourPlan {
   length: number;
   stops: TourStop[];
   /**
+   * The stops and pass-through points in route order, as the 2D plan edits
+   * them: `index` is the entry's place in the saved route (settings.tourStops),
+   * or in the automatic stop list when there is none. Unreachable entries are
+   * missing.
+   */
+  waypoints: { point: Vec2; s: number; via: boolean; index: number }[];
+  /** the route as the user would edit it: the saved one, or the automatic stops */
+  editable: TourPoint[];
+  /**
    * whether a camera at eye height can see straight from a to b: indoors, and
    * clear of walls and of furniture tall enough to block the view
    */
@@ -118,6 +127,22 @@ const cellOf = (g: Grid, p: Vec2) => {
 const centreOf = (g: Grid, i: number): Vec2 => ({ x: g.x0 + ((i % g.cols) + 0.5) * RES, y: g.y0 + (Math.floor(i / g.cols) + 0.5) * RES });
 
 /** the free cell nearest a point (searching outwards up to 1.5 m), -1 if none */
+/** the reachable cell (finite cost) nearest p, within maxDist metres; -1 if none */
+function nearestReachable(g: Grid, cost: Float64Array, p: Vec2, maxDist: number): number {
+  let best = -1;
+  let bd = maxDist * maxDist;
+  for (let i = 0; i < cost.length; i++) {
+    if (cost[i] === Infinity) continue;
+    const q = centreOf(g, i);
+    const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
 function nearestFree(g: Grid, p: Vec2): number {
   const i = cellOf(g, p);
   const c0 = Math.floor((p.x - g.x0) / RES);
@@ -309,41 +334,48 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
   if (startCell < 0) return null;
 
   const map = sceneRooms(scene);
-  const targets: { cell: number; roomIndex: number; name: string; area: number; pieces: TourPiece[] }[] = [];
+  const targets: { cell: number; roomIndex: number; name: string; area: number; pieces: TourPiece[]; via: boolean; index: number }[] = [];
   const custom = settings.tourStops?.length ? settings.tourStops : null;
   if (custom) {
-    for (const pt of custom) {
+    custom.forEach((pt, index) => {
       const cell = nearestFree(g, pt);
-      if (cell < 0) continue;
+      if (cell < 0) return;
+      const via = !!pt.via;
       const room = map ? map.rooms[roomIndexAt(map, pt)] : undefined;
-      if (room && map) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, pieces: roomPieces(scene, map, room.index) });
-      else targets.push({ cell, roomIndex: -1, name: '', area: 0, pieces: [] });
-    }
+      if (room && map && !via) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, pieces: roomPieces(scene, map, room.index), via, index });
+      else targets.push({ cell, roomIndex: -1, name: '', area: 0, pieces: [], via, index });
+    });
   } else if (map?.rooms.length) {
     for (const room of map.rooms) {
       if (room.area < MIN_TOUR_AREA) continue;
       const cell = nearestFree(g, room.centre);
-      if (cell >= 0) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, pieces: roomPieces(scene, map, room.index) });
+      if (cell >= 0) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, pieces: roomPieces(scene, map, room.index), via: false, index: 0 });
     }
   }
   if (!targets.length) {
     // open plan: one stop in the middle
     const b = sceneBounds(walls, furniture);
     const cell = nearestFree(g, { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 });
-    if (cell >= 0) targets.push({ cell, roomIndex: -1, name: '', area: 0, pieces: [] });
+    if (cell >= 0) targets.push({ cell, roomIndex: -1, name: '', area: 0, pieces: [], via: false, index: 0 });
   }
 
   const points: Vec2[] = [centreOf(g, startCell)];
   const stops: Omit<TourStop, 's'>[] = [];
   const stopAt: number[] = [];
+  const marks: { at: number; via: boolean; index: number }[] = [];
   let here = startCell;
   const left = [...targets];
   while (left.length) {
     const { cost, prev } = search(g, here);
     let bi = -1;
     if (custom) {
-      // the user's order; a stop the guide cannot reach is skipped
-      while (left.length && cost[left[0].cell] === Infinity) left.shift();
+      // the user's order; a point dropped where the guide cannot get (on a
+      // wall, behind furniture) moves to the nearest place it can reach
+      while (left.length && cost[left[0].cell] === Infinity) {
+        const near = nearestReachable(g, cost, centreOf(g, left[0].cell), 1.5);
+        if (near >= 0) left[0].cell = near;
+        else left.shift();
+      }
       if (left.length) bi = 0;
     } else {
       for (let k = 0; k < left.length; k++) if (cost[left[k].cell] < Infinity && (bi < 0 || cost[left[k].cell] < cost[left[bi].cell])) bi = k;
@@ -355,8 +387,12 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
     const leg = [points[points.length - 1], ...cells.reverse().map((i) => centreOf(g, i))];
     const smoothLeg = smooth(g, simplify(g, leg));
     points.push(...smoothLeg.slice(1));
-    stopAt.push(points.length - 1);
-    stops.push({ point: points[points.length - 1], roomIndex: t.roomIndex, name: t.name, area: t.area, pieces: t.pieces });
+    // automatic stops are numbered in the order visited
+    marks.push({ at: points.length - 1, via: t.via, index: custom ? t.index : stops.length });
+    if (!t.via) {
+      stopAt.push(points.length - 1);
+      stops.push({ point: points[points.length - 1], roomIndex: t.roomIndex, name: t.name, area: t.area, pieces: t.pieces });
+    }
     here = t.cell;
   }
   if (!stops.length) return null;
@@ -368,6 +404,8 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
     dist,
     length: dist[dist.length - 1],
     stops: stops.map((s, k) => ({ ...s, s: dist[stopAt[k]] })),
+    waypoints: marks.map((m) => ({ point: points[m.at], s: dist[m.at], via: m.via, index: m.index })),
+    editable: custom ? custom.map((p) => ({ ...p })) : stops.map((s) => ({ x: s.point.x, y: s.point.y })),
     viewFree: viewChecker(walls, openings, furniture, settings.wallHeight),
   };
 }
@@ -465,4 +503,37 @@ export function pickSight(sights: Sight[], p: Vec2, dir: Vec2, canSee?: (a: Vec2
     bestScore = score;
   }
   return best;
+}
+
+/** the point of the route nearest `p`, and how far along the route it lies */
+export function nearestOnRoute(plan: Pick<TourPlan, 'points' | 'dist'>, p: Vec2): { point: Vec2; s: number; d: number } {
+  const { points, dist } = plan;
+  let best = { point: points[0], s: 0, d: Math.hypot(p.x - points[0].x, p.y - points[0].y) };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const k = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    const q = { x: a.x + dx * k, y: a.y + dy * k };
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < best.d) best = { point: q, s: dist[i - 1] + k * Math.sqrt(l2), d };
+  }
+  return best;
+}
+
+/**
+ * The user's route with a pass-through point added where the route at `s`
+ * was dragged to `to`: it goes before the first stop or point after `s`.
+ */
+export function bendRoute(plan: Pick<TourPlan, 'waypoints' | 'editable'>, s: number, to: Vec2): TourPoint[] {
+  const next = plan.waypoints.find((w) => w.s > s + 1e-6);
+  const at = next ? next.index : plan.editable.length;
+  const out = plan.editable.map((p) => ({ ...p }));
+  out.splice(at, 0, { x: to.x, y: to.y, via: true });
+  return out;
+}
+
+/** the user's route with entry `index` moved to `to` (it stays a stop or a pass-through point) */
+export function moveRoutePoint(plan: Pick<TourPlan, 'editable'>, index: number, to: Vec2): TourPoint[] {
+  return plan.editable.map((p, i) => (i === index ? { ...p, x: to.x, y: to.y } : { ...p }));
 }

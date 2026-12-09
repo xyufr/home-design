@@ -4,7 +4,7 @@ import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, S
 import { fitInsideWalls, snapFurniture, useScene } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
-import type { FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
+import type { FurnitureItem, Opening, TourPoint, Vec2, Wall } from '../types/scene';
 import {
   add,
   dist,
@@ -25,6 +25,7 @@ import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { walkEntryOf, walkStart, WALK_RADIUS } from '../lib/walkStart';
 import { useTour } from '../store/tourStore';
+import { bendRoute, moveRoutePoint, nearestOnRoute } from '../lib/tourRoute';
 import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 import { useLang, useT } from '../i18n';
@@ -527,7 +528,6 @@ export const Editor2D = memo(function Editor2D() {
             </Group>
           )}
           {walkVisible && <WalkEntryMarker px={px} />}
-          {tourVisible && <TourRouteMarker px={px} />}
           {wallStart && preview && (
             <>
               <Line points={flat([wallStart, preview])} stroke="#0058a3" strokeWidth={defaultWallThickness} opacity={0.5} perfectDrawEnabled={false} />
@@ -542,6 +542,11 @@ export const Editor2D = memo(function Editor2D() {
           {tool === 'calibrate' && calib.length === 1 && cursor && <Line points={flat([calib[0], cursor])} stroke="#e4572e" strokeWidth={2 * px} dash={[6 * px, 4 * px]} perfectDrawEnabled={false} />}
           {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} perfectDrawEnabled={false} />}
         </Layer>
+        {tourVisible && (
+          <Layer listening={tool === 'select'}>
+            <TourRouteMarker px={px} interactive={tool === 'select'} />
+          </Layer>
+        )}
       </Stage>
 
       <div className="editor2d-hud">
@@ -673,19 +678,114 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
 const TOUR_COLOR = '#f6a23c';
 
 /** the guided tour's route: a dashed line and numbered stops */
-const TourRouteMarker = memo(function TourRouteMarker({ px }: { px: number }) {
+/**
+ * The guided tour's route: a dashed line with numbered stops. With the select
+ * tool it can be edited: drag a stop to move it, drag the line to bend the
+ * route through a new pass-through point, drag that point, double-click it to
+ * remove it. Any edit makes the route the project's own (settings.tourStops).
+ */
+const TourRouteMarker = memo(function TourRouteMarker({ px, interactive }: { px: number; interactive: boolean }) {
+  const t = useT();
   const plan = useTour((s) => s.plan);
+  // while dragging: where the pointer is and the two route points it now joins
+  const [drag, setDrag] = useState<{ from: Vec2; to: Vec2; at: Vec2 } | null>(null);
+  const grab = useRef(0);
   if (!plan) return null;
   const r = 9 * px;
+  const save = (tourStops: TourPoint[]) => useScene.getState().updateSettings({ tourStops });
+  const pointer = (e: Konva.KonvaEventObject<DragEvent | MouseEvent>) => e.target.getStage()!.getRelativePointerPosition()!;
+  const cursor = (e: Konva.KonvaEventObject<MouseEvent>, c: string) => (e.target.getStage()!.container().style.cursor = c);
+  const ws = plan.waypoints;
+  // neighbours of a spot on the route: the previous route point (or the start) and the next (or the end)
+  const around = (sBefore: number, sAfter: number) => ({
+    from: [...ws].reverse().find((w) => w.s < sBefore - 1e-6)?.point ?? plan.points[0],
+    to: ws.find((w) => w.s > sAfter + 1e-6)?.point ?? plan.points[plan.points.length - 1],
+  });
+  let n = 0;
   return (
-    <Group listening={false}>
-      <Line points={flat(plan.points)} stroke={TOUR_COLOR} strokeWidth={2.5 * px} dash={[7 * px, 5 * px]} lineCap="round" lineJoin="round" opacity={0.9} />
-      {plan.stops.map((s, i) => (
-        <Group key={i} x={s.point.x} y={s.point.y}>
-          <Circle radius={r} fill={TOUR_COLOR} stroke="#fff" strokeWidth={1.5 * px} />
-          <Text text={String(i + 1)} x={-r} y={-r} width={2 * r} height={2 * r} align="center" verticalAlign="middle" fontSize={11 * px} fontStyle="bold" fill="#fff" />
+    <Group listening={interactive}>
+      <Line
+        points={flat(plan.points)}
+        stroke={TOUR_COLOR}
+        strokeWidth={2.5 * px}
+        hitStrokeWidth={14 * px}
+        dash={[7 * px, 5 * px]}
+        lineCap="round"
+        lineJoin="round"
+        opacity={drag ? 0.35 : 0.9}
+        draggable={interactive}
+        onMouseEnter={(e) => cursor(e, 'grab')}
+        onMouseLeave={(e) => cursor(e, '')}
+        onDragStart={(e) => {
+          e.cancelBubble = true;
+          const hit = nearestOnRoute(plan, pointer(e));
+          grab.current = hit.s;
+          setDrag({ ...around(hit.s, hit.s), at: hit.point });
+        }}
+        onDragMove={(e) => {
+          e.cancelBubble = true;
+          e.target.position({ x: 0, y: 0 }); // the line stays; a new point follows the pointer
+          const at = pointer(e);
+          setDrag((d) => d && { ...d, at });
+        }}
+        onDragEnd={(e) => {
+          e.cancelBubble = true;
+          e.target.position({ x: 0, y: 0 });
+          setDrag(null);
+          save(bendRoute(plan, grab.current, pointer(e)));
+        }}
+      />
+      {drag && (
+        <Group listening={false}>
+          <Line points={flat([drag.from, drag.at, drag.to])} stroke={TOUR_COLOR} strokeWidth={2.5 * px} dash={[7 * px, 5 * px]} lineCap="round" lineJoin="round" />
+          <Circle x={drag.at.x} y={drag.at.y} radius={5 * px} fill="#fff" stroke={TOUR_COLOR} strokeWidth={2.5 * px} />
         </Group>
-      ))}
+      )}
+      {ws.map((w) => {
+        const label = w.via ? '' : String(++n);
+        return (
+          <Group
+            key={`${w.via ? 'v' : 's'}${w.index}`}
+            x={w.point.x}
+            y={w.point.y}
+            draggable={interactive}
+            onMouseEnter={(e) => cursor(e, 'move')}
+            onMouseLeave={(e) => cursor(e, '')}
+            onDragStart={(e) => {
+              e.cancelBubble = true;
+              setDrag({ ...around(w.s, w.s), at: w.point });
+            }}
+            onDragMove={(e) => {
+              e.cancelBubble = true;
+              const at = { x: e.target.x(), y: e.target.y() };
+              setDrag((d) => d && { ...d, at });
+            }}
+            onDragEnd={(e) => {
+              e.cancelBubble = true;
+              const to = { x: e.target.x(), y: e.target.y() };
+              setDrag(null);
+              save(moveRoutePoint(plan, w.index, to));
+            }}
+            onDblClick={(e) => {
+              if (!w.via) return;
+              e.cancelBubble = true;
+              save(plan.editable.filter((_, i) => i !== w.index));
+            }}
+          >
+            {w.via ? (
+              <>
+                <Circle radius={5 * px} fill="#fff" stroke={TOUR_COLOR} strokeWidth={2.5 * px} hitStrokeWidth={10 * px} />
+                {interactive && <Text text={t('e2d.tourVia')} x={7 * px} y={-6 * px} fontSize={10 * px} fill={TOUR_COLOR} listening={false} />}
+              </>
+            ) : (
+              <>
+                <Circle radius={r} fill={TOUR_COLOR} stroke="#fff" strokeWidth={1.5 * px} />
+                <Text text={label} x={-r} y={-r} width={2 * r} height={2 * r} align="center" verticalAlign="middle" fontSize={11 * px} fontStyle="bold" fill="#fff" listening={false} />
+              </>
+            )}
+          </Group>
+        );
+      })}
     </Group>
   );
 });

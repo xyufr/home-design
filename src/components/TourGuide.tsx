@@ -11,7 +11,7 @@ import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
 import { listVoices, onVoicesChanged, pauseVoice, resumeVoice, setVoiceChoice, speak, stopVoice, voiceBusy, voiceChoice, voiceSupported } from '../lib/guideVoice';
 import { usePrefs } from '../store/prefsStore';
-import type { Vec2 } from '../types/scene';
+import type { TourPoint } from '../types/scene';
 
 /**
  * Guided tour: 豆豆, a little cartoon guide in a roof-shaped hat, walks from
@@ -634,13 +634,15 @@ function TourRouteEditor({ onClose }: { onClose: () => void }) {
   const map = useMemo(() => sceneRooms({ walls, rooms: roomsMeta }), [walls, roomsMeta]);
   const rooms = map?.rooms ?? [];
   const isCustom = !!custom?.length;
-  const nameAt = (p: Vec2, i: number) => {
+  const nameAt = (p: TourPoint, i: number) => {
+    if (p.via) return `· ${t('tour.via')}`;
     const r = map ? rooms[roomIndexAt(map, p)] : undefined;
     return r?.name ?? t('tour.point', { n: i + 1 });
   };
-  const save = (stops: Vec2[]) => useScene.getState().updateSettings({ tourStops: stops.length ? stops : undefined });
+  // a route of pass-through points only has nowhere to stop: back to automatic
+  const save = (stops: TourPoint[]) => useScene.getState().updateSettings({ tourStops: stops.some((p) => !p.via) ? stops : undefined });
   // editing starts from the route as it is now
-  const current = (): Vec2[] => (isCustom ? custom! : plan?.stops.map((s) => s.point) ?? []);
+  const current = (): TourPoint[] => (isCustom ? custom! : plan?.editable ?? []);
   const move = (i: number, by: number) => {
     const next = [...current()];
     const j = i + by;
@@ -694,6 +696,7 @@ function TourRouteEditor({ onClose }: { onClose: () => void }) {
         </select>
         {isCustom && <button onClick={() => save([])}>{t('tour.useAuto')}</button>}
       </div>
+      <p className="muted small tour-route-hint">{t('tour.dragHint')}</p>
     </div>
   );
 }
