@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useIkeaAsset } from '../../lib/useIkeaAsset';
 import { kv } from '../../lib/db';
 import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
@@ -34,12 +35,11 @@ import { nudgeFurniture, placeFromSourceClick, type NudgeDir } from './sourcePla
 import { useCatalog } from '../../store/catalogStore';
 import { downloadUrl, loadLocalIndex, searchCatalog, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
 import { iconKind, ProductIcon } from '../../components/ProductIcon';
-import { usePrefs } from '../../store/prefsStore';
 import { colorFor, furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
 import { BAR_STOOL, furnitureKind, itemText, labelOfTarget, suggestTargets, targetKey, targetName } from './targets';
 import { LABEL_COLOR, LABEL_TEXT, type Binding, type BindingTarget, type LightPatch, type ReferencePhoto, type ReferenceState, type RegionLabel } from './types';
-import { t as tr, useLang } from '../../i18n';
+import { formatNumber, HTML_LANG, t as tr, useLang } from '../../i18n';
 import { APPLIANCES, applianceDef, applianceName, furnitureFromAppliance, itemName, type ApplianceDef, type ApplianceGroup } from '../../lib/appliances';
 import { guessReasonText } from './guess';
 
@@ -1555,7 +1555,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     if (!engine) return;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    const name = scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room';
+    const name = scene.name.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'room';
     try {
       setBusy(tr('ref.busy.controlMaps'));
       const maps = await controlMaps(engine, size.w, size.h, samples, (f, step) => setBusy(tr('ref.busy.controlMapsStep', { step, pct: Math.round(f * 100) })), ctrl.signal);
@@ -1671,7 +1671,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <button className="small-btn" title={tr('ref.removePhoto')} onClick={(e) => { e.stopPropagation(); removePhoto(p.id); }}>×</button>
             </div>
           ))}
-          <h3 style={{ marginTop: 12 }}>Source Render</h3>
+          <h3 style={{ marginTop: 12 }}>{tr('ref.sourceHeading')}</h3>
           <button onClick={takeSource} disabled={!engine || !!busy} title={tr('ref.sourceTitle')}>{tr('ref.sourceGenerate')}</button>
           {(source || engine) && (
             <div className={`refstudio-thumb${view?.kind === 'source' ? ' active' : ''}`} onClick={() => setView({ kind: 'source' })}>
@@ -1680,7 +1680,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               <span className="muted">
                 {engine
                   ? tr('ref.live3dOpen')
-                  : `${new Date(source!.meta.takenAt).toLocaleTimeString()} · ${tr('ref.pickFurniture')}`}
+                  : `${new Date(source!.meta.takenAt).toLocaleTimeString(HTML_LANG[lang])} · ${tr('ref.pickFurniture')}`}
               </span>
             </div>
           )}
@@ -1928,7 +1928,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               {view?.kind === 'photo' && (
                 <section className="refstudio-section">
                   <h3>{tr('ref.selectionBind')}</h3>
-                  <div className="refstudio-pill muted small">{draft ? tr('ref.selectionArea', { px: draftArea.toLocaleString(), pct: Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100) }) : tr('ref.selectionNone')}</div>
+                  <div className="refstudio-pill muted small">{draft ? tr('ref.selectionArea', { px: formatNumber(draftArea), pct: Math.round((draftArea / (pixels ? pixels.width * pixels.height : 1)) * 100) }) : tr('ref.selectionNone')}</div>
                   <label className="studio-field">
                     <span>{tr('ref.regionType')}</span>
                     <select value={label} onChange={(e) => chooseLabel(e.target.value as RegionLabel)}>
@@ -2394,9 +2394,10 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
 
 /** a search hit's product photo (when the library may load IKEA images), else its type icon */
 function IkeaThumb({ item }: { item: CatalogItem }) {
-  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const mayLoad = useIkeaAsset();
   const [failed, setFailed] = useState(false);
-  const thumb = remote ? thumbnailUrl(item.imagePath) : null;
+  const url = thumbnailUrl(item.imagePath);
+  const thumb = mayLoad(url) ? url : null;
   return (
     <span className="refstudio-quickadd-ico refstudio-quickadd-thumb" style={{ color: colorFor(item.categoryPath[0] ?? item.type) }}>
       {thumb && !failed ? <img src={downloadUrl(thumb)} loading="lazy" alt="" draggable={false} onError={() => setFailed(true)} /> : <ProductIcon kind={iconKind(item.type, item.name)} />}
@@ -2485,7 +2486,7 @@ function TargetPicker({
     const terms = effective.toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return ORDERED_BUILTIN;
     return ORDERED_BUILTIN.filter((a) => {
-      const hay = `${a.name} ${a.nameEn} ${a.type} ${tr(`appGroup.${a.group}`)}`.toLowerCase();
+      const hay = `${a.name} ${a.nameEn} ${a.nameFr} ${a.type} ${tr(`appGroup.${a.group}`)}`.toLowerCase();
       return terms.every((term) => hay.includes(term));
     });
   }, [effective]);

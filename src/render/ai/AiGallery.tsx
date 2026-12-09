@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useT } from '../../i18n';
+import { formatDateTime, useT } from '../../i18n';
 import type { AiRenderConfig } from '../../services/aiRender/protocol';
 import { fetchConfig } from '../../services/aiRender/client';
 import { recordBlob, useAiRender, type AiRecord } from './store';
@@ -37,7 +37,7 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const fileBase = (r: AiRecord) => `${r.sceneName.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-ai-${r.imageSize}-${r.id}`;
+const fileBase = (r: AiRecord) => `${r.sceneName.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'room'}-ai-${r.imageSize}-${r.id}`;
 
 export function AiGallery({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -181,7 +181,7 @@ export function AiGallery({ onClose }: { onClose: () => void }) {
 
       {record && (
         <p className="ai-meta small">
-          <span className="mono">{record.mock ? t('ai.mock') : record.model}</span> · {record.imageSize} · {record.aspect} · {t(`ai.cameraMode.${record.camera}`)} · {t(`ai.lighting.${record.options.lighting}`)} · {t(`ai.material.${record.options.material}`)} · {t('ai.refsShort', { n: record.refCount })} · {record.seconds.toFixed(1)} s · {new Date(record.createdAt).toLocaleString()}
+          <span className="mono">{record.mock ? t('ai.mock') : record.model}</span> · {record.imageSize} · {record.aspect} · {t(`ai.cameraMode.${record.camera}`)} · {t(`ai.lighting.${record.options.lighting}`)} · {t(`ai.material.${record.options.material}`)} · {t('ai.refsShort', { n: record.refCount })} · {record.seconds.toFixed(1)} s · {formatDateTime(record.createdAt)}
           {record.promptEdited ? ` · ${t('ai.promptEdited')}` : ''}
           {record.note ? <span className="muted"> — {record.note.slice(0, 200)}</span> : null}
           {msg && <b> · {msg}</b>}
@@ -191,7 +191,7 @@ export function AiGallery({ onClose }: { onClose: () => void }) {
       {history.length > 0 && (
         <div className="ai-strip" role="listbox" aria-label={t('ai.history')}>
           {history.map((r) => (
-            <button key={r.id} role="option" aria-selected={r.id === record?.id} className={r.id === record?.id ? 'active' : ''} onClick={() => { useAiRender.getState().select(r.id); setMsg(null); }} title={`${r.sceneName} · ${new Date(r.createdAt).toLocaleString()}`}>
+            <button key={r.id} role="option" aria-selected={r.id === record?.id} className={r.id === record?.id ? 'active' : ''} onClick={() => { useAiRender.getState().select(r.id); setMsg(null); }} title={`${r.sceneName} · ${formatDateTime(r.createdAt)}`}>
               {thumbs[r.id] ? <img src={thumbs[r.id]} alt="" /> : <span className="muted small">…</span>}
             </button>
           ))}

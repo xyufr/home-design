@@ -33,11 +33,12 @@ export interface LoadedMaps {
 
 let library: Promise<Library> | null = null;
 
-/** library.json gives each name in Chinese (`label`) and English (`labelEn`): `label` then follows the UI language */
-function localiseLabel(entry: { label: string; labelEn?: string }) {
+/** library.json gives each name in Chinese (`label`), English (`labelEn`) and French (`labelFr`): `label` then follows the UI language */
+function localiseLabel(entry: { label: string; labelEn?: string; labelFr?: string }) {
   const zh = entry.label;
   const en = entry.labelEn ?? zh;
-  Object.defineProperty(entry, 'label', { get: () => pick(en, zh), enumerable: true, configurable: true });
+  const fr = entry.labelFr ?? en;
+  Object.defineProperty(entry, 'label', { get: () => pick(en, zh, fr), enumerable: true, configurable: true });
 }
 
 export function loadLibrary(): Promise<Library> {
@@ -104,7 +105,7 @@ async function bytes(url: string): Promise<{ blob: Blob; from: 'site' | 'cache' 
   const hit = await cacheDb.get(url).catch(() => undefined);
   if (hit && hit.data instanceof ArrayBuffer) return { blob: new Blob([hit.data]), from: 'cache' };
   const res = await fetch(url);
-  if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) throw new Error(pick(`Material texture missing: ${url} (run npm run fetch:materials, or import local textures in Render Studio)`, `材质贴图缺失：${url}（运行 npm run fetch:materials，或在 Render Studio 中导入本地贴图）`));
+  if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) throw new Error(pick(`Material texture missing: ${url} (run npm run fetch:materials, or import local textures in Render Studio)`, `材质贴图缺失：${url}（运行 npm run fetch:materials，或在 Render Studio 中导入本地贴图）`, `Texture de matériau manquante : ${url} (lancez npm run fetch:materials, ou importez des textures locales dans le Render Studio)`));
   const buf = await res.arrayBuffer();
   cacheDb.put(url, buf).catch(() => undefined);
   return { blob: new Blob([buf]), from: 'site' };

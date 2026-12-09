@@ -1254,6 +1254,8 @@ html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { b
 
 /* ---------------------------------------------------------------- AI Render */
 .studio-panel.wide { width: 340px; }
+/* the AI tabs are still beta */
+.tab-beta { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 9px; font-weight: 700; line-height: 14px; letter-spacing: .02em; text-transform: uppercase; vertical-align: 1px; color: #fff; background: linear-gradient(135deg, #7b5cff, #c04cf0); }
 /* drag the panel's left edge to resize it; double-click restores the default */
 .studio-resize { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 5; touch-action: none; }
 .studio-resize::after { content: ''; position: absolute; left: 2px; top: 50%; width: 3px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--s-line); opacity: 0; transition: opacity .15s, background .15s; }

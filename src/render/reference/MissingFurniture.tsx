@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useIkeaAsset } from '../../lib/useIkeaAsset';
 import type { FurnitureItem } from '../../types/scene';
 import { useCatalog } from '../../store/catalogStore';
 import { useScene } from '../../store/sceneStore';
-import { usePrefs } from '../../store/prefsStore';
 import { downloadUrl, formatArticle, loadLocalIndex, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { sceneBounds } from '../../lib/geometry';
@@ -43,7 +43,7 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
   const items = useCatalog((s) => s.items);
   const status = useCatalog((s) => s.status);
   // product photos follow the library's setting (设置 → 按需加载 IKEA 3D 模型与商品图片)
-  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const mayLoad = useIkeaAsset();
   const [local, setLocal] = useState<Set<string> | null>(null);
 
   useEffect(() => {
@@ -95,7 +95,7 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
               const thumb = thumbnailUrl(it.imagePath);
               return (
                 <div key={it.id} className="refstudio-product" title={`${it.name} · ${it.type}${it.variant ? `, ${it.variant}` : ''} · ${formatArticle(it.id)}`}>
-                  {thumb && remote ? <img src={downloadUrl(thumb)} alt="" loading="lazy" /> : <div className="ph" />}
+                  {thumb && mayLoad(thumb) ? <img src={downloadUrl(thumb)} alt="" loading="lazy" /> : <div className="ph" />}
                   <div className="name">{it.name}</div>
                   <div className="muted">{it.variant || it.type}</div>
                   <div className="muted">{Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</div>

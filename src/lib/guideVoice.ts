@@ -32,13 +32,26 @@ const PREFERRED: Record<Lang, RegExp[]> = {
     /^sandy\b/i,
   ],
   en: [/\bana\b/i, /aria|jenny/i, /google us english/i, /samantha/i, /^flo\b/i, /zira/i, /^sandy\b/i],
+  fr: [
+    /eloise/i, // Edge: child
+    /denise/i,
+    /vivienne/i,
+    /google\s*fran[cç]ais/i,
+    /am[eé]lie/i, // macOS
+    /thomas/i, // macOS
+    /hortense/i, // Windows
+    /julie/i, // Windows
+    /^flo\b/i,
+    /^sandy\b/i,
+  ],
 };
 /** macOS novelty and character voices: never chosen automatically, not offered */
 const NOVELTY = /bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|albert|fred|junior|ralph|kathy|grandpa|grandma|rocko|eddy|reed/i;
 
-const langPrefix = (lang: Lang) => (lang === 'zh' ? 'zh' : 'en');
+const langPrefix = (lang: Lang) => lang;
 const normLang = (v: SpeechSynthesisVoice) => v.lang.replace('_', '-').toLowerCase();
-const mainRegion = (lang: Lang) => (lang === 'zh' ? /^zh-(cn|hans)/ : /^en-(us|gb)/);
+const MAIN_REGION: Record<Lang, RegExp> = { zh: /^zh-(cn|hans)/, en: /^en-(us|gb)/, fr: /^fr-fr/ };
+const mainRegion = (lang: Lang) => MAIN_REGION[lang];
 
 function rank(v: SpeechSynthesisVoice, lang: Lang): number {
   const i = PREFERRED[lang].findIndex((re) => re.test(v.name));
@@ -86,7 +99,7 @@ function pickVoice(lang: Lang): SpeechSynthesisVoice | undefined {
  */
 function pitchFor(v: SpeechSynthesisVoice | undefined): number {
   if (!v) return 1.2;
-  if (/xiaoyi|yunxia|\bana\b/i.test(v.name)) return 1.0;
+  if (/xiaoyi|yunxia|\bana\b|eloise/i.test(v.name)) return 1.0;
   if (/natural|online|neural|google/i.test(v.name)) return 1.1;
   return 1.2;
 }
@@ -94,15 +107,18 @@ function pitchFor(v: SpeechSynthesisVoice | undefined): number {
 /** what is read aloud: the bubble text without decoration the voice would spell out */
 export function spokenText(text: string, lang: Lang) {
   const s = text.replace(/[～~]/g, '');
-  return (lang === 'zh' ? s : s.replace(/m²/g, ' square metres')).trim();
+  if (lang === 'zh') return s.trim();
+  return s.replace(/\s*m²/g, lang === 'fr' ? ' mètres carrés' : ' square metres').trim();
 }
+
+const SPEECH_LANG: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US', fr: 'fr-FR' };
 
 export function speak(text: string, lang: Lang) {
   if (!synth) return;
   const wasBusy = synth.speaking || synth.pending;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(spokenText(text, lang));
-  u.lang = lang === 'zh' ? 'zh-CN' : 'en-US';
+  u.lang = SPEECH_LANG[lang];
   const v = pickVoice(lang);
   if (v) {
     u.voice = v;

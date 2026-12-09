@@ -75,8 +75,8 @@ export function MaterialPanel({
     <section>
       <h3>{t('mat.title')}</h3>
       <div className="seg studio-seg">
-        <button className={!enhanced ? 'active' : ''} onClick={() => onChange({ mode: 'original' })} title={t('mat.originalTitle')}>Original Material</button>
-        <button className={enhanced ? 'active' : ''} onClick={() => onChange({ mode: 'enhanced' })} title={t('mat.enhancedTitle')}>Enhanced Material</button>
+        <button className={!enhanced ? 'active' : ''} onClick={() => onChange({ mode: 'original' })} title={t('mat.originalTitle')}>{t('studio.base.original')}</button>
+        <button className={enhanced ? 'active' : ''} onClick={() => onChange({ mode: 'enhanced' })} title={t('mat.enhancedTitle')}>{t('studio.right.original')}</button>
       </div>
       {libError && <div className="warn">{libError}</div>}
       <Slider label={t('mat.strength')} value={value.strength} min={0} max={1} step={0.05} disabled={!enhanced} onChange={(v) => onChange({ strength: v })} />

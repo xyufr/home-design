@@ -1,4 +1,5 @@
 import { applianceDef, cabinetDoors, isOtherGroup, itemName, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
+import { useIkeaAsset } from '../lib/useIkeaAsset';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -199,7 +200,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const locked = useMemo(() => isFurnitureLocked({ walls, rooms }, f), [walls, rooms, f]);
   const mesh = useRuntime((s) => s.meshSizes[f.id]);
   const modelError = useRuntime((s) => s.modelErrors[f.id]);
-  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const mayLoad = useIkeaAsset();
   const deg = Math.round((f.rotation * 180) / Math.PI);
   const isIkea = f.source === 'ikea';
   const t = useT();
@@ -221,7 +222,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             <a className="btn block primary" href={f.productUrl ?? ikeaFranceUrl(undefined, f.catalogId)} target="_blank" rel="noreferrer">{t('props.viewIkea')}</a>
           </>
         )}
-        {f.imageUrl && remote && <img className="product-img" src={downloadUrl(f.imageUrl)} alt="" />}
+        {f.imageUrl && mayLoad(f.imageUrl) && <img className="product-img" src={downloadUrl(f.imageUrl)} alt="" />}
       </div>
 
       {(isBedFrame(f) || f.mattress != null) && (
@@ -229,7 +230,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
           <label className="check">
             <input type="checkbox" checked={showsMattress(f)} onChange={(e) => updateFurniture(f.id, { mattress: e.target.checked })} /> {t('props.mattress')}
           </label>
-          {showsMattress(f) && <div className="muted small">{f.modelUrl && remote ? t('props.mattressShown') : t('props.mattressNeedsModel')}</div>}
+          {showsMattress(f) && <div className="muted small">{mayLoad(f.modelUrl) ? t('props.mattressShown') : t('props.mattressNeedsModel')}</div>}
         </div>
       )}
       {doors != null && (
@@ -274,7 +275,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             <button className="link" onClick={() => updateFurniture(f.id, { dims: { ...mesh }, scaleModel: false, fittedToModel: true })}>{t('props.use')}</button>
           </div>
         )}
-        {isIkea && !remote && <div className="muted small">{t('props.placeholderNote')}</div>}
+        {isIkea && !mayLoad(f.modelUrl) && <div className="muted small">{t('props.placeholderNote')}</div>}
         {modelError && <div className="error-box small">{t('props.modelFailed', { msg: modelError })}</div>}
       </div>
 

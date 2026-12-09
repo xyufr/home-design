@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { t, useLang } from '../../i18n';
+import { formatDateTime, t, useLang } from '../../i18n';
 import { useScene } from '../../store/sceneStore';
 import { saveProject } from '../../lib/projectIO';
 import { itemName } from '../../lib/appliances';
@@ -418,7 +418,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
         <section>
           <h3>{t('enh.objects', { n: analysis.objects.length })}</h3>
           <div className="muted small">
-            {t('enh.summary', { model: analysis.model, when: new Date(analysis.at).toLocaleString() })}
+            {t('enh.summary', { model: analysis.model, when: formatDateTime(analysis.at) })}
             {analysis.summary ? ` — ${analysis.summary}` : ''}
           </div>
           <div className="studio-field">

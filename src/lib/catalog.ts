@@ -16,7 +16,8 @@ import type { Dimensions } from '../types/scene';
  * LICENCE: the dataset README states it "does not grant a new license to the
  * source assets" — names, photos and models remain IKEA's. The app therefore
  * only fetches metadata by default; models/photos are fetched one at a time,
- * on demand, only after the user opts in (see settingsStore.remoteIkeaAssets).
+ * on demand, only after the user opts in (see prefsStore.remoteIkeaAssets).
+ * Files this site hosts itself under /ikea/ load either way (isHosted, useIkeaAsset).
  */
 export const DATASET_REPO = 'T-K-233/ikea-furniture';
 /** pinned commit so URLs, hashes and geometry stay consistent */
@@ -69,7 +70,7 @@ export interface CatalogItem {
  */
 export const LOCAL_BASE = '/ikea';
 
-interface LocalIndex {
+export interface LocalIndex {
   revision: string;
   models: Set<string>;
   thumbnails: Set<string>;
@@ -101,6 +102,11 @@ export function downloadUrl(url: string, index: LocalIndex | null = localIndex):
   const model = /^raw\/[^/]+\/([^/]+)\/model\.glb$/.exec(path);
   if (model) return index.models.has(model[1]) ? local : url;
   return index.thumbnails.has('/' + path) ? local : url;
+}
+
+/** true when the site serves this dataset file itself (/ikea/), so it loads without the remote option */
+export function isHosted(url: string | null | undefined, index: LocalIndex | null = localIndex): boolean {
+  return !!url && !!index && downloadUrl(url, index).startsWith(LOCAL_BASE + '/');
 }
 
 export const modelUrl = (id: string) => `${DATASET_BASE}/raw/${id.slice(0, 2)}/${id}/model.glb`;

@@ -55,3 +55,60 @@ export function zhFurnitureType(type: string): string | null {
   for (const [re, zh] of ZH_TYPES) if (re.test(type)) return zh;
   return null;
 }
+
+/**
+ * French names for the same catalogue types, without an article (the guide
+ * says "Voici : canapé 3 places KIVIK"). Same order as ZH_TYPES.
+ */
+const FR_TYPES: [RegExp, string][] = [
+  [/corner sofa/i, 'canapé d’angle'],
+  [/sofa-?bed/i, 'canapé convertible'],
+  [/3-seat sofa|three-seat sofa/i, 'canapé 3 places'],
+  [/2-seat sofa|two-seat sofa/i, 'canapé 2 places'],
+  [/sofa|couch/i, 'canapé'],
+  [/armchair/i, 'fauteuil'],
+  [/footstool|pouffe/i, 'repose-pieds'],
+  [/coffee table/i, 'table basse'],
+  [/side table/i, 'table d’appoint'],
+  [/bedside table|nightstand/i, 'table de chevet'],
+  [/dining table/i, 'table à manger'],
+  [/bar table/i, 'table de bar'],
+  [/desk/i, 'bureau'],
+  [/dressing table/i, 'coiffeuse'],
+  [/table/i, 'table'],
+  [/tv bench|tv unit|tv storage/i, 'meuble TV'],
+  [/sideboard/i, 'buffet'],
+  [/chest of (\d+ )?drawers|drawer unit/i, 'commode'],
+  [/wall cabinet/i, 'élément mural'],
+  [/high cabinet/i, 'armoire haute'],
+  [/base cabinet/i, 'élément bas'],
+  [/glass-door cabinet|display cabinet/i, 'vitrine'],
+  [/wardrobe/i, 'armoire'],
+  [/bookcase/i, 'bibliothèque'],
+  [/shelving unit|shelf unit|wall shelf|shelf/i, 'étagère'],
+  [/cabinet/i, 'meuble de rangement'],
+  [/storage/i, 'rangement'],
+  [/bunk bed|loft bed/i, 'lit superposé'],
+  [/cot|crib/i, 'lit bébé'],
+  [/bed frame|bed/i, 'lit'],
+  [/bar stool/i, 'tabouret de bar'],
+  [/stool/i, 'tabouret'],
+  [/bench/i, 'banc'],
+  [/office chair|swivel chair/i, 'chaise de bureau'],
+  [/chair/i, 'chaise'],
+  [/kitchen trolley|trolley/i, 'desserte'],
+  [/kitchen island|island/i, 'îlot de cuisine'],
+  [/bar counter|half wall/i, 'comptoir'],
+  [/mirror/i, 'miroir'],
+  [/floor lamp/i, 'lampadaire'],
+  [/lamp|light/i, 'lampe'],
+  [/rug/i, 'tapis'],
+  [/plant/i, 'plante'],
+  [/clock/i, 'horloge'],
+  [/picture|frame|poster/i, 'cadre'],
+];
+
+export function frFurnitureType(type: string): string | null {
+  for (const [re, fr] of FR_TYPES) if (re.test(type)) return fr;
+  return null;
+}

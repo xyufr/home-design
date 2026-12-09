@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { EN, NAMESPACES, ZH } from './messages';
-import { currentLang, pick, t, translate } from '.';
+import { EN, FR, NAMESPACES, ZH } from './messages';
+import { currentLang, LANGS, pick, t, translate } from '.';
+import { frFurnitureType } from '../lib/furnitureTypes';
+import { spokenText } from '../lib/guideVoice';
 import { usePrefs } from '../store/prefsStore';
 import { APPLIANCES, applianceName, itemName } from '../lib/appliances';
 
@@ -14,6 +16,39 @@ describe('i18n', () => {
     for (const [name, ns] of Object.entries(NAMESPACES)) {
       expect(Object.keys(ns.zh).sort(), name).toEqual(Object.keys(ns.en).sort());
     }
+  });
+
+  it('has every English key in French too, and nothing else', () => {
+    expect(Object.keys(FR).sort()).toEqual(Object.keys(EN).sort());
+    for (const [name, ns] of Object.entries(NAMESPACES)) {
+      expect(Object.keys(ns.fr).sort(), name).toEqual(Object.keys(ns.en).sort());
+    }
+  });
+
+  it('uses the same placeholders in French and leaves no French message empty or in Chinese', () => {
+    for (const key of Object.keys(EN) as (keyof typeof EN)[]) {
+      expect(FR[key].trim(), key).not.toBe('');
+      expect(placeholders(FR[key]), key).toEqual(placeholders(EN[key]));
+      expect(FR[key], key).not.toMatch(/[\u3400-\u9fff]/);
+    }
+  });
+
+  it('offers French in the switcher and translates into it', () => {
+    expect(LANGS.map((l) => l.id)).toEqual(['en', 'zh', 'fr']);
+    usePrefs.getState().setLang('fr');
+    expect(currentLang()).toBe('fr');
+    expect(t('toolbar.render')).toBe('Rendu');
+    expect(t('room.default', { n: 2 })).toBe('Pièce 2');
+    expect(pick('Save', '保存', 'Enregistrer')).toBe('Enregistrer');
+    // data with no French name falls back to English, never Chinese
+    expect(pick('Save', '保存')).toBe('Save');
+  });
+
+  it('names furniture types and reads m² aloud in French', () => {
+    expect(frFurnitureType('3-seat sofa')).toBe('canapé 3 places');
+    expect(frFurnitureType('Coffee table')).toBe('table basse');
+    expect(frFurnitureType('Widget')).toBeNull();
+    expect(spokenText('environ 12 m².', 'fr')).toBe('environ 12 mètres carrés.');
   });
 
   it('merges every namespace without a key clash', () => {
@@ -54,5 +89,8 @@ describe('i18n', () => {
     expect(itemName({ name: 'BILLY', catalogId: '123', source: 'ikea' })).toBe('BILLY');
     usePrefs.getState().setLang('zh');
     expect(itemName(placed)).toBe('画框 (油画布)');
+    usePrefs.getState().setLang('fr');
+    expect(itemName(placed)).toBe('Tableau (toile)');
+    for (const a of APPLIANCES) expect(a.nameFr.trim(), a.id).not.toBe('');
   });
 });

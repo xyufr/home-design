@@ -41,9 +41,10 @@ export interface MaterialParams {
 
 export interface LibraryMaterial {
   id: string;
-  /** in the UI language once loaded (library.json: Chinese `label`, English `labelEn`) */
+  /** in the UI language once loaded (library.json: Chinese `label`, English `labelEn`, French `labelFr`) */
   label: string;
   labelEn?: string;
+  labelFr?: string;
   class: MaterialClass;
   source: 'polyhaven' | 'ambientcg' | 'none' | 'local';
   asset?: string;
@@ -58,6 +59,7 @@ export interface HdriEntry {
   id: string;
   label: string;
   labelEn?: string;
+  labelFr?: string;
   source: string;
   asset: string;
   /** the image has a sun: the studio's own sun light is turned off when it is chosen */

@@ -37,7 +37,7 @@ export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS, 
   const all = useMemo(() => APPLIANCES.filter((a) => groups.some((g) => g.id === a.group)), [groups]);
   const list = useMemo(() => {
     const q = text.trim().toLowerCase();
-    return q ? all.filter((a) => `${a.name} ${a.nameEn} ${a.type}`.toLowerCase().includes(q)) : all;
+    return q ? all.filter((a) => `${a.name} ${a.nameEn} ${a.nameFr} ${a.type}`.toLowerCase().includes(q)) : all;
   }, [text, all]);
 
   return (

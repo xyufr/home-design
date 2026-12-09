@@ -8,7 +8,7 @@ import { useRuntime } from '../store/runtimeStore';
 import { projectsDb } from '../lib/db';
 import { recognizers } from '../services/recognition';
 import { isDemoScene } from '../lib/demoScene';
-import { HTML_LANG, LANGS, useLang, useT } from '../i18n';
+import { formatDateTime, HTML_LANG, LANGS, useLang, useT } from '../i18n';
 import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
 import { NewProjectDialog } from './NewProjectDialog';
 
@@ -241,7 +241,7 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
             }
           })}>
             {p.name}
-            <small>{new Date(p.updatedAt).toLocaleString()}</small>
+            <small>{formatDateTime(p.updatedAt)}</small>
           </button>
           )}
           <button className="icon-btn" title={t('menu.rename')} aria-label={t('menu.rename')} onClick={() => setEditing(p.id)}>✎</button>

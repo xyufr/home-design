@@ -5,7 +5,7 @@ import { Html, PerspectiveCamera } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
 import { guidePose, useTour } from '../store/tourStore';
 import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPiece, type TourPlan, type TourStop } from '../lib/tourRoute';
-import { zhFurnitureType } from '../lib/furnitureTypes';
+import { frFurnitureType, zhFurnitureType } from '../lib/furnitureTypes';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
@@ -44,11 +44,15 @@ const CJK = /[\u3400-\u9fff]/;
 
 /** what 豆豆 says about one piece: what it is and how big */
 export function pieceLine(piece: TourPiece): string {
-  const zh = currentLang() === 'zh';
+  const lang = currentLang();
   let what = piece.name;
   if (!piece.ownName && piece.type) {
-    if (zh) {
+    if (lang === 'zh') {
       const kind = zhFurnitureType(piece.type);
+      if (kind && !CJK.test(piece.name)) what = `${kind} ${piece.name}`;
+    } else if (lang === 'fr') {
+      // French puts the noun first: « canapé 3 places KIVIK »; an unknown type is left out rather than said in English
+      const kind = frFurnitureType(piece.type);
       if (kind && !CJK.test(piece.name)) what = `${kind} ${piece.name}`;
     } else what = `${piece.name} ${piece.type.toLowerCase()}`;
   }

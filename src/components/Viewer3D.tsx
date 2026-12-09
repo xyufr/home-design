@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIkeaAsset } from '../lib/useIkeaAsset';
 import * as THREE from 'three';
 import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -6,6 +7,7 @@ import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, Poin
 import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdlib';
 import { fitInsideWalls, isInsideView, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
 import { TourMode, TourOverlay } from './TourGuide';
+import { wallStandoff } from '../lib/wallDecor';
 import { FLASH_MS, flashLevel, useFlash } from '../store/flashStore';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
@@ -861,12 +863,12 @@ function Mattress({ deck, id }: { deck: { x: number; z: number; width: number; d
 }
 
 const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selected: boolean; colliding: boolean }) {
-  const remote = usePrefs((s) => s.remoteIkeaAssets);
+  const mayLoad = useIkeaAsset();
   const showDims = usePrefs((s) => s.showDimensions);
   const viewMode = useScene((s) => s.viewMode);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
-  const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && remote)) ? item.modelUrl : null;
+  const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && mayLoad(item.modelUrl))) ? item.modelUrl : null;
   const initialCached = useMemo(() => (url ? getCachedModel(url) : null), [url]);
   const [model, setModel] = useState<THREE.Group | null>(() => initialCached?.group ?? null);
   const [naturalSize, setNaturalSize] = useState<{ width: number; depth: number; height: number } | null>(() => initialCached?.size ?? null);
@@ -925,6 +927,9 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
   const perfKind = appliance ? (isOtherGroup(appliance) ? 'decor' : 'appliances') : 'furniture';
   const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
+  // a frame or clock hung flush on a wall is drawn a little off it, or the two surfaces flicker
+  const walls = useScene((s) => s.scene.walls);
+  const standoff = useMemo(() => wallStandoff(item, walls), [item, walls]);
   const { width, depth, height } = item.dims;
   const modelScale = useMemo<[number, number, number]>(() => {
     if (!item.scaleModel || !naturalSize) return [1, 1, 1];
@@ -997,7 +1002,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
   const outline = colliding ? '#e4572e' : '#0058a3';
   return (
     <group
-      position={[item.position.x, item.elevation, item.position.y]}
+      position={[item.position.x + (standoff?.x ?? 0), item.elevation, item.position.y + (standoff?.y ?? 0)]}
       rotation-y={-item.rotation}
       // Render Studio's material engine finds the item by this tag
       userData={userData}

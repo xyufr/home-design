@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useTheme } from '../lib/theme';
 import { exportableCopy, exportSceneGlb, getLiveView } from '../lib/exportGlb';
@@ -6,6 +6,7 @@ import { sceneRooms } from '../lib/rooms';
 import { floorMask } from '../lib/floorMask';
 import { isInsideView, useScene } from '../store/sceneStore';
 import { useRuntime } from '../store/runtimeStore';
+import { usePrefs } from '../store/prefsStore';
 import { PerfMonitor } from '../components/PerfMonitor';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
 import { aiRunning } from './reference/segment';
@@ -28,7 +29,7 @@ import { resolveReference } from './reference/apply';
 import { pickLight } from './reference/lighting';
 import { photoBlob } from './reference/storage';
 import type { LightPatch, ReferenceState } from './reference/types';
-import { t, useLang } from '../i18n';
+import { formatNumber, t, useLang } from '../i18n';
 
 const PhotoReferenceStudio = lazy(() => import('./reference/PhotoReferenceStudio'));
 
@@ -162,6 +163,28 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
   const [refOpen, setRefOpen] = useState(initialRefOpen);
+  // the panel is never narrower than its tab row, so the tabs always fit on one line (in any language)
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tabsWidth, setTabsWidth] = useState(0);
+  const lang = usePrefs((s) => s.lang);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const row = tabsRef.current;
+      if (!row) return;
+      const cs = getComputedStyle(row);
+      const buttons = [...row.children] as HTMLElement[];
+      const gap = parseFloat(cs.columnGap) || 0;
+      const w = buttons.reduce((sum, b) => sum + b.getBoundingClientRect().width, 0) + gap * Math.max(0, buttons.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      setTabsWidth(Math.ceil(w) + 2);
+    };
+    measure();
+    // web fonts can arrive later and change the labels' widths
+    let live = true;
+    document.fonts?.ready.then(() => live && measure());
+    return () => {
+      live = false;
+    };
+  }, [lang]);
   // the side panel's width, set by dragging its left edge (null: the default for the tab)
   const [panelWidth, setPanelWidth] = useState<number | null>(() => {
     const w = Number(localStorage.getItem(PANEL_WIDTH_KEY));
@@ -572,7 +595,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
       drawTag(leftLabel, 16, 'left');
       drawTag(rightLabel, w - 16, 'right');
       const png = await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error(t('studio.compareEncodeFailed')))), 'image/png'));
-      download(png, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-compare.png`);
+      download(png, `${scene.name.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'room'}-compare.png`);
     } finally {
       beforeBmp.close();
       afterBmp.close();
@@ -743,7 +766,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     setExporting({ label: r.id, done: 0 });
     try {
       const res = await engine.exportImage(r.w, r.h, settings.samples, (done) => setExporting({ label: r.id, done }), ctrl.signal);
-      download(res.blob, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-${settings.mode}-${r.id}.png`);
+      download(res.blob, `${scene.name.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'room'}-${settings.mode}-${r.id}.png`);
       setLastExport({ label: r.id, mode: settings.mode, seconds: res.seconds, tiles: res.tiles, samples: settings.mode === 'photo' ? settings.samples : null, minSamples: res.minSamples, denoised: res.denoised });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError(t('studio.exportFailed', { msg: (e as Error).message }));
@@ -763,7 +786,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     setExporting({ label: t('studio.bundle', { res: r.id }), bundle: true, done: 0 });
     try {
       const res = await engine.exportBundle(r.w, r.h, (done, step) => setExporting({ label: `${t('studio.bundle', { res: r.id })} · ${step}`, bundle: true, done }), ctrl.signal);
-      download(res.blob, `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'room'}-blender-${r.id}.zip`);
+      download(res.blob, `${scene.name.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'room'}-blender-${r.id}.zip`);
       setLastExport({ label: t('studio.bundleSize', { res: r.id, mb: (res.blob.size / 2 ** 20).toFixed(0) }), mode: settings.mode, seconds: res.seconds, tiles: 1, samples: settings.mode === 'photo' ? settings.samples : null, minSamples: null, denoised: false });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError(t('studio.bundleFailed', { msg: (e as Error).message }));
@@ -920,7 +943,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
           )}
         </div>
 
-        <aside className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'} style={panelWidth ? { width: panelWidth } : undefined}>
+        <aside className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'} style={{ width: panelWidth ?? undefined, minWidth: tabsWidth || undefined }}>
           <div
             className="studio-resize"
             role="separator"
@@ -1109,7 +1132,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
 
                 {canPhoto && (
                   <section>
-                    <h3>Photorealistic</h3>
+                    <h3>{t('studio.mode.photo')}</h3>
                     <div className="studio-field"><span>{t('studio.samples')}</span></div>
                     <div className="seg studio-seg">
                       {SAMPLE_STEPS.map((n) => (
@@ -1178,7 +1201,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
                       <dt>{t('studio.textureLimit')}</dt><dd>{device.limits.textureSize}px{stats.downscaled ? t('studio.downscaled', { n: stats.downscaled }) : ''}</dd>
                       <dt>{t('studio.exportTiles')}</dt><dd>{t('studio.tileWidth', { px: device.limits.tileWidth })}</dd>
                       <dt>{t('studio.gpuMemory')}</dt><dd>{t('studio.gpuMemoryValue', { scene: stats.memory.scene.toFixed(0), buffers: stats.memory.buffers.toFixed(0), pt: stats.memory.pathTracer.toFixed(0) })}</dd>
-                      <dt>{t('studio.meshes')}</dt><dd>{t('studio.meshesValue', { n: stats.meshes, tris: stats.triangles.toLocaleString() })}</dd>
+                      <dt>{t('studio.meshes')}</dt><dd>{t('studio.meshesValue', { n: stats.meshes, tris: formatNumber(stats.triangles) })}</dd>
                       {photo && <><dt>{t('studio.resets')}</dt><dd>{t('studio.resetsValue', { n: stats.resets })}{stats.lastReset ? t('studio.lastResetValue', { reason: stats.lastReset }) : ''}</dd></>}
                     </dl>
                     {stats.degraded && <div className="warn">{stats.degraded}</div>}
@@ -1249,7 +1272,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
               />
             )}
           </div>
-          <div className="studio-tabs" role="tablist">
+          <div className="studio-tabs" role="tablist" ref={tabsRef}>
             {STUDIO_TABS.map((id) => (
               <button
                 key={id}
@@ -1260,6 +1283,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
                 title={t(`studio.tabTitle.${id}`)}
               >
                 {t(`studio.tab.${id}`)}
+                {(id === 'enhance' || id === 'ai') && <span className="tab-beta">Beta</span>}
               </button>
             ))}
           </div>

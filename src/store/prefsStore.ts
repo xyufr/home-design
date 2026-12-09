@@ -2,8 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type FrontWalls = 'transparent' | 'lowered' | 'solid';
-/** UI language: English (default) or Simplified Chinese */
-export type Lang = 'en' | 'zh';
+/** UI language: English (default), Simplified Chinese or French */
+export type Lang = 'en' | 'zh' | 'fr';
 /** UI colour theme: light (default), dark, gold (warm cream and amber), or follow the system's prefers-color-scheme */
 export type ThemePref = 'light' | 'dark' | 'gold' | 'system';
 
@@ -41,7 +41,7 @@ export const usePrefs = create<PrefsState>()(
       setLang: (lang) => set({ lang }),
       theme: 'light',
       setTheme: (theme) => set({ theme }),
-      remoteIkeaAssets: true,
+      remoteIkeaAssets: false, // off until the user asks: no requests to IKEA's servers by default
       showDimensions: true,
       frontWalls: 'transparent',
       setFrontWalls: (frontWalls) => set({ frontWalls }),

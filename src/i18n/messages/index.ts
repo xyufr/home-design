@@ -9,7 +9,7 @@ import * as reference from './reference';
 import * as studio from './studio';
 import * as ui from './ui';
 
-/** one file per area of the app, each with an `en` and a `zh` dictionary */
+/** one file per area of the app, each with an `en`, a `zh` and a `fr` dictionary */
 export const NAMESPACES = { ai, app, enhance, lib, library, materials, props, reference, studio, ui };
 
 /** every namespace's English messages, merged; the key set is the source of truth */
@@ -37,4 +37,17 @@ export const ZH: Record<keyof typeof EN, string> = {
   ...reference.zh,
   ...studio.zh,
   ...ui.zh,
+};
+
+export const FR: Record<keyof typeof EN, string> = {
+  ...ai.fr,
+  ...app.fr,
+  ...enhance.fr,
+  ...lib.fr,
+  ...library.fr,
+  ...materials.fr,
+  ...props.fr,
+  ...reference.fr,
+  ...studio.fr,
+  ...ui.fr,
 };

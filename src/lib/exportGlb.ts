@@ -119,7 +119,7 @@ export async function exportSceneGlb(name: string): Promise<void> {
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([glb], { type: 'model/gltf-binary' }));
-  a.download = `${name.replace(/[^\w一-鿿-]+/g, '_') || 'scene'}.glb`;
+  a.download = `${name.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'scene'}.glb`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

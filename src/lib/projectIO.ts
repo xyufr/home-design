@@ -41,7 +41,7 @@ export function exportSceneJson(scene: Scene) {
   const blob = new Blob([JSON.stringify(scene, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${scene.name.replace(/[^\w一-鿿-]+/g, '_') || 'scene'}.room.json`;
+  a.download = `${scene.name.replace(/[^\w\u00c0-\u024f一-鿿-]+/g, '_') || 'scene'}.room.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

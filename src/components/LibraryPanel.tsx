@@ -1,4 +1,5 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useIkeaAsset } from '../lib/useIkeaAsset';
 import { nanoid } from 'nanoid';
 import { useCatalog } from '../store/catalogStore';
 import { useScene } from '../store/sceneStore';
@@ -15,7 +16,7 @@ import { CollapseButton } from './PanelToggle';
 import { StylePanel } from './StylePanel';
 import { ApplianceLibrary } from './ApplianceLibrary';
 import { OTHER_GROUPS } from '../lib/appliances';
-import { useT } from '../i18n';
+import { formatNumber, useT } from '../i18n';
 
 const PAGE = 60;
 
@@ -84,7 +85,7 @@ function FurnitureLibrary() {
     <>
       <div className="panel-head">
         <h2>{t('lib.title')}</h2>
-        <span className="muted small">{status === 'ready' ? t('lib.count', { n: designTotal.toLocaleString() }) : ''}</span>
+        <span className="muted small">{status === 'ready' ? t('lib.count', { n: formatNumber(designTotal) }) : ''}</span>
       </div>
 
       <div className="library-filters">
@@ -129,7 +130,7 @@ function FurnitureLibrary() {
       )}
 
       <div className="result-count muted small">
-        {status !== 'idle' && t('lib.results', { n: total.toLocaleString() })}
+        {status !== 'idle' && t('lib.results', { n: formatNumber(total) })}
       </div>
 
       <div className="quick-chips">
@@ -151,7 +152,7 @@ function FurnitureLibrary() {
         if (el.scrollTop + el.clientHeight > el.scrollHeight - 200 && limit < total) setLimit((l) => l + PAGE);
       }}>
         {results.map((it) => (
-          <CatalogCard key={it.id} item={it} showImage={remote} />
+          <CatalogCard key={it.id} item={it} />
         ))}
       </div>
 
@@ -160,10 +161,12 @@ function FurnitureLibrary() {
   );
 }
 
-const CatalogCard = memo(function CatalogCard({ item, showImage }: { item: CatalogItem; showImage: boolean }) {
+const CatalogCard = memo(function CatalogCard({ item }: { item: CatalogItem }) {
   const add = () => useScene.getState().addFurniture(furnitureFromCatalog(item, placementPoint()));
-  const thumb = showImage ? thumbnailUrl(item.imagePath) : null;
-  const img = thumb && downloadUrl(thumb);
+  // photos this site hosts itself (/ikea/) always show; others only once the user opts in to loading from Hugging Face
+  const mayLoad = useIkeaAsset();
+  const thumb = thumbnailUrl(item.imagePath);
+  const img = thumb && mayLoad(thumb) ? downloadUrl(thumb) : null;
   const [failed, setFailed] = useState(false);
   const d = item.dims;
   const kind = useMemo(() => iconKind(item.type, item.name), [item.type, item.name]);
