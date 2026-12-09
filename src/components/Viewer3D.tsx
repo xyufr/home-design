@@ -502,6 +502,7 @@ function SceneContent({ ghost }: { ghost: Opening | null }) {
       <Floor />
       <RoomFloor mask={mask} />
       <RoomHighlight3D />
+      <LockedRooms3D />
       {background?.visible && <FloorPlanImage bg={background} />}
       {walls.map((w) => (
         <Wall3D
@@ -633,6 +634,65 @@ function RoomHighlight3D() {
       <meshBasicMaterial color="#2f86d6" alphaMap={tex} transparent opacity={0.35} depthWrite={false} />
     </mesh>
   );
+}
+
+/** a lock badge flat on the floor in the middle of every locked room (never hidden by what stands there) */
+function LockedRooms3D() {
+  const walls = useScene((s) => s.scene.walls);
+  const meta = useScene((s) => s.scene.rooms);
+  const rooms = useMemo(() => (meta?.some((m) => m.locked) ? sceneRooms({ walls, rooms: meta })?.rooms.filter((r) => r.locked) ?? [] : []), [walls, meta]);
+  if (!rooms.length) return null;
+  const tex = lockTexture();
+  return (
+    <>
+      {rooms.map((r) => {
+        const size = Math.max(0.4, Math.min(0.8, Math.sqrt(r.area) * 0.2));
+        return (
+          // drawn over the rug and furniture standing on that spot, so it always shows
+          <mesh key={r.index} rotation-x={-Math.PI / 2} position={[r.centre.x, 0.02, r.centre.y]} raycast={noRaycast} renderOrder={10} userData={NO_EXPORT}>
+            <planeGeometry args={[size, size]} />
+            <meshBasicMaterial map={tex} transparent depthWrite={false} depthTest={false} toneMapped={false} />
+          </mesh>
+        );
+      })}
+    </>
+  );
+}
+
+let lockTex: THREE.CanvasTexture | null = null;
+/** an amber rounded square with a padlock, like the lock button of the 已添加 list */
+function lockTexture() {
+  if (lockTex) return lockTex;
+  const n = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(253, 236, 196, 0.92)';
+  g.beginPath();
+  g.roundRect(6, 6, n - 12, n - 12, 26);
+  g.fill();
+  g.strokeStyle = '#b7791f';
+  g.fillStyle = '#b7791f';
+  g.lineWidth = 11;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(64, 54, 17, Math.PI, 0);
+  g.lineTo(81, 62);
+  g.moveTo(47, 54);
+  g.lineTo(47, 62);
+  g.stroke();
+  g.beginPath();
+  g.roundRect(36, 60, 56, 40, 7);
+  g.fill();
+  g.fillStyle = 'rgba(253, 236, 196, 1)';
+  g.beginPath();
+  g.arc(64, 78, 5.5, 0, Math.PI * 2);
+  g.fill();
+  g.fillRect(61.5, 78, 5, 11);
+  lockTex = new THREE.CanvasTexture(c);
+  lockTex.colorSpace = THREE.SRGBColorSpace;
+  lockTex.anisotropy = 4;
+  return lockTex;
 }
 
 function roomAlpha(map: RoomMap, index: number) {

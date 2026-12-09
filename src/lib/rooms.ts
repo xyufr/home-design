@@ -156,6 +156,15 @@ export function inLockedRoom(scene: Pick<Scene, 'walls' | 'rooms'>, p: Vec2): bo
   return i >= 0 && map.rooms[i].locked;
 }
 
+/** the locked room a plan point lies in, or null */
+export function lockedRoomAt(scene: Pick<Scene, 'walls' | 'rooms'>, p: Vec2): Room | null {
+  if (!scene.rooms?.some((m) => m.locked)) return null;
+  const map = sceneRooms(scene);
+  if (!map) return null;
+  const i = roomIndexAt(map, p);
+  return i >= 0 && map.rooms[i].locked ? map.rooms[i] : null;
+}
+
 /** a piece of furniture that may not move: it stands in a locked room */
 export function isFurnitureLocked(scene: Pick<Scene, 'walls' | 'rooms'>, f: Pick<FurnitureItem, 'position'>): boolean {
   return inLockedRoom(scene, f.position);

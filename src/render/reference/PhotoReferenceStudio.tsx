@@ -631,6 +631,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
     if (placing.kind === 'add') {
       const id = st.addFurniture({ ...placing.piece, position: res.position, rotation: res.rotation, elevation: res.elevation });
+      if (!id) return;
       recordAdded([{ id, label: placing.displayName }]);
       chooseTarget({ kind: 'furniture', id, slots: 'main' });
       setPicked(placing.displayName);
@@ -745,6 +746,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       materials: rest.materials ? { ...rest.materials } : undefined,
       position: copyPos,
     });
+    if (!newId) return;
     const display = itemName(selectedEditableItem);
     recordAdded([{ id: newId, label: display }]);
     chooseTarget({ kind: 'furniture', id: newId, slots: 'main' });
@@ -2494,6 +2496,7 @@ function TargetPicker({
 
   const commitAdded = (item: Omit<FurnitureItem, 'id'>, displayName: string) => {
     const id = useScene.getState().addFurniture(item);
+    if (!id) return;
     onAdded([{ id, label: displayName }]);
     onChange({ kind: 'furniture', id, slots: 'main' });
     setQuickOpen(false);

@@ -1,21 +1,14 @@
 import { memo, useState } from 'react';
 import { nanoid } from 'nanoid';
 import { useScene } from '../store/sceneStore';
-import { sceneBounds } from '../lib/geometry';
 import { assetsDb } from '../lib/db';
 import { loadModel, measure } from '../lib/models';
 import { OpeningPalette } from './OpeningPalette';
 import { CollapseButton } from './PanelToggle';
 import { StylePanel } from './StylePanel';
-import { ApplianceLibrary } from './ApplianceLibrary';
+import { ApplianceLibrary, placementPoint } from './ApplianceLibrary';
 import { FURNITURE_GROUPS } from '../lib/appliances';
 import { useT } from '../i18n';
-
-function placementPoint() {
-  const { walls, furniture } = useScene.getState().scene;
-  const b = sceneBounds(walls, furniture);
-  return { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
-}
 
 export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   const [tab, setTab] = useState<'furniture' | 'appliances' | 'openings' | 'style'>('furniture');

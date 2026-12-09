@@ -1,6 +1,7 @@
 /** Labels and messages from src/lib, src/services and src/store. */
 export const en = {
   'room.default': 'Room {n}',
+  'room.lockedNoAdd': '{name} is locked: unlock it to add furniture there',
   'walk.doorLabel': 'Door {n} · {w} cm wide',
   'opening.single': 'Single door',
   'opening.glazed': 'Glazed door',
@@ -99,6 +100,7 @@ export const en = {
 
 export const zh: Record<keyof typeof en, string> = {
   'room.default': '房间 {n}',
+  'room.lockedNoAdd': '「{name}」已锁定，解锁后才能往里加家具',
   'walk.doorLabel': '门 {n} · 宽 {w} cm',
   'opening.single': '单开门',
   'opening.glazed': '玻璃门',
@@ -197,6 +199,7 @@ export const zh: Record<keyof typeof en, string> = {
 
 export const fr: Record<keyof typeof en, string> = {
   'room.default': 'Pièce {n}',
+  'room.lockedNoAdd': '{name} est verrouillée : déverrouillez-la pour y ajouter des meubles',
   'walk.doorLabel': 'Porte {n} · {w} cm de large',
   'opening.single': 'Porte simple',
   'opening.glazed': 'Porte vitrée',

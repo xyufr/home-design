@@ -1,15 +1,23 @@
 import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { sceneBounds } from '../lib/geometry';
+import { lockedRoomAt, sceneRooms } from '../lib/rooms';
 import { APPLIANCE_GROUPS, APPLIANCES, applianceName, FURNITURE_ICONS, furnitureFromAppliance, isFurnitureKind, type ApplianceDef, type ApplianceGroup, type ApplianceKind, type FurnitureKind } from '../lib/appliances';
 import { ProductIcon } from './ProductIcon';
 import { startFurnitureDrag } from './dragData';
 import { useLang, useT } from '../i18n';
 
-function placementPoint() {
-  const { walls, furniture } = useScene.getState().scene;
-  const b = sceneBounds(walls, furniture);
-  return { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
+/**
+ * Where a double-clicked piece goes: the middle of the plan, or, when that
+ * lies in a locked room, the middle of the largest unlocked room.
+ */
+export function placementPoint() {
+  const scene = useScene.getState().scene;
+  const b = sceneBounds(scene.walls, scene.furniture);
+  const mid = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
+  if (!lockedRoomAt(scene, mid)) return mid;
+  const open = sceneRooms(scene)?.rooms.find((r) => !r.locked);
+  return open ? open.centre : mid;
 }
 
 /**

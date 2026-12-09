@@ -50,7 +50,7 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
     const { walls, furniture: all } = useScene.getState().scene;
     const b = sceneBounds(walls, all);
     const id = useScene.getState().addFurniture(furnitureFromAppliance(it, { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }));
-    onAdded([{ id, label: `${kind.name} · ${applianceName(it)}` }]);
+    if (id) onAdded([{ id, label: `${kind.name} · ${applianceName(it)}` }]);
   };
   const remove = (id: string) => {
     const st = useScene.getState();

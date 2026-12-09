@@ -13,7 +13,7 @@ import {
   type Vec2,
   type Wall,
 } from '../types/scene';
-import { inLockedRoom, isIndoors, sceneRooms } from '../lib/rooms';
+import { inLockedRoom, isIndoors, lockedRoomAt, sceneRooms } from '../lib/rooms';
 import { clampOpeningOffset, computeAllCollisions, dot, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, updateFurnitureCollisions, wallDir, wallLength } from '../lib/geometry';
 import { t } from '../i18n';
 
@@ -104,6 +104,7 @@ interface SceneState {
   /** replace all walls and openings at once (one undo step), e.g. from recognition */
   setStructure: (walls: Wall[], openings: Opening[]) => void;
   updateOpening: (id: string, p: Partial<Opening>, opts?: { history?: boolean }) => void;
+  /** the new piece's id, or '' when it would land in a locked room (a message says so) */
   addFurniture: (f: Omit<FurnitureItem, 'id'>) => string;
   /** several items in one undo step; returns their ids */
   addFurnitureBatch: (list: Omit<FurnitureItem, 'id'>[]) => string[];
@@ -325,6 +326,12 @@ export const useScene = create<SceneState>((set, get) => {
       ),
 
     addFurniture: (f) => {
+      // a locked room takes no new furniture
+      const locked = lockedRoomAt(get().scene, f.position);
+      if (locked) {
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('irp:toast', { detail: t('room.lockedNoAdd', { name: locked.name }) }));
+        return '';
+      }
       const id = nanoid(8);
       commit((s) => ({ ...s, furniture: [...s.furniture, { ...f, id }] }));
       get().select({ kind: 'furniture', id });

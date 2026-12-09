@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { roomIndexAt, sceneRooms } from './rooms';
 import { useScene } from '../store/sceneStore';
 import { demoScene } from './demoScene';
@@ -69,6 +69,20 @@ describe('rooms', () => {
       expect(pos(id).position.x).toBe(5);
       useScene.getState().dragFurniture(id, { x: 5.2, y: 2.5 });
       expect(pos(id).position.x).toBeCloseTo(5.2);
+    });
+
+    it('takes no new furniture into a locked room, and says why', () => {
+      useScene.getState().updateRoom(0, { locked: true });
+      const messages: string[] = [];
+      vi.stubGlobal('window', new EventTarget());
+      window.addEventListener('irp:toast', (e) => messages.push((e as CustomEvent<string>).detail));
+      const before = useScene.getState().scene.furniture.length;
+      expect(item(2, 2)).toBe('');
+      expect(useScene.getState().scene.furniture.length).toBe(before);
+      expect(messages).toHaveLength(1);
+      // the other room still takes it
+      expect(item(5, 2)).not.toBe('');
+      vi.unstubAllGlobals();
     });
 
     it('keeps dragged furniture inside the walls', () => {
