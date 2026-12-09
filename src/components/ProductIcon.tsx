@@ -7,7 +7,7 @@
 export type IconKind =
   | 'sofa' | 'armchair' | 'bed' | 'wardrobe' | 'drawers' | 'desk' | 'table' | 'chair'
   | 'shelf' | 'tvbench' | 'lamp' | 'mirror' | 'rug' | 'plant' | 'door' | 'cabinet' | 'box' | 'generic'
-  | 'cornerSofa' | 'ottoman' | 'bedside' | 'roundTable' | 'officeChair' | 'stool' | 'bench';
+  | 'cornerSofa' | 'ottoman' | 'bedside' | 'roundTable' | 'officeChair' | 'stool' | 'barChair' | 'daybed' | 'bedHigh' | 'standingDesk' | 'bench';
 
 const RULES: [RegExp, IconKind][] = [
   [/sofa|loveseat|couch|chaise/i, 'sofa'],
@@ -182,6 +182,33 @@ export function ProductIcon({ kind }: { kind: IconKind }) {
       <>
         <ellipse cx="40" cy="16" rx="15" ry="4" {...p} />
         <path d="M30 20l-6 42M50 20l6 42M28 44h24" {...p} />
+      </>
+    ),
+    barChair: (
+      <>
+        <path d="M50 8q7 6 4 17" {...p} />
+        <path d="M22 34h27M22 34q-3 1-3 4" {...p} />
+        <path d="M55 14L25 66M27 36l25 30M26 58h9" {...p} />
+      </>
+    ),
+    standingDesk: (
+      <>
+        <path d="M8 18h64v5H8z" {...p} />
+        <path d="M19 23v39M61 23v39M10 62h18M52 62h18M17 46h4M59 46h4" {...p} />
+        <path d="M40 31v20M35 36l5-5 5 5M35 46l5 5 5-5" {...p} />
+      </>
+    ),
+    bedHigh: (
+      <>
+        <path d="M10 10h8v52h-8zM18 38h54v24H18zM18 34h54" {...p} />
+        <path d="M20 34q0-5 5-5h45q2 0 2 5M22 29q2-6 12-4" {...p} />
+      </>
+    ),
+    daybed: (
+      <>
+        <path d="M8 16v46M72 16v46M8 16h64M8 62h64" {...p} />
+        <path d="M8 40q8-4 14-4h36q6 0 14 4M12 32h56" {...p} />
+        <path d="M13 46h16v12H13zM32 46h16v12H32zM51 46h16v12H51z" {...p} />
       </>
     ),
     bench: (

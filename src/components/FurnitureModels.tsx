@@ -21,6 +21,7 @@ const METAL_BLACK = '#2a2b2e';
 const LINEN_WHITE = '#f3f1ec';
 const HANDLE = '#b9b4aa';
 const INTERIOR = '#5b4f44';
+const BIRCH_EDGE = '#d9c49c';
 
 /** a colour made lighter (f > 1) or darker (f < 1) */
 function shade(color: string, f: number): string {
@@ -285,6 +286,254 @@ function BarStool({ w, d, h, color }: { w: number; d: number; h: number; color: 
     <group>
       <Merged id={`stool|${qmm(r)}|${qmm(h)}`} parts={parts} c={METAL_BLACK} rough={0.35} metal={0.4} />
       <Cyl r={r * 0.85} h={seatT} p={[0, h - seatT / 2, 0]} c={color} rough={0.5} seg={28} />
+    </group>
+  );
+}
+
+/** a round steel tube from a to b (both in the piece's frame) */
+function Tube({ a, b, r = 0.011, c }: { a: V3; b: V3; r?: number; c: string }) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  // the unit cylinder runs along y: tip it towards z, then turn it towards x
+  const rx = Math.atan2(dz, dy);
+  const rz = -Math.atan2(dx, Math.hypot(dy, dz));
+  return (
+    <mesh position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]} rotation={[rx, 0, rz]} scale={[r, len, r]} geometry={unitCylinder(12)} castShadow receiveShadow material={stdMaterial(c, 0.35, 0.3)} />
+  );
+}
+
+/** a bent-plywood board: coloured faces over a birch core showing at the edges */
+function Ply({ s, p, c, rot }: { s: V3; p: V3; c: string; rot?: V3 }) {
+  const face = 0.0015;
+  return (
+    <group position={p} rotation={rot}>
+      <Box s={[s[0], s[1] - 2 * face, s[2]]} p={[0, 0, 0]} c={BIRCH_EDGE} rough={0.7} />
+      <Box s={[s[0] - 0.002, face, s[2] - 0.002]} p={[0, (s[1] - face) / 2, 0]} c={c} rough={0.45} />
+      <Box s={[s[0] - 0.002, face, s[2] - 0.002]} p={[0, -(s[1] - face) / 2, 0]} c={c} rough={0.45} />
+    </group>
+  );
+}
+
+/**
+ * An electric sit-stand desk: a plain top on a white steel frame, two
+ * telescopic columns (a wider lower stage) standing on T feet that run front
+ * to back, a beam between the columns under the top, and the up/down paddle
+ * at the front left. The height is the top's height: the columns stretch.
+ */
+function StandingDesk({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const frame = '#ecebe6';
+  const t = 0.025;
+  const under = h - t;
+  const cx = w / 2 - Math.min(0.16, w * 0.13);
+  const cz = -Math.min(0.04, d * 0.07);
+  const footH = 0.03;
+  const footL = Math.min(d - 0.02, 0.7);
+  const stage = Math.min(0.2, under * 0.3);
+  const beamH = 0.035;
+  const parts: BoxPart[] = [];
+  for (const sx of [-1, 1]) {
+    const x = sx * cx;
+    // T foot (slightly lifted ends read as the levelling glides)
+    parts.push({ p: [x, footH / 2, 0], s: [0.07, footH, footL] });
+    // lower (outer) stage, then the inner stage up to the frame
+    parts.push({ p: [x, footH + stage / 2, cz], s: [0.08, stage, 0.06] });
+    parts.push({ p: [x, (footH + stage + under - beamH) / 2, cz], s: [0.066, under - beamH - footH - stage, 0.048] });
+    // side bracket under the top, front to back
+    parts.push({ p: [x, under - beamH / 2, 0], s: [0.05, beamH, d - 0.1] });
+  }
+  // beam between the columns
+  parts.push({ p: [0, under - beamH / 2, cz], s: [2 * cx, beamH, 0.05] });
+  return (
+    <group>
+      <Merged id={`sdesk|${qmm(w)}|${qmm(d)}|${qmm(h)}`} parts={parts} c={frame} rough={0.45} metal={0.15} />
+      <Box s={[w, t, d]} p={[0, h - t / 2, 0]} c={color} rough={0.55} />
+      {/* up/down paddle */}
+      <Box s={[0.09, 0.022, 0.05]} p={[-w / 2 + Math.min(0.16, w * 0.13) + 0.08, under - 0.011, d / 2 - 0.04]} c={frame} rough={0.4} />
+    </group>
+  );
+}
+
+/**
+ * A bed with a high box frame: a tall plain headboard, side and foot boards
+ * almost as high as the mattress, each with a ledge strip along the top, and
+ * the mattress sunk inside with two pillows. Head at the back (−z).
+ */
+function BedHigh({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const head = 0.03;
+  const board = 0.022;
+  const railTop = Math.min(0.37, h * 0.4);
+  const ledgeT = 0.02;
+  const ledgeW = 0.05;
+  const matT = Math.min(0.2, railTop * 0.55);
+  const matBottom = railTop + 0.04 - matT;
+  const innerW = w - 2 * board - 0.02;
+  const innerD = d - head - board - 0.02;
+  const z0 = -d / 2 + head;
+  const panelH = railTop - ledgeT;
+  const edge = shade(color, 1.04);
+  const pillowD = Math.min(0.4, innerD * 0.2);
+  const pillows = innerW > 1.2 ? 2 : 1;
+  const pw = Math.min(0.68, (innerW - 0.08) / pillows - 0.04);
+  return (
+    <group>
+      {/* headboard */}
+      <Box s={[w, h, head]} p={[0, h / 2, -d / 2 + head / 2]} c={color} rough={0.55} />
+      {/* side and foot boards, then the ledge strips on top */}
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <Box s={[board, panelH, d - head]} p={[sx * (w / 2 - board / 2), panelH / 2, head / 2]} c={color} rough={0.55} />
+          <Box s={[ledgeW, ledgeT, d - head]} p={[sx * (w / 2 - ledgeW / 2), railTop - ledgeT / 2, head / 2]} c={edge} rough={0.5} />
+        </group>
+      ))}
+      <Box s={[w, panelH, board]} p={[0, panelH / 2, d / 2 - board / 2]} c={color} rough={0.55} />
+      <Box s={[w, ledgeT, ledgeW]} p={[0, railTop - ledgeT / 2, d / 2 - ledgeW / 2]} c={edge} rough={0.5} />
+      {/* slat base under the mattress */}
+      <Box s={[innerW, 0.03, innerD]} p={[0, matBottom - 0.015, z0 + 0.01 + innerD / 2]} c={shade(color, 0.8)} rough={0.7} />
+      {/* mattress and pillows */}
+      <Soft s={[innerW, matT, innerD]} p={[0, matBottom + matT / 2, z0 + 0.01 + innerD / 2]} c="#8c8a7a" r={0.05} />
+      {Array.from({ length: pillows }, (_, i) => (
+        <Soft key={i} s={[pw, 0.11, pillowD]} p={[(i - (pillows - 1) / 2) * (pw + 0.06), matBottom + matT + 0.05, z0 + 0.03 + pillowD / 2]} c={i ? '#e9e2d2' : '#d8b46a'} r={0.05} rot={[-0.2, 0, 0]} />
+      ))}
+    </group>
+  );
+}
+
+/** the front rail of a daybed: a board whose top dips in a gentle curve between the ends */
+function daybedRail(len: number, high: number, low: number, t: number): THREE.BufferGeometry {
+  const x0 = -len / 2, x1 = len / 2;
+  const run = Math.min(0.45, len * 0.22);
+  const shape = new THREE.Shape();
+  shape.moveTo(x0, 0);
+  shape.lineTo(x1, 0);
+  shape.lineTo(x1, high);
+  shape.bezierCurveTo(x1 - run * 0.35, high, x1 - run * 0.55, low, x1 - run, low);
+  shape.lineTo(x0 + run, low);
+  shape.bezierCurveTo(x0 + run * 0.55, low, x0 + run * 0.35, high, x0, high);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 10 });
+  g.translate(0, 0, -t / 2);
+  return g;
+}
+
+/**
+ * A painted-wood daybed: a back and two side panels with beadboard grooves
+ * and a capping rail, a front rail curving down in the middle, a row of
+ * drawers with black knobs below, and a grey-green mattress. Lies along x.
+ */
+function Daybed({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const side = 0.05;
+  const back = 0.03;
+  const cap = 0.025;
+  const base = Math.min(0.3, h * 0.36);
+  const railHigh = Math.min(0.17, h * 0.2);
+  const railLow = railHigh - 0.07;
+  const inner = w - 2 * side;
+  const front = d / 2 - 0.01;
+  const drawers = Math.max(1, Math.round((inner - 0.1) / 0.65));
+  const gap = 0.012;
+  const dw = (inner - 0.04 - gap * (drawers - 1)) / drawers;
+  const dh = base - 0.06;
+  const matBottom = base + 0.04;
+  const matT = Math.min(0.13, h * 0.16);
+  const matD = front - 0.035 - (-d / 2 + back); // stops behind the front rail
+  const groove = shade(color, 0.86);
+  const rail = useCachedGeometry(`daybed-rail|${qmm(inner)}|${qmm(railHigh)}`, () => daybedRail(inner, railHigh, railLow, 0.02));
+  // beadboard grooves on the inner faces of the back and side panels
+  const grooves: BoxPart[] = [];
+  const gy0 = matBottom + matT;
+  const gy1 = h - cap - 0.03;
+  if (gy1 > gy0 + 0.05) {
+    const gh = gy1 - gy0;
+    const n = Math.floor(inner / 0.075);
+    for (let i = 1; i < n; i++) grooves.push({ p: [-inner / 2 + (i * inner) / n, (gy0 + gy1) / 2, -d / 2 + back + 0.0008], s: [0.004, gh, 0.0016] });
+    const m = Math.floor((d - back) / 0.075);
+    for (const sx of [-1, 1]) for (let i = 1; i < m; i++) grooves.push({ p: [sx * (inner / 2 - 0.0008), (gy0 + gy1) / 2, -d / 2 + back + (i * (d - back)) / m], s: [0.0016, gh, 0.004] });
+  }
+  return (
+    <group>
+      {/* side panels, back panel, base box */}
+      {[-1, 1].map((sx) => (
+        <Box key={sx} s={[side, h - cap, d]} p={[sx * (w / 2 - side / 2), (h - cap) / 2, 0]} c={color} rough={0.5} />
+      ))}
+      <Box s={[inner, h - cap - base, back]} p={[0, (h - cap + base) / 2, -d / 2 + back / 2]} c={color} rough={0.5} />
+      <Box s={[inner, base - 0.02, d - 0.03]} p={[0, 0.02 + (base - 0.02) / 2, -0.015]} c={shade(color, 0.97)} rough={0.5} />
+      {/* capping rails */}
+      <Box s={[w + 0.01, cap, 0.07]} p={[0, h - cap / 2, -d / 2 + 0.03]} c={color} rough={0.45} />
+      {[-1, 1].map((sx) => (
+        <Box key={sx} s={[0.07, cap, d + 0.02]} p={[sx * (w / 2 - 0.03), h - cap / 2, 0.005]} c={color} rough={0.45} />
+      ))}
+      {grooves.length > 0 && <Merged id={`daybed-grooves|${qmm(w)}|${qmm(d)}|${qmm(h)}`} parts={grooves} c={groove} rough={0.6} />}
+      {/* curved front rail above the drawers */}
+      {rail && <mesh geometry={rail} position={[0, base, front - 0.01]} castShadow receiveShadow material={stdMaterial(color, 0.5)} />}
+      {/* drawers */}
+      {Array.from({ length: drawers }, (_, i) => {
+        const x = -inner / 2 + 0.02 + dw / 2 + i * (dw + gap);
+        return (
+          <group key={i}>
+            <Box s={[dw, dh, 0.02]} p={[x, 0.04 + dh / 2, front]} c={color} rough={0.45} />
+            <mesh position={[x, 0.04 + dh * 0.62, front + 0.016]} scale={[0.014, 0.014, 0.012]} geometry={unitSphere(14)} castShadow material={stdMaterial(METAL_BLACK, 0.4, 0.3)} />
+          </group>
+        );
+      })}
+      {/* mattress and a pillow at one end */}
+      <Soft s={[inner - 0.01, matT, matD]} p={[0, matBottom + matT / 2, -d / 2 + back + matD / 2]} c="#8d978c" r={0.05} />
+      <Soft s={[0.5, 0.1, Math.min(0.34, d * 0.4)]} p={[inner / 2 - 0.3, matBottom + matT + 0.04, -d / 2 + back + Math.min(0.2, d * 0.24)]} c="#7f95a6" r={0.045} rot={[-0.25, 0, 0]} />
+    </group>
+  );
+}
+
+/**
+ * A folding bar chair: two side frames of steel tube crossing in an X below
+ * the seat (the long tube runs from the front foot up to the backrest, the
+ * short one from the back foot to the front of the seat), a footrest bar at
+ * the front, a bent plywood seat with a rolled front edge and a curved backrest.
+ */
+function BarChair({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const seatY = Math.min(h - 0.2, h * 0.67);
+  const t = 0.014;
+  const fx = w / 2 - 0.035; // side frames
+  const front = d / 2 - 0.02;
+  const back = -d / 2 + 0.02;
+  const seatD = Math.min(0.38, d * 0.74);
+  const seatZ = 0.03;
+  const seatFront = seatZ + seatD / 2;
+  const top: V3 = [0, h - 0.07, -d / 2 + 0.06]; // long tube's top, behind the backrest
+  // where the long tube passes the seat's back edge (the seat hangs on it there)
+  const along = (y: number) => front + ((y / top[1]) * (top[2] - front));
+  const footY = Math.min(0.24, seatY * 0.36);
+  const backW = w - 0.02;
+  const backH = Math.min(0.24, h - seatY - 0.08);
+  const backY = h - backH / 2;
+  const backZ = top[2] - 0.02;
+  const seg = backW / 3;
+  return (
+    <group>
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <Tube a={[sx * fx, 0.01, front]} b={[sx * fx, top[1], top[2]]} c={color} />
+          <Tube a={[sx * fx, 0.01, back]} b={[sx * fx, seatY - t, seatFront - 0.03]} c={color} />
+          {/* seat rail */}
+          <Tube a={[sx * fx, seatY - t - 0.01, seatFront - 0.03]} b={[sx * fx, seatY - t - 0.01, along(seatY - t - 0.01)]} r={0.008} c={color} />
+          {/* rubber feet */}
+          <Cyl r={0.013} h={0.02} p={[sx * fx, 0.01, front]} c={METAL_BLACK} rough={0.9} seg={10} />
+          <Cyl r={0.013} h={0.02} p={[sx * fx, 0.01, back]} c={METAL_BLACK} rough={0.9} seg={10} />
+        </group>
+      ))}
+      {/* cross bars: footrest, under the seat, behind the backrest */}
+      <Tube a={[-fx, footY, along(footY)]} b={[fx, footY, along(footY)]} c={color} />
+      <Tube a={[-fx, seatY - t - 0.01, seatFront - 0.03]} b={[fx, seatY - t - 0.01, seatFront - 0.03]} r={0.008} c={color} />
+      <Tube a={[-fx, backY - backH / 2 + 0.03, along(backY - backH / 2 + 0.03)]} b={[fx, backY - backH / 2 + 0.03, along(backY - backH / 2 + 0.03)]} r={0.008} c={color} />
+      {/* seat, its front edge rolled down */}
+      <Ply s={[w - 0.01, t, seatD - 0.04]} p={[0, seatY - t / 2, seatZ - 0.02]} c={color} />
+      <Ply s={[w - 0.01, t, 0.05]} p={[0, seatY - t / 2 - 0.012, seatFront - 0.022]} c={color} rot={[0.55, 0, 0]} />
+      {/* backrest: three strips on a curve, wrapping round the sitter */}
+      <group position={[0, backY, backZ]} rotation={[-0.12, 0, 0]}>
+        {[-1, 0, 1].map((i) => (
+          <group key={i} position={[i * seg * 0.95, 0, Math.abs(i) * 0.026]} rotation={[0, -i * 0.36, 0]}>
+            <Ply s={[seg + 0.004, t, backH]} p={[0, 0, 0]} c={color} rot={[Math.PI / 2, 0, 0]} />
+          </group>
+        ))}
+      </group>
     </group>
   );
 }
@@ -645,14 +894,21 @@ function RoundRug({ w, d, h, color }: { w: number; d: number; h: number; color: 
 }
 
 /** the model of one piece of the house furniture range */
-export const FurnitureModel = memo(function FurnitureModel({ kind, dims, color, doors, shelves }: { kind: FurnitureKind; dims: Dimensions; color: string; doors: number; shelves: number }) {
+export const FurnitureModel = memo(function FurnitureModel({ kind, dims, color, doors, shelves, chaise = 'right' }: { kind: FurnitureKind; dims: Dimensions; color: string; doors: number; shelves: number; chaise?: 'left' | 'right' }) {
   const { width: w, depth: d, height: h } = dims;
   const p = { w, d, h, color };
   switch (kind) {
     case 'sofa':
       return <Sofa {...p} seats={w >= 1.9 ? 3 : w >= 1.2 ? 2 : 1} />;
     case 'cornerSofa':
-      return <CornerSofa {...p} />;
+      // built with the chaise on the right (+x); mirrored for a left chaise
+      return chaise === 'left' ? (
+        <group scale={[-1, 1, 1]}>
+          <CornerSofa {...p} />
+        </group>
+      ) : (
+        <CornerSofa {...p} />
+      );
     case 'armchair':
       return <Armchair {...p} />;
     case 'ottoman':
@@ -671,10 +927,18 @@ export const FurnitureModel = memo(function FurnitureModel({ kind, dims, color, 
       return <SideTable {...p} />;
     case 'desk':
       return <Desk {...p} />;
+    case 'standingDesk':
+      return <StandingDesk {...p} />;
     case 'diningChair':
       return <DiningChair {...p} />;
     case 'officeChair':
       return <OfficeChair {...p} />;
+    case 'bedHigh':
+      return <BedHigh {...p} />;
+    case 'daybed':
+      return <Daybed {...p} />;
+    case 'barChair':
+      return <BarChair {...p} />;
     case 'barStool':
       return <BarStool {...p} />;
     case 'bench':

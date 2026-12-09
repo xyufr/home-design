@@ -98,6 +98,8 @@ export interface FurnitureItem {
   doors?: number;
   /** number of shelf boards of a shelving item (lib/appliances); undefined = its default */
   shelves?: number;
+  /** side of a corner sofa's chaise, seen facing the sofa (lib/appliances); undefined = right */
+  chaise?: 'left' | 'right';
   /** draw a mattress on the bed deck in 3D; undefined = on for bare bed frames (lib/bedMattress) */
   mattress?: boolean;
   /** dims were enlarged once to match the loaded 3D model (catalogue size was too small) */

@@ -19,10 +19,10 @@ export interface AddKind {
 
 const KINDS: Record<string, AddKind> = {
   sofa: { key: 'sofa', get name() { return t('ref.kind.sofa'); }, ids: ['sofa-3', 'sofa-2', 'corner-sofa', 'armchair'] },
-  bed: { key: 'bed', get name() { return t('ref.kind.bed'); }, ids: ['bed-double', 'bed-king', 'bed-single'] },
+  bed: { key: 'bed', get name() { return t('ref.kind.bed'); }, ids: ['bed-double', 'bed-king', 'bed-single', 'bed-high-oak', 'daybed'] },
   table: { key: 'table', get name() { return t('ref.kind.table'); }, ids: ['coffee-table', 'dining-table', 'dining-table-4', 'round-table', 'side-table'] },
   chair: { key: 'chair', get name() { return t('ref.kind.chair'); }, ids: ['dining-chair', 'armchair', 'office-chair', 'bench'] },
-  barStool: { key: 'barStool', get name() { return t('ref.kind.barStool'); }, ids: ['bar-stool'] },
+  barStool: { key: 'barStool', get name() { return t('ref.kind.barStool'); }, ids: ['bar-stool', 'bar-chair'] },
   rug: { key: 'rug', get name() { return t('ref.kind.rug'); }, ids: ['rug', 'round-rug'] },
   cabinet: { key: 'cabinet', get name() { return t('ref.kind.cabinet'); }, ids: ['sideboard', 'drawers', 'tv-bench', 'wardrobe-2'] },
   shelf: { key: 'shelf', get name() { return t('ref.kind.shelf'); }, ids: ['bookcase'] },

@@ -222,6 +222,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const t = useT();
   const doors = f.source === 'appliance' ? cabinetDoors(applianceDef(f.catalogId), f.doors) : null;
   const shelves = f.source === 'appliance' ? shelfCount(applianceDef(f.catalogId), f.shelves) : null;
+  const cornerSofa = f.source === 'appliance' && applianceDef(f.catalogId)?.kind === 'cornerSofa';
   return (
     <>
       <div className="panel-head">
@@ -253,6 +254,20 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             ))}
           </div>
           <div className="muted small">{t('props.doorsNote')}</div>
+        </div>
+      )}
+
+      {cornerSofa && (
+        <div className="section">
+          <h3>{t('props.chaise')}</h3>
+          <div className="seg" role="group" aria-label={t('props.chaise')}>
+            {(['left', 'right'] as const).map((side) => (
+              <button key={side} className={(f.chaise ?? 'right') === side ? 'active' : ''} aria-pressed={(f.chaise ?? 'right') === side} onClick={() => updateFurniture(f.id, { chaise: side })}>
+                {t(`props.chaise.${side}`)}
+              </button>
+            ))}
+          </div>
+          <div className="muted small">{t('props.chaiseNote')}</div>
         </div>
       )}
 

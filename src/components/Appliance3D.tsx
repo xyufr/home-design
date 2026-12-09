@@ -82,10 +82,10 @@ function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
  * downloaded assets). Local frame as for furniture: origin at the bottom
  * centre of the footprint, front facing +z.
  */
-export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number }) {
+export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4, chaise = 'right' }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number; chaise?: 'left' | 'right' }) {
   const { width: w, depth: d, height: h } = dims;
   const front = d / 2 + 0.003;
-  if (isFurnitureKind(kind)) return <FurnitureModel kind={kind} dims={dims} color={color} doors={doors} shelves={shelves} />;
+  if (isFurnitureKind(kind)) return <FurnitureModel kind={kind} dims={dims} color={color} doors={doors} shelves={shelves} chaise={chaise} />;
 
   switch (kind) {
     case 'tv':

@@ -19,14 +19,14 @@ React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Thr
 
 ## Furniture
 
-The **Furniture** tab is the planner's own range: 29 original pieces, plus the built-in cabinets, bathroom fixtures, plants and wall decor, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card uses the line-art furniture icons (`src/components/ProductIcon.tsx`).
+The **Furniture** tab is the planner's own range: 33 original pieces, plus the built-in cabinets, bathroom fixtures, plants and wall decor, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card uses the line-art furniture icons (`src/components/ProductIcon.tsx`).
 
 | Sub-tab | Pieces |
 |---|---|
 | Sofas | 3-seat and 2-seat sofa, corner sofa-bed with storage chaise, armchair, footstool |
-| Beds | double 160×200, king 180×200 (upholstered), single 90×200 (all with mattress, duvet and pillows), bedside table |
-| Tables | dining tables for 6 and 4, round dining table, coffee table, round side table, desk with drawers, bar counter, gateleg table |
-| Chairs | dining chair, swivel office chair, bar stool, bench |
+| Beds | double 160×200, king 180×200 (upholstered), single 90×200 (all with mattress, duvet and pillows), high-frame oak bed 160×200, white daybed with 3 drawers, bedside table |
+| Tables | dining tables for 6 and 4, round dining table, coffee table, round side table, desk with drawers, electric standing desk, bar counter, gateleg table |
+| Chairs | dining chair, swivel office chair, bar stool, folding bar chair, bench |
 | Storage | 2- and 3-door wardrobes, chest of drawers, sideboard, TV bench, bookcase (with books), wall and base cabinets, wall shelving, built-in sliding wardrobe, 4-door cabinet, hall tree |
 | Bath | bathtub, vanity, shower, toilet |
 | Decor | floor lamp, floor mirror, rectangular rug, round rug |
