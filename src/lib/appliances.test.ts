@@ -109,6 +109,13 @@ describe('appliances', () => {
         expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
   });
 
+  it('no longer offers the king bed, the high bed or the 6-seat table, but still draws ones already placed', () => {
+    expect(APPLIANCES.some((a) => ['bed-king', 'bed-high-oak', 'dining-table'].includes(a.id))).toBe(false);
+    expect(applianceDef('appliance:dining-table')?.kind).toBe('diningTable');
+    expect(applianceDef('appliance:bed-king')?.kind).toBe('bed');
+    expect(applianceDef('appliance:bed-high-oak')?.kind).toBe('bedHigh');
+  });
+
   it('no longer offers the 65" TV, but still draws one already placed', () => {
     expect(APPLIANCES.some((a) => a.id === 'tv-65')).toBe(false);
     expect(applianceDef('appliance:tv-65')?.kind).toBe('tv');

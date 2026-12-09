@@ -173,13 +173,10 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'ottoman', kind: 'ottoman', group: 'fSofa', name: '脚凳 (方形软包)', nameEn: 'Footstool (square, upholstered)', nameFr: 'Repose-pieds (carré, rembourré)', type: 'Footstool, upholstered fabric', dims: d(62, 62, 42), elevation: 0, color: '#c6b399' },
 
   { id: 'bed-double', kind: 'bed', group: 'fBed', name: '双人床 160×200', nameEn: 'Double bed 160x200', nameFr: 'Lit double 160×200', type: 'Bed frame with headboard and mattress, oak', dims: d(170, 212, 98), elevation: 0, color: OAK },
-  { id: 'bed-king', kind: 'bed', group: 'fBed', name: '大床 180×200 (软包)', nameEn: 'King bed 180x200 (upholstered)', nameFr: 'Grand lit 180×200 (rembourré)', type: 'Bed frame with upholstered headboard and mattress', dims: d(192, 216, 110), elevation: 0, color: '#9a948b' },
   { id: 'bed-single', kind: 'bed', group: 'fBed', name: '单人床 90×200', nameEn: 'Single bed 90x200', nameFr: 'Lit simple 90×200', type: 'Bed frame with headboard and mattress', dims: d(98, 208, 88), elevation: 0, color: CHALK },
-  { id: 'bed-high-oak', kind: 'bedHigh', group: 'fBed', name: '高箱床 160×200', nameEn: 'High bed frame 160x200', nameFr: 'Lit haut 160×200', type: 'Bed frame with high sides and tall headboard, oak veneer, mattress', dims: d(177, 211, 100), elevation: 0, color: '#d4b27e' },
   { id: 'daybed', kind: 'daybed', group: 'fBed', name: '沙发床 (三抽屉)', nameEn: 'Daybed (3 drawers)', nameFr: 'Lit de repos (3 tiroirs)', type: 'Day bed with 3 drawers, painted wood, mattress', dims: d(208, 92, 84), elevation: 0, color: '#f1efea' },
   { id: 'bedside', kind: 'bedside', group: 'fBed', name: '床头柜 (两抽)', nameEn: 'Bedside table (2 drawers)', nameFr: 'Table de chevet (2 tiroirs)', type: 'Bedside table, oak, 2 drawers', dims: d(45, 40, 52), elevation: 0, color: OAK },
 
-  { id: 'dining-table', kind: 'diningTable', group: 'fTable', name: '餐桌 (6 人)', nameEn: 'Dining table (6 seats)', nameFr: 'Table à manger (6 places)', type: 'Dining table, solid oak', dims: d(160, 90, 75), elevation: 0, color: OAK },
   { id: 'dining-table-4', kind: 'diningTable', group: 'fTable', name: '餐桌 (4 人)', nameEn: 'Dining table (4 seats)', nameFr: 'Table à manger (4 places)', type: 'Dining table, ash veneer', dims: d(125, 75, 75), elevation: 0, color: ASH },
   { id: 'round-table', kind: 'roundTable', group: 'fTable', name: '圆餐桌', nameEn: 'Round dining table', nameFr: 'Table ronde', type: 'Round dining table, pedestal base', dims: d(110, 110, 75), elevation: 0, color: CHALK },
   { id: 'coffee-table', kind: 'coffeeTable', group: 'fTable', name: '茶几', nameEn: 'Coffee table', nameFr: 'Table basse', type: 'Coffee table with shelf, walnut', dims: d(110, 60, 42), elevation: 0, color: WALNUT },
@@ -214,10 +211,17 @@ export const APPLIANCE_PREFIX = 'appliance:';
 /** pieces taken out of the library, drawn as a close one so saved scenes keep them (with their own size) */
 const RETIRED: Record<string, string> = { 'tv-65': 'tv-55' };
 
+/** pieces no longer offered in the library but still drawn as they were where a scene has them */
+const HIDDEN: ApplianceDef[] = [
+  { id: 'dining-table', kind: 'diningTable', group: 'fTable', name: '餐桌 (6 人)', nameEn: 'Dining table (6 seats)', nameFr: 'Table à manger (6 places)', type: 'Dining table, solid oak', dims: d(160, 90, 75), elevation: 0, color: OAK },
+  { id: 'bed-king', kind: 'bed', group: 'fBed', name: '大床 180×200 (软包)', nameEn: 'King bed 180x200 (upholstered)', nameFr: 'Grand lit 180×200 (rembourré)', type: 'Bed frame with upholstered headboard and mattress', dims: d(192, 216, 110), elevation: 0, color: '#9a948b' },
+  { id: 'bed-high-oak', kind: 'bedHigh', group: 'fBed', name: '高箱床 160×200', nameEn: 'High bed frame 160x200', nameFr: 'Lit haut 160×200', type: 'Bed frame with high sides and tall headboard, oak veneer, mattress', dims: d(177, 211, 100), elevation: 0, color: '#d4b27e' },
+];
+
 export function applianceDef(catalogId: string): ApplianceDef | null {
   const raw = catalogId.startsWith(APPLIANCE_PREFIX) ? catalogId.slice(APPLIANCE_PREFIX.length) : catalogId;
   const id = RETIRED[raw] ?? raw;
-  return APPLIANCES.find((a) => a.id === id) ?? null;
+  return APPLIANCES.find((a) => a.id === id) ?? HIDDEN.find((a) => a.id === id) ?? null;
 }
 
 /** an appliance's name in the current UI language */
@@ -274,7 +278,7 @@ const STAND_INS: [RegExp, string][] = [
   [/sit.?stand|standing desk|height.?adjustable/i, 'standing-desk'],
   [/trestle/i, 'trestle-desk'],
   [/desk/i, 'desk'],
-  [/table/i, 'dining-table'],
+  [/table/i, 'dining-table-4'],
   [/office chair|swivel/i, 'office-chair'],
   [/bar stool with backrest|bar chair|folding bar/i, 'bar-chair'],
   [/bar stool/i, 'bar-stool'],

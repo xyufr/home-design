@@ -27,7 +27,7 @@ describe('missing furniture', () => {
     const placed = (id: string) => ({ ...furnitureFromAppliance(applianceDef(id)!, { x: 0, y: 0 }), id }) as FurnitureItem;
     expect(sceneHas('sofa', 'couch', [placed('corner-sofa')])).toBe(true);
     expect(sceneHas('bed', 'bed', [placed('bedside')])).toBe(false);
-    expect(sceneHas('bed', 'bed', [placed('bed-king')])).toBe(true);
+    expect(sceneHas('bed', 'bed', [placed('bed-double')])).toBe(true);
     expect(sceneHas('chair', 'bar stool', [placed('bar-stool')])).toBe(true);
     expect(sceneHas('chair', 'chair', [placed('bar-stool')])).toBe(false);
   });

@@ -19,13 +19,13 @@ React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Thr
 
 ## Furniture
 
-The **Furniture** tab is the planner's own range: 34 original pieces, plus the built-in cabinets, bathroom fixtures, plants and wall decor, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card uses the line-art furniture icons (`src/components/ProductIcon.tsx`).
+The **Furniture** tab is the planner's own range: 31 original pieces, plus the built-in cabinets, bathroom fixtures, plants and wall decor, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card has a front-view icon in the same style as the appliances (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
 
 | Sub-tab | Pieces |
 |---|---|
 | Sofas | 3-seat and 2-seat sofa, corner sofa-bed with storage chaise, armchair, footstool |
-| Beds | double 160×200, king 180×200 (upholstered), single 90×200 (all with mattress, duvet and pillows), high-frame oak bed 160×200, white daybed with 3 drawers, bedside table |
-| Dining | dining tables for 6 and 4, round dining table, coffee table, round side table, bar counter, gateleg table |
+| Beds | double 160×200, single 90×200 (both with mattress, duvet and pillows), daybed with 3 drawers, bedside table |
+| Dining | dining table for 4, round dining table, coffee table, round side table, bar counter, gateleg table |
 | Desks & chairs | desk with drawers, trestle work desk, electric standing desk, dining chair, swivel office chair, bar stool, folding bar chair, bench |
 | Storage | 2- and 3-door wardrobes, chest of drawers, sideboard, TV bench, bookcase (with books), wall and base cabinets, wall shelving, built-in sliding wardrobe, 4-door cabinet, hall tree |
 | Bath | bathtub, vanity, shower, toilet |
