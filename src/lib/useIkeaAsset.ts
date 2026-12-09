@@ -1,22 +1,32 @@
 import { useEffect, useState } from 'react';
-import { isHosted, loadLocalIndex, type LocalIndex } from './catalog';
+import { downloadUrl, isHosted, loadLocalIndex, type LocalIndex } from './catalog';
 import { usePrefs } from '../store/prefsStore';
 
+// undefined: /ikea/local.json not answered yet; null: this site has no local copy
+let settled: LocalIndex | null | undefined;
+const ready = loadLocalIndex().then((i) => (settled = i));
+
 /**
- * Whether an IKEA dataset file (model or photo URL) may be loaded: always when
- * this site hosts it under /ikea/, otherwise only once the user turned on
- * "Load IKEA 3D models and product photos on demand" (from Hugging Face).
- * Re-renders when /ikea/local.json arrives.
+ * Where to load an IKEA dataset file (model or photo URL) from, or null when
+ * it may not load. A file this site hosts under /ikea/ always comes from
+ * there, never from Hugging Face; any other file comes from Hugging Face
+ * only while "Load IKEA 3D models and product photos on demand" is on.
+ * Until /ikea/local.json has answered nothing loads, so a hosted file is
+ * never fetched from Hugging Face first. Re-renders once it answers.
  */
-export function useIkeaAsset(): (url: string | null | undefined) => boolean {
+export function useIkeaAsset(): (url: string | null | undefined) => string | null {
   const remote = usePrefs((s) => s.remoteIkeaAssets);
-  const [index, setIndex] = useState<LocalIndex | null>(null);
+  const [index, setIndex] = useState(settled);
   useEffect(() => {
     let live = true;
-    void loadLocalIndex().then((i) => live && setIndex(i));
+    if (index === undefined) void ready.then((i) => live && setIndex(i));
     return () => {
       live = false;
     };
-  }, []);
-  return (url) => !!url && (remote || isHosted(url, index));
+  }, [index]);
+  return (url) => {
+    if (!url || index === undefined) return null;
+    if (isHosted(url, index)) return downloadUrl(url, index);
+    return remote ? url : null;
+  };
 }

@@ -7,7 +7,7 @@ import { useScene } from '../store/sceneStore';
 import { detectWallsFromPlan, removeWallClutter } from '../lib/autoDetect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
-import { downloadUrl, formatArticle, ikeaFranceUrl } from '../lib/catalog';
+import { formatArticle, ikeaFranceUrl } from '../lib/catalog';
 import { wallLength, wallDir, add, mul, wallJoint, wallEndAtJointAngle } from '../lib/geometry';
 import type { FurnitureItem, Opening, Wall } from '../types/scene';
 import { DEFAULT_STYLE, OPENING_STYLES, openingStyle, restyle, styleDef } from '../lib/openingStyles';
@@ -222,7 +222,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             <a className="btn block primary" href={f.productUrl ?? ikeaFranceUrl(undefined, f.catalogId)} target="_blank" rel="noreferrer">{t('props.viewIkea')}</a>
           </>
         )}
-        {f.imageUrl && mayLoad(f.imageUrl) && <img className="product-img" src={downloadUrl(f.imageUrl)} alt="" />}
+        {mayLoad(f.imageUrl) && <img className="product-img" src={mayLoad(f.imageUrl)!} alt="" />}
       </div>
 
       {(isBedFrame(f) || f.mattress != null) && (

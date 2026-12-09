@@ -33,7 +33,7 @@ import { catalogMatches, missingGroups } from './catalogMatch';
 import { itemsInRoom, photoRoom, placePieces, roomOfPhoto, type PlaceRequest } from './autoPlace';
 import { nudgeFurniture, placeFromSourceClick, type NudgeDir } from './sourcePlace';
 import { useCatalog } from '../../store/catalogStore';
-import { downloadUrl, loadLocalIndex, searchCatalog, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
+import { loadLocalIndex, searchCatalog, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
 import { iconKind, ProductIcon } from '../../components/ProductIcon';
 import { colorFor, furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { getLiveView } from '../../lib/exportGlb';
@@ -2397,10 +2397,10 @@ function IkeaThumb({ item }: { item: CatalogItem }) {
   const mayLoad = useIkeaAsset();
   const [failed, setFailed] = useState(false);
   const url = thumbnailUrl(item.imagePath);
-  const thumb = mayLoad(url) ? url : null;
+  const thumb = mayLoad(url);
   return (
     <span className="refstudio-quickadd-ico refstudio-quickadd-thumb" style={{ color: colorFor(item.categoryPath[0] ?? item.type) }}>
-      {thumb && !failed ? <img src={downloadUrl(thumb)} loading="lazy" alt="" draggable={false} onError={() => setFailed(true)} /> : <ProductIcon kind={iconKind(item.type, item.name)} />}
+      {thumb && !failed ? <img src={thumb} loading="lazy" alt="" draggable={false} onError={() => setFailed(true)} /> : <ProductIcon kind={iconKind(item.type, item.name)} />}
     </span>
   );
 }

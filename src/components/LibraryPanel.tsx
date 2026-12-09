@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid';
 import { useCatalog } from '../store/catalogStore';
 import { useScene } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
-import { downloadUrl, formatArticle, isDesignItem, searchCatalog, thumbnailUrl, type CatalogItem } from '../lib/catalog';
+import { formatArticle, isDesignItem, searchCatalog, thumbnailUrl, type CatalogItem } from '../lib/catalog';
 import { colorFor, furnitureFromCatalog } from '../lib/furnitureFactory';
 import { sceneBounds } from '../lib/geometry';
 import { assetsDb } from '../lib/db';
@@ -166,7 +166,7 @@ const CatalogCard = memo(function CatalogCard({ item }: { item: CatalogItem }) {
   // photos this site hosts itself (/ikea/) always show; others only once the user opts in to loading from Hugging Face
   const mayLoad = useIkeaAsset();
   const thumb = thumbnailUrl(item.imagePath);
-  const img = thumb && mayLoad(thumb) ? downloadUrl(thumb) : null;
+  const img = mayLoad(thumb);
   const [failed, setFailed] = useState(false);
   const d = item.dims;
   const kind = useMemo(() => iconKind(item.type, item.name), [item.type, item.name]);

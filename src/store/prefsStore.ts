@@ -41,7 +41,7 @@ export const usePrefs = create<PrefsState>()(
       setLang: (lang) => set({ lang }),
       theme: 'light',
       setTheme: (theme) => set({ theme }),
-      remoteIkeaAssets: false, // off until the user asks: no requests to IKEA's servers by default
+      remoteIkeaAssets: true,
       showDimensions: true,
       frontWalls: 'transparent',
       setFrontWalls: (frontWalls) => set({ frontWalls }),

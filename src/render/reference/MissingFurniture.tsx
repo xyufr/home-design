@@ -3,7 +3,7 @@ import { useIkeaAsset } from '../../lib/useIkeaAsset';
 import type { FurnitureItem } from '../../types/scene';
 import { useCatalog } from '../../store/catalogStore';
 import { useScene } from '../../store/sceneStore';
-import { downloadUrl, formatArticle, loadLocalIndex, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
+import { formatArticle, loadLocalIndex, thumbnailUrl, type CatalogItem } from '../../lib/catalog';
 import { furnitureFromCatalog } from '../../lib/furnitureFactory';
 import { sceneBounds } from '../../lib/geometry';
 import { catalogMatches, missingGroups, type AddKind } from './catalogMatch';
@@ -95,7 +95,7 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
               const thumb = thumbnailUrl(it.imagePath);
               return (
                 <div key={it.id} className="refstudio-product" title={`${it.name} · ${it.type}${it.variant ? `, ${it.variant}` : ''} · ${formatArticle(it.id)}`}>
-                  {thumb && mayLoad(thumb) ? <img src={downloadUrl(thumb)} alt="" loading="lazy" /> : <div className="ph" />}
+                  {mayLoad(thumb) ? <img src={mayLoad(thumb)!} alt="" loading="lazy" /> : <div className="ph" />}
                   <div className="name">{it.name}</div>
                   <div className="muted">{it.variant || it.type}</div>
                   <div className="muted">{Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</div>
