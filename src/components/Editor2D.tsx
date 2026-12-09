@@ -25,6 +25,7 @@ import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { walkEntryOf, walkStart, WALK_RADIUS } from '../lib/walkStart';
 import { useTour } from '../store/tourStore';
+import { flashLevel, useFlash } from '../store/flashStore';
 import { bendRoute, moveRoutePoint, nearestOnRoute } from '../lib/tourRoute';
 import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
@@ -542,6 +543,9 @@ export const Editor2D = memo(function Editor2D() {
           {tool === 'calibrate' && calib.length === 1 && cursor && <Line points={flat([calib[0], cursor])} stroke="#e4572e" strokeWidth={2 * px} dash={[6 * px, 4 * px]} perfectDrawEnabled={false} />}
           {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} perfectDrawEnabled={false} />}
         </Layer>
+        <Layer listening={false}>
+          <FlashMarker px={px} />
+        </Layer>
         {tourVisible && (
           <Layer listening={tool === 'select'}>
             <TourRouteMarker px={px} interactive={tool === 'select'} />
@@ -678,6 +682,68 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
 const TOUR_COLOR = '#f6a23c';
 
 /** the guided tour's route: a dashed line and numbered stops */
+const FLASH_COLOR = '#ff8a00';
+
+/** a blinking outline on the item just picked from the list, so it is easy to find */
+const FlashMarker = memo(function FlashMarker({ px }: { px: number }) {
+  const { kind, id, seq } = useFlash();
+  const item = useScene((s) => (kind === 'furniture' ? s.scene.furniture.find((f) => f.id === id) : undefined));
+  const opening = useScene((s) => (kind === 'opening' ? s.scene.openings.find((o) => o.id === id) : undefined));
+  const wall = useScene((s) => (opening ? s.scene.walls.find((w) => w.id === opening.wallId) : undefined));
+  const [level, setLevel] = useState(0);
+  useEffect(() => {
+    if (!id) return setLevel(0);
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = () => {
+      const t = performance.now() - t0;
+      setLevel(flashLevel(t));
+      if (t < 2000) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [id, seq]);
+  if (!id || level <= 0.01) return null;
+  let box: { x: number; y: number; w: number; h: number; rot: number } | null = null;
+  if (item) box = { x: item.position.x, y: item.position.y, w: item.dims.width, h: item.dims.depth, rot: deg(item.rotation) };
+  else if (opening && wall) {
+    const c = add(wall.a, mul(wallDir(wall), opening.offset));
+    box = { x: c.x, y: c.y, w: opening.width, h: wall.thickness, rot: deg(wallAngle(wall)) };
+  }
+  if (!box) return null;
+  const pad = 10 * px;
+  return (
+    <Group x={box.x} y={box.y} rotation={box.rot} listening={false}>
+      <Rect
+        x={-box.w / 2 - pad}
+        y={-box.h / 2 - pad}
+        width={box.w + 2 * pad}
+        height={box.h + 2 * pad}
+        cornerRadius={6 * px}
+        fill={FLASH_COLOR}
+        opacity={0.28 * level}
+        stroke={FLASH_COLOR}
+        strokeWidth={4 * px}
+        strokeScaleEnabled
+        shadowColor={FLASH_COLOR}
+        shadowBlur={18 * px * level}
+        perfectDrawEnabled={false}
+      />
+      <Rect
+        x={-box.w / 2 - pad}
+        y={-box.h / 2 - pad}
+        width={box.w + 2 * pad}
+        height={box.h + 2 * pad}
+        cornerRadius={6 * px}
+        stroke={FLASH_COLOR}
+        strokeWidth={3.5 * px}
+        opacity={level}
+        perfectDrawEnabled={false}
+      />
+    </Group>
+  );
+});
+
 /**
  * The guided tour's route: a dashed line with numbered stops. With the select
  * tool it can be edited: drag a stop to move it, drag the line to bend the

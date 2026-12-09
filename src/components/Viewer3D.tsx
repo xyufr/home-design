@@ -6,6 +6,7 @@ import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, Poin
 import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdlib';
 import { fitInsideWalls, isInsideView, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
 import { TourMode, TourOverlay } from './TourGuide';
+import { FLASH_MS, flashLevel, useFlash } from '../store/flashStore';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
 import type { BackgroundImage, FurnitureItem, Opening, Vec2, Wall } from '../types/scene';
@@ -207,6 +208,7 @@ export const Viewer3D = memo(function Viewer3D() {
         <ThreeBridge target={three} />
         <SceneContent ghost={ghost} />
         {furnitureGhost && <FurnitureGhost item={furnitureGhost} />}
+        <FlashBox />
         <Cameras mode={viewMode} onLockChange={setLocked} />
       </Canvas>
       {viewMode === 'walk' && (
@@ -221,6 +223,55 @@ export const Viewer3D = memo(function Viewer3D() {
     </div>
   );
 });
+
+/**
+ * The item just picked from the list blinks: a glowing box around it, drawn
+ * over everything (walls included) so it can be found from any view.
+ */
+function FlashBox() {
+  const { kind, id, seq } = useFlash();
+  const item = useScene((s) => (kind === 'furniture' ? s.scene.furniture.find((f) => f.id === id) : undefined));
+  const opening = useScene((s) => (kind === 'opening' ? s.scene.openings.find((o) => o.id === id) : undefined));
+  const wall = useScene((s) => (opening ? s.scene.walls.find((w) => w.id === opening.wallId) : undefined));
+  const invalidate = useThree((s) => s.invalidate);
+  const fill = useRef<THREE.MeshBasicMaterial>(null);
+  const edge = useRef<THREE.LineBasicMaterial>(null);
+  const start = useRef(0);
+  useEffect(() => {
+    start.current = performance.now();
+    invalidate();
+  }, [id, seq, invalidate]);
+  useFrame(() => {
+    const t = performance.now() - start.current;
+    const level = flashLevel(t);
+    if (fill.current) fill.current.opacity = 0.35 * level;
+    if (edge.current) edge.current.opacity = level;
+    if (t < FLASH_MS + 100) invalidate();
+  });
+  let box: { pos: [number, number, number]; size: [number, number, number]; rot: number } | null = null;
+  const pad = 0.06;
+  if (item) {
+    const d = item.dims;
+    box = { pos: [item.position.x, item.elevation + d.height / 2, item.position.y], size: [d.width + pad, d.height + pad, d.depth + pad], rot: -item.rotation };
+  } else if (opening && wall) {
+    const a = wallAngle(wall);
+    const x = wall.a.x + Math.cos(a) * opening.offset;
+    const z = wall.a.y + Math.sin(a) * opening.offset;
+    box = { pos: [x, opening.sill + opening.height / 2, z], size: [opening.width + pad, opening.height + pad, wall.thickness + 2 * pad], rot: -a };
+  }
+  if (!id || !box) return null;
+  return (
+    <group position={box.pos} rotation-y={box.rot} raycast={noRaycast} userData={NO_EXPORT} renderOrder={999}>
+      <mesh scale={box.size} raycast={noRaycast} renderOrder={999}>
+        <boxGeometry />
+        <meshBasicMaterial ref={fill} color="#ff8a00" transparent opacity={0} depthTest={false} depthWrite={false} />
+        <Edges renderOrder={1000}>
+          <lineBasicMaterial ref={edge} color="#ff8a00" transparent opacity={0} depthTest={false} />
+        </Edges>
+      </mesh>
+    </group>
+  );
+}
 
 interface ThreeHandles {
   camera: THREE.Camera;

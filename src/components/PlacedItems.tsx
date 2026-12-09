@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useFlash } from '../store/flashStore';
 import { useScene } from '../store/sceneStore';
 import { applianceDef, itemName } from '../lib/appliances';
 import { formatArticle } from '../lib/catalog';
@@ -50,6 +51,10 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
   }, [selectedId, groups]);
 
   const select = (f: FurnitureItem) => useScene.getState().select({ kind: 'furniture', id: f.id });
+  const pick = (f: FurnitureItem, locked: boolean) => {
+    if (!locked) select(f);
+    useFlash.getState().flash('furniture', f.id);
+  };
   const remove = (f: FurnitureItem) => {
     const st = useScene.getState();
     st.select({ kind: 'furniture', id: f.id });
@@ -134,7 +139,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                 <li
                   key={f.id}
                   className={`placed-row${active ? ' active' : ''}`}
-                  onClick={locked ? undefined : () => select(f)}
+                  onClick={() => pick(f, locked)}
                   onDoubleClick={
                     locked
                       ? undefined
@@ -214,6 +219,10 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
     if (openingSelected) useRuntime.getState().unfoldGroup(OPENINGS_GROUP);
   }, [openingSelected]);
   const select = (o: Opening) => useScene.getState().select({ kind: 'opening', id: o.id });
+  const pick = (o: Opening) => {
+    if (!locked) select(o);
+    useFlash.getState().flash('opening', o.id);
+  };
   const doors = openings.filter((o) => o.type === 'door').length;
   const cm = (m: number) => Math.round(m * 100);
 
@@ -247,7 +256,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
               <li
                 key={o.id}
                 className={`placed-row${active ? ' active' : ''}`}
-                onClick={locked ? undefined : () => select(o)}
+                onClick={() => pick(o)}
                 onDoubleClick={
                   locked
                     ? undefined
