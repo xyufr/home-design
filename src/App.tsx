@@ -7,7 +7,7 @@ import { PropertiesPanel } from './components/PropertiesPanel';
 import { Editor2D } from './components/Editor2D';
 import { Viewer3D } from './components/Viewer3D';
 import { PerfMonitor } from './components/PerfMonitor';
-import { loadLastProject, saveProject } from './lib/projectIO';
+import { loadLastProject, rememberProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
@@ -75,6 +75,15 @@ export default function App() {
       .catch(() => useScene.getState().loadScene(demoScene()))
       .finally(() => window.dispatchEvent(new Event('irp:fit')));
   }, []);
+
+  // the project open now is the one a reload brings back
+  useEffect(
+    () =>
+      useScene.subscribe((st, prev) => {
+        if (st.scene.id !== prev.scene.id) void rememberProject(st.scene.id).catch(() => {});
+      }),
+    [],
+  );
 
   // room indices follow the walls: a wall edit or another project drops the highlight
   useEffect(

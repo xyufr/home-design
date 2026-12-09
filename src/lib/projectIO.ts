@@ -11,6 +11,14 @@ export async function saveProject(scene: Scene) {
   await kv.set(LAST_PROJECT, scene.id);
 }
 
+/**
+ * Remember the open project, so a reload reopens it — opening one from the
+ * menu does not save it. Only a project that is saved (in the list) counts.
+ */
+export async function rememberProject(id: string) {
+  if (await projectsDb.get(id)) await kv.set(LAST_PROJECT, id);
+}
+
 export async function loadLastProject(): Promise<Scene | null> {
   const id = await kv.get<string>(LAST_PROJECT);
   return id ? (await projectsDb.get(id)) ?? null : null;
