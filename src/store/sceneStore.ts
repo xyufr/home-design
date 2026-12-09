@@ -13,7 +13,7 @@ import {
   type Wall,
 } from '../types/scene';
 import { inLockedRoom, isIndoors, sceneRooms } from '../lib/rooms';
-import { clampOpeningOffset, computeAllCollisions, dot, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, wallDir, wallLength } from '../lib/geometry';
+import { clampOpeningOffset, computeAllCollisions, dot, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, updateFurnitureCollisions, wallDir, wallLength } from '../lib/geometry';
 import { t } from '../i18n';
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'calibrate' | 'pan';
@@ -156,7 +156,7 @@ function computeCollisions(scene: Scene, prevCollisions?: Record<string, string[
 
 export const useScene = create<SceneState>((set, get) => {
   /** apply a scene mutation, optionally pushing an undo checkpoint */
-  const commit = (fn: (s: Scene) => Scene, history = true) => {
+  const commit = (fn: (s: Scene) => Scene, history = true, movedFurniture?: FurnitureItem) => {
     const prev = get().scene;
     const next = touch(fn(prev));
     const geomChanged =
@@ -164,7 +164,13 @@ export const useScene = create<SceneState>((set, get) => {
     set((st) => ({
       scene: next,
       dirty: true,
-      collisions: geomChanged ? computeCollisions(next, st.collisions) : st.collisions,
+      collisions: !geomChanged
+        ? st.collisions
+        : next.settings.ignoreCollisions
+          ? NO_COLLISIONS
+          : movedFurniture && next.walls === prev.walls && !prev.settings.ignoreCollisions
+            ? updateFurnitureCollisions(st.collisions, movedFurniture, next.furniture, next.walls)
+            : computeCollisions(next, st.collisions),
       ...(history ? { past: [...st.past, prev].slice(-HISTORY_LIMIT), future: [] } : {}),
     }));
   };
@@ -349,7 +355,7 @@ export const useScene = create<SceneState>((set, get) => {
         // (when that is impossible the edit still applies, shown as a collision)
         next = fitInsideWalls(next, scene, f.position) ?? next;
       }
-      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), opts?.history ?? true);
+      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), opts?.history ?? true, next);
     },
 
     dragFurniture: (id, pos) => {
@@ -359,8 +365,14 @@ export const useScene = create<SceneState>((set, get) => {
       if (inLockedRoom(scene, f.position)) return;
       const next = fitInsideWalls(snapFurniture({ ...f, position: pos }, scene), scene, f.position);
       if (!next || inLockedRoom(scene, next.position)) return;
+      // Skip no-op commits (e.g. snapped to the same 5 cm grid cell or stopped against a wall)
+      if (
+        Math.abs(next.position.x - f.position.x) < 1e-6 &&
+        Math.abs(next.position.y - f.position.y) < 1e-6 &&
+        Math.abs(next.rotation - f.rotation) < 1e-6
+      ) return;
       if (scene.settings.preventCollisions && !scene.settings.ignoreCollisions && findCollisions(next, scene.furniture, scene.walls).length) return;
-      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), false);
+      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), false, next);
     },
     rotateFurniture: (id, delta) => {
       const f = get().scene.furniture.find((x) => x.id === id);
@@ -368,7 +380,7 @@ export const useScene = create<SceneState>((set, get) => {
       // turning next to a wall nudges the item clear of it, or is refused
       const next = fitInsideWalls({ ...f, rotation: normaliseAngle(f.rotation + delta) }, get().scene, f.position);
       if (!next) return;
-      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }));
+      commit((s) => ({ ...s, furniture: s.furniture.map((x) => (x.id === id ? next : x)) }), true, next);
     },
     updateRoom: (index, p) => {
       const map = sceneRooms(get().scene);

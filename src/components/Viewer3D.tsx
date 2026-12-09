@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useIkeaAsset } from '../lib/useIkeaAsset';
 import * as THREE from 'three';
 import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
-import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdlib';
+import type { OrbitControls as OrbitControlsImpl, PointerLockControls as PointerLockControlsImpl } from 'three-stdlib';
+import { pauseR3fEvents, startPlaneDrag } from '../lib/planeDrag';
 import { fitInsideWalls, isInsideView, normaliseAngle, snapFurniture, useScene, type ViewMode } from '../store/sceneStore';
 import { TourMode, TourOverlay } from './TourGuide';
 import { wallStandoff } from '../lib/wallDecor';
@@ -59,6 +60,9 @@ const _camDir = new THREE.Vector3();
 
 const FLOOR_USER_DATA = { ...NO_EXPORT, perfKind: 'floor' };
 const DECOR_NO_EXPORT = { ...NO_EXPORT, perfKind: 'helpers' };
+const CANVAS_DPR: [number, number] = [1, 2];
+const CANVAS_GL = { antialias: true, powerPreference: 'high-performance' as const };
+const HIDDEN_HTML_STYLE: React.CSSProperties = { visibility: 'hidden', pointerEvents: 'none' };
 
 /** The 3D view's surround; repaints when the theme changes (the canvas only renders on demand). */
 const VIEW_BG: Record<Theme, string> = { light: '#eef1f4', dark: '#1a1e24', gold: '#f3e6c0' };
@@ -197,8 +201,8 @@ export const Viewer3D = memo(function Viewer3D() {
       <Canvas
         frameloop={studioOpen ? 'never' : 'demand'}
         shadows="percentage"
-        dpr={[1, 2]}
-        gl={{ antialias: true }}
+        dpr={CANVAS_DPR}
+        gl={CANVAS_GL}
         onPointerMissed={(e) => {
           if (e.button === 0 && !useRuntime.getState().dragging3D) select(null);
         }}
@@ -229,6 +233,12 @@ export const Viewer3D = memo(function Viewer3D() {
 
 /** the items of a box-selection in the 2D plan: a blue outline around each */
 function PickedBoxes() {
+  const hasPicked = useScene((s) => s.picked.length > 0);
+  if (!hasPicked) return null;
+  return <PickedBoxesInner />;
+}
+
+function PickedBoxesInner() {
   const picked = useScene((s) => s.picked);
   const furniture = useScene((s) => s.scene.furniture);
   const openings = useScene((s) => s.scene.openings);
@@ -279,6 +289,12 @@ function PickedBoxes() {
  * over everything (walls included) so it can be found from any view.
  */
 function FlashBox() {
+  const active = useFlash((s) => s.id !== null);
+  if (!active) return null;
+  return <FlashBoxInner />;
+}
+
+function FlashBoxInner() {
   const { kind, id, seq } = useFlash();
   const item = useScene((s) => (kind === 'furniture' ? s.scene.furniture.find((f) => f.id === id) : undefined));
   const opening = useScene((s) => (kind === 'opening' ? s.scene.openings.find((o) => o.id === id) : undefined));
@@ -361,7 +377,7 @@ function ShadowRig() {
   }, [gl, invalidate]);
 
   // Fit the directional light & shadow frustum tightly around the room bounds
-  useEffect(() => {
+  useLayoutEffect(() => {
     const light = lightRef.current;
     const tgt = targetRef.current;
     if (!light || !tgt) return;
@@ -382,8 +398,9 @@ function ShadowRig() {
     invalidate();
   }, [cx, cz, span, gl, invalidate]);
 
-  // Rebuild shadow map whenever scene geometry / layout / cutaway mode changes
-  useEffect(() => {
+  // Rebuild shadow map synchronously before paint whenever geometry / layout / cutaway changes
+  // so shadows stay locked to dragged items with zero 1-frame lag flicker.
+  useLayoutEffect(() => {
     shadowTelemetry.markDirty(gl);
     invalidate();
   }, [walls, openings, furniture, wallHeight, viewMode, frontWalls, gl, invalidate]);
@@ -551,8 +568,8 @@ const Floor = memo(function Floor() {
   const size = span + 6;
   return (
     <group userData={FLOOR_USER_DATA}>
-      <mesh rotation-x={-Math.PI / 2} position={[cx, -0.001, cz]} scale={[size, size, 1]} geometry={unitPlane()} receiveShadow material={stdMaterial(GROUND_COLOR, 0.95)} />
-      <gridHelper args={[size, Math.round(size * 2), '#c9c4b8', '#d6d2c8']} position={[cx, 0.001, cz]} />
+      <mesh rotation-x={-Math.PI / 2} position={[cx, -0.006, cz]} scale={[size, size, 1]} geometry={unitPlane()} receiveShadow material={stdMaterial(GROUND_COLOR, 0.95)} />
+      <gridHelper args={[size, Math.round(size * 2), '#c9c4b8', '#d6d2c8']} position={[cx, -0.002, cz]} />
     </group>
   );
 });
@@ -612,7 +629,7 @@ function RoomHighlight3D() {
   const w = mask.cols * mask.res;
   const h = mask.rows * mask.res;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.006, mask.y + h / 2]} raycast={noRaycast} renderOrder={1} userData={NO_EXPORT}>
+    <mesh rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.009, mask.y + h / 2]} raycast={noRaycast} renderOrder={1} userData={NO_EXPORT}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial color="#2f86d6" alphaMap={tex} transparent opacity={0.35} depthWrite={false} />
     </mesh>
@@ -648,7 +665,7 @@ function FloorPlanImage({ bg }: { bg: BackgroundImage }) {
   const w = bg.pixelWidth * bg.metersPerPixel;
   const h = bg.pixelHeight * bg.metersPerPixel;
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.003, bg.y + h / 2]} raycast={noRaycast} userData={NO_EXPORT}>
+    <mesh rotation-x={-Math.PI / 2} position={[bg.x + w / 2, 0.005, bg.y + h / 2]} raycast={noRaycast} userData={NO_EXPORT}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial map={tex} transparent opacity={bg.opacity * 0.6} depthWrite={false} />
     </mesh>
@@ -735,14 +752,18 @@ const Wall3D = memo(function Wall3D({
   }, [wall, mid, cx, cz, outdoors]);
   /** 0 solid · 1 lowered · 2 auto-faded (click-through) · 3 user-translucent */
   const faded = useRef(0);
-  useFrame(({ camera, invalidate: inv }) => {
+  const frontRef = useRef(false);
+  useFrame(({ camera, invalidate: inv }, delta) => {
     const grp = ref.current;
     if (!grp) return;
     let front = false;
     if (outward && !isInsideView(viewMode) && viewMode !== 'top' && frontWalls !== 'solid') {
       _wallToCam.copy(camera.position).sub(mid).setY(0);
-      front = _wallToCam.dot(outward) > 0.2;
+      const d = _wallToCam.dot(outward);
+      // Hysteresis band prevents rapid wall/opening pop-flicker when orbiting near grazing angles
+      front = frontRef.current ? d > 0.12 : d > 0.28;
     }
+    frontRef.current = front;
     // lowered mode: shrink; otherwise full height
     const targetScale = front && frontWalls === 'lowered' ? CUTAWAY_SCALE : 1;
     // transparent mode: fade (a selected wall stays a little more visible)
@@ -752,8 +773,9 @@ const Wall3D = memo(function Wall3D({
 
     const curScale = grp.scale.y;
     const curOpacity = material.opacity;
-    const nextScale = Math.abs(curScale - targetScale) < 0.005 ? targetScale : curScale + (targetScale - curScale) * 0.2;
-    const nextOpacity = Math.abs(curOpacity - targetOpacity) < 0.01 ? targetOpacity : curOpacity + (targetOpacity - curOpacity) * 0.2;
+    const ease = delta > 0 ? 1 - Math.exp(-14 * Math.min(delta, 0.05)) : 0.2;
+    const nextScale = Math.abs(curScale - targetScale) < 0.005 ? targetScale : curScale + (targetScale - curScale) * ease;
+    const nextOpacity = Math.abs(curOpacity - targetOpacity) < 0.01 ? targetOpacity : curOpacity + (targetOpacity - curOpacity) * ease;
     const see = nextOpacity < 0.99;
     const segsVisible = nextOpacity > 0.005;
     // auto-faded front walls hide their openings and let clicks through; a wall
@@ -862,20 +884,47 @@ function Mattress({ deck, id }: { deck: { x: number; z: number; width: number; d
   );
 }
 
+const SelectionOutline = memo(function SelectionOutline({
+  width,
+  height,
+  depth,
+  color,
+}: {
+  width: number;
+  height: number;
+  depth: number;
+  color: string;
+}) {
+  // Lift bottom 6 mm above the floor so the outline never z-fights with RoomFloor / Floor
+  const h = Math.max(0.02, height);
+  const args = useMemo<[number, number, number]>(() => [width + 0.012, h, depth + 0.012], [width, h, depth]);
+  return (
+    <mesh
+      position={[0, h / 2 + 0.006, 0]}
+      raycast={noRaycast}
+      userData={NO_EXPORT}
+      material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false })}
+    >
+      <boxGeometry args={args} />
+      <Edges color={color} lineWidth={2} />
+    </mesh>
+  );
+});
+
 const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { item: FurnitureItem; selected: boolean; colliding: boolean }) {
   const mayLoad = useIkeaAsset();
   const showDims = usePrefs((s) => s.showDimensions);
   const viewMode = useScene((s) => s.viewMode);
   const gl = useThree((s) => s.gl);
+  const getThree = useThree((s) => s.get);
+  const setEvents = useThree((s) => s.setEvents);
   const invalidate = useThree((s) => s.invalidate);
   const url = item.modelUrl && (item.source === 'custom' || (item.source === 'ikea' && mayLoad(item.modelUrl))) ? item.modelUrl : null;
   const initialCached = useMemo(() => (url ? getCachedModel(url) : null), [url]);
   const [model, setModel] = useState<THREE.Group | null>(() => initialCached?.group ?? null);
   const [naturalSize, setNaturalSize] = useState<{ width: number; depth: number; height: number } | null>(() => initialCached?.size ?? null);
-  const dragRef = useRef<{ dx: number; dz: number } | null>(null);
-  const dragRaf = useRef(0);
-  const dragPending = useRef<Vec2 | null>(null);
-  useEffect(() => () => cancelAnimationFrame(dragRaf.current), []);
+  const cancelDragRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelDragRef.current?.(), []);
   // drag on the plane at the item's own height (wall units, worktop items)
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.elevation), [item.elevation]);
 
@@ -953,7 +1002,6 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
     }
     return findBedDecks(model, lowerDeck);
   }, [model, url, wantMattress, lowerDeck]);
-  const hit = (e: ThreeEvent<PointerEvent>) => e.ray.intersectPlane(plane, _pointerHit);
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
@@ -962,41 +1010,27 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
     if (isFurnitureLocked(st.scene, item)) return;
     st.select({ kind: 'furniture', id: item.id });
     if (isInsideView(viewMode) || st.tool !== 'select') return;
-    const p = hit(e);
+    const p = e.ray.intersectPlane(plane, _pointerHit);
     if (!p) return;
     st.checkpoint();
-    dragRef.current = { dx: item.position.x - p.x, dz: item.position.y - p.z };
-    useRuntime.getState().setDragging3D(true);
-    (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
-    if (!dragRef.current) return;
-    e.stopPropagation();
-    const p = hit(e);
-    if (!p) return;
-    dragPending.current = { x: p.x + dragRef.current.dx, y: p.z + dragRef.current.dz };
-    if (!dragRaf.current) {
-      dragRaf.current = requestAnimationFrame(() => {
-        dragRaf.current = 0;
-        const next = dragPending.current;
-        if (!next) return;
-        dragPending.current = null;
-        useScene.getState().dragFurniture(item.id, next);
-      });
-    }
-  };
-  const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    cancelAnimationFrame(dragRaf.current);
-    dragRaf.current = 0;
-    if (dragPending.current) {
-      useScene.getState().dragFurniture(item.id, dragPending.current);
-      dragPending.current = null;
-    }
-    (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
-    // defer so onPointerMissed of this same click sees dragging=true
-    setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
+    const dx = item.position.x - p.x;
+    const dz = item.position.y - p.z;
+    const itemId = item.id;
+    const { camera } = getThree();
+    cancelDragRef.current?.();
+    cancelDragRef.current = startPlaneDrag({
+      domElement: gl.domElement,
+      camera,
+      plane,
+      setEvents,
+      pointerId: e.pointerId,
+      onMove: (hitPt) => {
+        useScene.getState().dragFurniture(itemId, { x: hitPt.x + dx, y: hitPt.z + dz });
+      },
+      onEnd: () => {
+        cancelDragRef.current = null;
+      },
+    });
   };
 
   const outline = colliding ? '#e4572e' : '#0058a3';
@@ -1007,8 +1041,6 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       // Render Studio's material engine finds the item by this tag
       userData={userData}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
       // walls select on click: keep this click from reaching a wall behind
       onClick={(e) => e.stopPropagation()}
     >
@@ -1031,17 +1063,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
           material={basicMaterial('#ffffff', { opacity: 0.7, transparent: true })}
         />
       )}
-      {(selected || colliding) && (
-        <mesh
-          position={[0, height / 2, 0]}
-          raycast={noRaycast}
-          userData={NO_EXPORT}
-          material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false })}
-        >
-          <boxGeometry args={[width + 0.01, height + 0.01, depth + 0.01]} />
-          <Edges color={outline} lineWidth={2} />
-        </mesh>
-      )}
+      {(selected || colliding) && <SelectionOutline width={width} height={height} depth={depth} color={outline} />}
       {selected && !isInsideView(viewMode) && <FurnitureGizmo item={item} showDims={showDims} />}
       {selected && showDims && isInsideView(viewMode) && (
         <Html position={[0, height + 0.1, 0]} center className="dim-label" pointerEvents="none">
@@ -1124,25 +1146,85 @@ function rotateBadgeTexture(active: boolean): THREE.CanvasTexture {
 }
 
 /**
+ * Floating HTML action bar above the selected furniture item.
+ * Memoized independently of `position` / `rotation` so dragging in 3D never
+ * triggers synchronous ReactDOM root re-renders inside drei's `<Html>`, and
+ * hidden while dragging so it never flickers or intercepts pointer movement.
+ */
+const FurnitureActionBar = memo(function FurnitureActionBar({
+  itemId,
+  dims,
+  elevation,
+  maxElevation,
+  showDims,
+  barY,
+}: {
+  itemId: string;
+  dims: FurnitureItem['dims'];
+  elevation: number;
+  maxElevation: number;
+  showDims: boolean;
+  barY: number;
+}) {
+  const t = useT();
+  const dragging3D = useRuntime((s) => s.dragging3D);
+  const stop = useCallback((e: React.SyntheticEvent) => e.stopPropagation(), []);
+  const pos = useMemo<[number, number, number]>(() => [0, barY, 0], [barY]);
+  return (
+    <Html position={pos} center zIndexRange={[20, 0]} style={dragging3D ? HIDDEN_HTML_STYLE : undefined}>
+      <div className="item-actions" onPointerDown={stop} onClick={stop}>
+        {showDims && (
+          <EditableDims
+            dims={dims}
+            onCommit={(nextDims) => useScene.getState().updateFurniture(itemId, { dims: nextDims, scaleModel: true, fittedToModel: true })}
+          />
+        )}
+        <EditableElevation
+          elevation={elevation}
+          maxElevation={maxElevation}
+          onCommit={(nextEl) => useScene.getState().updateFurniture(itemId, { elevation: nextEl })}
+        />
+        <button title={t('item.rotateCcw')} aria-label={t('item.rotateCcw')} onClick={() => useScene.getState().rotateFurniture(itemId, -Math.PI / 2)}>
+          <RotateCcwIcon />
+        </button>
+        <button title={t('item.rotateCwKey')} aria-label={t('item.rotateCw')} onClick={() => useScene.getState().rotateFurniture(itemId, Math.PI / 2)}>
+          <RotateCwIcon />
+        </button>
+        <button title={t('item.duplicateKey')} aria-label={t('item.duplicate')} onClick={() => useScene.getState().duplicateSelection()}>
+          <DuplicateIcon />
+        </button>
+        <button title={t('item.deleteKey')} aria-label={t('item.delete')} className="danger" onClick={() => useScene.getState().deleteSelection()}>
+          <TrashIcon />
+        </button>
+      </div>
+    </Html>
+  );
+});
+
+/**
  * Handles on the selected item: a clean floor ring + camera-facing rotate icon
  * handle to drag-rotate (15° steps, Shift = free), a side height handle, and a
  * floating action bar.
  */
 function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boolean }) {
-  const t = useT();
   // size the handles to what is drawn: a loaded model may be larger than the
   // catalogue size (estimated sizes are often too small)
+  const gl = useThree((s) => s.gl);
+  const getThree = useThree((s) => s.get);
+  const setEvents = useThree((s) => s.setEvents);
   const mesh = useRuntime((s) => s.meshSizes[item.id]);
   const width = item.scaleModel ? item.dims.width : Math.max(item.dims.width, mesh?.width ?? 0);
   const depth = item.scaleModel ? item.dims.depth : Math.max(item.dims.depth, mesh?.depth ?? 0);
   const height = item.scaleModel ? item.dims.height : Math.max(item.dims.height, mesh?.height ?? 0);
   const radius = Math.hypot(width, depth) / 2 + 0.18;
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.elevation), [item.elevation]);
-  const drag = useRef<{ a0: number; r0: number } | null>(null);
+  const cancelDragRef = useRef<(() => void) | null>(null);
   const [hover, setHover] = useState(false);
   const [dragging, setDragging] = useState(false);
   const active = hover || dragging;
   const badgeTex = useMemo(() => rotateBadgeTexture(active), [active]);
+
+  useEffect(() => () => cancelDragRef.current?.(), []);
 
   useEffect(() => {
     if (!dragging && !hover) return;
@@ -1152,58 +1234,57 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
     };
   }, [dragging, hover]);
 
-  const angleAt = (e: ThreeEvent<PointerEvent>) => {
-    const p = e.ray.intersectPlane(plane, _pointerHit);
-    // plan angle (clockwise on the y-down plan = atan2 in plan coordinates)
-    return p ? Math.atan2(p.z - item.position.y, p.x - item.position.x) : null;
-  };
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    const a = angleAt(e);
-    if (a === null) return;
+    const p = e.ray.intersectPlane(plane, _pointerHit);
+    if (!p) return;
+    const cx = item.position.x;
+    const cz = item.position.y;
+    const a0 = Math.atan2(p.z - cz, p.x - cx);
+    const r0 = item.rotation;
+    let lastRot = item.rotation;
+    const itemId = item.id;
     useScene.getState().checkpoint();
-    drag.current = { a0: a, r0: item.rotation };
     setDragging(true);
-    useRuntime.getState().setDragging3D(true);
-    (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
+    const { camera } = getThree();
+    cancelDragRef.current?.();
+    cancelDragRef.current = startPlaneDrag({
+      domElement: gl.domElement,
+      camera,
+      plane,
+      setEvents,
+      pointerId: e.pointerId,
+      onMove: (hitPt, ev) => {
+        const a = Math.atan2(hitPt.z - cz, hitPt.x - cx);
+        let r = r0 + (a - a0);
+        if (!ev.shiftKey) r = Math.round(r / ROTATE_STEP) * ROTATE_STEP;
+        const normR = normaliseAngle(r);
+        if (Math.abs(normR - lastRot) < 1e-6) return;
+        lastRot = normR;
+        useScene.getState().updateFurniture(itemId, { rotation: normR }, { history: false });
+      },
+      onEnd: () => {
+        cancelDragRef.current = null;
+        setDragging(false);
+      },
+    });
   };
-  const move = (e: ThreeEvent<PointerEvent>) => {
-    if (!drag.current) return;
-    e.stopPropagation();
-    const a = angleAt(e);
-    if (a === null) return;
-    let r = drag.current.r0 + (a - drag.current.a0);
-    if (!e.shiftKey) r = Math.round(r / ROTATE_STEP) * ROTATE_STEP;
-    const normR = normaliseAngle(r);
-    if (Math.abs(normR - item.rotation) < 1e-6) return;
-    useScene.getState().updateFurniture(item.id, { rotation: normR }, { history: false });
-  };
-  const up = (e: ThreeEvent<PointerEvent>) => {
-    if (!drag.current) return;
-    e.stopPropagation();
-    drag.current = null;
-    setDragging(false);
-    (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
-    setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
-  };
-  const st = useScene.getState();
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
   const wallHeight = useScene((s) => s.scene.settings.wallHeight);
+  const maxElevation = Math.max(0, wallHeight - item.dims.height);
   const badgeScale = active ? 0.28 : 0.24;
   const deg = Math.round((normaliseAngle(item.rotation) * 180) / Math.PI) % 360;
   return (
     <>
       {/* beside the right side: clear of the front rotate icon handle */}
-      <HeightHandle item={item} at={[width / 2 + 0.22, height / 2, 0]} maxElevation={Math.max(0, wallHeight - item.dims.height)} />
+      <HeightHandle itemId={item.id} elevation={item.elevation} x={width / 2 + 0.22} y={height / 2} z={0} maxElevation={maxElevation} />
       <group position={[0, 0.02, 0]} userData={NO_EXPORT}>
         {/* invisible ring band: grab anywhere along the ring without blocking the furniture body */}
         <mesh
           rotation-x={-Math.PI / 2}
           material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })}
           onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
           onPointerOver={() => setHover(true)}
           onPointerOut={() => setHover(false)}
         >
@@ -1224,8 +1305,6 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
           scale={[badgeScale, badgeScale, 1]}
           renderOrder={12}
           onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
           onPointerOver={() => setHover(true)}
           onPointerOut={() => setHover(false)}
         >
@@ -1237,33 +1316,14 @@ function FurnitureGizmo({ item, showDims }: { item: FurnitureItem; showDims: boo
           </Html>
         )}
       </group>
-      <Html position={[0, height + 0.3, 0]} center zIndexRange={[20, 0]}>
-        <div className="item-actions" onPointerDown={stop} onClick={stop}>
-          {showDims && (
-            <EditableDims
-              dims={item.dims}
-              onCommit={(dims) => st.updateFurniture(item.id, { dims, scaleModel: true, fittedToModel: true })}
-            />
-          )}
-          <EditableElevation
-            elevation={item.elevation}
-            maxElevation={Math.max(0, wallHeight - item.dims.height)}
-            onCommit={(elevation) => st.updateFurniture(item.id, { elevation })}
-          />
-          <button title={t('item.rotateCcw')} aria-label={t('item.rotateCcw')} onClick={() => st.rotateFurniture(item.id, -Math.PI / 2)}>
-            <RotateCcwIcon />
-          </button>
-          <button title={t('item.rotateCwKey')} aria-label={t('item.rotateCw')} onClick={() => st.rotateFurniture(item.id, Math.PI / 2)}>
-            <RotateCwIcon />
-          </button>
-          <button title={t('item.duplicateKey')} aria-label={t('item.duplicate')} onClick={() => st.duplicateSelection()}>
-            <DuplicateIcon />
-          </button>
-          <button title={t('item.deleteKey')} aria-label={t('item.delete')} className="danger" onClick={() => st.deleteSelection()}>
-            <TrashIcon />
-          </button>
-        </div>
-      </Html>
+      <FurnitureActionBar
+        itemId={item.id}
+        dims={item.dims}
+        elevation={item.elevation}
+        maxElevation={maxElevation}
+        showDims={showDims}
+        barY={height + 0.3}
+      />
     </>
   );
 }
@@ -1275,10 +1335,30 @@ const HEIGHT_STEP = 0.01; // 1 cm; Shift = free
  * the floor (wall cabinets, shelves, a TV on the wall…). Moves on a vertical
  * plane facing the camera through the item.
  */
-function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [number, number, number]; maxElevation: number }) {
-  const drag = useRef<{ plane: THREE.Plane; y0: number; e0: number } | null>(null);
+const HeightHandle = memo(function HeightHandle({
+  itemId,
+  elevation,
+  x,
+  y,
+  z,
+  maxElevation,
+}: {
+  itemId: string;
+  elevation: number;
+  x: number;
+  y: number;
+  z: number;
+  maxElevation: number;
+}) {
+  const gl = useThree((s) => s.gl);
+  const getThree = useThree((s) => s.get);
+  const setEvents = useThree((s) => s.setEvents);
+  const cancelDragRef = useRef<(() => void) | null>(null);
   const [hover, setHover] = useState(false);
   const [dragging, setDragging] = useState(false);
+
+  useEffect(() => () => cancelDragRef.current?.(), []);
+
   useEffect(() => {
     if (!hover && !dragging) return;
     document.body.style.cursor = 'ns-resize';
@@ -1286,7 +1366,7 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
       document.body.style.cursor = '';
     };
   }, [hover, dragging]);
-  const hitY = (e: ThreeEvent<PointerEvent>, plane: THREE.Plane) => e.ray.intersectPlane(plane, _pointerHit)?.y ?? null;
+
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -1294,49 +1374,49 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
     const n = new THREE.Vector3().subVectors(e.camera.position, e.point).setY(0);
     if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), e.point);
-    const y0 = hitY(e, plane);
-    if (y0 === null) return;
+    const hit0 = e.ray.intersectPlane(plane, _pointerHit);
+    if (!hit0) return;
+    const y0 = hit0.y;
+    const e0 = elevation;
+    let lastEl = elevation;
+    const maxEl = Math.max(maxElevation, e0);
     useScene.getState().checkpoint();
-    drag.current = { plane, y0, e0: item.elevation };
     setDragging(true);
-    useRuntime.getState().setDragging3D(true);
-    (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
-  };
-  const move = (e: ThreeEvent<PointerEvent>) => {
-    const d = drag.current;
-    if (!d) return;
-    e.stopPropagation();
-    const y = hitY(e, d.plane);
-    if (y === null) return;
-    let el = d.e0 + (y - d.y0);
-    if (!e.shiftKey) el = Math.round(el / HEIGHT_STEP) * HEIGHT_STEP;
-    el = Math.min(Math.max(0, el), Math.max(maxElevation, d.e0));
-    const rounded = Number(el.toFixed(3));
-    if (rounded === item.elevation) return;
-    useScene.getState().updateFurniture(item.id, { elevation: rounded }, { history: false });
-  };
-  const up = (e: ThreeEvent<PointerEvent>) => {
-    if (!drag.current) return;
-    e.stopPropagation();
-    drag.current = null;
-    setDragging(false);
-    (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
-    setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
+    const { camera } = getThree();
+    cancelDragRef.current?.();
+    cancelDragRef.current = startPlaneDrag({
+      domElement: gl.domElement,
+      camera,
+      plane,
+      setEvents,
+      pointerId: e.pointerId,
+      onMove: (hitPt, ev) => {
+        let el = e0 + (hitPt.y - y0);
+        if (!ev.shiftKey) el = Math.round(el / HEIGHT_STEP) * HEIGHT_STEP;
+        el = Math.min(Math.max(0, el), maxEl);
+        const rounded = Number(el.toFixed(3));
+        if (rounded === lastEl) return;
+        lastEl = rounded;
+        useScene.getState().updateFurniture(itemId, { elevation: rounded }, { history: false });
+      },
+      onEnd: () => {
+        cancelDragRef.current = null;
+        setDragging(false);
+      },
+    });
   };
   const on = hover || dragging;
   const color = on ? '#0a6fd1' : '#0058a3';
   const L = 0.34; // shaft length
   const shaftMat = basicMaterial(color, { depthTest: false });
   return (
-    <group position={at} userData={NO_EXPORT}>
+    <group position={[x, y, z]} userData={NO_EXPORT}>
       {/* generous invisible grab volume */}
       <mesh
         scale={[0.09, L + 0.2, 0.09]}
         geometry={unitCylinder(12)}
         material={basicMaterial('#ffffff', { transparent: true, opacity: 0, depthWrite: false })}
         onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
         onPointerOver={() => setHover(true)}
         onPointerOut={() => setHover(false)}
         onClick={(e) => e.stopPropagation()}
@@ -1351,28 +1431,153 @@ function HeightHandle({ item, at, maxElevation }: { item: FurnitureItem; at: [nu
       </group>
     </group>
   );
-}
+});
 
-function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boolean) => void }) {
+/**
+ * OrbitControls wrapper that:
+ *  1. Syncs `controls.enabled` synchronously from `useRuntime.dragging3D`
+ *     without re-rendering `Cameras` (preventing camera/target resets and
+ *     ensuring OrbitControls never captures pointerdown on a furniture drag).
+ *  2. Pauses R3F full-scene mesh raycasting while actively orbiting/panning.
+ *  3. Sets the initial target once on mount / fit instead of via inline props.
+ */
+const ManagedOrbitControls = memo(function ManagedOrbitControls({
+  initialTarget,
+  enableRotate = true,
+  screenSpacePanning,
+  maxPolarAngle,
+  minDistance,
+  maxDistance,
+}: {
+  initialTarget: [number, number, number];
+  enableRotate?: boolean;
+  screenSpacePanning?: boolean;
+  maxPolarAngle?: number;
+  minDistance?: number;
+  maxDistance?: number;
+}) {
+  const ctlRef = useRef<OrbitControlsImpl>(null);
+  const setEvents = useThree((s) => s.setEvents);
+  const invalidate = useThree((s) => s.invalidate);
+  const resumeEventsRef = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    const ctl = ctlRef.current;
+    if (!ctl) return;
+    ctl.target.set(initialTarget[0], initialTarget[1], initialTarget[2]);
+    ctl.enabled = !useRuntime.getState().dragging3D;
+    ctl.update();
+    invalidate();
+    // initialTarget only changes when this keyed instance remounts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const sync = (dragging: boolean) => {
+      const ctl = ctlRef.current;
+      if (ctl) ctl.enabled = !dragging;
+    };
+    sync(useRuntime.getState().dragging3D);
+    const unsub = useRuntime.subscribe((st, prev) => {
+      if (st.dragging3D !== prev.dragging3D) sync(st.dragging3D);
+    });
+    return () => {
+      unsub();
+      resumeEventsRef.current?.();
+      resumeEventsRef.current = null;
+    };
+  }, []);
+
+  const handleStart = useCallback(() => {
+    resumeEventsRef.current?.();
+    resumeEventsRef.current = pauseR3fEvents(setEvents);
+  }, [setEvents]);
+
+  const handleEnd = useCallback(() => {
+    resumeEventsRef.current?.();
+    resumeEventsRef.current = null;
+  }, []);
+
+  return (
+    <OrbitControls
+      ref={ctlRef}
+      makeDefault
+      enableRotate={enableRotate}
+      screenSpacePanning={screenSpacePanning}
+      maxPolarAngle={maxPolarAngle}
+      minDistance={minDistance}
+      maxDistance={maxDistance}
+      onStart={handleStart}
+      onEnd={handleEnd}
+    />
+  );
+});
+
+const Cameras = memo(function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boolean) => void }) {
   const { cx, cz, span, key } = useFitBounds();
-  const dragging = useRuntime((s) => s.dragging3D);
-  const size = useThree((s) => s.size);
-  const zoom = Math.min(size.width, size.height) / (span * 1.3);
+  const getThree = useThree((s) => s.get);
+  const invalidate = useThree((s) => s.invalidate);
+  const perspRef = useRef<THREE.PerspectiveCamera>(null);
+  const orthoRef = useRef<THREE.OrthographicCamera>(null);
+
+  // Position & aim camera imperatively ONLY when mode or fit key changes —
+  // never via re-evaluated JSX array props, so dragging or resizing the pane
+  // can never snap/teleport the camera back to its initial framing.
+  useLayoutEffect(() => {
+    if (mode === 'walk' || mode === 'tour') return;
+    const { size } = getThree();
+    const zoom = Math.min(size.width, size.height) / (span * 1.3);
+    if (mode === 'top') {
+      const cam = orthoRef.current;
+      if (!cam) return;
+      cam.position.set(cx, 40, cz);
+      cam.up.set(0, 0, -1);
+      cam.zoom = zoom;
+      cam.lookAt(cx, 0, cz);
+      cam.updateProjectionMatrix();
+      invalidate();
+      return;
+    }
+    if (mode === 'iso') {
+      const cam = orthoRef.current;
+      if (!cam) return;
+      const d = span * 2;
+      cam.position.set(cx + d, d * 0.8165, cz + d);
+      cam.up.set(0, 1, 0);
+      cam.zoom = zoom * 0.85;
+      cam.lookAt(cx, 0, cz);
+      cam.updateProjectionMatrix();
+      invalidate();
+      return;
+    }
+    const cam = perspRef.current;
+    if (!cam) return;
+    const fov = 45;
+    const aspect = size.width / Math.max(1, size.height);
+    const dist = ((span * 0.75) / Math.tan((fov * Math.PI) / 360)) / Math.min(1, aspect);
+    _camDir.set(0.55, 0.8, 1).normalize().multiplyScalar(dist);
+    cam.position.set(cx + _camDir.x, _camDir.y, cz + _camDir.z);
+    cam.lookAt(cx, 0.6, cz);
+    cam.updateProjectionMatrix();
+    invalidate();
+  }, [mode, cx, cz, span, key, getThree, invalidate]);
+
+  const groundTarget = useMemo<[number, number, number]>(() => [cx, 0, cz], [cx, cz]);
+  const perspTarget = useMemo<[number, number, number]>(() => [cx, 0.6, cz], [cx, cz]);
 
   if (mode === 'top') {
     return (
       <>
-        <OrthographicCamera key={`top-${key}`} makeDefault position={[cx, 40, cz]} up={[0, 0, -1]} zoom={zoom} near={0.1} far={200} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
-        <OrbitControls key={`top-c-${key}`} makeDefault target={[cx, 0, cz]} enableRotate={false} enabled={!dragging} screenSpacePanning />
+        <OrthographicCamera ref={orthoRef} key={`top-${key}`} makeDefault near={0.1} far={200} />
+        <ManagedOrbitControls key={`top-c-${key}`} initialTarget={groundTarget} enableRotate={false} screenSpacePanning />
       </>
     );
   }
   if (mode === 'iso') {
-    const d = span * 2;
     return (
       <>
-        <OrthographicCamera key={`iso-${key}`} makeDefault position={[cx + d, d * 0.8165, cz + d]} zoom={zoom * 0.85} near={-100} far={500} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
-        <OrbitControls key={`iso-c-${key}`} makeDefault target={[cx, 0, cz]} enabled={!dragging} maxPolarAngle={Math.PI / 2.05} />
+        <OrthographicCamera ref={orthoRef} key={`iso-${key}`} makeDefault near={-100} far={500} />
+        <ManagedOrbitControls key={`iso-c-${key}`} initialTarget={groundTarget} maxPolarAngle={Math.PI / 2.05} />
       </>
     );
   }
@@ -1380,18 +1585,14 @@ function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boo
     return <WalkControls key={key} onLockChange={onLockChange} />;
   }
   if (mode === 'tour') return <TourMode />;
-  // distance that fits `span` in the narrower screen dimension
-  const fov = 45;
-  const aspect = size.width / Math.max(1, size.height);
-  const dist = ((span * 0.75) / Math.tan((fov * Math.PI) / 360)) / Math.min(1, aspect);
-  _camDir.set(0.55, 0.8, 1).normalize().multiplyScalar(dist);
   return (
     <>
-      <PerspectiveCamera key={`persp-${key}`} makeDefault position={[cx + _camDir.x, _camDir.y, cz + _camDir.z]} fov={fov} near={0.05} far={300} />
-      <OrbitControls key={`persp-c-${key}`} makeDefault target={[cx, 0.6, cz]} enabled={!dragging} maxPolarAngle={Math.PI / 2.02} minDistance={0.5} maxDistance={80} />
+      {/* near 0.12 / far 120: ~2.5× better depth precision than 0.05/300 to stop flush surfaces flickering */}
+      <PerspectiveCamera ref={perspRef} key={`persp-${key}`} makeDefault fov={45} near={0.12} far={120} />
+      <ManagedOrbitControls key={`persp-c-${key}`} initialTarget={perspTarget} maxPolarAngle={Math.PI / 2.02} minDistance={0.5} maxDistance={80} />
     </>
   );
-}
+});
 
 /**
  * Catalogue sizes are sometimes wrong (a 205 cm day-bed listed as 87×50), so

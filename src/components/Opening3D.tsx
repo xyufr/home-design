@@ -1,10 +1,10 @@
 import { NO_EXPORT } from '../lib/exportGlb';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
 import { isInsideView, useScene } from '../store/sceneStore';
-import { useRuntime } from '../store/runtimeStore';
+import { startPlaneDrag } from '../lib/planeDrag';
 import type { Opening, Wall } from '../types/scene';
 import { projectOnSegment, wallLength } from '../lib/geometry';
 import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/openingStyles';
@@ -235,21 +235,20 @@ function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
   return geo ? <mesh geometry={geo} material={stdMaterial(color, 0.6)} /> : null;
 }
 
-const _openingDragHit = new THREE.Vector3();
-
 /**
  * One door / window. In the select tool it can be dragged along its wall;
  * `ghost` draws a translucent preview (palette drag) that ignores the pointer.
  */
 export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, ghost }: { opening: Opening; wall: Wall; selected: boolean; ghost?: boolean }) {
   const touring = useScene((s) => s.viewMode === 'tour') && !ghost;
+  const gl = useThree((s) => s.gl);
+  const getThree = useThree((s) => s.get);
+  const setEvents = useThree((s) => s.setEvents);
   const t = wall.thickness;
   const frame = selected || ghost ? '#cfe0f1' : COLORS.frame;
   const leaf = selected || ghost ? '#dde9f5' : COLORS.leaf;
-  const drag = useRef(false);
-  const dragRaf = useRef(0);
-  const dragPending = useRef<number | null>(null);
-  useEffect(() => () => cancelAnimationFrame(dragRaf.current), []);
+  const cancelDragRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelDragRef.current?.(), []);
   // the wall's vertical plane, for dragging along it
   const plane = useMemo(() => {
     const n = new THREE.Vector3(-(wall.b.y - wall.a.y), 0, wall.b.x - wall.a.x).normalize();
@@ -263,37 +262,31 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
     st.select({ kind: 'opening', id: o.id });
     if (isInsideView(st.viewMode) || st.tool !== 'select') return;
     st.checkpoint();
-    drag.current = true;
-    useRuntime.getState().setDragging3D(true);
-    (e.target as unknown as Element).setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
-    if (!drag.current) return;
-    e.stopPropagation();
-    const p = e.ray.intersectPlane(plane, _openingDragHit);
-    if (!p) return;
-    const { t: tt } = projectOnSegment({ x: p.x, y: p.z }, wall.a, wall.b);
-    dragPending.current = tt;
-    if (!dragRaf.current) {
-      dragRaf.current = requestAnimationFrame(() => {
-        dragRaf.current = 0;
-        const tVal = dragPending.current;
-        if (tVal === null) return;
-        dragPending.current = null;
-        const st = useScene.getState();
-        const offset = freeOffset(o.width, tVal * wallLength(wall), wall, wallOpenings(st.scene, wall.id, o.id));
-        if (offset !== null) st.updateOpening(o.id, { offset }, { history: false });
-      });
-    }
-  };
-  const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
-    if (!drag.current) return;
-    drag.current = false;
-    cancelAnimationFrame(dragRaf.current);
-    dragRaf.current = 0;
-    dragPending.current = null;
-    (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
-    setTimeout(() => useRuntime.getState().setDragging3D(false), 0);
+    const openingId = o.id;
+    const openingWidth = o.width;
+    const wallLen = wallLength(wall);
+    let lastOffset = o.offset;
+    const { camera } = getThree();
+    cancelDragRef.current?.();
+    cancelDragRef.current = startPlaneDrag({
+      domElement: gl.domElement,
+      camera,
+      plane,
+      setEvents,
+      pointerId: e.pointerId,
+      onMove: (p) => {
+        const { t: tt } = projectOnSegment({ x: p.x, y: p.z }, wall.a, wall.b);
+        const cur = useScene.getState();
+        const offset = freeOffset(openingWidth, tt * wallLen, wall, wallOpenings(cur.scene, wall.id, openingId));
+        if (offset !== null && Math.abs(offset - lastOffset) > 1e-5) {
+          lastOffset = offset;
+          cur.updateOpening(openingId, { offset }, { history: false });
+        }
+      },
+      onEnd: () => {
+        cancelDragRef.current = null;
+      },
+    });
   };
 
   return (
@@ -301,8 +294,6 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
       position={[o.offset, 0, 0]}
       onPointerDown={onPointerDown}
       onClick={(e) => e.stopPropagation()}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
       userData={ghost ? NO_EXPORT : { openingId: o.id }}
     >
       <Casing o={o} t={t} color={frame} />

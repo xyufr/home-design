@@ -240,6 +240,26 @@ describe('box-select with walls', () => {
     });
   });
 
+  it('skips redundant commits when dragFurniture snaps to the same position', () => {
+    const scene = createEmptyScene();
+    useScene.getState().loadScene({
+      ...scene,
+      settings: { ...scene.settings, snapToGrid: true, gridSize: 0.1, snapToWalls: false, keepInsideWalls: false },
+      furniture: [box('a', 1), box('b', 4)],
+    });
+    const beforeScene = useScene.getState().scene;
+    const beforeCollisions = useScene.getState().collisions;
+    // 1.02 rounds back to 1.0 on a 10 cm grid -> must be a no-op (no re-render / shadow rebuild)
+    useScene.getState().dragFurniture('a', { x: 1.02, y: 0.01 });
+    expect(useScene.getState().scene).toBe(beforeScene);
+    expect(useScene.getState().collisions).toBe(beforeCollisions);
+
+    // 1.08 rounds to 1.1 -> commits cleanly
+    useScene.getState().dragFurniture('a', { x: 1.08, y: 0 });
+    expect(useScene.getState().scene).not.toBe(beforeScene);
+    expect(useScene.getState().scene.furniture[0].position.x).toBeCloseTo(1.1);
+  });
+
   it('deleting a picked wall takes its doors with it', () => {
     useScene.getState().pick([{ kind: 'wall', id: 'w1' }, { kind: 'furniture', id: 'a' }]);
     useScene.getState().deleteSelection();

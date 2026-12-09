@@ -21,20 +21,30 @@ import { useT } from '../i18n';
 
 /** Number input that edits in display units and commits on blur / Enter. */
 function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCommit }: { label: string; value: number; unit?: string; factor?: number; min?: number; step?: number; onCommit: (v: number) => void }) {
-  const [text, setText] = useState('');
+  const [draft, setDraft] = useState<string | null>(null);
   const shown = Number((value * factor).toFixed(2)).toString();
-  useEffect(() => setText(shown), [shown]);
+  const text = draft ?? shown;
   const commit = () => {
-    const n = parseFloat(text.replace(',', '.'));
+    const raw = draft ?? shown;
+    setDraft(null);
+    const n = parseFloat(raw.replace(',', '.'));
     if (Number.isFinite(n) && (min == null || n >= min)) {
       if (n !== value * factor) onCommit(n / factor);
-    } else setText(shown);
+    }
   };
   return (
     <label className="field">
       <span>{label}</span>
       <div className="input-unit">
-        <input value={text} inputMode="decimal" step={step} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <input
+          value={text}
+          inputMode="decimal"
+          step={step}
+          onFocus={() => setDraft(shown)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
         <em>{unit}</em>
       </div>
     </label>
@@ -49,18 +59,18 @@ export const PropertiesPanel = memo(function PropertiesPanel({ collapsed, onColl
 });
 
 function PropertiesPanelBody({ tab, setTab, onCollapse }: { tab: 'props' | 'placed'; setTab: (t: 'props' | 'placed') => void; onCollapse: () => void }) {
-  const selection = useScene((s) => s.selection);
-  const item = useScene((s) =>
-    s.selection?.kind === 'furniture' ? s.scene.furniture.find((f) => f.id === s.selection!.id)
-    : s.selection?.kind === 'wall' ? s.scene.walls.find((w) => w.id === s.selection!.id)
-    : s.selection?.kind === 'opening' ? s.scene.openings.find((o) => o.id === s.selection!.id)
-    : undefined,
-  );
+  const selectionKind = useScene((s) => {
+    const sel = s.selection;
+    if (!sel) return null;
+    if (sel.kind === 'furniture') return s.scene.furniture.some((f) => f.id === sel.id) ? 'furniture' : null;
+    if (sel.kind === 'wall') return s.scene.walls.some((w) => w.id === sel.id) ? 'wall' : null;
+    return s.scene.openings.some((o) => o.id === sel.id) ? 'opening' : null;
+  });
   const count = useScene((s) => s.scene.furniture.length + s.scene.openings.length);
 
   const t = useT();
   const propsLabel =
-    selection?.kind === 'furniture' && item ? t('props.tab.furniture') : selection?.kind === 'wall' && item ? t('props.tab.wall') : selection?.kind === 'opening' && item ? t('props.tab.opening') : t('props.tab.project');
+    selectionKind === 'furniture' ? t('props.tab.furniture') : selectionKind === 'wall' ? t('props.tab.wall') : selectionKind === 'opening' ? t('props.tab.opening') : t('props.tab.project');
 
   return (
     <aside className="panel props">
@@ -72,13 +82,23 @@ function PropertiesPanelBody({ tab, setTab, onCollapse }: { tab: 'props' | 'plac
         {tab === 'placed' && <FoldAllButton />}
         <CollapseButton side="right" onClick={onCollapse} />
       </div>
-      {tab === 'placed' ? <PlacedItems onEdit={() => setTab('props')} />
-        : selection?.kind === 'furniture' && item ? <FurnitureProps f={item as FurnitureItem} />
-        : selection?.kind === 'wall' && item ? <WallProps w={item as Wall} />
-        : selection?.kind === 'opening' && item ? <OpeningProps o={item as Opening} />
-        : <SceneProps />}
+      {tab === 'placed' ? <PlacedItems onEdit={() => setTab('props')} /> : <PropsTabContent />}
     </aside>
   );
+}
+
+function PropsTabContent() {
+  const selection = useScene((s) => s.selection);
+  const item = useScene((s) =>
+    s.selection?.kind === 'furniture' ? s.scene.furniture.find((f) => f.id === s.selection!.id)
+    : s.selection?.kind === 'wall' ? s.scene.walls.find((w) => w.id === s.selection!.id)
+    : s.selection?.kind === 'opening' ? s.scene.openings.find((o) => o.id === s.selection!.id)
+    : undefined,
+  );
+  if (selection?.kind === 'furniture' && item) return <FurnitureProps f={item as FurnitureItem} />;
+  if (selection?.kind === 'wall' && item) return <WallProps w={item as Wall} />;
+  if (selection?.kind === 'opening' && item) return <OpeningProps o={item as Opening} />;
+  return <SceneProps />;
 }
 
 /** the name shown for a piece in the lists and views; empty = the product name. One undo step per edit. */

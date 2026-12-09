@@ -143,6 +143,16 @@ interface WallBox {
 }
 
 const wallBoxCache = new WeakMap<Wall[], WallBox[]>();
+const furnitureBoxCache = new WeakMap<FurnitureItem, PolyBox>();
+
+function getFurnitureBox(f: FurnitureItem): PolyBox {
+  let cached = furnitureBoxCache.get(f);
+  if (!cached) {
+    cached = toPolyBox(furnitureCorners(f));
+    furnitureBoxCache.set(f, cached);
+  }
+  return cached;
+}
 
 function getWallBoxes(walls: Wall[]): WallBox[] {
   let cached = wallBoxCache.get(walls);
@@ -163,12 +173,13 @@ export function findCollisions(
   furniture: FurnitureItem[],
   walls: Wall[],
 ): string[] {
-  const cBox = toPolyBox(furnitureCorners(candidate));
+  const cBox = getFurnitureBox(candidate);
   const hits: string[] = [];
-  for (const other of furniture) {
+  for (let i = 0; i < furniture.length; i++) {
+    const other = furniture[i];
     if (other.id === candidate.id) continue;
     if (!verticalOverlap(candidate, other)) continue;
-    const oBox = toPolyBox(furnitureCorners(other));
+    const oBox = getFurnitureBox(other);
     if (boxesOverlap(cBox, oBox) && polygonsOverlap(cBox.poly, oBox.poly)) hits.push(other.id);
   }
   const wallBoxes = getWallBoxes(walls);
@@ -180,6 +191,61 @@ export function findCollisions(
 }
 
 /**
+ * Incrementally updates a collision map when only a single furniture item
+ * (`moved`) changed position, rotation, elevation, or dims: O(N + W) instead of
+ * O(N² + N·W). Returns `prev` by reference when collisions are unchanged.
+ */
+export function updateFurnitureCollisions(
+  prev: Record<string, string[]>,
+  moved: FurnitureItem,
+  furniture: FurnitureItem[],
+  walls: Wall[],
+): Record<string, string[]> {
+  const id = moved.id;
+  const oldHits = prev[id];
+  const newHits = findCollisions(moved, furniture, walls);
+
+  // Fast path: exact same hit list as before → entire collision map is unchanged
+  if (
+    (!oldHits && newHits.length === 0) ||
+    (oldHits && oldHits.length === newHits.length && oldHits.every((h, i) => h === newHits[i]))
+  ) {
+    return prev;
+  }
+
+  const furnitureIds = new Set<string>();
+  for (let i = 0; i < furniture.length; i++) furnitureIds.add(furniture[i].id);
+
+  const next: Record<string, string[]> = { ...prev };
+  if (newHits.length > 0) next[id] = newHits;
+  else delete next[id];
+
+  const newSet = new Set(newHits);
+  if (oldHits) {
+    for (let i = 0; i < oldHits.length; i++) {
+      const otherId = oldHits[i];
+      if (!newSet.has(otherId) && furnitureIds.has(otherId)) {
+        const cur = next[otherId];
+        if (cur) {
+          const filtered = cur.filter((x) => x !== id);
+          if (filtered.length > 0) next[otherId] = filtered;
+          else delete next[otherId];
+        }
+      }
+    }
+  }
+  const oldSet = oldHits ? new Set(oldHits) : null;
+  for (let i = 0; i < newHits.length; i++) {
+    const otherId = newHits[i];
+    if ((!oldSet || !oldSet.has(otherId)) && furnitureIds.has(otherId)) {
+      const cur = next[otherId];
+      next[otherId] = cur ? (cur.includes(id) ? cur : [...cur, id]) : [id];
+    }
+  }
+  return next;
+}
+
+/**
  * Compute all furniture collisions in one pass: precomputes each polygon and
  * AABB once, uses AABB broadphase, and tests each furniture pair only once.
  */
@@ -187,7 +253,7 @@ export function computeAllCollisions(furniture: FurnitureItem[], walls: Wall[]):
   const n = furniture.length;
   if (n === 0) return {};
   const fBoxes: PolyBox[] = new Array(n);
-  for (let i = 0; i < n; i++) fBoxes[i] = toPolyBox(furnitureCorners(furniture[i]));
+  for (let i = 0; i < n; i++) fBoxes[i] = getFurnitureBox(furniture[i]);
   const wallBoxes = getWallBoxes(walls);
   const out: Record<string, string[]> = {};
   const addHit = (id: string, hit: string) => {

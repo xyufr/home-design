@@ -152,6 +152,14 @@ export const Editor2D = memo(function Editor2D() {
   const rooms = useMemo(() => sceneRooms({ walls, rooms: roomMeta }), [walls, roomMeta, lang]);
   const wallById = useMemo(() => new Map(walls.map((w) => [w.id, w])), [walls]);
   const wallExt = useMemo(() => wallEndExtensions(walls), [walls]);
+  const wallOutlines = useMemo(
+    () =>
+      walls.map((w) => {
+        const e = wallExt.get(w.id);
+        return { id: w.id, points: flat(wallPolygon(w, e?.a, e?.b)) };
+      }),
+    [walls, wallExt],
+  );
   const lockedFurniture = useMemo(() => {
     if (!rooms || !rooms.rooms.some((r) => r.locked)) return EMPTY_LOCKED;
     const set = new Set<string>();
@@ -496,31 +504,24 @@ export const Editor2D = memo(function Editor2D() {
           ))}
         </Layer>
 
+        <StructureLayer
+          walls={walls}
+          wallOutlines={wallOutlines}
+          wallExt={wallExt}
+          wallById={wallById}
+          openings={openings}
+          sceneWallColor={sceneWallColor}
+          wallLineColor={pc.wallLine}
+          px={px}
+          selectedWallId={selection?.kind === 'wall' ? selection.id : null}
+          selectedOpeningId={selection?.kind === 'opening' ? selection.id : null}
+          interactive={tool === 'select'}
+          wallsLocked={wallsLocked}
+          grid={snapToGrid ? gridSize : null}
+          showDims={showDims}
+        />
+
         <Layer>
-          {/* outlines first, fills on top: joined walls read as one outline with no seams at corners */}
-          {walls.map((w) => {
-            const e = wallExt.get(w.id);
-            return <Line key={`o-${w.id}`} points={flat(wallPolygon(w, e?.a, e?.b))} closed stroke={pc.wallLine} strokeWidth={3 * px} lineJoin="miter" listening={false} perfectDrawEnabled={false} />;
-          })}
-          {walls.map((w) => (
-            <WallShape
-              key={w.id}
-              wall={w}
-              paint={w.color ?? sceneWallColor}
-              extA={wallExt.get(w.id)?.a ?? 0}
-              extB={wallExt.get(w.id)?.b ?? 0}
-              px={px}
-              selected={selection?.kind === 'wall' && selection.id === w.id}
-              interactive={tool === 'select'}
-              movable={tool === 'select' && !wallsLocked}
-              grid={snapToGrid ? gridSize : null}
-              showDims={showDims}
-            />
-          ))}
-          {openings.map((o) => {
-            const w = wallById.get(o.wallId);
-            return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selection?.kind === 'opening' && selection.id === o.id} interactive={tool === 'select' && !wallsLocked} /> : null;
-          })}
           {furniture.map((f) => (
             <FurnitureShape
               key={f.id}
@@ -645,6 +646,67 @@ export const Editor2D = memo(function Editor2D() {
 });
 
 /** Room name label centred on its room; caches text width at 11px to avoid measureText on zoom. */
+/** Walls and openings on their own Konva Layer so dragging furniture never re-rasterizes structure. */
+const StructureLayer = memo(function StructureLayer({
+  walls,
+  wallOutlines,
+  wallExt,
+  wallById,
+  openings,
+  sceneWallColor,
+  wallLineColor,
+  px,
+  selectedWallId,
+  selectedOpeningId,
+  interactive,
+  wallsLocked,
+  grid,
+  showDims,
+}: {
+  walls: Wall[];
+  wallOutlines: { id: string; points: number[] }[];
+  wallExt: Map<string, { a: number; b: number }>;
+  wallById: Map<string, Wall>;
+  openings: Opening[];
+  sceneWallColor: string | undefined;
+  wallLineColor: string;
+  px: number;
+  selectedWallId: string | null;
+  selectedOpeningId: string | null;
+  interactive: boolean;
+  wallsLocked: boolean;
+  grid: number | null;
+  showDims: boolean;
+}) {
+  return (
+    <Layer>
+      {/* outlines first, fills on top: joined walls read as one outline with no seams at corners */}
+      {wallOutlines.map((o) => (
+        <Line key={`o-${o.id}`} points={o.points} closed stroke={wallLineColor} strokeWidth={3 * px} lineJoin="miter" listening={false} perfectDrawEnabled={false} />
+      ))}
+      {walls.map((w) => (
+        <WallShape
+          key={w.id}
+          wall={w}
+          paint={w.color ?? sceneWallColor}
+          extA={wallExt.get(w.id)?.a ?? 0}
+          extB={wallExt.get(w.id)?.b ?? 0}
+          px={px}
+          selected={selectedWallId === w.id}
+          interactive={interactive}
+          movable={interactive && !wallsLocked}
+          grid={grid}
+          showDims={showDims}
+        />
+      ))}
+      {openings.map((o) => {
+        const w = wallById.get(o.wallId);
+        return w ? <OpeningShape key={o.id} opening={o} wall={w} px={px} selected={selectedOpeningId === o.id} interactive={interactive && !wallsLocked} /> : null;
+      })}
+    </Layer>
+  );
+});
+
 const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: RoomMap['rooms'][number]; px: number; highlighted: boolean }) {
   const t = useT();
   const label = `${r.locked ? '🔒 ' : ''}${r.name}`;

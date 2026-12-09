@@ -18,7 +18,8 @@ function kindOf(f: FurnitureItem): 'furniture' | 'appliance' | 'other' {
 
 const ORDER = { furniture: 0, appliance: 1, other: 2 } as const;
 const KINDS = ['furniture', 'appliance', 'other'] as const;
-const compareLabel = (a: string, b: string) => a.localeCompare(b, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+const labelCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+const compareLabel = (a: string, b: string) => labelCollator.compare(a, b);
 const byKindAndName = (a: FurnitureItem, b: FurnitureItem) =>
   ORDER[kindOf(a)] - ORDER[kindOf(b)] || compareLabel(itemName(a), itemName(b));
 

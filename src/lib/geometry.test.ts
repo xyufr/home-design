@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wallEndExtensions, wallJoint, wallEndAtJointAngle, snapWallPoint, findCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
+import { wallEndExtensions, wallJoint, wallEndAtJointAngle, snapWallPoint, findCollisions, computeAllCollisions, updateFurnitureCollisions, furnitureCorners, polygonsOverlap, pushOutOfWalls, snapEdgesToWalls, snapToWall } from './geometry';
 import { wallSegments } from '../components/wallSegments';
 import type { FurnitureItem, Wall } from '../types/scene';
 
@@ -128,5 +128,49 @@ describe('wall joints', () => {
 
   it('finds no joint for a free-standing wall', () => {
     expect(wallJoint({ id: 'f', a: { x: 20, y: 20 }, b: { x: 21, y: 20 }, thickness: 0.1 }, [top])).toBeNull();
+  });
+});
+
+describe('updateFurnitureCollisions', () => {
+  const sortMap = (m: Record<string, string[]>) =>
+    Object.fromEntries(
+      Object.entries(m)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, [...v].sort()]),
+    );
+
+  it('matches computeAllCollisions across enter/leave/wall/elevation transitions and preserves ref when unchanged', () => {
+    const walls: Wall[] = [{ id: 'w1', a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, thickness: 0.2 }];
+    let list: FurnitureItem[] = [
+      item(1, 2, 0, 'a'),
+      item(3, 2, 0, 'b'),
+      item(3.5, 2, 0, 'c'), // overlaps b initially
+    ];
+    let col = computeAllCollisions(list, walls);
+    expect(sortMap(col)).toEqual({ b: ['c'], c: ['b'] });
+
+    // Move a without changing collisions -> returns exact same reference
+    const aStillClear = { ...list[0], position: { x: 1.2, y: 2 } };
+    list = [aStillClear, list[1], list[2]];
+    const colUnchanged = updateFurnitureCollisions(col, aStillClear, list, walls);
+    expect(colUnchanged).toBe(col);
+
+    // Move a into b and wall simultaneously
+    const aOverlapB = { ...list[0], position: { x: 2.6, y: 2 } };
+    list = [aOverlapB, list[1], list[2]];
+    col = updateFurnitureCollisions(col, aOverlapB, list, walls);
+    expect(sortMap(col)).toEqual(sortMap(computeAllCollisions(list, walls)));
+
+    // Move a into wall only (leaving b)
+    const aWall = { ...list[0], position: { x: 1, y: 0.15 } };
+    list = [aWall, list[1], list[2]];
+    col = updateFurnitureCollisions(col, aWall, list, walls);
+    expect(sortMap(col)).toEqual(sortMap(computeAllCollisions(list, walls)));
+
+    // Raise b above c so they stop colliding vertically
+    const bHigh = { ...list[1], elevation: 1.5 };
+    list = [list[0], bHigh, list[2]];
+    col = updateFurnitureCollisions(col, bHigh, list, walls);
+    expect(sortMap(col)).toEqual(sortMap(computeAllCollisions(list, walls)));
   });
 });
