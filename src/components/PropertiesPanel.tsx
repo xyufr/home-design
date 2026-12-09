@@ -17,6 +17,15 @@ import { RotateCcwIcon, RotateCwIcon } from './ActionIcons';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { useT } from '../i18n';
 
+/** fill of a placeholder box, as the 2D and 3D views draw it without a colour */
+const PLACEHOLDER_COLOUR = '#c9b79c';
+/** quick picks for a piece: woods, paints, then fabric shades */
+const FURNITURE_COLOURS = [
+  '#d4b27e', '#c49a6c', '#a5784c', '#7a5236', '#4a3426', '#e3d0b0',
+  '#f2f1ec', '#e8e1d3', '#c9c7c2', '#8a8a86', '#4b4d50', '#2a2b2e',
+  '#cfc4b2', '#7f938f', '#3f5a4a', '#8fa6b8', '#6f7a83', '#c9a24a',
+];
+
 /** Number input that edits in display units and commits on blur / Enter. */
 function NumField({ label, value, unit = 'cm', factor = 100, min, step = 1, onCommit }: { label: string; value: number; unit?: string; factor?: number; min?: number; step?: number; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -211,7 +220,7 @@ function AllWallsTransparency() {
 }
 
 function FurnitureProps({ f }: { f: FurnitureItem }) {
-  const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection } = useScene.getState();
+  const { updateFurniture, rotateFurniture, duplicateSelection, deleteSelection, checkpoint } = useScene.getState();
   const collisions = useScene((s) => s.collisions[f.id]);
   const walls = useScene((s) => s.scene.walls);
   const rooms = useScene((s) => s.scene.rooms);
@@ -223,6 +232,8 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const doors = f.source === 'appliance' ? cabinetDoors(applianceDef(f.catalogId), f.doors) : null;
   const shelves = f.source === 'appliance' ? shelfCount(applianceDef(f.catalogId), f.shelves) : null;
   const cornerSofa = f.source === 'appliance' && applianceDef(f.catalogId)?.kind === 'cornerSofa';
+  // a custom model keeps its own materials; built-in pieces and boxes take one colour
+  const defaultColour = f.source === 'appliance' ? applianceDef(f.catalogId)?.color ?? null : f.source === 'placeholder' ? PLACEHOLDER_COLOUR : null;
   return (
     <>
       <div className="panel-head">
@@ -234,6 +245,24 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
         <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>
         {f.source === 'appliance' && <div className="muted small">{t('props.applianceNote')}</div>}
       </div>
+
+      {defaultColour && (
+        <div className="section">
+          <h3>{t('props.colour')}</h3>
+          <div className="paint-grid furniture-colours">
+            {FURNITURE_COLOURS.map((hex) => (
+              <button key={hex} className={hex === (f.color ?? defaultColour).toLowerCase() ? 'active' : ''} style={{ background: hex }} title={hex} aria-label={hex} onClick={() => updateFurniture(f.id, { color: hex })} />
+            ))}
+          </div>
+          <label className="custom-color">
+            <input type="color" value={f.color ?? defaultColour} onPointerDown={checkpoint} onKeyDown={checkpoint} onChange={(e) => updateFurniture(f.id, { color: e.target.value }, { history: false })} />
+            <span>{t('paint.customColor')}</span>
+            {(f.color ?? defaultColour).toLowerCase() !== defaultColour.toLowerCase() && (
+              <button className="link" onClick={(e) => { e.preventDefault(); updateFurniture(f.id, { color: f.source === 'appliance' ? defaultColour : undefined }); }}>{t('props.colourReset')}</button>
+            )}
+          </label>
+        </div>
+      )}
 
       {(isBedFrame(f) || f.mattress != null) && (
         <div className="section">
