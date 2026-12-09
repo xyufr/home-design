@@ -193,6 +193,25 @@ describe('box-select (pick several)', () => {
     expect(useScene.getState().scene.furniture.map((f) => f.id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('moves the whole group together from where the drag began, in one undo step', () => {
+    const st = useScene.getState();
+    st.pick([{ kind: 'furniture', id: 'a' }, { kind: 'furniture', id: 'c' }]);
+    const base = useScene.getState().scene;
+    useScene.getState().checkpoint();
+    useScene.getState().movePicked(0.5, 1, { base, history: false });
+    useScene.getState().movePicked(1, 2, { base, history: false });
+    const pos = () => Object.fromEntries(useScene.getState().scene.furniture.map((f) => [f.id, f.position]));
+    expect(pos()).toEqual({ a: { x: 1, y: 2 }, b: { x: 3, y: 0 }, c: { x: 7, y: 2 } });
+    useScene.getState().undo();
+    expect(pos()).toEqual({ a: { x: 0, y: 0 }, b: { x: 3, y: 0 }, c: { x: 6, y: 0 } });
+  });
+
+  it('arrow keys nudge the whole group', () => {
+    useScene.getState().pick([{ kind: 'furniture', id: 'a' }, { kind: 'furniture', id: 'b' }]);
+    useScene.getState().nudgeSelection(0.1, 0);
+    expect(useScene.getState().scene.furniture.map((f) => f.position.x)).toEqual([0.1, 3.1, 6]);
+  });
+
   it('one picked item becomes the ordinary selection', () => {
     useScene.getState().pick([{ kind: 'furniture', id: 'b' }]);
     expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: 'b' });
@@ -204,5 +223,49 @@ describe('box-select (pick several)', () => {
     st.pick([{ kind: 'furniture', id: 'a' }, { kind: 'furniture', id: 'b' }]);
     useScene.getState().select(null);
     expect(useScene.getState().picked).toEqual([]);
+  });
+});
+
+describe('box-select with walls', () => {
+  const wall = (id: string, ax: number, ay: number, bx: number, by: number) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.1 });
+  beforeEach(() => {
+    const scene = createEmptyScene();
+    useScene.getState().loadScene({
+      ...scene,
+      settings: { ...scene.settings, keepInsideWalls: false, lockWalls: false },
+      // an L: w1 along the top, w2 down the right, sharing the corner (4, 0); w3 apart
+      walls: [wall('w1', 0, 0, 4, 0), wall('w2', 4, 0, 4, 3), wall('w3', 10, 0, 10, 3)],
+      openings: [{ id: 'd1', wallId: 'w1', type: 'door', offset: 2, width: 0.9, height: 2.1, sill: 0 }],
+      furniture: [box('a', 2)], // at (2, 0)
+    });
+  });
+
+  it('deleting a picked wall takes its doors with it', () => {
+    useScene.getState().pick([{ kind: 'wall', id: 'w1' }, { kind: 'furniture', id: 'a' }]);
+    useScene.getState().deleteSelection();
+    const s = useScene.getState().scene;
+    expect(s.walls.map((w) => w.id)).toEqual(['w2', 'w3']);
+    expect(s.openings).toEqual([]);
+    expect(s.furniture).toEqual([]);
+  });
+
+  it('moving a picked wall carries its door and drags the shared corner of the next wall', () => {
+    useScene.getState().pick([{ kind: 'wall', id: 'w1' }, { kind: 'furniture', id: 'a' }]);
+    useScene.getState().movePicked(0, 1);
+    const s = useScene.getState().scene;
+    const w = Object.fromEntries(s.walls.map((x) => [x.id, x]));
+    expect(w.w1.a).toEqual({ x: 0, y: 1 });
+    expect(w.w1.b).toEqual({ x: 4, y: 1 });
+    expect(w.w2.a).toEqual({ x: 4, y: 1 }); // corner followed
+    expect(w.w2.b).toEqual({ x: 4, y: 3 }); // far end stays
+    expect(w.w3.a).toEqual({ x: 10, y: 0 });
+    expect(s.openings[0].offset).toBe(2); // the door rides along on its wall
+    expect(s.furniture[0].position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('leaves walls alone while they are locked', () => {
+    useScene.getState().updateSettings({ lockWalls: true });
+    useScene.getState().pick([{ kind: 'wall', id: 'w1' }, { kind: 'furniture', id: 'a' }]);
+    expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: 'a' });
   });
 });

@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
-import { fitInsideWalls, snapFurniture, useScene } from '../store/sceneStore';
+import { fitInsideWalls, snapFurniture, useScene, type PickRef } from '../store/sceneStore';
 import { boxCorners, itemsInBox } from '../lib/boxSelect';
 import { usePrefs } from '../store/prefsStore';
 import { useRuntime } from '../store/runtimeStore';
-import type { FurnitureItem, Opening, TourPoint, Vec2, Wall } from '../types/scene';
+import type { FurnitureItem, Opening, Scene, TourPoint, Vec2, Wall } from '../types/scene';
 import {
   add,
   dist,
@@ -581,8 +581,10 @@ export const Editor2D = memo(function Editor2D() {
           {tool === 'calibrate' && calib.length === 1 && cursor && <Line points={flat([calib[0], cursor])} stroke="#e4572e" strokeWidth={2 * px} dash={[6 * px, 4 * px]} perfectDrawEnabled={false} />}
           {calib.length === 2 && <Line points={flat(calib)} stroke="#e4572e" strokeWidth={2 * px} perfectDrawEnabled={false} />}
         </Layer>
-        <Layer listening={false}>
+        <Layer listening={tool === 'select'}>
           <PickedMarker px={px} />
+        </Layer>
+        <Layer listening={false}>
           <FlashMarker px={px} />
           {marquee && (
             <Rect
@@ -780,37 +782,89 @@ const GuideMarker = memo(function GuideMarker({ px }: { px: number }) {
   );
 });
 
-/** the items of a box-selection: a blue outline around each, and how many */
+/**
+ * The items of a box-selection: a blue outline around each, and how many.
+ * Drag any of them to move the whole group; click one to select just it.
+ */
 const PickedMarker = memo(function PickedMarker({ px }: { px: number }) {
   const t = useT();
   const picked = useScene((s) => s.picked);
   const furniture = useScene((s) => s.scene.furniture);
   const openings = useScene((s) => s.scene.openings);
   const walls = useScene((s) => s.scene.walls);
+  const drag = useRef<{ base: Scene; start: Vec2; raf: number; d: Vec2 } | null>(null);
   if (!picked.length) return null;
   const pad = 4 * px;
-  const boxes: { c: Vec2; w: number; h: number; rot: number }[] = [];
+  const boxes: { ref: PickRef; c: Vec2; w: number; h: number; rot: number }[] = [];
   for (const p of picked) {
     if (p.kind === 'furniture') {
       const f = furniture.find((x) => x.id === p.id);
-      if (f) boxes.push({ c: f.position, w: f.dims.width, h: f.dims.depth, rot: f.rotation });
+      if (f) boxes.push({ ref: p, c: f.position, w: f.dims.width, h: f.dims.depth, rot: f.rotation });
+    } else if (p.kind === 'wall') {
+      const w = walls.find((x) => x.id === p.id);
+      if (w) boxes.push({ ref: p, c: mul(add(w.a, w.b), 0.5), w: Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y), h: w.thickness, rot: wallAngle(w) });
     } else {
       const o = openings.find((x) => x.id === p.id);
       const w = o && walls.find((x) => x.id === o.wallId);
-      if (o && w) boxes.push({ c: add(w.a, mul(wallDir(w), o.offset)), w: o.width, h: w.thickness, rot: wallAngle(w) });
+      if (o && w) boxes.push({ ref: p, c: add(w.a, mul(wallDir(w), o.offset)), w: o.width, h: w.thickness, rot: wallAngle(w) });
     }
   }
   if (!boxes.length) return null;
   const all = boxes.flatMap((b) => boxCorners(b.c, b.w, b.h, b.rot));
   const top = { x: Math.min(...all.map((p) => p.x)), y: Math.min(...all.map((p) => p.y)) };
+  const cursor = (e: Konva.KonvaEventObject<MouseEvent>, c: string) => (e.target.getStage()!.container().style.cursor = c);
   return (
-    <Group listening={false}>
-      {boxes.map((b, i) => (
-        <Group key={i} x={b.c.x} y={b.c.y} rotation={deg(b.rot)}>
+    <Group
+      draggable
+      onMouseEnter={(e) => cursor(e, 'move')}
+      onMouseLeave={(e) => cursor(e, '')}
+      // the handle itself never moves: the items move, and their outlines are redrawn with them
+      dragBoundFunc={function (this: Konva.Node) {
+        return this.getAbsolutePosition();
+      }}
+      onDragStart={(e) => {
+        e.cancelBubble = true;
+        const st = useScene.getState();
+        st.checkpoint();
+        drag.current = { base: st.scene, start: e.target.getStage()!.getRelativePointerPosition()!, raf: 0, d: { x: 0, y: 0 } };
+      }}
+      onDragMove={(e) => {
+        e.cancelBubble = true;
+        const g = drag.current;
+        if (!g) return;
+        const p = e.target.getStage()!.getRelativePointerPosition()!;
+        g.d = { x: p.x - g.start.x, y: p.y - g.start.y };
+        if (!g.raf)
+          g.raf = requestAnimationFrame(() => {
+            g.raf = 0;
+            useScene.getState().movePicked(g.d.x, g.d.y, { base: g.base, history: false });
+          });
+      }}
+      onDragEnd={(e) => {
+        e.cancelBubble = true;
+        const g = drag.current;
+        drag.current = null;
+        if (!g) return;
+        cancelAnimationFrame(g.raf);
+        useScene.getState().movePicked(g.d.x, g.d.y, { base: g.base, history: false });
+      }}
+    >
+      {boxes.map((b) => (
+        <Group
+          key={b.ref.id}
+          x={b.c.x}
+          y={b.c.y}
+          rotation={deg(b.rot)}
+          onClick={(e) => {
+            if (e.evt.shiftKey) return;
+            e.cancelBubble = true;
+            useScene.getState().select(b.ref);
+          }}
+        >
           <Rect x={-b.w / 2 - pad} y={-b.h / 2 - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} fill="rgba(0, 88, 163, 0.12)" stroke="#0058a3" strokeWidth={2 * px} cornerRadius={3 * px} perfectDrawEnabled={false} />
         </Group>
       ))}
-      <Text x={top.x} y={top.y - 18 * px} text={t('e2d.picked', { n: boxes.length })} fontSize={12 * px} fontStyle="bold" fill="#0058a3" />
+      <Text x={top.x} y={top.y - 18 * px} text={t('e2d.picked', { n: boxes.length })} fontSize={12 * px} fontStyle="bold" fill="#0058a3" listening={false} />
     </Group>
   );
 });

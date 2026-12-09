@@ -54,7 +54,7 @@ const HISTORY_LIMIT = 100;
 
 /** one item of a multi-selection (box-select in the 2D plan) */
 export interface PickRef {
-  kind: 'furniture' | 'opening';
+  kind: 'furniture' | 'opening' | 'wall';
   id: string;
 }
 
@@ -116,6 +116,13 @@ interface SceneState {
   deleteSelection: () => void;
   /** move the selection by (dx, dy) metres: furniture and walls move (a wall's joined corners follow), a door or window slides along its wall */
   nudgeSelection: (dx: number, dy: number, history?: boolean) => void;
+  /**
+   * Move every picked item by (dx, dy) metres from where it stood in `base`
+   * (default: now): furniture moves freely, a door or window slides along its
+   * wall. Dragging passes the scene from the start of the drag, so the items
+   * never drift.
+   */
+  movePicked: (dx: number, dy: number, opts?: { history?: boolean; base?: Scene }) => void;
 }
 
 function touch(scene: Scene): Scene {
@@ -195,7 +202,7 @@ export const useScene = create<SceneState>((set, get) => {
       const ok = items.filter((p) =>
         p.kind === 'furniture'
           ? scene.furniture.some((f) => f.id === p.id && !inLockedRoom(scene, f.position))
-          : !wallsLocked() && scene.openings.some((o) => o.id === p.id),
+          : !wallsLocked() && (p.kind === 'wall' ? scene.walls.some((w) => w.id === p.id) : scene.openings.some((o) => o.id === p.id)),
       );
       if (ok.length === 1) set({ selection: ok[0], picked: [] });
       else set({ selection: null, picked: ok });
@@ -396,8 +403,48 @@ export const useScene = create<SceneState>((set, get) => {
         position: pos,
       });
     },
+    movePicked: (dx, dy, opts) => {
+      const { picked } = get();
+      if (!picked.length) return;
+      const base = opts?.base ?? get().scene;
+      const ids = new Set(picked.map((p) => p.id));
+      const structure = !wallsLocked();
+      // picked walls move whole; a corner they share with another wall drags that wall's end along
+      const ends = structure ? base.walls.filter((w) => ids.has(w.id)).flatMap((w) => [w.a, w.b]) : [];
+      const moves = (q: Vec2) => ends.some((e) => Math.abs(q.x - e.x) < 1e-6 && Math.abs(q.y - e.y) < 1e-6);
+      const shift = (q: Vec2) => (moves(q) ? { x: q.x + dx, y: q.y + dy } : q);
+      commit((s) => {
+        const walls = ends.length
+          ? s.walls.map((w) => {
+              const b = base.walls.find((x) => x.id === w.id);
+              return b ? { ...w, a: shift(b.a), b: shift(b.b) } : w;
+            })
+          : s.walls;
+        const openings = structure
+          ? s.openings.map((o) => {
+              const w = walls.find((x) => x.id === o.wallId);
+              if (!w) return o;
+              const b = base.openings.find((x) => x.id === o.id);
+              // a picked door slides along its wall, unless that wall moves too (it carries the door)
+              if (b && ids.has(o.id) && !ids.has(o.wallId)) return { ...o, offset: clampOpeningOffset(o, b.offset + dot({ x: dx, y: dy }, wallDir(w)), w) };
+              // a stretched or shrunk wall keeps its doors on it
+              return ends.length ? { ...o, offset: clampOpeningOffset(o, b ? b.offset : o.offset, w) } : o;
+            })
+          : s.openings;
+        return {
+          ...s,
+          walls,
+          openings,
+          furniture: s.furniture.map((f) => {
+            const b = ids.has(f.id) ? base.furniture.find((x) => x.id === f.id) : undefined;
+            return b ? { ...f, position: { x: b.position.x + dx, y: b.position.y + dy } } : f;
+          }),
+        };
+      }, opts?.history ?? true);
+    },
     nudgeSelection: (dx, dy, history = true) => {
-      const { selection, scene } = get();
+      const { selection, scene, picked } = get();
+      if (picked.length) return get().movePicked(dx, dy, { history });
       if (!selection) return;
       if (selection.kind === 'furniture') {
         const f = scene.furniture.find((x) => x.id === selection.id);
@@ -429,7 +476,13 @@ export const useScene = create<SceneState>((set, get) => {
       const { selection, picked } = get();
       if (picked.length) {
         const gone = new Set(picked.map((p) => p.id));
-        commit((s) => ({ ...s, furniture: s.furniture.filter((f) => !gone.has(f.id)), openings: s.openings.filter((o) => !gone.has(o.id)) }));
+        // a wall takes its doors and windows with it
+        commit((s) => ({
+          ...s,
+          furniture: s.furniture.filter((f) => !gone.has(f.id)),
+          walls: s.walls.filter((w) => !gone.has(w.id)),
+          openings: s.openings.filter((o) => !gone.has(o.id) && !gone.has(o.wallId)),
+        }));
         set({ picked: [] });
         return;
       }

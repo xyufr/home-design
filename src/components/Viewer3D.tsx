@@ -231,6 +231,7 @@ function PickedBoxes() {
   const furniture = useScene((s) => s.scene.furniture);
   const openings = useScene((s) => s.scene.openings);
   const walls = useScene((s) => s.scene.walls);
+  const wallHeight = useScene((s) => s.scene.settings.wallHeight);
   if (!picked.length) return null;
   const pad = 0.04;
   const boxes: { key: string; pos: [number, number, number]; size: [number, number, number]; rot: number }[] = [];
@@ -238,6 +239,13 @@ function PickedBoxes() {
     if (p.kind === 'furniture') {
       const f = furniture.find((x) => x.id === p.id);
       if (f) boxes.push({ key: f.id, pos: [f.position.x, f.elevation + f.dims.height / 2, f.position.y], size: [f.dims.width + pad, f.dims.height + pad, f.dims.depth + pad], rot: -f.rotation });
+    } else if (p.kind === 'wall') {
+      const w = walls.find((x) => x.id === p.id);
+      if (w) {
+        const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+        const h = w.height ?? wallHeight;
+        boxes.push({ key: w.id, pos: [(w.a.x + w.b.x) / 2, h / 2, (w.a.y + w.b.y) / 2], size: [len + pad, h + pad, w.thickness + 2 * pad], rot: -wallAngle(w) });
+      }
     } else {
       const o = openings.find((x) => x.id === p.id);
       const w = o && walls.find((x) => x.id === o.wallId);

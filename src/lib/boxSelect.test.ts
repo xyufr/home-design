@@ -34,7 +34,18 @@ describe('box select', () => {
     expect(itemsInBox(scene, { x: 1.4, y: 3.9 }, { x: 2.5, y: 4.1 })).toEqual([]);
   });
 
-  it('includes doors and windows', () => {
-    expect(itemsInBox(scene, { x: 4.8, y: 9.8 }, { x: 5.2, y: 10.2 })).toEqual([{ kind: 'opening', id: 'd' }]);
+  it('includes doors and windows, and the walls the box crosses', () => {
+    expect(itemsInBox(scene, { x: 4.8, y: 9.8 }, { x: 5.2, y: 10.2 })).toEqual([
+      { kind: 'opening', id: 'd' },
+      { kind: 'wall', id: 'w' },
+    ]);
+  });
+
+  it('catches a diagonal wall only where the box really crosses it', () => {
+    const diag: Wall = { id: 'g', a: { x: 20, y: 0 }, b: { x: 30, y: 10 }, thickness: 0.1 };
+    const s = { furniture: [], openings: [], walls: [diag] };
+    expect(itemsInBox(s, { x: 24, y: 4.5 }, { x: 25, y: 5.5 })).toEqual([{ kind: 'wall', id: 'g' }]);
+    // inside the wall's bounding box but off the line
+    expect(itemsInBox(s, { x: 21, y: 7 }, { x: 22, y: 8 })).toEqual([]);
   });
 });

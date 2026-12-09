@@ -129,11 +129,11 @@ export default function App() {
       if (e.key === 'Escape') return (st.select(null), st.setTool('select'));
       if (mod || e.altKey) return;
       const arrow = ARROW_STEPS[e.key];
-      if (arrow && st.selection) {
+      if (arrow && (st.selection || st.picked.length)) {
         // 1 cm a press, 10 cm with Shift; a quick run of presses is one undo step
         e.preventDefault();
         const step = e.shiftKey ? 0.1 : 0.01;
-        const key = `${st.selection.kind}:${st.selection.id}`;
+        const key = st.selection ? `${st.selection.kind}:${st.selection.id}` : `picked:${st.picked.map((p) => p.id).join(',')}`;
         const now = performance.now();
         const history = key !== lastNudge.key || now - lastNudge.t > 800;
         lastNudge = { key, t: now };
