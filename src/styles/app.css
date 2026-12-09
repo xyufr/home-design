@@ -215,7 +215,23 @@ body.split-dragging .pane { pointer-events: none; }
 }
 .tour-bar .tour-where { margin-right: 6px; }
 .tour-bar button { background: transparent; border: 0; color: #fff; min-width: 30px; height: 28px; border-radius: 14px; padding: 0 8px; font-size: 12px; box-shadow: none; }
-.tour-bar button:hover { background: rgba(255,255,255,.16); }
+.tour-bar button:hover, .tour-bar button.active { background: rgba(255,255,255,.16); }
+.tour-bar .tour-again { background: #f6a23c; color: #2a1d08; font-weight: 600; padding: 0 12px; }
+.tour-bar .tour-again:hover { background: #f8b357; }
+.tour-route {
+  position: absolute; left: 10px; top: 10px; z-index: 6; width: 250px; max-height: calc(100% - 80px); overflow: auto;
+  background: var(--d-overlay, rgba(255,255,255,.96)); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font-size: 12.5px;
+  box-shadow: var(--shadow-md); backdrop-filter: blur(8px);
+}
+.tour-route-head { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: center; }
+.tour-route-head .muted { grid-column: 1 / -1; line-height: 1.4; }
+.tour-route-head .icon-btn { grid-row: 1; grid-column: 2; }
+.tour-route ol { margin: 8px 0; padding-left: 20px; }
+.tour-route li { display: flex; align-items: center; gap: 2px; padding: 2px 0; }
+.tour-route li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-route li .icon-btn { width: 24px; height: 24px; padding: 0; }
+.tour-route-foot { display: flex; flex-wrap: wrap; gap: 6px; }
+.tour-route-foot select { flex: 1; min-width: 0; }
 .tour-bubble {
   position: relative; transform: translateY(-50%); max-width: 240px; width: max-content; padding: 8px 12px; border-radius: 14px;
   background: #fff; color: #2a2a33; font-size: 13px; line-height: 1.45; box-shadow: 0 4px 16px rgba(0,0,0,.18); border: 2px solid #f6a23c;

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { TourPlan } from '../lib/tourRoute';
 
 /** Live state of the guided tour, shared between the 3D guide and its on-screen controls. */
 interface TourState {
@@ -12,13 +13,18 @@ interface TourState {
   speech: string | null;
   /** no route could be planned (no walls) */
   empty: boolean;
+  /** the planned route, for the 2D preview and the route editor */
+  plan: TourPlan | null;
+  /** the route editor panel is open */
+  editing: boolean;
+  setEditing: (v: boolean) => void;
   /** bumped to ask the guide to restart / skip ahead */
   restartSeq: number;
   skipSeq: number;
   setPlaying: (v: boolean) => void;
   restart: () => void;
   skip: () => void;
-  report: (s: Partial<Pick<TourState, 'stop' | 'total' | 'room' | 'speech' | 'empty'>>) => void;
+  report: (s: Partial<Pick<TourState, 'stop' | 'total' | 'room' | 'speech' | 'empty' | 'plan'>>) => void;
 }
 
 export const useTour = create<TourState>((set) => ({
@@ -28,6 +34,9 @@ export const useTour = create<TourState>((set) => ({
   room: '',
   speech: null,
   empty: false,
+  plan: null,
+  editing: false,
+  setEditing: (editing) => set({ editing }),
   restartSeq: 0,
   skipSeq: 0,
   setPlaying: (playing) => set({ playing }),

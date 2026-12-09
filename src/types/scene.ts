@@ -142,6 +142,11 @@ export interface SceneSettings {
    * first door, or undefined / "centre" for the plan centre (the default).
    */
   walkEntry?: string;
+  /**
+   * The guided tour's stops, in order, as plan points (usually room centres).
+   * Unset or empty: the tour visits every room, nearest first.
+   */
+  tourStops?: Vec2[];
   /** wall paint, CSS hex; undefined = default warm white */
   wallColor?: string;
   /** floor material id (see lib/floorMaterials); undefined = default oak */

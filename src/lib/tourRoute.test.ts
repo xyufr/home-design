@@ -44,6 +44,14 @@ describe('tour route', () => {
     }
   });
 
+  it('follows a custom route in its order', () => {
+    const scene = twoRooms();
+    const right = { x: 6, y: 2 }, left = { x: 2, y: 2 };
+    const plan = planTour({ ...scene, settings: { ...scene.settings, tourStops: [right, left, right] } })!;
+    expect(plan.stops.map((s) => s.point.x > 4)).toEqual([true, false, true]);
+    expect(plan.stops[0].roomIndex).toBeGreaterThanOrEqual(0);
+  });
+
   it('leaves out rooms it cannot reach', () => {
     const scene = twoRooms();
     const plan = planTour({ ...scene, openings: scene.openings.filter((o) => o.id !== 'inner') })!;

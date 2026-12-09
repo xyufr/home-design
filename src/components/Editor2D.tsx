@@ -24,6 +24,7 @@ import {
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { DEFAULT_STYLE, freeOffset, isDoubleLeaf, nearestWallHit, openingFromStyle, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { walkEntryOf, walkStart, WALK_RADIUS } from '../lib/walkStart';
+import { useTour } from '../store/tourStore';
 import { roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
 import { detectWallsFromPlan } from '../lib/autoDetect';
 import { useLang, useT } from '../i18n';
@@ -161,6 +162,7 @@ export const Editor2D = memo(function Editor2D() {
   const showDims = usePrefs((s) => s.showDimensions);
   // the walk entry marker only matters while walking in the 3D pane
   const walkVisible = useScene((s) => (s.viewMode === 'walk' || s.viewMode === 'tour') && s.layout !== '2d');
+  const tourVisible = useScene((s) => s.viewMode === 'tour' && s.layout !== '2d');
   const bgImg = useImage(background?.src);
   const px = 1 / view.scale; // one screen pixel in metres
 
@@ -525,6 +527,7 @@ export const Editor2D = memo(function Editor2D() {
             </Group>
           )}
           {walkVisible && <WalkEntryMarker px={px} />}
+          {tourVisible && <TourRouteMarker px={px} />}
           {wallStart && preview && (
             <>
               <Line points={flat([wallStart, preview])} stroke="#0058a3" strokeWidth={defaultWallThickness} opacity={0.5} perfectDrawEnabled={false} />
@@ -663,6 +666,26 @@ const WalkEntryMarker = memo(function WalkEntryMarker({ px }: { px: number }) {
         fill={ENTRY_COLOR}
         padding={2 * px}
       />
+    </Group>
+  );
+});
+
+const TOUR_COLOR = '#f6a23c';
+
+/** the guided tour's route: a dashed line and numbered stops */
+const TourRouteMarker = memo(function TourRouteMarker({ px }: { px: number }) {
+  const plan = useTour((s) => s.plan);
+  if (!plan) return null;
+  const r = 9 * px;
+  return (
+    <Group listening={false}>
+      <Line points={flat(plan.points)} stroke={TOUR_COLOR} strokeWidth={2.5 * px} dash={[7 * px, 5 * px]} lineCap="round" lineJoin="round" opacity={0.9} />
+      {plan.stops.map((s, i) => (
+        <Group key={i} x={s.point.x} y={s.point.y}>
+          <Circle radius={r} fill={TOUR_COLOR} stroke="#fff" strokeWidth={1.5 * px} />
+          <Text text={String(i + 1)} x={-r} y={-r} width={2 * r} height={2 * r} align="center" verticalAlign="middle" fontSize={11 * px} fontStyle="bold" fill="#fff" />
+        </Group>
+      ))}
     </Group>
   );
 });

@@ -7,6 +7,8 @@ import { useTour } from '../store/tourStore';
 import { planTour, pointAt, type TourPlan, type TourStop } from '../lib/tourRoute';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
+import { roomIndexAt, sceneRooms } from '../lib/rooms';
+import type { Vec2 } from '../types/scene';
 
 /**
  * Guided tour: 豆豆, a little cartoon guide in a roof-shaped hat, walks from
@@ -15,13 +17,15 @@ import { currentLang, t, useT } from '../i18n';
  */
 
 /** guide walking speed, m/s */
-const SPEED = 0.85;
+const SPEED = 0.5;
+/** the guide is modelled ~1.25 m tall and drawn at this scale (~0.8 m) */
+const GUIDE_SCALE = 0.65;
 /** how far behind the guide the camera stands, at most / at least */
-const FOLLOW = 2.1;
+const FOLLOW = 1.9;
 const FOLLOW_MIN = 0.7;
-const CAM_HEIGHT = 1.45;
+const CAM_HEIGHT = 1.35;
 /** where the guide stands, along the route, while greeting */
-const GREET_AT = 1.2;
+const GREET_AT = 1.1;
 
 type Phase = 'greet' | 'walk' | 'talk' | 'done';
 
@@ -74,7 +78,7 @@ export function TourMode() {
   const plan = useMemo<TourPlan | null>(
     () => planTour({ walls, openings, furniture, rooms, settings }),
     // only what changes the route: not, say, a wall colour
-    [walls, openings, furniture, rooms, settings.wallHeight, settings.walkEntry],
+    [walls, openings, furniture, rooms, settings.wallHeight, settings.walkEntry, settings.tourStops],
   );
 
   const camRef = useRef<THREE.PerspectiveCamera>(null);
@@ -90,13 +94,13 @@ export function TourMode() {
   useEffect(() => {
     const report = useTour.getState().report;
     if (!plan) {
-      report({ empty: true, total: 0, stop: 0, room: '', speech: null });
+      report({ empty: true, total: 0, stop: 0, room: '', speech: null, plan: null });
       return;
     }
     const s0 = Math.min(GREET_AT, plan.stops[0].s);
     const start = pointAt(plan, 0);
     st.current = { s: s0, phase: 'greet', timer: 3.5, next: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
-    report({ empty: false, total: plan.stops.length, stop: 0, room: plan.stops[0].name, speech: t('tour.greet') });
+    report({ empty: false, total: plan.stops.length, stop: 0, room: plan.stops[0].name, speech: t('tour.greet'), plan });
     useTour.getState().setPlaying(true);
     invalidate();
   }, [plan, restartSeq, invalidate]);
@@ -112,7 +116,7 @@ export function TourMode() {
     invalidate();
   }, [skipSeq, plan, invalidate]);
 
-  useEffect(() => () => useTour.getState().report({ speech: null }), []);
+  useEffect(() => () => useTour.getState().report({ speech: null, plan: null }), []);
 
   useFrame((_, rawDt) => {
     const cam = camRef.current;
@@ -207,7 +211,7 @@ export function TourMode() {
     _camGoal.y = CAM_HEIGHT + Math.min(0.6, Math.max(0, 1.8 - near) * 0.6);
     // walking: look a little ahead of the guide; talking: at the guide, so its words are in view
     const ahead = c.phase === 'walk' ? 0.8 : 0;
-    _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.85 : 1.0, p.y + dir.y * ahead);
+    _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.6 : 0.75, p.y + dir.y * ahead);
     if (c.snap) {
       cam.position.copy(_camGoal);
       look.current.copy(_lookGoal);
@@ -232,9 +236,11 @@ export function TourMode() {
       <PerspectiveCamera ref={camRef} makeDefault fov={62} near={0.05} far={200} position={[0, CAM_HEIGHT, 0]} />
       {plan && (
         <group ref={guideRoot} userData={NO_EXPORT}>
-          <Guide handle={guide} />
+          <group scale={GUIDE_SCALE}>
+            <Guide handle={guide} />
+          </group>
           {speech && (
-            <Html position={[0, 1.55, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+            <Html position={[0, 1.4 * GUIDE_SCALE + 0.12, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
               <div className="tour-bubble">{speech}</div>
             </Html>
           )}
@@ -292,7 +298,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
     const dt = Math.min(rawDt, 0.05);
     const time = clock.elapsedTime;
     const { walking, waving } = handle.current;
-    if (walking) phase.current += dt * 9;
+    if (walking) phase.current += dt * 8;
     const swing = walking ? Math.sin(phase.current) : 0;
     const ease = (o: THREE.Object3D | null, axis: 'x' | 'z', goal: number, rate = 10) => {
       if (o) o.rotation[axis] += (goal - o.rotation[axis]) * (1 - Math.exp(-dt * rate));
@@ -409,28 +415,116 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
   );
 }
 
-/** Tour controls over the 3D view: where the guide is, pause, next stop, start again. */
+/** Tour controls over the 3D view: where the guide is, pause, next stop, start again, edit the route. */
 export function TourOverlay() {
   const t = useT();
-  const { playing, stop, total, room, empty, setPlaying, restart, skip } = useTour();
+  const { playing, stop, total, room, empty, editing, setPlaying, restart, skip, setEditing } = useTour();
   if (empty) return <div className="walk-hint">{t('tour.empty')}</div>;
   const done = stop >= total;
   return (
-    <div className="tour-bar" onPointerDown={(e) => e.stopPropagation()}>
-      <span className="tour-where">{done ? t('tour.finished') : `${t('tour.stop', { n: stop + 1, total })}${room ? ` · ${room}` : ''}`}</span>
-      {!done && (
-        <button onClick={() => setPlaying(!playing)} title={playing ? t('tour.pause') : t('tour.play')} aria-label={playing ? t('tour.pause') : t('tour.play')}>
-          {playing ? '❚❚' : '▶'}
+    <>
+      <div className="tour-bar" onPointerDown={(e) => e.stopPropagation()}>
+        <span className="tour-where">{done ? t('tour.finished') : `${t('tour.stop', { n: stop + 1, total })}${room ? ` · ${room}` : ''}`}</span>
+        {done ? (
+          <button className="tour-again" onClick={restart}>
+            ↺ {t('tour.again')}
+          </button>
+        ) : (
+          <>
+            <button onClick={() => setPlaying(!playing)} title={playing ? t('tour.pause') : t('tour.play')} aria-label={playing ? t('tour.pause') : t('tour.play')}>
+              {playing ? '❚❚' : '▶'}
+            </button>
+            <button onClick={skip} title={t('tour.next')} aria-label={t('tour.next')}>
+              ⏭
+            </button>
+            <button onClick={restart} title={t('tour.restart')} aria-label={t('tour.restart')}>
+              ↺
+            </button>
+          </>
+        )}
+        <button className={editing ? 'active' : ''} onClick={() => setEditing(!editing)} title={t('tour.route')}>
+          {t('tour.route')}
         </button>
-      )}
-      {!done && (
-        <button onClick={skip} title={t('tour.next')} aria-label={t('tour.next')}>
-          ⏭
+      </div>
+      {editing && <TourRouteEditor onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+/**
+ * The tour's route: the automatic one (every room, nearest first) or the
+ * user's own list of stops, which can be reordered, removed and added to.
+ * Saved with the project (settings.tourStops).
+ */
+function TourRouteEditor({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const walls = useScene((s) => s.scene.walls);
+  const roomsMeta = useScene((s) => s.scene.rooms);
+  const custom = useScene((s) => s.scene.settings.tourStops);
+  const plan = useTour((s) => s.plan);
+  const map = useMemo(() => sceneRooms({ walls, rooms: roomsMeta }), [walls, roomsMeta]);
+  const rooms = map?.rooms ?? [];
+  const isCustom = !!custom?.length;
+  const nameAt = (p: Vec2, i: number) => {
+    const r = map ? rooms[roomIndexAt(map, p)] : undefined;
+    return r?.name ?? t('tour.point', { n: i + 1 });
+  };
+  const save = (stops: Vec2[]) => useScene.getState().updateSettings({ tourStops: stops.length ? stops : undefined });
+  // editing starts from the route as it is now
+  const current = (): Vec2[] => (isCustom ? custom! : plan?.stops.map((s) => s.point) ?? []);
+  const move = (i: number, by: number) => {
+    const next = [...current()];
+    const j = i + by;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]];
+    save(next);
+  };
+  const remove = (i: number) => save(current().filter((_, k) => k !== i));
+  const list = current();
+  return (
+    <div className="tour-route" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="tour-route-head">
+        <strong>{t('tour.routeTitle')}</strong>
+        <span className="muted small">{isCustom ? t('tour.routeCustom') : t('tour.routeAuto')}</span>
+        <button className="icon-btn" onClick={onClose} aria-label={t('tour.close')} title={t('tour.close')}>
+          ✕
         </button>
-      )}
-      <button onClick={restart} title={t('tour.restart')} aria-label={t('tour.restart')}>
-        ↺
-      </button>
+      </div>
+      <ol>
+        {list.map((p, i) => (
+          <li key={i}>
+            <span>{nameAt(p, i)}</span>
+            <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title={t('tour.up')} aria-label={t('tour.up')}>
+              ↑
+            </button>
+            <button className="icon-btn" disabled={i === list.length - 1} onClick={() => move(i, 1)} title={t('tour.down')} aria-label={t('tour.down')}>
+              ↓
+            </button>
+            <button className="icon-btn" disabled={list.length <= 1} onClick={() => remove(i)} title={t('tour.remove')} aria-label={t('tour.remove')}>
+              ✕
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="tour-route-foot">
+        <select
+          value=""
+          disabled={!rooms.length}
+          onChange={(e) => {
+            const r = rooms[Number(e.target.value)];
+            if (r) save([...current(), r.centre]);
+            e.target.blur();
+          }}
+        >
+          <option value="">{t('tour.addStop')}</option>
+          {rooms.map((r) => (
+            <option key={r.index} value={r.index}>
+              {r.name} · {Math.round(r.area)} m²
+            </option>
+          ))}
+        </select>
+        {isCustom && <button onClick={() => save([])}>{t('tour.useAuto')}</button>}
+      </div>
     </div>
   );
 }

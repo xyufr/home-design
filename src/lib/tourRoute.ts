@@ -293,8 +293,9 @@ function roomItems(scene: Pick<Scene, 'furniture'>, map: NonNullable<ReturnType<
 
 /**
  * Plans the tour for a scene: from the walk entrance, the nearest unvisited
- * room each time. Rooms the guide cannot reach are left out. Null when there
- * is nothing to tour (no walls, or no free floor).
+ * room each time — or the user's own stops (settings.tourStops), in their
+ * order. Stops the guide cannot reach are left out. Null when there is
+ * nothing to tour (no walls, or no free floor).
  */
 export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' | 'rooms' | 'settings'>): TourPlan | null {
   const { walls, openings, furniture, settings } = scene;
@@ -306,7 +307,16 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
 
   const map = sceneRooms(scene);
   const targets: { cell: number; roomIndex: number; name: string; area: number; items: string[] }[] = [];
-  if (map?.rooms.length) {
+  const custom = settings.tourStops?.length ? settings.tourStops : null;
+  if (custom) {
+    for (const pt of custom) {
+      const cell = nearestFree(g, pt);
+      if (cell < 0) continue;
+      const room = map ? map.rooms[roomIndexAt(map, pt)] : undefined;
+      if (room && map) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, items: roomItems(scene, map, room.index) });
+      else targets.push({ cell, roomIndex: -1, name: '', area: 0, items: [] });
+    }
+  } else if (map?.rooms.length) {
     for (const room of map.rooms) {
       if (room.area < MIN_TOUR_AREA) continue;
       const cell = nearestFree(g, room.centre);
@@ -328,7 +338,13 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
   while (left.length) {
     const { cost, prev } = search(g, here);
     let bi = -1;
-    for (let k = 0; k < left.length; k++) if (cost[left[k].cell] < Infinity && (bi < 0 || cost[left[k].cell] < cost[left[bi].cell])) bi = k;
+    if (custom) {
+      // the user's order; a stop the guide cannot reach is skipped
+      while (left.length && cost[left[0].cell] === Infinity) left.shift();
+      if (left.length) bi = 0;
+    } else {
+      for (let k = 0; k < left.length; k++) if (cost[left[k].cell] < Infinity && (bi < 0 || cost[left[k].cell] < cost[left[bi].cell])) bi = k;
+    }
     if (bi < 0) break; // the rest are unreachable
     const t = left.splice(bi, 1)[0];
     const cells: number[] = [];
