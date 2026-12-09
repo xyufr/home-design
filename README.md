@@ -25,8 +25,8 @@ The **Furniture** tab is the planner's own range: 34 original pieces, plus the b
 |---|---|
 | Sofas | 3-seat and 2-seat sofa, corner sofa-bed with storage chaise, armchair, footstool |
 | Beds | double 160×200, king 180×200 (upholstered), single 90×200 (all with mattress, duvet and pillows), high-frame oak bed 160×200, white daybed with 3 drawers, bedside table |
-| Tables | dining tables for 6 and 4, round dining table, coffee table, round side table, desk with drawers, trestle work desk, electric standing desk, bar counter, gateleg table |
-| Chairs | dining chair, swivel office chair, bar stool, folding bar chair, bench |
+| Dining | dining tables for 6 and 4, round dining table, coffee table, round side table, bar counter, gateleg table |
+| Desks & chairs | desk with drawers, trestle work desk, electric standing desk, dining chair, swivel office chair, bar stool, folding bar chair, bench |
 | Storage | 2- and 3-door wardrobes, chest of drawers, sideboard, TV bench, bookcase (with books), wall and base cabinets, wall shelving, built-in sliding wardrobe, 4-door cabinet, hall tree |
 | Bath | bathtub, vanity, shower, toilet |
 | Decor | floor lamp, floor mirror, rectangular rug, round rug |
@@ -58,7 +58,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Delete.
 4. Doors and windows: click a wall to place one, drag it along the wall, edit its size and sill, flip door swing, or delete it.
 5. 3D room built from wall coordinates (default storey height 2.5 m), with openings cut out. In orbit views, walls between the camera and the room drop to a low "dollhouse" height.
-6. Furniture library in six sub-tabs (sofas, beds, tables, chairs, storage, decor), with search by name or type in any UI language.
+6. Furniture library in six sub-tabs (sofas, beds, dining, desks & chairs, storage, decor), with search by name or type in any UI language.
 7. Furniture:
    - Drag in 2D or 3D, or drag from the library onto the plan.
    - Rotate with a handle (15° steps, Shift for 1°) or the R key.

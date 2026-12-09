@@ -96,7 +96,7 @@ const group = (id: ApplianceGroup) => ({
 
 export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'office', 'kitchen', 'laundry', 'climate'] as const).map(group);
 
-export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fTable', 'fChair', 'fStorage', 'fBath', 'fDecor', 'plants', 'wallDecor'] as const).map(group);
+export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor'] as const).map(group);
 
 /** whether an item is one of the house furniture range (家具 tab) */
 export function isFurnitureGroup(def: ApplianceDef | null): boolean {
@@ -184,9 +184,9 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'round-table', kind: 'roundTable', group: 'fTable', name: '圆餐桌', nameEn: 'Round dining table', nameFr: 'Table ronde', type: 'Round dining table, pedestal base', dims: d(110, 110, 75), elevation: 0, color: CHALK },
   { id: 'coffee-table', kind: 'coffeeTable', group: 'fTable', name: '茶几', nameEn: 'Coffee table', nameFr: 'Table basse', type: 'Coffee table with shelf, walnut', dims: d(110, 60, 42), elevation: 0, color: WALNUT },
   { id: 'side-table', kind: 'sideTable', group: 'fTable', name: '边几 (圆形)', nameEn: 'Side table (round)', nameFr: 'Table d’appoint (ronde)', type: 'Round side table, metal', dims: d(45, 45, 55), elevation: 0, color: CHARCOAL },
-  { id: 'desk', kind: 'desk', group: 'fTable', name: '书桌 (带抽屉)', nameEn: 'Desk (with drawers)', nameFr: 'Bureau (avec tiroirs)', type: 'Desk with drawer unit, ash', dims: d(140, 70, 75), elevation: 0, color: ASH },
-  { id: 'trestle-desk', kind: 'trestleDesk', group: 'fTable', name: '办公桌 (支架腿)', nameEn: 'Work desk (trestle legs)', nameFr: 'Bureau (tréteaux)', type: 'Desk on trestles, A-frame legs', dims: d(120, 60, 73), elevation: 0, color: '#d3cec4' },
-  { id: 'standing-desk', kind: 'standingDesk', group: 'fTable', name: '升降桌 (电动)', nameEn: 'Standing desk (electric)', nameFr: 'Bureau assis-debout (électrique)', type: 'Sit-stand desk, electric frame with T feet', dims: d(120, 60, 74), elevation: 0, color: '#d6d1c6' },
+  { id: 'desk', kind: 'desk', group: 'fChair', name: '书桌 (带抽屉)', nameEn: 'Desk (with drawers)', nameFr: 'Bureau (avec tiroirs)', type: 'Desk with drawer unit, ash', dims: d(140, 70, 75), elevation: 0, color: ASH },
+  { id: 'trestle-desk', kind: 'trestleDesk', group: 'fChair', name: '办公桌 (支架腿)', nameEn: 'Work desk (trestle legs)', nameFr: 'Bureau (tréteaux)', type: 'Desk on trestles, A-frame legs', dims: d(120, 60, 73), elevation: 0, color: '#d3cec4' },
+  { id: 'standing-desk', kind: 'standingDesk', group: 'fChair', name: '升降桌 (电动)', nameEn: 'Standing desk (electric)', nameFr: 'Bureau assis-debout (électrique)', type: 'Sit-stand desk, electric frame with T feet', dims: d(120, 60, 74), elevation: 0, color: '#d6d1c6' },
 
   { id: 'dining-chair', kind: 'diningChair', group: 'fChair', name: '餐椅 (实木)', nameEn: 'Dining chair (solid wood)', nameFr: 'Chaise (bois massif)', type: 'Chair, solid oak, slatted back', dims: d(45, 52, 86), elevation: 0, color: OAK },
   { id: 'office-chair', kind: 'officeChair', group: 'fChair', name: '办公椅 (转椅)', nameEn: 'Office chair (swivel)', nameFr: 'Chaise de bureau (pivotante)', type: 'Swivel office chair, mesh back', dims: d(62, 62, 104), elevation: 0, color: CHARCOAL },
