@@ -3,8 +3,7 @@ import { furnitureBlockers, walkBlockers, type Blocker } from './walkCollision';
 import { isIndoors, roomIndexAt, sceneRooms } from './rooms';
 import { walkEntryOf, walkStart } from './walkStart';
 import { itemName } from './appliances';
-import { isDoubleLeaf, openingStyle } from './openingStyles';
-import { perp, sceneBounds, wallDir } from './geometry';
+import { sceneBounds } from './geometry';
 
 /**
  * The guided tour: a route that starts at the walk entrance and visits every
@@ -20,8 +19,8 @@ const GUIDE_RADIUS = 0.22;
 const COMFORT = 0.6;
 /** rooms smaller than this (closets, shafts) are walked past, not toured */
 const MIN_TOUR_AREA = 3;
-/** at most this many pieces are named per room */
-const MAX_ITEMS = 3;
+/** at most this many pieces are introduced per room */
+const MAX_ITEMS = 4;
 
 export interface TourStop {
   /** where the guide stops, plan metres */
@@ -33,8 +32,26 @@ export interface TourStop {
   name: string;
   /** m² */
   area: number;
-  /** names of the largest pieces in the room */
-  items: string[];
+  /** the largest pieces in the room, biggest first, to introduce one by one */
+  pieces: TourPiece[];
+}
+
+/** a piece of furniture the guide introduces at a stop */
+export interface TourPiece {
+  id: string;
+  name: string;
+  /** the catalogue's (English) product type, '' for none */
+  type: string;
+  /** cm */
+  width: number;
+  depth: number;
+  point: Vec2;
+  /** m, top of the piece */
+  height: number;
+  /** pieces like it (same name and type) in the room */
+  count: number;
+  /** the name is the user's own label or already a full name (built-ins), so the type adds nothing */
+  ownName: boolean;
 }
 
 export interface TourPlan {
@@ -68,40 +85,6 @@ function blockerDistance(p: Vec2, b: Blocker): number {
   const du = u - Math.max(b.from, Math.min(b.to, u));
   const dv = v - Math.max(-b.halfThickness, Math.min(b.halfThickness, v));
   return Math.hypot(du, dv);
-}
-
-/** matches Opening3D: casing width, and how far hinged leaves stand open */
-const CASING = 0.06;
-const LEAF_OPEN = (75 * Math.PI) / 180;
-
-/**
- * The open leaves of hinged doors, as the 3D view draws them: they stand out
- * into the room beside the doorway, so the camera must not try to look
- * through them. (The guide's route ignores them: a narrow door with its leaf
- * would leave too little room to pass.)
- */
-export function doorLeafBlockers(walls: Wall[], openings: Opening[]): Blocker[] {
-  const out: Blocker[] = [];
-  for (const o of openings) {
-    if (o.type !== 'door') continue;
-    const style = openingStyle(o);
-    if (style === 'sliding' || style === 'bifold') continue;
-    const w = walls.find((x) => x.id === o.wallId);
-    if (!w) continue;
-    const d = wallDir(w);
-    const n = perp(d);
-    const s = o.swing ?? 1;
-    const inner = o.width - CASING;
-    const leaves = isDoubleLeaf(style) ? [{ at: -inner / 2, len: inner / 2, m: 1 }, { at: inner / 2, len: inner / 2, m: -1 }] : [{ at: -inner / 2, len: inner, m: 1 }];
-    for (const { at, len, m } of leaves) {
-      const along = o.offset + at;
-      const hinge = { x: w.a.x + d.x * along + n.x * s * (w.thickness / 2), y: w.a.y + d.y * along + n.y * s * (w.thickness / 2) };
-      const c = Math.cos(LEAF_OPEN) * m, k = Math.sin(LEAF_OPEN) * s;
-      const dir = { x: d.x * c + n.x * k, y: d.y * c + n.y * k };
-      out.push({ a: hinge, dir, normal: perp(dir), from: 0, to: len, halfThickness: 0.02 });
-    }
-  }
-  return out;
 }
 
 function buildGrid(walls: Wall[], openings: Opening[], furniture: FurnitureItem[], wallHeight: number): Grid {
@@ -278,17 +261,37 @@ function smooth(g: Grid, pts: Vec2[], passes = 3): Vec2[] {
   return cur;
 }
 
-function roomItems(scene: Pick<Scene, 'furniture'>, map: NonNullable<ReturnType<typeof sceneRooms>>, index: number): string[] {
-  const names: string[] = [];
-  const pieces = scene.furniture
-    .filter((f) => roomIndexAt(map, f.position) === index)
-    .sort((a, b) => b.dims.width * b.dims.depth - a.dims.width * a.dims.depth);
-  for (const f of pieces) {
-    const n = itemName(f).trim();
-    if (n && !names.includes(n)) names.push(n);
-    if (names.length >= MAX_ITEMS) break;
+const weight = (f: FurnitureItem) => f.dims.width * f.dims.depth * Math.max(0.3, Math.min(1.2, f.elevation + f.dims.height));
+
+function roomPieces(scene: Pick<Scene, 'furniture'>, map: NonNullable<ReturnType<typeof sceneRooms>>, index: number): TourPiece[] {
+  const out: TourPiece[] = [];
+  const inRoom = scene.furniture
+    .filter((f) => roomIndexAt(map, f.position) === index && f.elevation + f.dims.height > 0.15)
+    // substantial pieces first: footprint weighted by height, so a big rug ranks below a sofa
+    .sort((a, b) => weight(b) - weight(a));
+  for (const f of inRoom) {
+    const name = itemName(f).trim();
+    if (!name) continue;
+    const type = f.source === 'appliance' ? '' : (f.type ?? '').trim();
+    const same = out.find((p) => p.name === name && p.type === type);
+    if (same) {
+      same.count++;
+      continue;
+    }
+    if (out.length >= MAX_ITEMS) continue;
+    out.push({
+      id: f.id,
+      name,
+      type,
+      width: Math.round(f.dims.width * 100),
+      depth: Math.round(f.dims.depth * 100),
+      point: f.position,
+      height: f.elevation + f.dims.height,
+      count: 1,
+      ownName: !!f.label?.trim() || f.source === 'appliance',
+    });
   }
-  return names;
+  return out;
 }
 
 /**
@@ -306,28 +309,28 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
   if (startCell < 0) return null;
 
   const map = sceneRooms(scene);
-  const targets: { cell: number; roomIndex: number; name: string; area: number; items: string[] }[] = [];
+  const targets: { cell: number; roomIndex: number; name: string; area: number; pieces: TourPiece[] }[] = [];
   const custom = settings.tourStops?.length ? settings.tourStops : null;
   if (custom) {
     for (const pt of custom) {
       const cell = nearestFree(g, pt);
       if (cell < 0) continue;
       const room = map ? map.rooms[roomIndexAt(map, pt)] : undefined;
-      if (room && map) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, items: roomItems(scene, map, room.index) });
-      else targets.push({ cell, roomIndex: -1, name: '', area: 0, items: [] });
+      if (room && map) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, pieces: roomPieces(scene, map, room.index) });
+      else targets.push({ cell, roomIndex: -1, name: '', area: 0, pieces: [] });
     }
   } else if (map?.rooms.length) {
     for (const room of map.rooms) {
       if (room.area < MIN_TOUR_AREA) continue;
       const cell = nearestFree(g, room.centre);
-      if (cell >= 0) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, items: roomItems(scene, map, room.index) });
+      if (cell >= 0) targets.push({ cell, roomIndex: room.index, name: room.name, area: room.area, pieces: roomPieces(scene, map, room.index) });
     }
   }
   if (!targets.length) {
     // open plan: one stop in the middle
     const b = sceneBounds(walls, furniture);
     const cell = nearestFree(g, { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 });
-    if (cell >= 0) targets.push({ cell, roomIndex: -1, name: '', area: 0, items: [] });
+    if (cell >= 0) targets.push({ cell, roomIndex: -1, name: '', area: 0, pieces: [] });
   }
 
   const points: Vec2[] = [centreOf(g, startCell)];
@@ -353,7 +356,7 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
     const smoothLeg = smooth(g, simplify(g, leg));
     points.push(...smoothLeg.slice(1));
     stopAt.push(points.length - 1);
-    stops.push({ point: points[points.length - 1], roomIndex: t.roomIndex, name: t.name, area: t.area, items: t.items });
+    stops.push({ point: points[points.length - 1], roomIndex: t.roomIndex, name: t.name, area: t.area, pieces: t.pieces });
     here = t.cell;
   }
   if (!stops.length) return null;
@@ -376,7 +379,6 @@ const CAMERA_RADIUS = 0.15;
 function viewChecker(walls: Wall[], openings: Opening[], furniture: FurnitureItem[], wallHeight: number) {
   const blockers = [
     ...walkBlockers(walls, openings, wallHeight),
-    ...doorLeafBlockers(walls, openings),
     ...furnitureBlockers(furniture.filter((f) => f.elevation + f.dims.height > VIEW_BLOCK_HEIGHT && f.elevation < VIEW_BLOCK_HEIGHT)),
   ];
   return (a: Vec2, b: Vec2) => {

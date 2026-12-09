@@ -242,6 +242,7 @@ const _openingDragHit = new THREE.Vector3();
  * `ghost` draws a translucent preview (palette drag) that ignores the pointer.
  */
 export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, ghost }: { opening: Opening; wall: Wall; selected: boolean; ghost?: boolean }) {
+  const touring = useScene((s) => s.viewMode === 'tour') && !ghost;
   const t = wall.thickness;
   const frame = selected || ghost ? '#cfe0f1' : COLORS.frame;
   const leaf = selected || ghost ? '#dde9f5' : COLORS.leaf;
@@ -305,7 +306,8 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
       userData={ghost ? NO_EXPORT : { openingId: o.id }}
     >
       <Casing o={o} t={t} color={frame} />
-      {o.type === 'door' ? <DoorBody o={o} t={t} color={leaf} /> : <WindowBody o={o} t={t} color={leaf} />}
+      {/* the guided tour walks through doorways: no door leaves for the guide to pass through */}
+      {o.type === 'door' ? !touring && <DoorBody o={o} t={t} color={leaf} /> : <WindowBody o={o} t={t} color={leaf} />}
       {(selected || ghost) && (
         <mesh
           position={[0, o.sill + o.height / 2, 0]}

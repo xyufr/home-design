@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doorLeafBlockers, pickSight, planTour, pointAt, tourSights } from './tourRoute';
+import { pickSight, planTour, pointAt, tourSights } from './tourRoute';
 import { demoScene } from './demoScene';
 import type { Opening, Wall } from '../types/scene';
 import { walkBlockers } from './walkCollision';
@@ -52,6 +52,18 @@ describe('tour route', () => {
     expect(plan.stops[0].roomIndex).toBeGreaterThanOrEqual(0);
   });
 
+  it('lists the biggest pieces of each room, alike pieces counted once', () => {
+    const scene = twoRooms();
+    const f = (id: string, x: number, w: number, type: string, name = 'METOD') => ({
+      id, catalogId: id, name, type, source: 'ikea' as const, dims: { width: w, depth: 0.6, height: 0.9 }, position: { x, y: 1 }, rotation: 0, elevation: 0,
+    });
+    const furniture = [f('a', 1, 0.8, 'Base cabinet'), f('b', 2, 0.8, 'Base cabinet'), f('c', 3, 1.8, '2-seat sofa', 'VIMLE'), f('d', 6, 1, 'Desk', 'MICKE')];
+    const plan = planTour({ ...scene, furniture })!;
+    const left = plan.stops.find((s) => s.point.x < 4)!;
+    expect(left.pieces.map((p) => [p.name, p.count])).toEqual([['VIMLE', 1], ['METOD', 2]]);
+    expect(left.pieces[0]).toMatchObject({ type: '2-seat sofa', width: 180, depth: 60 });
+  });
+
   it('leaves out rooms it cannot reach', () => {
     const scene = twoRooms();
     const plan = planTour({ ...scene, openings: scene.openings.filter((o) => o.id !== 'inner') })!;
@@ -60,16 +72,6 @@ describe('tour route', () => {
 
   it('has nothing to tour without walls', () => {
     expect(planTour({ ...twoRooms(), walls: [] })).toBeNull();
-  });
-
-  it('stands open door leaves beside the doorway, on the swing side', () => {
-    const door: Opening = { id: 'd', wallId: 'n', type: 'door', offset: 2, width: 0.9, height: 2.1, sill: 0, swing: 1 };
-    const [leaf] = doorLeafBlockers([w('n', 0, 0, 4, 0)], [door]);
-    expect(leaf.a.x).toBeCloseTo(2 - 0.42);
-    expect(leaf.a.y).toBeCloseTo(0.05);
-    expect(leaf.dir.y).toBeCloseTo(Math.sin((75 * Math.PI) / 180));
-    expect(doorLeafBlockers([w('n', 0, 0, 4, 0)], [{ ...door, swing: -1 }])[0].dir.y).toBeLessThan(0);
-    expect(doorLeafBlockers([w('n', 0, 0, 4, 0)], [{ ...door, style: 'french' }])).toHaveLength(2);
   });
 
   it('looks at big furniture nearby, in front or to the side', () => {

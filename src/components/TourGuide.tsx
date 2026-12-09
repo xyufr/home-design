@@ -4,7 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html, PerspectiveCamera } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
 import { useTour } from '../store/tourStore';
-import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPlan, type TourStop } from '../lib/tourRoute';
+import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPiece, type TourPlan, type TourStop } from '../lib/tourRoute';
+import { zhFurnitureType } from '../lib/furnitureTypes';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
@@ -29,13 +30,30 @@ const CAM_HEIGHT = 1.35;
 /** where the guide stands, along the route, while greeting */
 const GREET_AT = 1.1;
 
-type Phase = 'greet' | 'walk' | 'talk' | 'done';
+/** greet → (walk → talk → present each piece)… → done */
+type Phase = 'greet' | 'walk' | 'talk' | 'present' | 'done';
 
 function speechFor(stop: TourStop): string {
   if (stop.roomIndex < 0) return t('tour.openPlan');
-  const sep = currentLang() === 'zh' ? '、' : ', ';
   let text = t('tour.room', { name: stop.name, area: Math.round(stop.area) });
-  if (stop.items.length) text += ' ' + t('tour.roomItems', { items: stop.items.join(sep) });
+  if (stop.pieces.length) text += ' ' + t('tour.roomIntro');
+  return text;
+}
+
+const CJK = /[\u3400-\u9fff]/;
+
+/** what 豆豆 says about one piece: what it is and how big */
+export function pieceLine(piece: TourPiece): string {
+  const zh = currentLang() === 'zh';
+  let what = piece.name;
+  if (!piece.ownName && piece.type) {
+    if (zh) {
+      const kind = zhFurnitureType(piece.type);
+      if (kind && !CJK.test(piece.name)) what = `${kind} ${piece.name}`;
+    } else what = `${piece.name} ${piece.type.toLowerCase()}`;
+  }
+  let text = t('tour.piece', { what, w: piece.width, d: piece.depth });
+  if (piece.count > 1) text += ' ' + t('tour.pieceCount', { n: piece.count });
   return text;
 }
 
@@ -85,13 +103,13 @@ export function TourMode() {
   );
 
   const camRef = useRef<THREE.PerspectiveCamera>(null);
-  const guide = useRef<GuideHandle>({ walking: false, waving: false, lookYaw: 0, lookDown: 0 });
+  const guide = useRef<GuideHandle>({ walking: false, waving: false, lookYaw: 0, lookDown: 0, pointing: false });
   const sights = useMemo(() => tourSights(furniture), [furniture]);
   /** what the guide is looking at, re-picked a few times a second; pieces it has remarked on */
   const eye = useRef({ sight: null as Sight | null, next: 0, seen: new Set<string>(), lastRemark: -Infinity, remark: null as string | null, remarkUntil: 0 });
   const guideRoot = useRef<THREE.Group>(null);
   const look = useRef(new THREE.Vector3());
-  const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, hold: 0, next: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
+  const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, hold: 0, next: 0, piece: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
 
   const restartSeq = useTour((s) => s.restartSeq);
   const skipSeq = useTour((s) => s.skipSeq);
@@ -106,7 +124,7 @@ export function TourMode() {
     const s0 = Math.min(GREET_AT, plan.stops[0].s);
     const start = pointAt(plan, 0);
     eye.current = { sight: null, next: 0, seen: new Set(), lastRemark: -Infinity, remark: null, remarkUntil: 0 };
-    st.current = { s: s0, phase: 'greet', timer: 3.5, hold: 0, next: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
+    st.current = { s: s0, phase: 'greet', timer: 3.5, hold: 0, next: 0, piece: 0, yaw: Math.atan2(-start.dir.x, -start.dir.y), snap: true, back: { x: -start.dir.x, y: -start.dir.y } };
     report({ empty: false, total: plan.stops.length, stop: 0, room: plan.stops[0].name, speech: t('tour.greet'), plan });
     useTour.getState().setPlaying(true);
     invalidate();
@@ -159,19 +177,31 @@ export function TourMode() {
           c.timer = talkTime(line);
           tour.report({ speech: line, stop: c.next, room: target.name });
         }
-      } else if (c.phase === 'greet' || c.phase === 'talk') {
+      } else if (c.phase === 'greet' || c.phase === 'talk' || c.phase === 'present') {
         c.timer -= dt;
-        // let 豆豆 finish the sentence (up to 12 s more) before walking on
+        // let 豆豆 finish the sentence (up to 12 s more) before moving on
         if (c.timer <= 0 && voiceBusy() && c.hold < 12) c.hold += dt;
         else if (c.timer <= 0) {
           c.hold = 0;
-          if (c.phase === 'talk') c.next++;
-          if (c.next >= plan.stops.length) {
-            c.phase = 'done';
-            tour.report({ speech: t('tour.end'), stop: plan.stops.length });
+          // after the room's introduction, each of its pieces in turn
+          const pieces = c.phase === 'greet' ? [] : plan.stops[c.next].pieces;
+          const nextPiece = c.phase === 'talk' ? 0 : c.piece + 1;
+          if (c.phase !== 'greet' && nextPiece < pieces.length) {
+            c.phase = 'present';
+            c.piece = nextPiece;
+            eye.current.seen.add(pieces[nextPiece].id);
+            const line = pieceLine(pieces[nextPiece]);
+            c.timer = talkTime(line);
+            tour.report({ speech: line });
           } else {
-            c.phase = 'walk';
-            tour.report({ speech: null, stop: c.next, room: plan.stops[c.next].name });
+            if (c.phase !== 'greet') c.next++;
+            if (c.next >= plan.stops.length) {
+              c.phase = 'done';
+              tour.report({ speech: t('tour.end'), stop: plan.stops.length });
+            } else {
+              c.phase = 'walk';
+              tour.report({ speech: null, stop: c.next, room: plan.stops[c.next].name });
+            }
           }
         }
       }
@@ -181,16 +211,25 @@ export function TourMode() {
     const { p, dir } = pointAt(plan, c.s);
     root.position.set(p.x, 0, p.y);
     let yawGoal = Math.atan2(dir.x, dir.y);
+    const shown = c.phase === 'present' ? plan.stops[c.next].pieces[c.piece] : null;
     if (c.phase !== 'walk') {
       const dx = cam.position.x - p.x, dz = cam.position.z - p.y;
       if (dx * dx + dz * dz > 0.04) yawGoal = Math.atan2(dx, dz);
+      if (shown) {
+        // half turned to the piece, half to the camera, like a guide presenting it
+        const toPiece = Math.atan2(shown.point.x - p.x, shown.point.y - p.y);
+        let diff = toPiece - yawGoal;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        yawGoal += diff * 0.6;
+      }
     }
     let dy = yawGoal - c.yaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     c.yaw += dy * (1 - Math.exp(-dt * 6));
     root.rotation.y = c.yaw;
     g.walking = c.phase === 'walk' && tour.playing;
-    g.waving = c.phase !== 'walk';
+    g.waving = c.phase !== 'walk' && !shown;
+    g.pointing = !!shown;
 
     // walking past furniture: turn the head to look at it, now and then say so
     const e = eye.current;
@@ -205,7 +244,9 @@ export function TourMode() {
         return plan.viewFree(a, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
       });
       const sg = e.sight;
-      if (sg && tour.playing && !e.seen.has(sg.id) && now - e.lastRemark > 6 && !tour.speech && !voiceBusy() && Math.hypot(sg.point.x - p.x, sg.point.y - p.y) < 1.9) {
+      // not a piece it is about to introduce at the next stop anyway
+      const upcoming = plan.stops[c.next]?.pieces.some((pc) => pc.id === sg?.id);
+      if (sg && tour.playing && !upcoming && !e.seen.has(sg.id) && now - e.lastRemark > 6 && !tour.speech && !voiceBusy() && Math.hypot(sg.point.x - p.x, sg.point.y - p.y) < 1.9) {
         e.seen.add(sg.id);
         e.lastRemark = now;
         e.remark = t(`tour.glance${(e.seen.size % 3) + 1}` as 'tour.glance1', { name: sg.name });
@@ -217,11 +258,12 @@ export function TourMode() {
       if (useTour.getState().speech === e.remark) tour.report({ speech: null });
       e.remark = null;
     }
-    if (e.sight) {
-      let rel = Math.atan2(e.sight.point.x - p.x, e.sight.point.y - p.y) - c.yaw;
+    const lookAt = shown ?? e.sight;
+    if (lookAt) {
+      let rel = Math.atan2(lookAt.point.x - p.x, lookAt.point.y - p.y) - c.yaw;
       rel = Math.atan2(Math.sin(rel), Math.cos(rel));
       g.lookYaw = Math.max(-1.1, Math.min(1.1, rel));
-      g.lookDown = e.sight.height < 0.7 ? 0.3 : 0.05;
+      g.lookDown = lookAt.height < 0.7 ? 0.3 : 0.05;
     } else {
       g.lookYaw = 0;
       g.lookDown = 0;
@@ -272,8 +314,8 @@ export function TourMode() {
     const ahead = c.phase === 'walk' ? 0.8 : 0;
     _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.6 : 0.75, p.y + dir.y * ahead);
     // and the camera glances the same way
-    const sight = eye.current.sight;
-    if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.6, sight.point.y), 0.35);
+    const sight = shown ?? eye.current.sight;
+    if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.55, sight.point.y), shown ? 0.55 : 0.35);
     if (c.snap) {
       cam.position.copy(_camGoal);
       look.current.copy(_lookGoal);
@@ -317,6 +359,8 @@ interface GuideHandle {
   /** head turn towards what the guide looks at (radians, + = to its left) and nod down */
   lookYaw: number;
   lookDown: number;
+  /** right arm held out towards what it is presenting */
+  pointing: boolean;
 }
 
 const BODY = '#f6a23c';
@@ -361,7 +405,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const time = clock.elapsedTime;
-    const { walking, waving, lookYaw, lookDown } = handle.current;
+    const { walking, waving, lookYaw, lookDown, pointing } = handle.current;
     if (walking) phase.current += dt * 8;
     const swing = walking ? Math.sin(phase.current) : 0;
     const ease = (o: THREE.Object3D | null, axis: 'x' | 'y' | 'z', goal: number, rate = 10) => {
@@ -371,8 +415,10 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
     ease(legR.current, 'x', -swing * 0.6);
     // left hand holds the flag up; right arm swings, or waves while talking
     ease(armL.current, 'x', -0.9 + swing * 0.15);
-    ease(armR.current, 'x', waving ? 0 : swing * 0.5);
-    ease(armR.current, 'z', waving ? -2.5 + Math.sin(time * 7) * 0.35 : -0.1, 8);
+    // pointing: arm out towards the piece (its head is turned the same way)
+    ease(armR.current, 'x', pointing ? -1.35 : waving ? 0 : swing * 0.5);
+    ease(armR.current, 'y', pointing ? lookYaw * 0.6 : 0, 8);
+    ease(armR.current, 'z', pointing ? -0.25 + Math.sin(time * 3) * 0.05 : waving ? -2.5 + Math.sin(time * 7) * 0.35 : -0.1, 8);
     if (bob.current) bob.current.position.y = walking ? Math.abs(Math.sin(phase.current)) * 0.045 : Math.sin(time * 2) * 0.008;
     if (head.current) {
       head.current.rotation.z = walking ? Math.sin(phase.current) * 0.05 : Math.sin(time * 1.3) * 0.06;
