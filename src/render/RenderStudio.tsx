@@ -1182,6 +1182,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
                 onMaterialMode={(mode) => setMaterial({ mode })}
                 onOpenReference={() => setRefOpen(true)}
                 onError={setError}
+                report={report}
               />
             )}
             {panelTab === 'ai' && (

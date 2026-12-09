@@ -21,6 +21,8 @@ import { TEXTURE_SIZES, textureMapBlob, type TextureSize } from './textureSet';
 
 export type EnhanceMode = 'standard' | 'pbr' | 'ai';
 
+import type { EnhanceReport } from '../materials/enhancer';
+
 interface Props {
   ready: boolean;
   engine: { cameraAzimuth: number; windowAzimuths(): number[] } | null;
@@ -29,6 +31,8 @@ interface Props {
   onMaterialMode: (m: 'original' | 'enhanced') => void;
   onOpenReference: () => void;
   onError: (msg: string) => void;
+  /** the engine's last material report: which parts a binding really reached */
+  report?: EnhanceReport | null;
 }
 
 const SIZE_KEY = 'ai-enhance-size';
@@ -141,7 +145,7 @@ const VISION_MODEL_NAMES: Record<string, string> = {
   'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
 };
 
-export default function AiEnhancePanel({ ready, engine, getLight, materialMode, onMaterialMode, onOpenReference, onError }: Props) {
+export default function AiEnhancePanel({ ready, engine, getLight, materialMode, onMaterialMode, onOpenReference, onError, report }: Props) {
   useLang();
   const ref = useReference((s) => s.state);
   const canUndo = useReference((s) => s.past.length > 0);
@@ -430,7 +434,10 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
           <ul className="enh-list">
             {analysis.objects.map((o) => {
               const b = ref.bindings.find((x) => x.aiObjectId === o.id);
-              const status = b ? 'applied' : !o.match.target ? 'none' : o.match.manual || o.match.confidence >= AUTO_CONFIDENCE ? 'matched' : 'confirm';
+              // applied, but the engine found no part of the model to put it on
+              const item = b?.target.kind === 'furniture' && report ? report.items.find((i) => i.id === (b.target as { id: string }).id) : undefined;
+              const missed = !!item && !item.slots.some((x) => x.reference);
+              const status = b ? (missed ? 'missed' : 'applied') : !o.match.target ? 'none' : o.match.manual || o.match.confidence >= AUTO_CONFIDENCE ? 'matched' : 'confirm';
               const mine = busy?.id === o.id;
               const expanded = open === o.id;
               return (
@@ -443,7 +450,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
                         {t('enh.material', { cls: CLASS_LABEL[o.material.cls], pattern: t(`enh.pattern.${o.material.pattern}`) })} · {t('enh.conf', { pct: pct(o.confidence) })}
                       </small>
                     </span>
-                    <span className={`enh-chip ${status}`}>{status === 'applied' ? t('enh.applied') : status === 'none' ? t('enh.notMatched') : status === 'confirm' ? t('enh.confirm') : t('enh.matched', { pct: pct(o.match.confidence) })}</span>
+                    <span className={`enh-chip ${status}`} title={status === 'missed' ? t(o.material.cls === 'glass' ? 'enh.missedGlass' : 'enh.missedTitle') : undefined}>{status === 'missed' ? t('enh.missed') : status === 'applied' ? t('enh.applied') : status === 'none' ? t('enh.notMatched') : status === 'confirm' ? t('enh.confirm') : t('enh.matched', { pct: pct(o.match.confidence) })}</span>
                   </div>
                   <div className="enh-row">
                     <select value={targetValue(o.match.target)} onChange={(e) => retarget(o, e.target.value)} aria-label={t('enh.target')} title={o.match.reason}>
@@ -536,6 +543,21 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
               {t('enh.applyAll')} ({readyToApply})
             </button>
           )}
+          {aiApplied && currentEnhanceMode(materialMode, ref.enabled, aiApplied) !== 'ai' && (
+            <div className="ai-note ai-cost small">
+              {t('enh.modeOff')}{' '}
+              <button
+                className="link"
+                onClick={() => {
+                  onMaterialMode('enhanced');
+                  if (!useReference.getState().state.enabled) useReference.getState().change((s) => ({ ...s, enabled: true }));
+                }}
+              >
+                {t('enh.modeOn')}
+              </button>
+            </div>
+          )}
+          {ref.ai.flatMap((a) => a.objects).some((o) => o.material.pattern === 'plain' && ref.bindings.some((x) => x.aiObjectId === o.id)) && <p className="muted small">{t('enh.plainNote')}</p>}
           <div className="studio-row">
             <button disabled={!aiApplied || !!busy} title={t('enh.restoreAllTitle')} onClick={() => restoreMaterials()}>{t('enh.restoreAll')}</button>
             <button onClick={() => useReference.getState().undo()} disabled={!canUndo || !!busy}>{t('enh.undo')}</button>

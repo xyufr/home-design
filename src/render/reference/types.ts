@@ -347,4 +347,6 @@ export interface ResolvedBinding {
   adjust?: MaterialAdjust;
   /** material class (glass / metal handling) */
   cls?: MaterialClass;
+  /** made by AI Enhance: the user (or the AI) picked this object, so a part is always found for it */
+  ai?: boolean;
 }

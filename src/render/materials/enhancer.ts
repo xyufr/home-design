@@ -5,9 +5,9 @@ import { classifyItem, classifySlot, choiceOf, type ItemInfo, type SlotInfo } fr
 import { analyse, boxProjected, longestAxis, withTangents } from './geometry';
 import { loadLibrary, loadMaps, type LoadedMaps } from './library';
 import type { Classification, EnhanceSettings, LibraryMaterial, MaterialChoice } from './types';
-import { applyLook } from '../reference/apply';
+import { applyLook, meanColor } from '../reference/apply';
 import { loadTextureSet, replacesMaterial, textureMaterial, tileOf } from '../enhance/textureSet';
-import type { ResolvedReference } from '../reference/types';
+import type { ResolvedBinding, ResolvedReference } from '../reference/types';
 import { estimateTextureBytes, hasKtx2MaterialMap, loadKtx2Texture, type AnyRenderer } from '../../lib/ktx2';
 import { t } from '../../i18n';
 
@@ -245,7 +245,8 @@ export class MaterialEnhancer {
       let largest = 0;
       for (let k = 1; k < slots.length; k++) if ((areaOf.get(slots[k].material) ?? 0) > (areaOf.get(slots[largest].material) ?? 0)) largest = k;
 
-      for (let k = 0; k < slots.length; k++) {
+      // what each slot is, before any material is built: a photo binding is matched against all of them
+      const slotInfo = slots.map((_, k) => {
         const { material: m, meshes } = slots[k];
         const std = isStandard(m) ? m : null;
         const st = std ? textureStats(std.map) : null;
@@ -273,9 +274,16 @@ export class MaterialEnhancer {
           topSlab: ss.y < 0.07 && slab.max.y >= box.max.y - 0.02 && ss.x * ss.z >= 0.5 * is.x * is.z,
         };
         const auto = classifySlot(info, slot, whole);
+        return { slot, auto, std, st, maxY: slab.max.y };
+      });
+      const refOf = refsBySlot(refs, slotInfo, largest, byId);
+
+      for (let k = 0; k < slots.length; k++) {
+        const { material: m, meshes } = slots[k];
+        const { slot, auto, std, st } = slotInfo[k];
         const override = meta.materials?.[String(k)];
         // a photo binding for this slot: its matched material, unless the slot was set by hand
-        const ref = refs.find((r) => refTargets(r.slots, k, slot, k === largest, auto, byId.get(r.materialId)));
+        const ref = refOf[k];
         // built for the enhanced look whatever the mode, so switching back and forth is instant
         const choice = override ?? (ref && byId.has(ref.materialId) ? ref.materialId : choiceOf(auto, undefined));
         const libMat = choice === 'original' ? undefined : byId.get(choice);
@@ -286,6 +294,14 @@ export class MaterialEnhancer {
           if (replacesMaterial(ref) && ref.strength > 0 && (await this.withTexture(ref, base, meshes, inv, rep))) return;
           const look = applyLook(base, ref.look, ref.strength, this.reference.channels);
           if (!look) return;
+          if (ref.ai && ref.look.color && this.reference.channels.color && isStandard(base)) {
+            // AI Enhance names the colour of this object: a plain colour replaces the model's own
+            // texture colour (scaling a black or dark-printed texture can never reach white)
+            const mean = meanColor(base);
+            const c = ref.look.color;
+            look.map = null;
+            look.color.setRGB(mean[0] + (c[0] - mean[0]) * ref.strength, mean[1] + (c[1] - mean[1]) * ref.strength, mean[2] + (c[2] - mean[2]) * ref.strength);
+          }
           this.referenceMade.push(look);
           rep.reference = true;
           for (const { mesh, index } of meshes) this.assignReference(mesh, index, look);
@@ -742,6 +758,34 @@ export class MaterialEnhancer {
  * largest), not metal legs or frames unless the photo is metal, not glass;
  * 'top': the worktop slab; or the slot indices chosen by hand.
  */
+/**
+ * The photo binding of each slot. A Photo Reference binding only takes the
+ * slots it fits (no fabric on chrome legs, glass only on glass). An AI Enhance
+ * binding names this object, so when none fits it still takes one part: the
+ * top-most part for a worktop, else the largest part; glass with no glass
+ * part is left out (painting the whole object as glass would be wrong).
+ */
+function refsBySlot(refs: ResolvedBinding[], info: { slot: SlotInfo; auto: Classification; maxY: number }[], largest: number, byId: Map<string, LibraryMaterial>): (ResolvedBinding | undefined)[] {
+  const out: (ResolvedBinding | undefined)[] = info.map(({ slot, auto }, k) => refs.find((r) => refTargets(r.slots, k, slot, k === largest, auto, byId.get(r.materialId))));
+  for (const r of refs) {
+    if (!r.ai || out.includes(r) || Array.isArray(r.slots)) continue;
+    if (r.cls === 'glass' || byId.get(r.materialId)?.class === 'glass') continue;
+    let k = largest;
+    if (r.slots === 'top') {
+      // the highest part with a real share of the surface (the worktop, not a knob)
+      let best = -Infinity;
+      info.forEach((x, i) => {
+        if (x.slot.areaShare >= 0.05 && x.maxY > best + 0.01) {
+          best = x.maxY;
+          k = i;
+        }
+      });
+    }
+    if (!out[k]) out[k] = r;
+  }
+  return out;
+}
+
 function refTargets(slots: 'main' | 'top' | number[], k: number, slot: SlotInfo, largest: boolean, auto: Classification, lib: LibraryMaterial | undefined): boolean {
   if (Array.isArray(slots)) return slots.includes(k);
   if (slots === 'top') return !!slot.topSlab;

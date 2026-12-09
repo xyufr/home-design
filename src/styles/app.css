@@ -1291,6 +1291,7 @@ html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { b
 .enh-name small { font-size: 10.5px; }
 .enh-chip { font-size: 10.5px; border-radius: 10px; padding: 1px 7px; background: var(--s-control); color: var(--s-text2); white-space: nowrap; }
 .enh-chip.applied { background: #3fb95022; color: #3fb950; }
+.enh-chip.missed { background: var(--s-warn-bg); color: var(--s-warn); }
 .enh-chip.confirm { background: var(--s-warn-bg); color: var(--s-warn); }
 .enh-chip.matched { background: var(--s-accent-soft); color: var(--s-accent); }
 .enh-row { display: flex; gap: 6px; align-items: center; }

@@ -141,8 +141,9 @@ export function resolveReference(s: ReferenceState, library: Map<string, { sheen
     if (!b.enabled) continue;
     const lib = library.get(b.materialId);
     const look = lookOf(b, lib);
-    const k = s.strength;
-    const entry = { slots: b.target.kind === 'furniture' ? b.target.slots : ('main' as const), materialId: b.materialId, look, strength: k, texture: b.texture, adjust: b.adjust, cls: (lib?.class ?? b.guess.cls) as ResolvedBinding['cls'] };
+    // AI Enhance has no strength slider: its materials are the photo's, in full (0 still turns them off)
+    const k = b.aiObjectId ? (s.strength > 0 ? 1 : 0) : s.strength;
+    const entry = { slots: b.target.kind === 'furniture' ? b.target.slots : ('main' as const), materialId: b.materialId, look, strength: k, texture: b.texture, adjust: b.adjust, cls: (lib?.class ?? b.guess.cls) as ResolvedBinding['cls'], ai: !!b.aiObjectId };
     if (b.target.kind === 'furniture') {
       const list = out.furniture.get(b.target.id) ?? [];
       list.push(entry);
