@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import type { TourPlan } from '../lib/tourRoute';
 
-export type TourSpeed = 0.75 | 1 | 1.5 | 2;
+export type TourSpeed = 0.75 | 1 | 1.2 | 1.5 | 2;
 export type TourCameraMode = 'follow' | 'wide';
 
-const SPEEDS: readonly TourSpeed[] = [0.75, 1, 1.5, 2];
+const SPEEDS: readonly TourSpeed[] = [0.75, 1, 1.2, 1.5, 2];
 
 /** Live state of the guided tour, shared between the 3D guide and its on-screen controls. */
 interface TourState {
@@ -29,7 +29,7 @@ interface TourState {
   /** 豆豆's voice is off (kept in localStorage) */
   muted: boolean;
   setMuted: (v: boolean) => void;
-  /** playback speed multiplier (0.75 / 1 / 1.5 / 2, kept in localStorage) */
+  /** playback speed multiplier (0.75 / 1 / 1.2 / 1.5 / 2, kept in localStorage) */
   speed: TourSpeed;
   setSpeed: (v: TourSpeed) => void;
   cycleSpeed: () => void;
