@@ -26,7 +26,11 @@ describe('tour route', () => {
     expect(plan.stops[0].point.x).toBeLessThan(4);
     expect(plan.stops[1].point.x).toBeGreaterThan(4);
     expect(plan.stops[1].s).toBeGreaterThan(plan.stops[0].s);
-    expect(plan.length).toBeCloseTo(plan.stops[1].s);
+    expect(plan.tourEnd).toBeCloseTo(plan.stops[1].s);
+    // then walks back to where it began
+    expect(plan.length).toBeGreaterThan(plan.tourEnd);
+    const last = plan.points[plan.points.length - 1];
+    expect(Math.hypot(last.x - plan.points[0].x, last.y - plan.points[0].y)).toBeLessThan(0.05);
   });
 
   it('keeps the route off the walls', () => {

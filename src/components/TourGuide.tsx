@@ -34,8 +34,8 @@ const FOV_WIDE = 70;
 /** where the guide stands, along the route, while greeting */
 const GREET_AT = 1.1;
 
-/** greet → (walk → talk → present each piece)… → done */
-type Phase = 'greet' | 'walk' | 'talk' | 'present' | 'done';
+/** greet → (walk → talk → present each piece)… → home (walk back to the start) → done */
+type Phase = 'greet' | 'walk' | 'talk' | 'present' | 'home' | 'done';
 
 function speechFor(stop: TourStop): string {
   if (stop.roomIndex < 0) return t('tour.openPlan');
@@ -295,6 +295,7 @@ export function TourMode() {
     lastSkip.current = skipSeq;
     const c = st.current;
     if (c.phase === 'walk') c.s = plan.stops[c.next].s - 1e-3;
+    else if (c.phase === 'home') c.s = plan.length - 1e-3;
     else stopVoice();
     c.timer = 0;
     c.hold = 0;
@@ -338,7 +339,7 @@ export function TourMode() {
     lastPrev.current = prevSeq;
     const c = st.current;
     const targetIdx =
-      c.phase === 'done'
+      c.phase === 'done' || c.phase === 'home'
         ? plan.stops.length - 1
         : c.phase === 'present'
           ? c.next
@@ -402,6 +403,17 @@ export function TourMode() {
           c.timer = talkTime(line, tour.speed);
           tour.report({ speech: line, stop: c.next, room: target.name, pieceLabel: null });
         }
+      } else if (c.phase === 'home') {
+        // the tour is over: walk back to the entrance, then say goodbye
+        const rem = Math.max(0, plan.length - c.s);
+        const easeFactor = rem < 0.45 ? 0.45 + 0.55 * (rem / 0.45) : 1;
+        c.s += SPEED * tour.speed * easeFactor * dt;
+        if (c.s >= plan.length) {
+          c.s = plan.length;
+          c.phase = 'done';
+          tour.report({ speech: t('tour.end'), pieceLabel: null, progress: 1 });
+          reportedRef.current.progress = 1;
+        }
       } else if (c.phase === 'greet' || c.phase === 'talk' || c.phase === 'present') {
         c.timer -= dt;
         // let 豆豆 finish the sentence (up to 12 s more) before moving on
@@ -421,7 +433,10 @@ export function TourMode() {
             tour.report({ speech: line, pieceLabel: formatPieceLabel(pc) });
           } else {
             if (c.phase !== 'greet') c.next++;
-            if (c.next >= plan.stops.length) {
+            if (c.next >= plan.stops.length && plan.length - c.s > 0.3) {
+              c.phase = 'home';
+              tour.report({ speech: t('tour.goHome'), stop: plan.stops.length, pieceLabel: null });
+            } else if (c.next >= plan.stops.length) {
               c.phase = 'done';
               tour.report({ speech: t('tour.end'), stop: plan.stops.length, pieceLabel: null, progress: 1 });
               reportedRef.current.progress = 1;
@@ -434,6 +449,8 @@ export function TourMode() {
       }
     }
 
+    // walking a leg of the route: to the next stop, or back home at the end
+    const moving = c.phase === 'walk' || c.phase === 'home';
     // report throttled progress & live speaking indicator without per-frame store spam
     const rawProgress = c.phase === 'done' ? 1 : plan.length > 1e-3 ? Math.min(1, Math.max(0, c.s / plan.length)) : 0;
     const isSpeaking = !tour.muted && voiceBusy();
@@ -453,7 +470,7 @@ export function TourMode() {
     root.position.set(p.x, 0, p.y);
     let yawGoal = Math.atan2(dir.x, dir.y);
     const shown = c.phase === 'present' ? plan.stops[c.next]?.pieces[c.piece] ?? null : null;
-    if (c.phase !== 'walk') {
+    if (!moving) {
       const dx = cam.position.x - p.x,
         dz = cam.position.z - p.y;
       if (dx * dx + dz * dz > 0.04) yawGoal = Math.atan2(dx, dz);
@@ -468,10 +485,10 @@ export function TourMode() {
     guidePose.y = p.y;
     guidePose.yaw = c.yaw;
     guidePose.live = true;
-    g.walking = c.phase === 'walk' && tour.playing;
-    g.waving = c.phase !== 'walk' && !shown;
+    g.walking = moving && tour.playing;
+    g.waving = !moving && !shown;
     g.pointing = !!shown;
-    g.talking = !!tour.speech && tour.playing && (c.phase !== 'walk' || !!eye.current.remark);
+    g.talking = !!tour.speech && tour.playing && (!moving || c.phase === 'home' || !!eye.current.remark);
     g.speed = tour.speed;
 
     // update golden floor spotlight ring beneath the currently presented furniture piece
@@ -494,7 +511,7 @@ export function TourMode() {
 
     // walking past furniture: turn the head to look at it, now and then say so
     const e = eye.current;
-    if (c.phase !== 'walk') e.sight = null;
+    if (!moving) e.sight = null;
     else if (now >= e.next) {
       e.next = now + 0.25;
       // aim just short of the piece: a tall piece blocks the view check at its own centre
@@ -542,7 +559,7 @@ export function TourMode() {
       _lookGoal.set(shown.point.x, Math.min(Math.max(shown.height * 0.45, 0.35), 1.1), shown.point.y);
       _lookGoal.lerp(_glance.set(p.x, 0.6, p.y), 0.22);
     } else {
-      if (c.phase === 'walk') c.back = { x: -dir.x, y: -dir.y };
+      if (moving) c.back = { x: -dir.x, y: -dir.y };
       else if (!c.snap) {
         const dx = cam.position.x - p.x,
           dz = cam.position.z - p.y;
@@ -566,7 +583,7 @@ export function TourMode() {
           behind = q;
         }
       };
-      if (c.phase === 'walk') {
+      if (moving) {
         for (let d = Math.min(followDist + 0.4, c.s); d >= 0.6; d -= 0.3) {
           const q = pointAt(plan, c.s - d).p;
           if (plan.viewFree(p, q)) consider(q);
@@ -580,8 +597,8 @@ export function TourMode() {
       else _camGoal.set(cam.position.x, 0, cam.position.z);
       const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
       _camGoal.y = camHeight + Math.min(0.6, Math.max(0, 1.8 - near) * 0.55);
-      const ahead = c.phase === 'walk' ? 0.8 : 0;
-      _lookGoal.set(p.x + dir.x * ahead, c.phase === 'walk' ? 0.62 : 0.72, p.y + dir.y * ahead);
+      const ahead = moving ? 0.8 : 0;
+      _lookGoal.set(p.x + dir.x * ahead, moving ? 0.62 : 0.72, p.y + dir.y * ahead);
       const sight = shown ?? eye.current.sight;
       if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.55, sight.point.y), shown ? 0.55 : 0.35);
     }

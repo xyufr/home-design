@@ -55,11 +55,14 @@ export interface TourPiece {
 }
 
 export interface TourPlan {
-  /** the route as a smoothed polyline from the entrance through every stop */
+  /** the route as a smoothed polyline from the entrance through every stop, and back to the entrance */
   points: Vec2[];
   /** cumulative distance at each point */
   dist: number[];
+  /** whole route, the walk back to the entrance included */
   length: number;
+  /** distance at the last stop, where the walk back to the entrance begins */
+  tourEnd: number;
   stops: TourStop[];
   /**
    * The stops and pass-through points in route order, as the 2D plan edits
@@ -396,6 +399,18 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
     here = t.cell;
   }
   if (!stops.length) return null;
+  const tourEndAt = points.length - 1;
+
+  // after the last stop, walk back to where the tour began
+  if (here !== startCell) {
+    const { cost, prev } = search(g, here);
+    if (cost[startCell] < Infinity) {
+      const cells: number[] = [];
+      for (let i = startCell; i !== -1 && i !== here; i = prev[i]) cells.push(i);
+      const leg = [points[points.length - 1], ...cells.reverse().map((i) => centreOf(g, i))];
+      points.push(...smooth(g, simplify(g, leg)).slice(1));
+    }
+  }
 
   const dist = [0];
   for (let i = 1; i < points.length; i++) dist.push(dist[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
@@ -403,6 +418,7 @@ export function planTour(scene: Pick<Scene, 'walls' | 'openings' | 'furniture' |
     points,
     dist,
     length: dist[dist.length - 1],
+    tourEnd: dist[tourEndAt],
     stops: stops.map((s, k) => ({ ...s, s: dist[stopAt[k]] })),
     waypoints: marks.map((m) => ({ point: points[m.at], s: dist[m.at], via: m.via, index: m.index })),
     editable: custom ? custom.map((p) => ({ ...p })) : stops.map((s) => ({ x: s.point.x, y: s.point.y })),
