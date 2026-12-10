@@ -18,6 +18,9 @@ import { HTML_LANG, t as translateNow, useLang, useT } from './i18n';
 import { useTheme } from './lib/theme';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
+/** opened as /?demo: the showcase flat with 豆豆's tour */
+const SHOWCASE = new URLSearchParams(location.search).has('demo');
+
 /** the showcase flat /?demo opens: always the same project id, so repeat visits reuse one saved copy */
 const SHOWCASE_URL = '/demo/home.room.json';
 async function loadShowcase() {
@@ -41,8 +44,9 @@ let lastNudge = { key: '', t: 0 };
 export default function App() {
   const layout = useScene((s) => s.layout);
   const [split, setSplit] = useState(savedSplitRatio);
-  const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left');
-  const [rightCollapsed, setRightCollapsed] = usePanelCollapsed('right');
+  // the /?demo showcase opens on the 3D view alone, both side panels folded away
+  const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left', SHOWCASE || undefined);
+  const [rightCollapsed, setRightCollapsed] = usePanelCollapsed('right', SHOWCASE || undefined);
   const [leftW, setLeftW] = usePanelWidth('left');
   const [rightW, setRightW] = usePanelWidth('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
@@ -80,8 +84,7 @@ export default function App() {
 
   // restore last project (or a demo room); /?demo opens the showcase flat and starts 豆豆's tour
   useEffect(() => {
-    const showcase = new URLSearchParams(location.search).has('demo');
-    const open = showcase
+    const open = SHOWCASE
       ? loadShowcase().then((s) => {
           const st = useScene.getState();
           st.loadScene(s);

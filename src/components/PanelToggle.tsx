@@ -14,8 +14,9 @@ function saved(side: PanelSide): boolean {
 }
 
 /** whether a side panel is folded away, kept in this browser */
-export function usePanelCollapsed(side: PanelSide): [boolean, (collapsed: boolean) => void] {
-  const [collapsed, setCollapsed] = useState(() => saved(side));
+/** `start` overrides the saved state for this visit only (nothing is stored until the user toggles) */
+export function usePanelCollapsed(side: PanelSide, start?: boolean): [boolean, (collapsed: boolean) => void] {
+  const [collapsed, setCollapsed] = useState(() => start ?? saved(side));
   const set = (c: boolean) => {
     setCollapsed(c);
     try {
