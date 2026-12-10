@@ -298,6 +298,212 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <rect className="ai-a-soft" x="26" y="54" width="28" height="8" rx="2" />
       </>
     ),
+    recliner: (
+      <>
+        {shadow(28)}
+        <rect className="ai-p" x="20" y="12" width="40" height="28" rx="7" />
+        <rect className="ai-o" x="12" y="30" width="12" height="26" rx="4" />
+        <rect className="ai-o" x="56" y="30" width="12" height="26" rx="4" />
+        <rect className="ai-p" x="22" y="38" width="36" height="18" rx="4" />
+        <rect className="ai-a-soft" x="22" y="54" width="36" height="7" rx="2" />
+      </>
+    ),
+    rockingChair: (
+      <>
+        {shadow(26)}
+        <rect className="ai-p" x="22" y="14" width="36" height="24" rx="5" />
+        <rect className="ai-o" x="20" y="36" width="40" height="10" rx="3" />
+        <path className="ai-k" d="M22 46l-4 14M58 46l4 14M12 58q28 8 56 0" />
+      </>
+    ),
+    loftBed: (
+      <>
+        {shadow(34)}
+        <path className="ai-k" d="M10 8v56M70 8v56" />
+        <rect className="ai-p" x="10" y="16" width="60" height="10" rx="2" />
+        <rect className="ai-o" x="10" y="26" width="60" height="5" />
+        <rect className="ai-o" x="12" y="44" width="40" height="4" rx="1" />
+        <path className="ai-l" d="M56 20v44M64 20v44M56 32h8M56 44h8M56 54h8" />
+      </>
+    ),
+    changingTable: (
+      <>
+        {shadow(28)}
+        <rect className="ai-o" x="14" y="16" width="52" height="10" rx="2" />
+        <rect className="ai-p" x="14" y="26" width="52" height="32" rx="2" />
+        <path className="ai-l" d="M14 37h52M14 48h52" />
+        <path className="ai-k" d="M18 58v6M62 58v6" />
+      </>
+    ),
+    extendableTable: (
+      <>
+        {shadow(36)}
+        <rect className="ai-p" x="6" y="22" width="68" height="6" rx="1.5" />
+        <path className="ai-l" d="M32 22v6M48 22v6" />
+        <path className="ai-k" d="M12 28v35M68 28v35" />
+      </>
+    ),
+    studyDeskHutch: (
+      <>
+        {shadow(32)}
+        <rect className="ai-o" x="12" y="12" width="56" height="18" rx="1.5" />
+        <path className="ai-l" d="M30 12v18M50 12v18" />
+        <rect className="ai-p" x="8" y="32" width="64" height="5" rx="1" />
+        <rect className="ai-o" x="12" y="37" width="56" height="8" />
+        <path className="ai-k" d="M12 45v19M68 45v19" />
+      </>
+    ),
+    gamingChair: (
+      <>
+        {shadow(22)}
+        <path className="ai-p" d="M26 10h28l4 28H22z" />
+        <rect className="ai-a-soft" x="32" y="15" width="16" height="5" rx="2" />
+        <rect className="ai-o" x="22" y="38" width="36" height="8" rx="3" />
+        <path className="ai-k" d="M40 46v13M22 61h36" />
+      </>
+    ),
+    ladderShelf: (
+      <>
+        {shadow(24)}
+        <path className="ai-k" d="M24 8l-8 56M56 8l8 56" />
+        <path className="ai-l" d="M23 18h34M21 30h38M19 42h42M17 54h46" />
+      </>
+    ),
+    fileCabinet: (
+      <>
+        {shadow(20)}
+        <rect className="ai-p" x="22" y="18" width="36" height="40" rx="2" />
+        <path className="ai-l" d="M22 30h36M22 42h36" />
+        <circle className="ai-k" cx="27" cy="61" r="2.2" />
+        <circle className="ai-k" cx="53" cy="61" r="2.2" />
+      </>
+    ),
+    laundryHamper: (
+      <>
+        {shadow(26)}
+        <rect className="ai-o" x="15" y="18" width="50" height="7" rx="2" />
+        <rect className="ai-p" x="16" y="25" width="48" height="36" rx="3" />
+        <path className="ai-l" d="M40 25v36" />
+      </>
+    ),
+    catTree: (
+      <>
+        {shadow(26)}
+        <rect className="ai-o" x="16" y="56" width="48" height="6" rx="2" />
+        <rect className="ai-p" x="18" y="36" width="24" height="20" rx="2" />
+        <circle className="ai-k" cx="30" cy="46" r="5" />
+        <path className="ai-k" d="M52 22v34M30 16v20" />
+        <rect className="ai-p" x="20" y="12" width="22" height="6" rx="3" />
+        <rect className="ai-o" x="42" y="24" width="20" height="5" rx="2" />
+      </>
+    ),
+    treadmill: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="10" y="50" width="60" height="9" rx="2" />
+        <path className="ai-k" d="M20 50l8-34M16 18h20" />
+        <rect className="ai-o" x="18" y="12" width="18" height="8" rx="2" />
+      </>
+    ),
+    sofaU: (
+      <>
+        {shadow(38)}
+        <rect className="ai-p" x="8" y="20" width="64" height="16" rx="4" />
+        <rect className="ai-o" x="8" y="34" width="16" height="24" rx="4" />
+        <rect className="ai-o" x="56" y="34" width="16" height="24" rx="4" />
+        <rect className="ai-p" x="24" y="34" width="32" height="14" rx="3" />
+      </>
+    ),
+    pouffeRound: (
+      <>
+        {shadow(22)}
+        <ellipse className="ai-p" cx="40" cy="40" rx="22" ry="15" />
+        <path className="ai-l" d="M30 27v26M40 25v30M50 27v26" />
+      </>
+    ),
+    canopyBed: (
+      <>
+        {shadow(34)}
+        <path className="ai-k" d="M12 10h56M12 10v52M68 10v52" />
+        <rect className="ai-p" x="12" y="38" width="56" height="16" rx="3" />
+        <rect className="ai-o" x="18" y="32" width="18" height="7" rx="2" />
+        <rect className="ai-o" x="44" y="32" width="18" height="7" rx="2" />
+      </>
+    ),
+    vanityStool: (
+      <>
+        {shadow(18)}
+        <ellipse className="ai-p" cx="40" cy="26" rx="18" ry="6" />
+        <path className="ai-k" d="M26 31l-2 30M54 31l2 30M25 50h30" />
+      </>
+    ),
+    cSideTable: (
+      <>
+        {shadow(22)}
+        <rect className="ai-p" x="18" y="18" width="44" height="6" rx="2" />
+        <path className="ai-k" d="M22 24v36h36" />
+      </>
+    ),
+    mahjongTable: (
+      <>
+        {shadow(30)}
+        <rect className="ai-o" x="12" y="20" width="56" height="14" rx="3" />
+        <rect className="ai-a-soft" x="18" y="23" width="44" height="8" rx="1" />
+        <rect className="ai-p" x="33" y="34" width="14" height="24" rx="2" />
+        <rect className="ai-o" x="22" y="56" width="36" height="5" rx="2" />
+      </>
+    ),
+    highChair: (
+      <>
+        {shadow(20)}
+        <rect className="ai-p" x="24" y="14" width="32" height="22" rx="4" />
+        <rect className="ai-o" x="20" y="26" width="40" height="5" rx="2" />
+        <path className="ai-k" d="M28 36l-8 26M52 36l8 26M24 50h32" />
+      </>
+    ),
+    garmentRack: (
+      <>
+        {shadow(30)}
+        <path className="ai-k" d="M16 14h48M18 14l-4 48M62 14l4 48" />
+        <rect className="ai-o" x="16" y="52" width="48" height="5" rx="1" />
+        <path className="ai-p" d="M26 20h10v22H26zM40 20h12v25H40z" />
+      </>
+    ),
+    toyStorage: (
+      <>
+        {shadow(30)}
+        <path className="ai-k" d="M14 14v48M66 14v48" />
+        <rect className="ai-p" x="18" y="18" width="13" height="10" rx="2" />
+        <rect className="ai-o" x="34" y="18" width="13" height="10" rx="2" />
+        <rect className="ai-a-soft" x="50" y="18" width="13" height="10" rx="2" />
+        <rect className="ai-o" x="18" y="34" width="13" height="10" rx="2" />
+        <rect className="ai-a-soft" x="34" y="34" width="13" height="10" rx="2" />
+        <rect className="ai-p" x="50" y="34" width="13" height="10" rx="2" />
+      </>
+    ),
+    roomDivider: (
+      <>
+        {shadow(34)}
+        <path className="ai-p" d="M10 12l15 4v44l-15-4zM25 16l15-4v44l-15 4zM40 12l15 4v44l-15-4zM55 16l15-4v44l-15 4z" />
+      </>
+    ),
+    fireplaceMantel: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="10" y="14" width="60" height="8" rx="2" />
+        <rect className="ai-o" x="14" y="22" width="52" height="38" rx="2" />
+        <rect className="ai-k" x="26" y="30" width="28" height="30" rx="2" />
+        <path className="ai-a-soft" d="M34 55c0-6 6-12 6-12s6 6 6 12z" />
+      </>
+    ),
+    exerciseBike: (
+      <>
+        {shadow(28)}
+        <circle className="ai-o" cx="24" cy="44" r="11" />
+        <path className="ai-k" d="M24 44l18-12 12 22M52 24l-4 18M24 22l4 16M14 58h52" />
+        <rect className="ai-p" x="48" y="20" width="12" height="5" rx="2" />
+      </>
+    ),
     upholsteredBed: (
       <>
         {shadow(35)}
