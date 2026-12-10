@@ -72,11 +72,22 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Wall snapping puts the item's back against the wall, facing into the room.
    - SAT collision against other furniture and walls highlights in red, or blocks the move when that setting is on.
 8. 2D and 3D sync live through a single Zustand store, with undo/redo (Ctrl+Z / Ctrl+Shift+Z).
-9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m), which stops at walls, closed doors and furniture.
+9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m), which stops at walls, closed doors and furniture. A [guided tour](#guided-tour) walks through every room with Bean.
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
 11. Properties panel: real size, and the door or shelf count where a piece has one.
 
 Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` calibrate, `R` rotate, `Del` delete, `Esc` cancel.
+
+## Guided tour
+
+**Guided tour** in the toolbar starts a walk-through led by Bean (豆豆 in Chinese, Haricot in French), a small cartoon guide in a cottage-roof hat (`src/components/TourGuide.tsx`).
+
+- **Route:** Bean starts at the walk entrance and visits every room, nearest first, on a path that keeps clear of walls and furniture (`src/lib/tourRoute.ts`). Very small rooms (under 3 m²) are passed, not toured. Door leaves are hidden during the tour.
+- **What Bean says:** a greeting, then each room's name and area, then its largest pieces (up to 4) one by one, with their type and size. On the way Bean glances at furniture it passes. The camera turns to show each piece whole.
+- **Voice:** the browser's own speech synthesis (Web Speech API, `src/lib/guideVoice.ts`), so no server or key is needed. The best voice for the UI language is picked automatically, or chosen and previewed in the **Voice** menu; Bean can be muted. Speech bubbles show the same text.
+- **Controls:** pause / continue (Space), previous / next stop (← / →), jump to a room, start again, speed 0.75× / 1× / 1.5× / 2×, and a **Follow** or **Wide** camera. Drag the view to look around.
+- **Your own route:** the **Route** panel reorders, removes or adds stops. In the 2D plan (select tool) a numbered stop can be dragged, the dashed line dragged to bend the route, and a pass-through point double-clicked to remove it. A custom route is saved with the project; **Reset route** goes back to the automatic one (Ctrl+Z undoes it).
+- Bean is also drawn in the 2D plan during the tour, facing where it walks.
 
 ## Language
 
