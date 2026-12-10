@@ -672,6 +672,66 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-k" d="M34 6l6 8 6-8M40 14L12 64M40 14l28 50" />
       </>
     ),
+    tvWallUnit: (
+      <>
+        {shadow(36)}
+        <rect className="ai-o" x="6" y="8" width="14" height="56" rx="1" />
+        <rect className="ai-o" x="60" y="8" width="14" height="56" rx="1" />
+        <rect className="ai-a-soft" x="9" y="11" width="8" height="26" rx="1" />
+        <rect className="ai-a-soft" x="63" y="11" width="8" height="26" rx="1" />
+        <rect className="ai-o" x="20" y="8" width="40" height="10" />
+        <rect className="ai-k" x="24" y="22" width="32" height="20" rx="1" />
+        <rect className="ai-p" x="20" y="46" width="40" height="18" />
+        <path className="ai-l" d="M40 46v18" />
+      </>
+    ),
+    marbleCoffeeTable: (
+      <>
+        {shadow(32)}
+        <ellipse className="ai-a-soft" cx="40" cy="30" rx="32" ry="8" />
+        <path className="ai-p" d="M24 33h32v28H24z" />
+        <path className="ai-l" d="M30 35v24M36 35v24M44 35v24M50 35v24" />
+      </>
+    ),
+    ironingBoard: (
+      <>
+        {shadow(28)}
+        <path className="ai-a-soft" d="M8 26h46q18 0 18 4t-18 4H8z" />
+        <path className="ai-k" d="M22 34l22 30M44 34L22 64M16 64h12M38 64h12" />
+        <path className="ai-p" d="M10 20h14q4 0 4 4v2H8v-2q0-4 2-4z" />
+      </>
+    ),
+    rockingHorse: (
+      <>
+        {shadow(32)}
+        <path className="ai-k" d="M8 58q32 10 64 0" />
+        <path className="ai-k" d="M24 60l4-18M54 60l-4-18" />
+        <rect className="ai-p" x="20" y="32" width="38" height="12" rx="6" />
+        <path className="ai-p" d="M52 34l6-18h12l2 6-8 2-4 12z" />
+        <rect className="ai-a-soft" x="30" y="28" width="14" height="5" rx="2" />
+        <path className="ai-o" d="M56 16l-6 16M20 36l-8 10" />
+      </>
+    ),
+    poolTable: (
+      <>
+        {shadow(36)}
+        <rect className="ai-o" x="6" y="22" width="68" height="16" rx="2" />
+        <rect className="ai-a-soft" x="11" y="24" width="58" height="6" rx="1" />
+        <rect className="ai-p" x="10" y="38" width="60" height="10" />
+        <path className="ai-k" d="M14 48v15M66 48v15M40 48v15" />
+        <circle className="ai-k" cx="10" cy="24" r="2" />
+        <circle className="ai-k" cx="70" cy="24" r="2" />
+      </>
+    ),
+    playpen: (
+      <>
+        {shadow(34)}
+        <rect className="ai-o" x="8" y="22" width="64" height="4" rx="1" />
+        <rect className="ai-o" x="8" y="58" width="64" height="4" rx="1" />
+        <path className="ai-l" d="M14 26v32M20 26v32M26 26v32M32 26v32M38 26v32M44 26v32M50 26v32M56 26v32M62 26v32M68 26v32" />
+        <circle className="ai-a-soft" cx="46" cy="52" r="5" />
+      </>
+    ),
     exerciseBike: (
       <>
         {shadow(28)}

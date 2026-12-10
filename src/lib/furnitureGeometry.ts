@@ -6027,6 +6027,324 @@ function buildPlayTent(w: number, d: number, h: number): FurnitureMeshBundle {
   };
 }
 
+/* ────────────────────── everyday additions 4: TV wall unit, marble coffee table, ironing board, rocking horse, pool table, playpen ────────────────────── */
+
+/** TV wall unit (电视墙组合柜): low drawer cabinet between two tall glass-door towers, a bridge shelf above the TV space. */
+function buildTvWallUnit(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const painted = isPaintedChalk(color);
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const towerW = Math.min(0.5, w * 0.2);
+  const lowH = 0.5;
+  const plinth = 0.06;
+  const bridgeH = 0.34;
+  const midW = w - 2 * towerW;
+  const body: THREE.BufferGeometry[] = [];
+  const fronts: THREE.BufferGeometry[] = [];
+  const glass: THREE.BufferGeometry[] = [];
+  const handles: THREE.BufferGeometry[] = [];
+  const back: THREE.BufferGeometry[] = [];
+  // towers
+  for (const sx of [-1, 1]) {
+    const x = sx * (w / 2 - towerW / 2);
+    body.push(transformGeo(createBeveledSlab({ w: towerW, h: h - plinth, d, bevel: 0.006, tile, aoBottom: 0.2 }), [x, plinth + (h - plinth) / 2, 0]));
+    // lower solid door, upper glass door with a frame
+    fronts.push(transformGeo(createBeveledSlab({ w: towerW - 0.02, h: lowH - 0.03, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [x, plinth + lowH / 2, d / 2 + 0.006]));
+    const gh = h - plinth - lowH - 0.03;
+    fronts.push(transformGeo(createBeveledSlab({ w: towerW - 0.02, h: gh, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [x, plinth + lowH + gh / 2 + 0.01, d / 2 + 0.004]));
+    glass.push(transformGeo(createBeveledSlab({ w: towerW - 0.08, h: gh - 0.06, d: 0.006, bevel: 0.001 }), [x, plinth + lowH + gh / 2 + 0.01, d / 2 + 0.016]));
+    handles.push(createTubeBar([x - sx * (towerW / 2 - 0.04), plinth + lowH - 0.16, d / 2 + 0.024], [x - sx * (towerW / 2 - 0.04), plinth + lowH - 0.04, d / 2 + 0.024], 0.006, 8));
+    // books inside the glass tower
+    for (let s = 0; s < 3; s++) {
+      const sy = plinth + lowH + 0.04 + s * ((gh - 0.06) / 3);
+      body.push(transformGeo(createBeveledSlab({ w: towerW - 0.04, h: 0.018, d: d - 0.04, bevel: 0.003, tile }), [x, sy, 0]));
+    }
+  }
+  // low cabinet with 2 drawers
+  body.push(transformGeo(createBeveledSlab({ w: midW + 0.004, h: lowH - 0.04, d, bevel: 0.006, tile, aoBottom: 0.2 }), [0, plinth + (lowH - 0.04) / 2, 0]));
+  for (const sx of [-1, 1]) {
+    fronts.push(transformGeo(createBeveledSlab({ w: midW / 2 - 0.016, h: lowH - 0.08, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [sx * (midW / 4), plinth + (lowH - 0.04) / 2, d / 2 + 0.006]));
+    handles.push(createTubeBar([sx * (midW / 4) - 0.1, plinth + lowH - 0.1, d / 2 + 0.022], [sx * (midW / 4) + 0.1, plinth + lowH - 0.1, d / 2 + 0.022], 0.006, 8));
+  }
+  // bridge shelf across the top, open niche below it
+  body.push(transformGeo(createBeveledSlab({ w: midW + 0.004, h: bridgeH, d, bevel: 0.006, tile }), [0, h - bridgeH / 2, 0]));
+  fronts.push(transformGeo(createBeveledSlab({ w: midW - 0.02, h: bridgeH - 0.03, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [0, h - bridgeH / 2, d / 2 + 0.006]));
+  // TV niche back panel (slightly darker)
+  const nicheH = h - bridgeH - plinth - lowH + 0.04;
+  back.push(transformGeo(createBeveledSlab({ w: midW, h: nicheH, d: 0.02, bevel: 0.003 }), [0, plinth + lowH - 0.04 + nicheH / 2, -d / 2 + 0.01]));
+  // a couple of objects on the low cabinet
+  const decor: THREE.BufferGeometry[] = [];
+  const vase = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.06, 0), new THREE.Vector2(0.075, 0.08), new THREE.Vector2(0.04, 0.22), new THREE.Vector2(0.045, 0.24), new THREE.Vector2(0, 0.24)], 20);
+  vase.computeVertexNormals();
+  setVertexAO(vase, () => 0.96);
+  decor.push(transformGeo(vase, [midW / 2 - 0.2, plinth + lowH - 0.04, 0]));
+  return {
+    layers: [
+      { slot: 'carcass', geometry: mergeAndDispose(body), role: painted ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'fronts', geometry: mergeAndDispose(fronts), role: painted ? { kind: 'mainPainted', roughness: 0.38, shade: 1.02 } : { kind: 'mainWood', preset, shade: 1.03 } },
+      { slot: 'glass', geometry: mergeAndDispose(glass), role: { kind: 'glass', color: '#d5e4ee', opacity: 0.3 } },
+      { slot: 'handles', geometry: mergeAndDispose(handles), role: { kind: 'fixedMetal', color: '#c8ab6e', finish: 'brass' } },
+      { slot: 'niche', geometry: mergeAndDispose(back), role: { kind: 'fixedWood', color: '#5e4634', preset: 'walnut' } },
+      { slot: 'decor', geometry: mergeAndDispose(decor), role: { kind: 'fixedCeramic', color: '#d9d2c4' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.14, d: d + 0.14, opacity: 0.5 }],
+  };
+}
+
+/** Round marble coffee table (圆形大理石茶几): honed marble top on a fluted drum base. */
+function buildMarbleCoffeeTable(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const topT = 0.03;
+  const baseR = Math.min(w, d) * 0.3;
+  const top = [transformGeo(createBeveledDisc({ rx: w / 2, rz: d / 2, h: topT, bevel: 0.008, seg: 64, aoBottom: 0.2 }), [0, h - topT / 2, 0])];
+  // fluted drum: a lathe with scalloped radius
+  const drumH = h - topT;
+  const flutes = 28;
+  const segs = flutes * 4;
+  const drum = new THREE.CylinderGeometry(baseR, baseR * 1.04, drumH, segs, 4, false);
+  const pos = drum.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 1e-4) continue;
+    const a = Math.atan2(z, x);
+    const k = 1 - 0.035 * Math.pow(Math.abs(Math.sin((a * flutes) / 2)), 0.6);
+    pos.setXYZ(i, x * k, pos.getY(i), z * k);
+  }
+  drum.computeVertexNormals();
+  applyWorldUVs(drum, woodTileMeters(preset));
+  setVertexAO(drum, (_x, y) => 0.9 + 0.08 * (y / drumH + 0.5));
+  const base = [transformGeo(drum, [0, drumH / 2, 0])];
+  const tray = [createKnobSphere(0.05, [w * 0.18, h + 0.03, -d * 0.1], 1.4, 0.5, 1.4, 16)];
+  const book = [transformGeo(createBeveledSlab({ w: 0.24, h: 0.03, d: 0.18, bevel: 0.003 }), [-w * 0.12, h + 0.015, d * 0.08], [0, 0.4, 0])];
+  return {
+    layers: [
+      { slot: 'top', geometry: mergeAndDispose(top), role: { kind: 'fixedCeramic', color: '#ece9e3' } },
+      { slot: 'base', geometry: mergeAndDispose(base), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'bowl', geometry: mergeAndDispose(tray), role: { kind: 'fixedMetal', color: '#c8ab6e', finish: 'brass' } },
+      { slot: 'book', geometry: mergeAndDispose(book), role: { kind: 'fixedPainted', color: '#3f5a6b', roughness: 0.6 } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.1, opacity: 0.45 }],
+  };
+}
+
+/** Ironing board (熨衣板): pointed padded board on crossed steel legs, an iron on its rest. */
+function buildIroningBoard(w: number, d: number, h: number): FurnitureMeshBundle {
+  const L = w;
+  const B = d;
+  const shape = new THREE.Shape();
+  const tail = -L / 2;
+  const noseStart = L / 2 - L * 0.32;
+  shape.moveTo(tail, -B / 2);
+  shape.lineTo(noseStart, -B / 2);
+  shape.quadraticCurveTo(L / 2, -B * 0.32, L / 2, 0);
+  shape.quadraticCurveTo(L / 2, B * 0.32, noseStart, B / 2);
+  shape.lineTo(tail, B / 2);
+  shape.lineTo(tail, -B / 2);
+  const boardT = 0.03;
+  const boardGeo = new THREE.ExtrudeGeometry(shape, { depth: boardT, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3, curveSegments: 20 });
+  boardGeo.rotateX(-Math.PI / 2);
+  boardGeo.translate(0, h - boardT - 0.008, 0);
+  boardGeo.computeVertexNormals();
+  applyWorldUVs(boardGeo, fabricTileMeters('linen'));
+  setVertexAO(boardGeo, (_x, y) => (y > h - 0.02 ? 1 : 0.85));
+  // the extrude is non-indexed; keep every layer's parts the same kind
+  const cover = [boardGeo.index ? boardGeo.toNonIndexed() : boardGeo];
+  const steel: THREE.BufferGeometry[] = [];
+  const legTopY = h - boardT - 0.01;
+  const lx = L * 0.26;
+  for (const sz of [-1, 1]) {
+    const z = sz * (B / 2 - 0.05);
+    steel.push(createTubeBar([-lx, 0.01, z], [lx * 0.7, legTopY, z * 0.6], 0.011, 8), createTubeBar([lx, 0.01, z], [-lx * 0.7, legTopY, z * 0.6], 0.011, 8));
+  }
+  steel.push(createTubeBar([-lx, 0.01, -(B / 2 - 0.05)], [-lx, 0.01, B / 2 - 0.05], 0.012, 8), createTubeBar([lx, 0.01, -(B / 2 - 0.05)], [lx, 0.01, B / 2 - 0.05], 0.012, 8));
+  // iron rest at the tail and the iron on it
+  steel.push(createTubeBar([tail + 0.02, h - 0.012, -B * 0.32], [tail - 0.1, h - 0.012, -B * 0.32], 0.006, 8), createTubeBar([tail + 0.02, h - 0.012, B * 0.32], [tail - 0.1, h - 0.012, B * 0.32], 0.006, 8), createTubeBar([tail - 0.1, h - 0.012, -B * 0.32], [tail - 0.1, h - 0.012, B * 0.32], 0.006, 8));
+  const ironShape = new THREE.Shape();
+  ironShape.moveTo(-0.11, -0.05);
+  ironShape.lineTo(0.05, -0.05);
+  ironShape.quadraticCurveTo(0.13, 0, 0.05, 0.05);
+  ironShape.lineTo(-0.11, 0.05);
+  ironShape.lineTo(-0.11, -0.05);
+  const ironGeo = new THREE.ExtrudeGeometry(ironShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 3, curveSegments: 10 });
+  ironGeo.rotateX(-Math.PI / 2);
+  ironGeo.rotateY(Math.PI / 2);
+  ironGeo.translate(tail - 0.04, h, 0);
+  ironGeo.computeVertexNormals();
+  applyWorldUVs(ironGeo, 0.3);
+  setVertexAO(ironGeo, () => 0.95);
+  const iron = [ironGeo.index ? ironGeo.toNonIndexed() : ironGeo];
+  return {
+    layers: [
+      { slot: 'cover', geometry: mergeAndDispose(cover), role: { kind: 'fixedFabric', color: '#9fb7c4', preset: 'linen' } },
+      { slot: 'frame', geometry: mergeAndDispose(steel), role: { kind: 'fixedMetal', color: '#d0d3d6', finish: 'brushed' } },
+      { slot: 'iron', geometry: mergeAndDispose(iron), role: { kind: 'fixedPainted', color: '#f2f1ee', roughness: 0.3 } },
+    ],
+    shadows: [{ x: 0, z: 0, w: L * 0.7, d: B + 0.1, opacity: 0.3 }],
+  };
+}
+
+/** Wooden rocking horse (摇摇马): horse body, head and legs on curved rockers, a saddle and a handle bar. */
+function buildRockingHorse(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const painted = isPaintedChalk(color);
+  const preset = woodPresetForHex(color, 'ash');
+  const tile = woodTileMeters(preset);
+  const wood: THREE.BufferGeometry[] = [];
+  // rockers: arcs along x on each side
+  const rz = d / 2 - 0.03;
+  const arcR = w * 0.9;
+  const sag = 0.06;
+  for (const sz of [-1, 1]) {
+    let prev: [number, number, number] | null = null;
+    for (let i = 0; i <= 12; i++) {
+      const t = -0.5 + i / 12;
+      const x = t * w * 0.96;
+      const y = 0.02 + sag * Math.pow((2 * t), 2) * (arcR / arcR);
+      const p: [number, number, number] = [x, y, sz * rz];
+      if (prev) wood.push(createTubeBar(prev, p, 0.018, 8));
+      prev = p;
+    }
+    wood.push(createTubeBar([-w * 0.42, 0.06, sz * rz], [w * 0.42, 0.06, sz * rz], 0.008, 6));
+  }
+  wood.push(createTubeBar([-w * 0.3, 0.05, -rz], [-w * 0.3, 0.05, rz], 0.014, 8), createTubeBar([w * 0.3, 0.05, -rz], [w * 0.3, 0.05, rz], 0.014, 8));
+  // legs from rockers up to the body
+  const bodyY = h * 0.55;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wood.push(createTubeBar([sx * w * 0.24, 0.06, sz * (rz - 0.01)], [sx * w * 0.17, bodyY - 0.06, sz * 0.06], 0.02, 10));
+  // body, neck, head (+x is the head)
+  const body = transformGeo(createSculptedCushion({ w: w * 0.5, h: 0.16, d: 0.18, r: 0.07, topCrown: 0.01, sideBulge: 0.01, frontDrop: 0, seg: [10, 6, 6], tile, aoBottom: 0.15 }), [0, bodyY, 0]);
+  const neck = transformGeo(createSculptedCushion({ w: 0.11, h: h * 0.3, d: 0.1, r: 0.045, topCrown: 0, frontDrop: 0, seg: [4, 6, 4], tile }), [w * 0.25, bodyY + h * 0.14, 0], [0, 0, -0.45]);
+  const head = transformGeo(createSculptedCushion({ w: 0.24, h: 0.1, d: 0.1, r: 0.045, topCrown: 0, frontDrop: 0, seg: [6, 4, 4], tile }), [w * 0.34, h - 0.08, 0], [0, 0, -0.35]);
+  wood.push(body, neck, head);
+  // ears
+  for (const sz of [-1, 1]) wood.push(createKnobSphere(0.02, [w * 0.27, h - 0.02, sz * 0.03], 0.6, 1.6, 0.6, 8));
+  // saddle, mane, tail, handle, eyes
+  const saddle = [transformGeo(createSculptedCushion({ w: 0.2, h: 0.04, d: 0.21, r: 0.02, topCrown: 0.01, seg: [6, 3, 6], tile: fabricTileMeters('wool'), aoBottom: 0.2 }), [-0.02, bodyY + 0.09, 0])];
+  const mane: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) mane.push(createKnobSphere(0.03, [w * 0.18 + i * 0.022, bodyY + 0.12 + i * 0.035, 0], 1, 1, 0.6, 8));
+  mane.push(transformGeo(createSculptedCushion({ w: 0.05, h: 0.16, d: 0.05, r: 0.02, topCrown: 0, frontDrop: 0, seg: [3, 5, 3], tile: 0.3 }), [-w * 0.28, bodyY - 0.04, 0], [0, 0, -0.5]));
+  const metal = [createTubeBar([w * 0.27, h - 0.11, -0.1], [w * 0.27, h - 0.11, 0.1], 0.01, 8)];
+  for (const sz of [-1, 1]) metal.push(createKnobSphere(0.012, [w * 0.37, h - 0.06, sz * 0.05], 1, 1, 0.5, 8));
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: painted ? { kind: 'mainPainted', roughness: 0.4 } : { kind: 'mainWood', preset } },
+      { slot: 'saddle', geometry: mergeAndDispose(saddle), role: { kind: 'fixedFabric', color: '#b4523f', preset: 'wool' } },
+      { slot: 'mane', geometry: mergeAndDispose(mane), role: { kind: 'fixedFabric', color: '#5b4636', preset: 'wool' } },
+      { slot: 'handle', geometry: mergeAndDispose(metal), role: { kind: 'fixedMetal', color: '#2c2d2f', finish: 'powder' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.08, d: d + 0.1, opacity: 0.38 }],
+  };
+}
+
+/** Pool table (台球桌): solid wood frame with cushion rails, green cloth, six pockets, balls and a cue. */
+function buildPoolTable(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'walnut');
+  const tile = woodTileMeters(preset);
+  const railW = 0.12;
+  const railH = 0.06;
+  const bedY = h - railH + 0.025;
+  const apronH = 0.22;
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w: w - 0.08, h: apronH, d: d - 0.08, bevel: 0.01, tile, aoBottom: 0.2 }), [0, h - railH - apronH / 2, 0]),
+  ];
+  // rails
+  wood.push(
+    transformGeo(createBeveledSlab({ w, h: railH, d: railW, bevel: 0.012, tile }), [0, h - railH / 2, d / 2 - railW / 2]),
+    transformGeo(createBeveledSlab({ w, h: railH, d: railW, bevel: 0.012, tile }), [0, h - railH / 2, -d / 2 + railW / 2]),
+    transformGeo(createBeveledSlab({ w: railW, h: railH, d: d - 2 * railW + 0.002, bevel: 0.012, tile }), [w / 2 - railW / 2, h - railH / 2, 0]),
+    transformGeo(createBeveledSlab({ w: railW, h: railH, d: d - 2 * railW + 0.002, bevel: 0.012, tile }), [-w / 2 + railW / 2, h - railH / 2, 0]),
+  );
+  // turned legs
+  const legH = h - railH - apronH;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    wood.push(transformGeo(createBeveledSlab({ w: 0.14, h: legH, d: 0.14, bevel: 0.012, tile, aoBottom: 0.25 }), [sx * (w / 2 - 0.16), legH / 2, sz * (d / 2 - 0.16)]));
+  }
+  if (w > 2) for (const sz of [-1, 1]) wood.push(transformGeo(createBeveledSlab({ w: 0.14, h: legH, d: 0.14, bevel: 0.012, tile, aoBottom: 0.25 }), [0, legH / 2, sz * (d / 2 - 0.16)]));
+  // cloth bed and cushions
+  const cloth = [
+    transformGeo(createBeveledSlab({ w: w - 2 * railW + 0.01, h: 0.02, d: d - 2 * railW + 0.01, bevel: 0.002, tile: 0.5 }), [0, bedY - 0.01, 0]),
+    transformGeo(createBeveledSlab({ w: w - 2 * railW, h: 0.035, d: 0.03, bevel: 0.008 }), [0, bedY + 0.015, d / 2 - railW - 0.012]),
+    transformGeo(createBeveledSlab({ w: w - 2 * railW, h: 0.035, d: 0.03, bevel: 0.008 }), [0, bedY + 0.015, -d / 2 + railW + 0.012]),
+    transformGeo(createBeveledSlab({ w: 0.03, h: 0.035, d: d - 2 * railW, bevel: 0.008 }), [w / 2 - railW - 0.012, bedY + 0.015, 0]),
+    transformGeo(createBeveledSlab({ w: 0.03, h: 0.035, d: d - 2 * railW, bevel: 0.008 }), [-w / 2 + railW + 0.012, bedY + 0.015, 0]),
+  ];
+  // pockets: dark cups at 4 corners and 2 long-side middles
+  const pockets: THREE.BufferGeometry[] = [];
+  const px = w / 2 - railW + 0.01;
+  const pz = d / 2 - railW + 0.01;
+  for (const [x, z] of [[-px, -pz], [px, -pz], [-px, pz], [px, pz], [0, -pz - 0.01], [0, pz + 0.01]] as [number, number][]) {
+    pockets.push(transformGeo(createBeveledDisc({ rx: 0.058, h: railH + 0.004, bevel: 0.004 }), [x, h - railH / 2 + 0.003, z]));
+  }
+  // balls: a racked triangle and the cue ball
+  const ballsR = 0.028;
+  const bY = bedY + ballsR;
+  const red: THREE.BufferGeometry[] = [];
+  const yellow: THREE.BufferGeometry[] = [];
+  let k = 0;
+  for (let row = 0; row < 5; row++) for (let j = 0; j <= row; j++) {
+    const x = w * 0.22 + row * ballsR * 1.75;
+    const z = (j - row / 2) * ballsR * 2.02;
+    (k++ % 2 ? red : yellow).push(createKnobSphere(ballsR, [x, bY, z], 1, 1, 1, 14));
+  }
+  const white = [createKnobSphere(ballsR, [-w * 0.25, bY, 0.05], 1, 1, 1, 14)];
+  const cue = [createTubeBar([-w * 0.25 - 0.05, bY + 0.005, 0.06], [-w / 2 + 0.06, h + 0.012, d * 0.28], 0.009, 10)];
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.4 } : { kind: 'mainWood', preset } },
+      { slot: 'cloth', geometry: mergeAndDispose(cloth), role: { kind: 'fixedFabric', color: '#2f6b4f', preset: 'wool' } },
+      { slot: 'pockets', geometry: mergeAndDispose(pockets), role: { kind: 'plinth', color: '#141414' } },
+      { slot: 'ballsRed', geometry: mergeAndDispose(red), role: { kind: 'fixedPainted', color: '#b3262b', roughness: 0.15 } },
+      { slot: 'ballsYellow', geometry: mergeAndDispose(yellow), role: { kind: 'fixedPainted', color: '#e6b422', roughness: 0.15 } },
+      { slot: 'cueBall', geometry: mergeAndDispose(white), role: { kind: 'fixedPainted', color: '#f6f4ee', roughness: 0.15 } },
+      { slot: 'cue', geometry: mergeAndDispose(cue), role: { kind: 'fixedWood', color: '#d2b48c', preset: 'ash' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.2, d: d + 0.2, opacity: 0.55 }],
+  };
+}
+
+/** Baby playpen (婴儿游戏围栏): wooden bars on four sides with a top rail, a padded floor mat and a soft toy. */
+function buildPlaypen(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const painted = isPaintedChalk(color);
+  const preset = woodPresetForHex(color, 'ash');
+  const tile = woodTileMeters(preset);
+  const post = 0.045;
+  const wood: THREE.BufferGeometry[] = [];
+  const px = w / 2 - post / 2;
+  const pz = d / 2 - post / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wood.push(transformGeo(createBeveledSlab({ w: post, h, d: post, bevel: 0.008, tile, aoBottom: 0.25 }), [sx * px, h / 2, sz * pz]));
+  // top and bottom rails
+  for (const y of [0.04, h - 0.03]) {
+    wood.push(
+      transformGeo(createBeveledSlab({ w: w - 2 * post, h: 0.035, d: 0.03, bevel: 0.006, tile }), [0, y, pz]),
+      transformGeo(createBeveledSlab({ w: w - 2 * post, h: 0.035, d: 0.03, bevel: 0.006, tile }), [0, y, -pz]),
+      transformGeo(createBeveledSlab({ w: 0.03, h: 0.035, d: d - 2 * post, bevel: 0.006, tile }), [px, y, 0]),
+      transformGeo(createBeveledSlab({ w: 0.03, h: 0.035, d: d - 2 * post, bevel: 0.006, tile }), [-px, y, 0]),
+    );
+  }
+  const gap = 0.085;
+  const nx = Math.max(4, Math.floor((w - 2 * post) / gap));
+  const nz = Math.max(4, Math.floor((d - 2 * post) / gap));
+  for (let i = 1; i < nx; i++) {
+    const x = -w / 2 + post + (i * (w - 2 * post)) / nx;
+    for (const z of [-pz, pz]) wood.push(createTubeBar([x, 0.05, z], [x, h - 0.04, z], 0.012, 8));
+  }
+  for (let i = 1; i < nz; i++) {
+    const z = -d / 2 + post + (i * (d - 2 * post)) / nz;
+    for (const x of [-px, px]) wood.push(createTubeBar([x, 0.05, z], [x, h - 0.04, z], 0.012, 8));
+  }
+  const mat = [transformGeo(createSculptedCushion({ w: w - 2 * post - 0.01, h: 0.04, d: d - 2 * post - 0.01, r: 0.015, topCrown: 0.004, seg: [10, 3, 10], tile: fabricTileMeters('linen'), aoBottom: 0.2 }), [0, 0.02, 0])];
+  // a soft toy ball and a small plush block
+  const toys = [createKnobSphere(0.07, [w * 0.15, 0.04 + 0.07, -d * 0.12], 1, 1, 1, 16), transformGeo(createSculptedCushion({ w: 0.12, h: 0.12, d: 0.12, r: 0.03, seg: [4, 4, 4], tile: 0.3 }), [-w * 0.18, 0.1, d * 0.1], [0, 0.5, 0])];
+  return {
+    layers: [
+      { slot: 'frame', geometry: mergeAndDispose(wood), role: painted ? { kind: 'mainPainted', roughness: 0.4 } : { kind: 'mainWood', preset } },
+      { slot: 'mat', geometry: mergeAndDispose(mat), role: { kind: 'fixedFabric', color: '#e9dfcf', preset: 'linen' } },
+      { slot: 'toys', geometry: mergeAndDispose(toys), role: { kind: 'fixedFabric', color: '#e5a58c', preset: 'boucle' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.12, d: d + 0.12, opacity: 0.4 }],
+  };
+}
+
 export function buildFurnitureBundle(opts: {
   kind: NonSofaFurnitureKind;
   dims: Dimensions;
@@ -6223,6 +6541,18 @@ export function buildFurnitureBundle(opts: {
       return buildCornerShelf(w, d, h, color);
     case 'playTent':
       return buildPlayTent(w, d, h);
+    case 'tvWallUnit':
+      return buildTvWallUnit(w, d, h, color);
+    case 'marbleCoffeeTable':
+      return buildMarbleCoffeeTable(w, d, h, color);
+    case 'ironingBoard':
+      return buildIroningBoard(w, d, h);
+    case 'rockingHorse':
+      return buildRockingHorse(w, d, h, color);
+    case 'poolTable':
+      return buildPoolTable(w, d, h, color);
+    case 'playpen':
+      return buildPlaypen(w, d, h, color);
     case 'rug':
       return buildRug(w, d, h);
     case 'roundRug':

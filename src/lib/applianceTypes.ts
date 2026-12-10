@@ -150,4 +150,10 @@ export const APPLIANCE_TYPES: Record<string, [zh: string, fr: string]> = {
   'storage-ottoman': ['收纳凳，软包翻盖，亚麻，橡木脚', 'Banc coffre, couvercle rembourré relevable, lin, pieds en chêne'],
   'corner-shelf': ['转角置物架，5 层扇形胡桃木层板，黑色钢柱', 'Étagère d’angle, 5 tablettes quart de cercle en noyer, montants en acier noir'],
   'play-tent': ['儿童游戏帐篷，5 根木杆帆布帐篷，带地垫', 'Tipi pour enfant, toile sur 5 perches en bois, tapis de sol'],
+  'tv-wall-unit': ['电视墙组合柜，低矮抽屉柜，2 个玻璃门高柜和顶部吊柜，橡木', 'Meuble TV mural, meuble bas à tiroirs, 2 colonnes vitrées et pont supérieur, chêne'],
+  'ironing-board': ['熨衣板，棉质软垫面，钢腿，配熨斗', 'Table à repasser, housse en coton rembourrée, pieds en acier, fer posé sur son repose-fer'],
+  'marble-coffee-table': ['圆形茶几，哑光大理石台面，凹槽橡木圆柱底座', 'Table basse ronde, plateau en marbre adouci, base cylindrique cannelée en chêne'],
+  playpen: ['婴儿游戏围栏，木栏杆，软垫地垫', 'Parc pour bébé, barreaux en bois, tapis de sol rembourré'],
+  'pool-table': ['台球桌，胡桃木框架，绿色台呢，6 个球袋，配球和球杆', 'Billard, cadre en noyer, tapis vert, 6 poches, billes et queue'],
+  'rocking-horse': ['木马摇摇马，带马鞍和把手', 'Cheval à bascule en bois avec selle et poignée'],
 };
