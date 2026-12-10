@@ -617,6 +617,61 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <circle className="ai-o" cx="50" cy="44" r="3.5" />
       </>
     ),
+    dogCrate: (
+      <>
+        {shadow(32)}
+        <rect className="ai-o" x="8" y="18" width="64" height="6" rx="1.5" />
+        <rect className="ai-p" x="10" y="24" width="60" height="36" rx="1" />
+        <rect className="ai-a-soft" x="26" y="28" width="28" height="28" rx="1" />
+        <path className="ai-k" d="M30 28v28M35 28v28M40 28v28M45 28v28M50 28v28" />
+      </>
+    ),
+    litterCabinet: (
+      <>
+        {shadow(32)}
+        <rect className="ai-p" x="10" y="18" width="60" height="38" rx="2" />
+        <path className="ai-l" d="M40 20v34" />
+        <circle className="ai-k" cx="36" cy="37" r="1.5" />
+        <circle className="ai-k" cx="44" cy="37" r="1.5" />
+        <ellipse className="ai-a-soft" cx="11" cy="40" rx="3" ry="8" />
+        <path className="ai-k" d="M16 56l-2 8M64 56l2 8" />
+      </>
+    ),
+    petFeeder: (
+      <>
+        {shadow(30)}
+        <path className="ai-a-soft" d="M14 32h20l-3 8H17zM46 32h20l-3 8H49z" />
+        <rect className="ai-p" x="10" y="40" width="60" height="5" rx="1.5" />
+        <rect className="ai-o" x="14" y="45" width="5" height="17" />
+        <rect className="ai-o" x="61" y="45" width="5" height="17" />
+      </>
+    ),
+    storageOttoman: (
+      <>
+        {shadow(32)}
+        <rect className="ai-p" x="10" y="26" width="60" height="12" rx="5" />
+        <rect className="ai-o" x="12" y="38" width="56" height="20" rx="2" />
+        <path className="ai-k" d="M18 58v5M62 58v5" />
+      </>
+    ),
+    cornerShelf: (
+      <>
+        {shadow(22)}
+        <path className="ai-k" d="M24 8v56M56 12v52" />
+        <path className="ai-o" d="M24 16h32q0 6-8 8H24zM24 32h32q0 6-8 8H24zM24 48h32q0 6-8 8H24z" />
+        <rect className="ai-p" x="30" y="24" width="4" height="8" />
+        <rect className="ai-p" x="35" y="25" width="4" height="7" />
+        <circle className="ai-a-soft" cx="44" cy="44" r="4" />
+      </>
+    ),
+    playTent: (
+      <>
+        {shadow(32)}
+        <path className="ai-p" d="M40 12L12 64h56z" />
+        <path className="ai-a-soft" d="M40 26L28 64h24z" />
+        <path className="ai-k" d="M34 6l6 8 6-8M40 14L12 64M40 14l28 50" />
+      </>
+    ),
     exerciseBike: (
       <>
         {shadow(28)}

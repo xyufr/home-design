@@ -27,9 +27,8 @@ describe('furnitureGeometry', () => {
         for (const attrName of ['position', 'normal', 'uv', 'color']) {
           const attr = layer.geometry.getAttribute(attrName);
           expect(attr, `${def.id}.${layer.slot} missing ${attrName}`).toBeDefined();
-          for (let i = 0; i < attr.array.length; i++) {
-            expect(Number.isFinite(attr.array[i]), `${def.id}.${layer.slot}.${attrName}[${i}] is NaN/Inf`).toBe(true);
-          }
+          const bad = Array.prototype.findIndex.call(attr.array, (v: number) => !Number.isFinite(v));
+          expect(bad, `${def.id}.${layer.slot}.${attrName}[${bad}] is NaN/Inf`).toBe(-1);
         }
         layer.geometry.computeBoundingBox();
         expect(layer.geometry.boundingBox).not.toBeNull();

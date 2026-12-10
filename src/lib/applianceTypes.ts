@@ -144,4 +144,10 @@ export const APPLIANCE_TYPES: Record<string, [zh: string, fr: string]> = {
   'step-stool': ['两步木梯凳，侧面带提手槽，白蜡木', 'Escabeau 2 marches en bois avec poignées, frêne'],
   'plant-stand': ['三层阶梯花架，配盆栽，橡木', 'Étagère à plantes échelle 3 niveaux avec plantes en pot, chêne'],
   'pet-bed': ['圆形毛绒宠物窝，围边靠枕，软垫', 'Panier rond en peluche avec rebord rembourré et coussin moelleux'],
+  'dog-crate': ['木质狗笼，可当边几，格栅侧板，铁栏前门，带垫子', 'Cage pour chien en bois façon table d’appoint, côtés à lattes, porte à barreaux, coussin'],
+  'litter-cabinet': ['猫砂盆柜，双门，侧面猫洞，黄铜腿', 'Meuble à litière, 2 portes, entrée latérale pour le chat, pieds en laiton'],
+  'pet-feeder': ['宠物喂食台，木架，2 个不锈钢碗', 'Gamelle surélevée, support en bois, 2 bols en inox'],
+  'storage-ottoman': ['收纳凳，软包翻盖，亚麻，橡木脚', 'Banc coffre, couvercle rembourré relevable, lin, pieds en chêne'],
+  'corner-shelf': ['转角置物架，5 层扇形胡桃木层板，黑色钢柱', 'Étagère d’angle, 5 tablettes quart de cercle en noyer, montants en acier noir'],
+  'play-tent': ['儿童游戏帐篷，5 根木杆帆布帐篷，带地垫', 'Tipi pour enfant, toile sur 5 perches en bois, tapis de sol'],
 };

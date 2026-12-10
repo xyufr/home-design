@@ -5723,6 +5723,310 @@ function buildPetBed(w: number, d: number, h: number): FurnitureMeshBundle {
   };
 }
 
+/* ────────────────────── everyday additions 3: dog crate, litter cabinet, pet feeder, storage ottoman, corner shelf, play tent ────────────────────── */
+
+/** Wooden dog crate end table (狗笼): solid top and base, slatted sides, barred front door, a cushion inside. */
+function buildDogCrate(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const topT = 0.03;
+  const baseT = 0.03;
+  const post = 0.04;
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w: w + 0.02, h: topT, d: d + 0.02, bevel: 0.008, tile, aoBottom: 0.2 }), [0, h - topT / 2, 0]),
+    transformGeo(createBeveledSlab({ w, h: baseT, d, bevel: 0.005, tile, aoBottom: 0.25 }), [0, 0.02 + baseT / 2, 0]),
+  ];
+  const px = w / 2 - post / 2;
+  const pz = d / 2 - post / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    wood.push(transformGeo(createBeveledSlab({ w: post, h: h - topT, d: post, bevel: 0.006, tile, aoBottom: 0.25 }), [sx * px, (h - topT) / 2, sz * pz]));
+  }
+  // slatted sides & back
+  const slatW = 0.05;
+  const iy0 = 0.02 + baseT;
+  const ih = h - topT - iy0;
+  const sideSlats = Math.max(3, Math.round((d - 2 * post) / (slatW + 0.03)));
+  for (const sx of [-1, 1]) for (let i = 0; i < sideSlats; i++) {
+    const z = -d / 2 + post + (i + 0.5) * ((d - 2 * post) / sideSlats);
+    wood.push(transformGeo(createBeveledSlab({ w: 0.016, h: ih, d: slatW, bevel: 0.003, tile, tone: 0.97 }), [sx * px, iy0 + ih / 2, z]));
+  }
+  const backSlats = Math.max(4, Math.round((w - 2 * post) / (slatW + 0.03)));
+  for (let i = 0; i < backSlats; i++) {
+    const x = -w / 2 + post + (i + 0.5) * ((w - 2 * post) / backSlats);
+    wood.push(transformGeo(createBeveledSlab({ w: slatW, h: ih, d: 0.016, bevel: 0.003, tile, tone: 0.95 }), [x, iy0 + ih / 2, -pz]));
+  }
+  // front: door frame with round steel bars, a latch
+  const doorW = (w - 2 * post) * 0.62;
+  const metal: THREE.BufferGeometry[] = [];
+  const fz = d / 2 - 0.01;
+  wood.push(
+    transformGeo(createBeveledSlab({ w: doorW, h: 0.045, d: 0.02, bevel: 0.004, tile, tone: 1.04 }), [0, h - topT - 0.03, fz]),
+    transformGeo(createBeveledSlab({ w: doorW, h: 0.045, d: 0.02, bevel: 0.004, tile, tone: 1.04 }), [0, iy0 + 0.025, fz]),
+  );
+  for (const sx of [-1, 1]) {
+    const x0 = sx * (doorW / 2 + ((w - 2 * post) - doorW) / 4);
+    wood.push(transformGeo(createBeveledSlab({ w: ((w - 2 * post) - doorW) / 2, h: ih, d: 0.02, bevel: 0.004, tile }), [x0, iy0 + ih / 2, fz]));
+  }
+  const bars = Math.max(5, Math.round(doorW / 0.05));
+  for (let i = 0; i < bars; i++) {
+    const x = -doorW / 2 + 0.03 + (i * (doorW - 0.06)) / (bars - 1);
+    metal.push(createTubeBar([x, iy0 + 0.045, fz], [x, h - topT - 0.05, fz], 0.006, 8));
+  }
+  metal.push(createTubeBar([doorW / 2 - 0.02, h * 0.55, fz + 0.012], [doorW / 2 + 0.05, h * 0.55, fz + 0.012], 0.008, 8));
+  const cushion = [transformGeo(createSculptedCushion({ w: w - 2 * post - 0.04, h: 0.08, d: d - 2 * post - 0.04, r: 0.03, topCrown: 0.02, seg: [10, 3, 8], tile: fabricTileMeters('boucle'), aoBottom: 0.2 }), [0, iy0 + 0.04, 0])];
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'bars', geometry: mergeAndDispose(metal), role: { kind: 'fixedMetal', color: '#2f3134', finish: 'powder' } },
+      { slot: 'cushion', geometry: mergeAndDispose(cushion), role: { kind: 'fixedFabric', color: '#8c9a8f', preset: 'boucle' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.12, d: d + 0.12, opacity: 0.48 }],
+  };
+}
+
+/** Litter box cabinet (猫砂盆柜): a sideboard with two doors and a round cat entrance on the side. */
+function buildLitterCabinet(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const painted = isPaintedChalk(color);
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const legH = 0.08;
+  const bodyH = h - legH;
+  const body: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: bodyH, d, bevel: 0.008, tile, aoBottom: 0.2 }), [0, legH + bodyH / 2, 0]),
+  ];
+  const doors: THREE.BufferGeometry[] = [];
+  const dw = w / 2 - 0.02;
+  for (const sx of [-1, 1]) {
+    doors.push(transformGeo(createBeveledSlab({ w: dw, h: bodyH - 0.04, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [sx * (w / 4), legH + bodyH / 2, d / 2 + 0.006]));
+    // vertical fluting / vent slots on each door
+    for (let i = 0; i < 3; i++) doors.push(transformGeo(createBeveledSlab({ w: 0.012, h: bodyH * 0.22, d: 0.006, bevel: 0.002, tone: 0.8 }), [sx * (w / 4) + (i - 1) * 0.03, legH + bodyH * 0.72, d / 2 + 0.017]));
+  }
+  const brass: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) brass.push(createKnobSphere(0.012, [sx * 0.04, legH + bodyH * 0.5, d / 2 + 0.024], 1, 1, 0.7));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    brass.push(createTaperedLeg({ x: sx * (w / 2 - 0.05), z: sz * (d / 2 - 0.05), h: legH, rTop: 0.016, rBottom: 0.011 }));
+  }
+  // round entrance hole on the left side, with a dark interior disc
+  const hole = new THREE.CylinderGeometry(Math.min(0.11, bodyH * 0.3), Math.min(0.11, bodyH * 0.3), 0.01, 28);
+  hole.rotateZ(Math.PI / 2);
+  setVertexAO(hole, () => 0.5);
+  const holes = [transformGeo(hole, [-w / 2 - 0.002, legH + bodyH * 0.42, 0.02])];
+  return {
+    layers: [
+      { slot: 'body', geometry: mergeAndDispose(body), role: painted ? { kind: 'mainPainted', roughness: 0.4 } : { kind: 'mainWood', preset } },
+      { slot: 'doors', geometry: mergeAndDispose(doors), role: painted ? { kind: 'mainPainted', roughness: 0.38, shade: 1.02 } : { kind: 'mainWood', preset, shade: 1.03 } },
+      { slot: 'hardware', geometry: mergeAndDispose(brass), role: { kind: 'fixedMetal', color: '#c8ab6e', finish: 'brass' } },
+      { slot: 'hole', geometry: mergeAndDispose(holes), role: { kind: 'plinth', color: '#1e1c1a' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.12, d: d + 0.12, opacity: 0.45 }],
+  };
+}
+
+/** Raised pet feeding station (宠物喂食台): wooden stand with two stainless steel bowls, one with kibble. */
+function buildPetFeeder(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const topT = 0.022;
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.006, tile, aoBottom: 0.18 }), [0, h - topT - 0.005, 0]),
+  ];
+  for (const sx of [-1, 1]) wood.push(transformGeo(createBeveledSlab({ w: 0.022, h: h - topT, d: d - 0.02, bevel: 0.004, tile, aoBottom: 0.24 }), [sx * (w / 2 - 0.03), (h - topT) / 2, 0]));
+  const r = Math.min(d * 0.38, w * 0.2);
+  const bowls: THREE.BufferGeometry[] = [];
+  const food: THREE.BufferGeometry[] = [];
+  const water: THREE.BufferGeometry[] = [];
+  const bowlH = Math.min(0.065, h * 0.45);
+  const rimY = h - 0.005 + bowlH * 0.25;
+  for (const sx of [-1, 1]) {
+    const pts = [
+      new THREE.Vector2(0, rimY - bowlH),
+      new THREE.Vector2(r * 0.7, rimY - bowlH),
+      new THREE.Vector2(r * 0.95, rimY - 0.01),
+      new THREE.Vector2(r * 1.12, rimY),
+      new THREE.Vector2(r * 1.08, rimY + 0.004),
+      new THREE.Vector2(r * 0.9, rimY - 0.012),
+      new THREE.Vector2(r * 0.66, rimY - bowlH + 0.006),
+      new THREE.Vector2(0, rimY - bowlH + 0.006),
+    ];
+    const bowl = new THREE.LatheGeometry(pts, 32);
+    bowl.computeVertexNormals();
+    applyWorldUVs(bowl, 0.3);
+    setVertexAO(bowl, () => 0.95);
+    bowls.push(transformGeo(bowl, [sx * w * 0.24, 0, 0]));
+    if (sx < 0) {
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.39996;
+        const rr = r * 0.62 * Math.sqrt((i + 0.5) / 26);
+        food.push(createKnobSphere(0.011, [sx * w * 0.24 + Math.cos(a) * rr, rimY - bowlH * 0.45 + (i % 3) * 0.004, Math.sin(a) * rr], 1, 0.7, 1, 6));
+      }
+    } else {
+      water.push(transformGeo(createBeveledDisc({ rx: r * 0.86, h: 0.004, bevel: 0.001 }), [sx * w * 0.24, rimY - bowlH * 0.4, 0]));
+    }
+  }
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'bowls', geometry: mergeAndDispose(bowls), role: { kind: 'fixedMetal', color: '#d6d9dc', finish: 'brushed' } },
+      { slot: 'kibble', geometry: mergeAndDispose(food), role: { kind: 'fixedPainted', color: '#8a5a33', roughness: 0.7 } },
+      { slot: 'water', geometry: mergeAndDispose(water), role: { kind: 'glass', color: '#bcd8e6', opacity: 0.5 } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.08, d: d + 0.08, opacity: 0.4 }],
+  };
+}
+
+/** Storage ottoman bench (收纳凳): upholstered box with a padded lift-up lid, piping and small oak feet. */
+function buildStorageOttoman(w: number, d: number, h: number): FurnitureMeshBundle {
+  const tile = fabricTileMeters('linen');
+  const legH = 0.05;
+  const lidH = 0.1;
+  const boxH = h - legH - lidH;
+  const fabric = [
+    transformGeo(createSculptedCushion({ w, h: boxH, d, r: 0.02, topCrown: 0, bottomCrown: 0, sideBulge: 0.004, frontDrop: 0, seamPinch: 0.002, wrinkleAmp: 0.001, seg: [10, 4, 6], tile, aoBottom: 0.2 }), [0, legH + boxH / 2, 0]),
+  ];
+  const lid = [
+    transformGeo(createSculptedCushion({ w: w + 0.012, h: lidH, d: d + 0.012, r: 0.035, topCrown: 0.016, sideBulge: 0.008, frontDrop: 0.008, tufts: [[-0.5, 0], [0, 0], [0.5, 0]], seg: [14, 4, 8], tile, seed: 5, aoBottom: 0.18 }), [0, legH + boxH + lidH / 2, 0]),
+  ];
+  const seam = [
+    transformGeo(createBeveledSlab({ w: w + 0.004, h: 0.006, d: d + 0.004, bevel: 0.002 }), [0, legH + boxH, 0]),
+  ];
+  const legs: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) legs.push(createTaperedLeg({ x: sx * (w / 2 - 0.05), z: sz * (d / 2 - 0.05), h: legH + 0.01, rTop: 0.02, rBottom: 0.014 }));
+  return {
+    layers: [
+      { slot: 'box', geometry: mergeAndDispose(fabric), role: { kind: 'mainFabric', preset: 'linen', shade: 0.95 } },
+      { slot: 'lid', geometry: mergeAndDispose(lid), role: { kind: 'mainFabric', preset: 'linen' } },
+      { slot: 'seam', geometry: mergeAndDispose(seam), role: { kind: 'mainPiping', preset: 'linen' } },
+      { slot: 'legs', geometry: mergeAndDispose(legs), role: { kind: 'fixedWood', color: '#b88a5c', preset: 'oak' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.12, d: d + 0.12, opacity: 0.45 }],
+  };
+}
+
+/** Corner shelf (转角置物架): quarter-round shelves on three posts, fits into a room corner (back-left). */
+function buildCornerShelf(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'walnut');
+  const tile = woodTileMeters(preset);
+  const n = Math.max(3, Math.round(h / 0.34));
+  const cx = -w / 2;
+  const cz = -d / 2;
+  const wood: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) {
+    const y = 0.06 + (i * (h - 0.08)) / (n - 1);
+    // quarter disc centred on the corner, spanning +x/+z
+    const q = new THREE.CylinderGeometry(1, 1, 0.022, 24, 1, false, 0, Math.PI / 2);
+    q.scale(w - 0.01, 1, d - 0.01);
+    applyWorldUVs(q, tile);
+    setVertexAO(q, (_x, yy) => 0.94 + yy * 2);
+    wood.push(transformGeo(q, [cx, y, cz]));
+  }
+  const metal: THREE.BufferGeometry[] = [
+    createTubeBar([cx + 0.015, 0, cz + 0.015], [cx + 0.015, h, cz + 0.015], 0.012, 10),
+    createTubeBar([cx + w - 0.02, 0, cz + 0.015], [cx + w - 0.02, h, cz + 0.015], 0.01, 10),
+    createTubeBar([cx + 0.015, 0, cz + d - 0.02], [cx + 0.015, h, cz + d - 0.02], 0.01, 10),
+  ];
+  // a few objects: books, a vase and a small plant
+  const books: THREE.BufferGeometry[] = [];
+  const decor: THREE.BufferGeometry[] = [];
+  const shelfY = (i: number) => 0.06 + (i * (h - 0.08)) / (n - 1) + 0.011;
+  for (let b = 0; b < 4; b++) books.push(transformGeo(createBeveledSlab({ w: 0.028, h: 0.2 - b * 0.012, d: 0.15, bevel: 0.003 }), [cx + 0.08 + b * 0.031, shelfY(1) + (0.2 - b * 0.012) / 2, cz + 0.1], [0, 0.78, 0]));
+  const vase = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.045, 0), new THREE.Vector2(0.055, 0.06), new THREE.Vector2(0.03, 0.15), new THREE.Vector2(0.034, 0.17), new THREE.Vector2(0, 0.17)], 20);
+  vase.computeVertexNormals();
+  setVertexAO(vase, () => 0.96);
+  decor.push(transformGeo(vase, [cx + 0.16, shelfY(n - 2), cz + 0.12]));
+  const pot = new THREE.CylinderGeometry(0.05, 0.04, 0.08, 18);
+  setVertexAO(pot, () => 0.95);
+  decor.push(transformGeo(pot, [cx + 0.12, shelfY(0) + 0.04, cz + 0.14]));
+  const leaves = leafClump(cx + 0.12, shelfY(0) + 0.08, cz + 0.14, 0.07, 4);
+  return {
+    layers: [
+      { slot: 'shelves', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'posts', geometry: mergeAndDispose(metal), role: { kind: 'fixedMetal', color: '#2e3033', finish: 'powder' } },
+      { slot: 'books', geometry: mergeAndDispose(books), role: { kind: 'fixedPainted', color: '#b9714f', roughness: 0.6 } },
+      { slot: 'decor', geometry: mergeAndDispose(decor), role: { kind: 'fixedCeramic', color: '#e8e2d6' } },
+      { slot: 'leaves', geometry: mergeAndDispose(leaves), role: { kind: 'fixedPainted', color: '#4f7a4a', roughness: 0.62 } },
+    ],
+    shadows: [{ x: cx + w / 2 - 0.08, z: cz + d / 2 - 0.08, w: w * 0.8, d: d * 0.8, opacity: 0.32 }],
+  };
+}
+
+/** Kids play tent (儿童帐篷): canvas teepee on five poles with a front opening, a floor mat and a pillow. */
+function buildPlayTent(w: number, d: number, h: number): FurnitureMeshBundle {
+  const tile = fabricTileMeters('linen');
+  const R = Math.min(w, d) / 2 - 0.04;
+  const apexY = h - 0.2;
+  const sx = w / (2 * R);
+  const sz = d / (2 * R);
+  // five poles around an ellipse; canvas panels between neighbours, the front (+z) panel left open
+  const seg = (2 * Math.PI) / 5;
+  const corners: THREE.Vector3[] = [];
+  for (let i = 0; i < 5; i++) {
+    const th = seg / 2 + i * seg;
+    corners.push(new THREE.Vector3(Math.sin(th) * R * sx, 0, Math.cos(th) * R * sz));
+  }
+  const apex = new THREE.Vector3(0, apexY, 0);
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const rows = 6;
+  for (let i = 0; i < 4; i++) {
+    const c0 = corners[i];
+    const c1 = corners[i + 1];
+    // subdivide each panel into strips so the vertex AO gradient reads
+    for (let r = 0; r < rows; r++) {
+      const t0 = r / rows;
+      const t1 = (r + 1) / rows;
+      const a0 = c0.clone().lerp(apex, t0), b0 = c1.clone().lerp(apex, t0);
+      const a1 = c0.clone().lerp(apex, t1), b1 = c1.clone().lerp(apex, t1);
+      const quad = [a0, b0, b1, a0, b1, a1];
+      const quv = [[0, t0], [1, t0], [1, t1], [0, t0], [1, t1], [0, t1]];
+      for (let k = 0; k < 6; k++) {
+        pos.push(quad[k].x, quad[k].y, quad[k].z);
+        uvs.push(quv[k][0] * (c0.distanceTo(c1) / tile), quv[k][1] * (apexY / tile));
+      }
+    }
+  }
+  const outerGeo = new THREE.BufferGeometry();
+  outerGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  outerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  // wind so normals point outward (panels go counter-clockwise seen from above)
+  outerGeo.computeVertexNormals();
+  const n0 = outerGeo.getAttribute('normal');
+  const p0 = outerGeo.getAttribute('position');
+  if (n0.getX(0) * p0.getX(0) + n0.getZ(0) * p0.getZ(0) < 0) {
+    const arr = outerGeo.getAttribute('position').array as Float32Array;
+    const uv = outerGeo.getAttribute('uv').array as Float32Array;
+    for (let t = 0; t < arr.length; t += 9) for (let c = 0; c < 3; c++) { const tmp = arr[t + 3 + c]; arr[t + 3 + c] = arr[t + 6 + c]; arr[t + 6 + c] = tmp; }
+    for (let t = 0; t < uv.length; t += 6) for (let c = 0; c < 2; c++) { const tmp = uv[t + 2 + c]; uv[t + 2 + c] = uv[t + 4 + c]; uv[t + 4 + c] = tmp; }
+    outerGeo.computeVertexNormals();
+  }
+  setVertexAO(outerGeo, (_x, y) => 0.9 + 0.08 * (y / apexY));
+  const innerGeo = outerGeo.clone();
+  {
+    const arr = innerGeo.getAttribute('position').array as Float32Array;
+    const uv = innerGeo.getAttribute('uv').array as Float32Array;
+    for (let t = 0; t < arr.length; t += 9) for (let c = 0; c < 3; c++) { const tmp = arr[t + 3 + c]; arr[t + 3 + c] = arr[t + 6 + c]; arr[t + 6 + c] = tmp; }
+    for (let t = 0; t < uv.length; t += 6) for (let c = 0; c < 2; c++) { const tmp = uv[t + 2 + c]; uv[t + 2 + c] = uv[t + 4 + c]; uv[t + 4 + c] = tmp; }
+    innerGeo.computeVertexNormals();
+    innerGeo.scale(0.985, 0.995, 0.985);
+    setVertexAO(innerGeo, (_x, y) => 0.78 + 0.1 * (y / apexY));
+  }
+  const canvas = [outerGeo, innerGeo];
+  // poles crossing at the apex and sticking out above it
+  const poles: THREE.BufferGeometry[] = [];
+  const over = (h - apexY) / apexY;
+  for (const c of corners) poles.push(createTubeBar([c.x, 0, c.z], [-c.x * over, h, -c.z * over], 0.012, 8));
+  const mat = [transformGeo(createBeveledDisc({ rx: R * 0.92 * sx, rz: R * 0.92 * sz, h: 0.03, bevel: 0.012, tile, aoBottom: 0.2 }), [0, 0.015, 0])];
+  const pillow = [transformGeo(createThrowPillow({ w: 0.36, h: 0.36, d: 0.12, tile, seed: 13 }), [0, 0.2, -R * 0.4], [-0.5, 0, 0])];
+  return {
+    layers: [
+      { slot: 'canvas', geometry: mergeAndDispose(canvas), role: { kind: 'mainFabric', preset: 'linen' } },
+      { slot: 'poles', geometry: mergeAndDispose(poles), role: { kind: 'fixedWood', color: '#cfae82', preset: 'ash' } },
+      { slot: 'mat', geometry: mergeAndDispose(mat), role: { kind: 'fixedFabric', color: '#9db1a3', preset: 'boucle' } },
+      { slot: 'pillow', geometry: mergeAndDispose(pillow), role: { kind: 'fixedFabric', color: '#e6b8a2', preset: 'linen' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.1, opacity: 0.4 }],
+  };
+}
+
 export function buildFurnitureBundle(opts: {
   kind: NonSofaFurnitureKind;
   dims: Dimensions;
@@ -5907,6 +6211,18 @@ export function buildFurnitureBundle(opts: {
       return buildPlantStand(w, d, h, color);
     case 'petBed':
       return buildPetBed(w, d, h);
+    case 'dogCrate':
+      return buildDogCrate(w, d, h, color);
+    case 'litterCabinet':
+      return buildLitterCabinet(w, d, h, color);
+    case 'petFeeder':
+      return buildPetFeeder(w, d, h, color);
+    case 'storageOttoman':
+      return buildStorageOttoman(w, d, h);
+    case 'cornerShelf':
+      return buildCornerShelf(w, d, h, color);
+    case 'playTent':
+      return buildPlayTent(w, d, h);
     case 'rug':
       return buildRug(w, d, h);
     case 'roundRug':

@@ -4,6 +4,12 @@
  * tried first, so "coffee table" wins over "table".
  */
 const ZH_TYPES: [RegExp, string][] = [
+  [/dog crate/i, '狗笼'],
+  [/litter box/i, '猫砂盆柜'],
+  [/pet feed/i, '宠物喂食台'],
+  [/storage ottoman/i, '收纳凳'],
+  [/corner shelf/i, '转角置物架'],
+  [/play tent|teepee/i, '儿童帐篷'],
   [/click-clack|sofa bed/i, '沙发床'],
   [/tatami/i, '榻榻米'],
   [/folding chair/i, '折叠椅'],
@@ -90,6 +96,12 @@ export function zhFurnitureType(type: string): string | null {
  * says "Voici : canapé 3 places KIVIK"). Same order as ZH_TYPES.
  */
 const FR_TYPES: [RegExp, string][] = [
+  [/dog crate/i, 'cage pour chien'],
+  [/litter box/i, 'meuble à litière'],
+  [/pet feed/i, 'gamelle surélevée'],
+  [/storage ottoman/i, 'banc coffre'],
+  [/corner shelf/i, 'étagère d’angle'],
+  [/play tent|teepee/i, 'tipi pour enfant'],
   [/click-clack|sofa bed/i, 'banquette clic-clac'],
   [/tatami/i, 'estrade tatami'],
   [/folding chair/i, 'chaise pliante'],
