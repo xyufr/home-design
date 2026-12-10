@@ -19,7 +19,7 @@ React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Thr
 
 ## Furniture
 
-The **Furniture** tab is the planner's own range: 132 original pieces in 11 sub-tabs, including built-in cabinets, bathroom fixtures, plants and wall decor. They are drawn from procedural shapes at real sizes with PBR materials (`src/lib/appliances.ts` for the list, `src/lib/furnitureGeometry.ts` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card shows a 512×512 WebP studio thumbnail rendered from the piece's own 3D model, and each piece has a front-view icon (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
+The **Furniture** tab is the planner's own range: 163 original pieces in 12 sub-tabs, including built-in cabinets, bathroom fixtures, kitchen appliances and fittings, plants and wall decor. They are drawn from procedural shapes at real sizes with PBR materials (`src/lib/appliances.ts` for the list, `src/lib/furnitureGeometry.ts` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card shows a 512×512 WebP studio thumbnail rendered from the piece's own 3D model, and each piece has a front-view icon (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
 
 | Sub-tab | Pieces |
 |---|---|
@@ -34,6 +34,7 @@ The **Furniture** tab is the planner's own range: 132 original pieces in 11 sub-
 | Wall decor (8) | picture frame, gallery frames, wall mirror, wall clock, wall lamp, decor shelf, macramé, rattan wall baskets |
 | Entertainment (7) | mahjong table, upright piano, pool table, rocking horse, treadmill, kids play tent, exercise bike |
 | Pets (5) | cat tree, pet bed, dog crate, litter box cabinet, raised pet feeder |
+| Kitchen (19) | fridge (top/bottom and side-by-side), dishwasher, oven, induction hob, microwave, extractor hood, espresso machine, kettle, toaster, rice cooker, air fryer, blender, hot water dispenser, single and double bowl sinks, pull-down faucet, soap dispenser, dish rack |
 
 Names and descriptions are shown in the UI language (English, 简体中文 or Français). The Chinese and French descriptions live in `src/lib/applianceTypes.ts`; a test fails if a piece has none.
 

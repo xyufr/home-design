@@ -43,13 +43,14 @@ describe('appliances', () => {
     expect(shelfCount(applianceDef('base-cabinet'), 3)).toBeNull();
   });
 
-  it('puts cabinets, the bar counter, bathroom fixtures, plants and wall decor in 家具, appliances in 家电', () => {
+  it('puts cabinets, the bar counter, bathroom fixtures, plants, wall decor and the kitchen in 家具, appliances in 家电', () => {
     expect(applianceDef('hall-tree')?.group).toBe('fStorage');
     expect(applianceDef('sliding-wardrobe')?.group).toBe('fStorage');
     expect(applianceDef('bar-counter')?.group).toBe('fTable');
     for (const id of ['bathtub', 'vanity', 'shower', 'toilet']) expect(applianceDef(id)?.group, id).toBe('fBath');
     expect(isFurnitureGroup(applianceDef('hall-tree'))).toBe(true);
-    expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
+    for (const id of ['fridge', 'cooktop', 'kitchen-sink', 'kitchen-faucet']) expect(isFurnitureGroup(applianceDef(id)), id).toBe(true);
+    expect(isFurnitureGroup(applianceDef('washer'))).toBe(false);
   });
 
   it('offers a potted ficus bonsai standing on the floor in 家具 > 绿植', () => {
@@ -115,7 +116,7 @@ describe('appliances', () => {
     for (const g of FURNITURE_GROUPS) expect(APPLIANCES.some((a) => a.group === g.id), g.id).toBe(true);
     const sofa = applianceDef('sofa-3')!;
     expect(isFurnitureGroup(sofa)).toBe(true);
-        expect(isFurnitureGroup(applianceDef('fridge'))).toBe(false);
+    expect(isFurnitureGroup(applianceDef('washer'))).toBe(false);
   });
 
   it('no longer offers the king bed, the high bed or the 6-seat table, but still draws ones already placed', () => {

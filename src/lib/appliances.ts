@@ -68,7 +68,7 @@ export const FURNITURE_ICONS: Record<FurnitureKind, IconKind> = {
 
 export const isFurnitureKind = (kind: string): kind is FurnitureKind => FURNITURE_KINDS.has(kind);
 
-/** the f* groups (furniture, built-in cabinets, bathroom fixtures), 'plants' and 'wallDecor' make the 家具 tab; the rest are 家电 */
+/** the f* groups (furniture, built-in cabinets, bathroom fixtures), 'plants', 'wallDecor' and 'kitchen' make the 家具 tab; the rest are 家电 */
 export type ApplianceGroup =
   | 'living' | 'office' | 'kitchen' | 'laundry' | 'climate' | 'plants' | 'wallDecor'
   | 'fSofa' | 'fBed' | 'fTable' | 'fChair' | 'fStorage' | 'fBath' | 'fDecor' | 'fFun' | 'fPet';
@@ -119,9 +119,9 @@ const group = (id: ApplianceGroup) => ({
   },
 });
 
-export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'office', 'kitchen', 'laundry', 'climate'] as const).map(group);
+export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'office', 'laundry', 'climate'] as const).map(group);
 
-export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor', 'fFun', 'fPet'] as const).map(group);
+export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor', 'fFun', 'fPet', 'kitchen'] as const).map(group);
 
 /** whether an item is one of the house furniture range (家具 tab) */
 export function isFurnitureGroup(def: ApplianceDef | null): boolean {

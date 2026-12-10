@@ -19,7 +19,7 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 
 ## 家具
 
-**家具** 标签页是规划工具自己的一套家具：132 件原创设计，分 11 个子标签，包括固定柜体、卫浴设备、绿植和墙上装饰。全部用程序化几何体按真实尺寸绘制，带 PBR 材质（清单在 `src/lib/appliances.ts`，3D 模型在 `src/lib/furnitureGeometry.ts`）。不需要下载任何东西，也不涉及第三方素材或许可。每张卡片显示一张 512×512 的 WebP 缩略图，由这件家具自己的 3D 模型渲染而成；每件家具还有一个正视图标（`src/components/ApplianceLibrary.tsx` 里的 `ApplianceIcon`）。
+**家具** 标签页是规划工具自己的一套家具：163 件原创设计，分 12 个子标签，包括固定柜体、卫浴设备、厨房电器和水槽龙头、绿植和墙上装饰。全部用程序化几何体按真实尺寸绘制，带 PBR 材质（清单在 `src/lib/appliances.ts`，3D 模型在 `src/lib/furnitureGeometry.ts`）。不需要下载任何东西，也不涉及第三方素材或许可。每张卡片显示一张 512×512 的 WebP 缩略图，由这件家具自己的 3D 模型渲染而成；每件家具还有一个正视图标（`src/components/ApplianceLibrary.tsx` 里的 `ApplianceIcon`）。
 
 | 子标签 | 家具 |
 |---|---|
@@ -34,6 +34,7 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 | 墙上装饰（8） | 画框、照片墙、墙面镜、挂钟、壁灯、装饰搁板、编织挂毯、藤编挂盘 |
 | 娱乐（7） | 自动麻将桌、立式钢琴、台球桌、摇摇马、跑步机、儿童游戏帐篷、动感单车 |
 | 宠物（5） | 猫爬架、宠物窝、木质狗笼、猫砂盆柜、宠物喂食台 |
+| 厨房（19） | 冰箱（上下门、对开门）、洗碗机、烤箱、电磁炉、微波炉、抽油烟机、咖啡机、电热水壶、烤面包机、电饭煲、空气炸锅、破壁机、即热净饮机、单槽与双槽水槽、抽拉式水龙头、皂液器、沥水架 |
 
 家具的名称和描述都按界面语言显示（English、简体中文或 Français）。中文和法文描述放在 `src/lib/applianceTypes.ts`，缺少描述时测试会失败。
 
