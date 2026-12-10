@@ -232,6 +232,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
   const doors = f.source === 'appliance' ? cabinetDoors(applianceDef(f.catalogId), f.doors) : null;
   const shelves = f.source === 'appliance' ? shelfCount(applianceDef(f.catalogId), f.shelves) : null;
   const cornerSofa = f.source === 'appliance' && applianceDef(f.catalogId)?.kind === 'cornerSofa';
+  const fridge = f.source === 'appliance' && applianceDef(f.catalogId)?.kind === 'fridge';
   // a custom model keeps its own materials; built-in pieces and boxes take one colour
   const defaultColour = f.source === 'appliance' ? applianceDef(f.catalogId)?.color ?? null : f.source === 'placeholder' ? PLACEHOLDER_COLOUR : null;
   return (
@@ -297,6 +298,20 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
             ))}
           </div>
           <div className="muted small">{t('props.chaiseNote')}</div>
+        </div>
+      )}
+
+      {fridge && (
+        <div className="section">
+          <h3>{t('props.hinge')}</h3>
+          <div className="seg" role="group" aria-label={t('props.hinge')}>
+            {(['left', 'right'] as const).map((side) => (
+              <button key={side} className={(f.hinge ?? 'right') === side ? 'active' : ''} aria-pressed={(f.hinge ?? 'right') === side} onClick={() => updateFurniture(f.id, { hinge: side })}>
+                {t(`props.hinge.${side}`)}
+              </button>
+            ))}
+          </div>
+          <div className="muted small">{t('props.hingeNote')}</div>
         </div>
       )}
 

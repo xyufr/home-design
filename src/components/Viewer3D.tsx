@@ -1168,7 +1168,7 @@ const Furniture3D = memo(function Furniture3D({ item, selected, colliding }: { i
       onClick={(e) => e.stopPropagation()}
     >
       {appliance ? (
-        <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} chaise={item.chaise} />
+        <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} chaise={item.chaise} hinge={item.hinge} />
       ) : model ? (
         <group scale={modelScale}>
           <primitive object={model} />

@@ -82,7 +82,7 @@ function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
  * downloaded assets). Local frame as for furniture: origin at the bottom
  * centre of the footprint, front facing +z.
  */
-export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4, chaise = 'right' }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number; chaise?: 'left' | 'right' }) {
+export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4, chaise = 'right', hinge = 'right' }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number; chaise?: 'left' | 'right'; hinge?: 'left' | 'right' }) {
   const { width: w, depth: d, height: h } = dims;
   const front = d / 2 + 0.003;
   if (isFurnitureKind(kind)) return <FurnitureModel kind={kind} dims={dims} color={color} doors={doors} shelves={shelves} chaise={chaise} />;
@@ -142,10 +142,12 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
     case 'fridge': {
       const split = h * 0.62;
-      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+      const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${hinge}`;
+      // handles sit on the side opposite the hinge
+      const hx = (hinge === 'right' ? -1 : 1) * (w / 2 - 0.06);
       const handles: BoxPart[] = [
-        { p: [w / 2 - 0.06, split + 0.25, d / 2 + 0.025], s: [0.025, 0.35, 0.03] },
-        { p: [w / 2 - 0.06, split - 0.22, d / 2 + 0.025], s: [0.025, 0.3, 0.03] },
+        { p: [hx, split + 0.25, d / 2 + 0.025], s: [0.025, 0.35, 0.03] },
+        { p: [hx, split - 0.22, d / 2 + 0.025], s: [0.025, 0.3, 0.03] },
       ];
       return (
         <group>
