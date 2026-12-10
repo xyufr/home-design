@@ -220,6 +220,14 @@ body.split-dragging .pane { pointer-events: none; }
   box-shadow: 0 6px 18px rgba(0,0,0,.22);
   animation: tour-pop .2s ease-out;
 }
+.tour-unmute {
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  background: #f6a23c; color: #1d1a14; padding: 6px 14px; border-radius: 999px;
+  font: inherit; font-size: 13px; font-weight: 600; border: 0;
+  box-shadow: 0 6px 18px rgba(0,0,0,.25);
+  animation: tour-pop .2s ease-out, tour-unmute-pulse 1.6s ease-in-out .3s infinite;
+}
+@keyframes tour-unmute-pulse { 50% { transform: scale(1.05); } }
 .tour-piece-dot {
   width: 7px; height: 7px; border-radius: 50%; background: #f6a23c;
   box-shadow: 0 0 8px rgba(246, 162, 60, .9);

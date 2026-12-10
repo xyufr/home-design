@@ -154,6 +154,29 @@ export function voiceBusy() {
   return !!current && !!synth && (synth.speaking || synth.pending || synth.paused);
 }
 
+/**
+ * Browsers refuse speech until the visitor has clicked, tapped or pressed a
+ * key on the page (a tour started on load, as /?demo does, would stay silent).
+ * False where the browser cannot tell.
+ */
+export function voiceLocked() {
+  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  return !!synth && !!ua && !ua.hasBeenActive;
+}
+
+/** calls back once, inside the visitor's first click, tap or key press (speech is allowed from there on) */
+export function onVoiceUnlock(cb: () => void): () => void {
+  if (!voiceLocked()) return () => {};
+  const events = ['pointerdown', 'keydown'] as const;
+  const off = () => events.forEach((e) => window.removeEventListener(e, h, true));
+  const h = () => {
+    off();
+    cb();
+  };
+  events.forEach((e) => window.addEventListener(e, h, true));
+  return off;
+}
+
 /** calls back when the browser's voice list changes (Chrome fills it in late) */
 export function onVoicesChanged(cb: () => void): () => void {
   if (!synth) return () => {};

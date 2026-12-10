@@ -9,7 +9,7 @@ import { frFurnitureType, zhFurnitureType } from '../lib/furnitureTypes';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { currentLang, t, useT } from '../i18n';
 import { roomIndexAt, sceneRooms } from '../lib/rooms';
-import { listVoices, onVoicesChanged, pauseVoice, resumeVoice, setVoiceChoice, speak, stopVoice, voiceBusy, voiceChoice, voiceSupported } from '../lib/guideVoice';
+import { listVoices, onVoicesChanged, onVoiceUnlock, pauseVoice, resumeVoice, setVoiceChoice, speak, stopVoice, voiceBusy, voiceChoice, voiceLocked, voiceSupported } from '../lib/guideVoice';
 import { usePrefs } from '../store/prefsStore';
 import type { TourPoint } from '../types/scene';
 
@@ -381,6 +381,11 @@ export function TourMode() {
   const lang = usePrefs((s) => s.lang);
   useEffect(() => {
     if (!speech || muted) return stopVoice();
+    // not allowed to speak yet: read out whatever 豆豆 is saying at the visitor's first click
+    if (voiceLocked()) return onVoiceUnlock(() => {
+      const now = useTour.getState().speech;
+      if (now) speak(now, lang, speed);
+    });
     speak(speech, lang, speed);
   }, [speech, muted, lang, speed]);
   useEffect(() => (playing ? resumeVoice() : pauseVoice()), [playing]);
@@ -1349,6 +1354,9 @@ export function TourOverlay() {
     cycleSpeed,
     toggleCameraMode,
   } = useTour();
+  // speech is blocked until the visitor first clicks or presses a key
+  const [soundLocked, setSoundLocked] = useState(voiceLocked);
+  useEffect(() => onVoiceUnlock(() => setSoundLocked(false)), []);
 
   // keyboard shortcuts for smooth tour playback (capture phase so editor nudge/rotate shortcuts never interfere)
   useEffect(() => {
@@ -1393,12 +1401,20 @@ export function TourOverlay() {
 
   if (empty) return <div className="walk-hint">{t('tour.empty')}</div>;
   const done = stop >= total;
+  const showUnmute = soundLocked && !muted && voiceSupported;
   const stops = plan?.stops ?? [];
   const camLabel = cameraMode === 'wide' ? t('tour.camWide') : t('tour.camFollow');
 
   return (
     <>
       <div className="tour-hud" onPointerDown={(e) => e.stopPropagation()}>
+        {showUnmute && (
+          // any click unlocks speech (see onVoiceUnlock); this one just says so
+          <button type="button" className="tour-unmute">
+            <span aria-hidden>🔊</span>
+            <span>{t('tour.tapForSound')}</span>
+          </button>
+        )}
         {pieceLabel && (
           <div className="tour-piece-tag">
             <span className="tour-piece-dot" aria-hidden />
