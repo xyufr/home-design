@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { sceneBounds } from '../lib/geometry';
 import { lockedRoomAt, sceneRooms } from '../lib/rooms';
-import { APPLIANCE_GROUPS, APPLIANCES, applianceName, furnitureFromAppliance, type ApplianceDef, type ApplianceGroup, type ApplianceKind } from '../lib/appliances';
+import { APPLIANCE_GROUPS, APPLIANCES, applianceName, applianceType, furnitureFromAppliance, type ApplianceDef, type ApplianceGroup, type ApplianceKind } from '../lib/appliances';
 import { furnitureThumbnailUrl } from '../lib/furnitureThumbnails';
 import { startFurnitureDrag } from './dragData';
 import { useLang, useT } from '../i18n';
@@ -46,7 +46,7 @@ export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS, 
   const all = useMemo(() => APPLIANCES.filter((a) => groups.some((g) => g.id === a.group)), [groups]);
   const list = useMemo(() => {
     const q = text.trim().toLowerCase();
-    return q ? all.filter((a) => `${a.name} ${a.nameEn} ${a.nameFr} ${a.type}`.toLowerCase().includes(q)) : all;
+    return q ? all.filter((a) => `${a.name} ${a.nameEn} ${a.nameFr} ${a.type} ${applianceType(a)}`.toLowerCase().includes(q)) : all;
   }, [text, all]);
 
   return (
@@ -127,7 +127,7 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
         <button className="icon-btn add" onClick={add} title={t('appl.add')}>＋</button>
       </div>
       <div className="product-name">{label}</div>
-      <div className="product-desc">{a.type}{a.elevation > 0 ? ` · ${t('item.aboveFloor', { cm: Math.round(a.elevation * 100) })}` : ''}</div>
+      <div className="product-desc">{applianceType(a)}{a.elevation > 0 ? ` · ${t('item.aboveFloor', { cm: Math.round(a.elevation * 100) })}` : ''}</div>
       <div className="product-size">{Math.round(d.width * 100)}×{Math.round(d.depth * 100)}×{Math.round(d.height * 100)} cm</div>
     </div>
   );

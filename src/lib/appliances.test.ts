@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { APPLIANCES, applianceDef, cabinetDoors, FURNITURE_GROUPS, furnitureFromAppliance, isFurnitureGroup, migrateLegacyFurniture, shelfCount } from './appliances';
 import type { FurnitureItem } from '../types/scene';
+import { APPLIANCE_TYPES } from './applianceTypes';
 
 describe('appliances', () => {
+  it('describe every piece in Chinese and French', () => {
+    for (const a of APPLIANCES) {
+      const tr = APPLIANCE_TYPES[a.id];
+      expect(tr, a.id).toBeDefined();
+      expect(tr[0].trim(), a.id).not.toBe('');
+      expect(tr[1].trim(), a.id).not.toBe('');
+    }
+  });
   it('have unique ids and real sizes', () => {
     expect(new Set(APPLIANCES.map((a) => a.id)).size).toBe(APPLIANCES.length);
     for (const a of APPLIANCES) for (const v of Object.values(a.dims)) expect(v, a.id).toBeGreaterThan(0.01); // rugs are about 1 cm thick

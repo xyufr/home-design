@@ -1,4 +1,4 @@
-import { applianceDef, cabinetDoors, isFurnitureGroup, itemName, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
+import { applianceDef, cabinetDoors, isFurnitureGroup, itemName, itemType, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -242,7 +242,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
       </div>
       <div className="section">
         <DisplayNameField f={f} />
-        <div className="muted">{f.type}{f.variant ? ` · ${f.variant}` : ''}</div>
+        <div className="muted">{itemType(f)}{f.variant ? ` · ${f.variant}` : ''}</div>
         {f.source === 'appliance' && <div className="muted small">{t('props.applianceNote')}</div>}
       </div>
 

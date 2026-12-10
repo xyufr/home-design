@@ -1,6 +1,7 @@
 import type { Dimensions, FurnitureItem, Vec2 } from '../types/scene';
 import { pick, t } from '../i18n';
 import type { IconKind } from '../components/ProductIcon';
+import { APPLIANCE_TYPES } from './applianceTypes';
 
 /**
  * Common household appliances. Not catalogue products: generic models drawn
@@ -48,7 +49,7 @@ export const isFurnitureKind = (kind: string): kind is FurnitureKind => FURNITUR
 /** the f* groups (furniture, built-in cabinets, bathroom fixtures), 'plants' and 'wallDecor' make the 家具 tab; the rest are 家电 */
 export type ApplianceGroup =
   | 'living' | 'office' | 'kitchen' | 'laundry' | 'climate' | 'plants' | 'wallDecor'
-  | 'fSofa' | 'fBed' | 'fTable' | 'fChair' | 'fStorage' | 'fBath' | 'fDecor';
+  | 'fSofa' | 'fBed' | 'fTable' | 'fChair' | 'fStorage' | 'fBath' | 'fDecor' | 'fFun';
 
 export interface ApplianceDef {
   id: string;
@@ -98,7 +99,7 @@ const group = (id: ApplianceGroup) => ({
 
 export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'office', 'kitchen', 'laundry', 'climate'] as const).map(group);
 
-export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor'] as const).map(group);
+export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor', 'fFun'] as const).map(group);
 
 /** whether an item is one of the house furniture range (家具 tab) */
 export function isFurnitureGroup(def: ApplianceDef | null): boolean {
@@ -204,7 +205,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'nesting-tables', kind: 'nestingTables', group: 'fTable', name: '圆形组合茶几 (双层)', nameEn: 'Nesting coffee tables (set of 2)', nameFr: 'Tables basses gigognes (lot de 2)', type: 'Nesting round coffee tables, walnut and oak', dims: d(94, 74, 44), elevation: 0, color: WALNUT },
   { id: 'side-table', kind: 'sideTable', group: 'fTable', name: '边几 (圆形)', nameEn: 'Side table (round)', nameFr: 'Table d’appoint (ronde)', type: 'Round side table, metal', dims: d(45, 45, 55), elevation: 0, color: CHARCOAL },
   { id: 'c-side-table', kind: 'cSideTable', group: 'fTable', name: 'C 型沙发边桌 (可插沙发底)', nameEn: 'C-shaped sofa table', nameFr: 'Table d’appoint en C', type: 'Cantilevered C-shaped sofa side table, oak top and steel frame', dims: d(45, 32, 62), elevation: 0, color: OAK },
-  { id: 'mahjong-table', kind: 'mahjongTable', group: 'fTable', name: '自动麻将桌 / 棋牌桌', nameEn: 'Automatic mahjong table', nameFr: 'Table de mahjong / jeux', type: 'Square game and automatic mahjong table with felt mat and pedestal', dims: d(96, 96, 76), elevation: 0, color: '#2f343a' },
+  { id: 'mahjong-table', kind: 'mahjongTable', group: 'fFun', name: '自动麻将桌 / 棋牌桌', nameEn: 'Automatic mahjong table', nameFr: 'Table de mahjong / jeux', type: 'Square game and automatic mahjong table with felt mat and pedestal', dims: d(96, 96, 76), elevation: 0, color: '#2f343a' },
   { id: 'console-table', kind: 'consoleTable', group: 'fTable', name: '玄关桌 (窄边条案)', nameEn: 'Console table', nameFr: 'Console d’entrée', type: 'Slim console table, oak top, metal frame and shelf', dims: d(120, 34, 78), elevation: 0, color: OAK },
   { id: 'desk', kind: 'desk', group: 'fChair', name: '书桌 (带抽屉)', nameEn: 'Desk (with drawers)', nameFr: 'Bureau (avec tiroirs)', type: 'Desk with drawer unit, ash', dims: d(140, 70, 75), elevation: 0, color: ASH },
   { id: 'corner-desk', kind: 'cornerDesk', group: 'fChair', name: 'L 型转角书桌', nameEn: 'L-shaped corner desk', nameFr: 'Bureau d’angle en L', type: 'Corner desk with side return and drawers, oak', dims: d(150, 120, 75), elevation: 0, color: OAK },
@@ -249,10 +250,10 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'floor-mirror', kind: 'floorMirror', group: 'fDecor', name: '落地镜 (实木框)', nameEn: 'Floor mirror (wooden frame)', nameFr: 'Miroir sur pied (cadre en bois)', type: 'Standing floor mirror, oak frame', dims: d(55, 40, 170), elevation: 0, color: OAK },
   { id: 'room-divider', kind: 'roomDivider', group: 'fDecor', name: '折叠屏风隔断 (四扇木格栅)', nameEn: 'Folding room divider (4-panel)', nameFr: 'Paravent pliable (4 panneaux)', type: 'Folding 4-panel slatted oak and linen room divider screen', dims: d(168, 32, 178), elevation: 0, color: OAK },
   { id: 'fireplace-mantel', kind: 'fireplaceMantel', group: 'fDecor', name: '装饰壁炉 (仿真火焰壁炉架)', nameEn: 'Decorative fireplace mantel', nameFr: 'Cheminée décorative', type: 'Decorative fluted fireplace mantel with hearth logs and warm embers', dims: d(120, 34, 104), elevation: 0, color: '#f0ede6' },
-  { id: 'upright-piano', kind: 'uprightPiano', group: 'fDecor', name: '立式钢琴 (带琴凳)', nameEn: 'Upright piano (with bench)', nameFr: 'Piano droit (avec banquette)', type: 'Upright acoustic piano with bench, satin black and brass pedals', dims: d(148, 62, 118), elevation: 0, color: BLACK },
+  { id: 'upright-piano', kind: 'uprightPiano', group: 'fFun', name: '立式钢琴 (带琴凳)', nameEn: 'Upright piano (with bench)', nameFr: 'Piano droit (avec banquette)', type: 'Upright acoustic piano with bench, satin black and brass pedals', dims: d(148, 62, 118), elevation: 0, color: BLACK },
   { id: 'cat-tree', kind: 'catTree', group: 'fDecor', name: '猫爬架 (剑麻猫窝)', nameEn: 'Cat tree tower', nameFr: 'Arbre à chat', type: 'Multi-level cat tree tower with condo house, sisal posts and top bed', dims: d(60, 52, 148), elevation: 0, color: '#d4c8b4' },
-  { id: 'treadmill', kind: 'treadmill', group: 'fDecor', name: '家用折叠跑步机', nameEn: 'Folding treadmill', nameFr: 'Tapis de course pliable', type: 'Home folding treadmill with console display and handrails', dims: d(76, 156, 126), elevation: 0, color: '#2a2d32' },
-  { id: 'exercise-bike', kind: 'exerciseBike', group: 'fDecor', name: '家用动感单车 / 健身车', nameEn: 'Indoor exercise bike', nameFr: 'Vélo d’appartement', type: 'Indoor spin exercise bike with flywheel, adjustable saddle and handlebars', dims: d(54, 110, 116), elevation: 0, color: '#292c31' },
+  { id: 'treadmill', kind: 'treadmill', group: 'fFun', name: '家用折叠跑步机', nameEn: 'Folding treadmill', nameFr: 'Tapis de course pliable', type: 'Home folding treadmill with console display and handrails', dims: d(76, 156, 126), elevation: 0, color: '#2a2d32' },
+  { id: 'exercise-bike', kind: 'exerciseBike', group: 'fFun', name: '家用动感单车 / 健身车', nameEn: 'Indoor exercise bike', nameFr: 'Vélo d’appartement', type: 'Indoor spin exercise bike with flywheel, adjustable saddle and handlebars', dims: d(54, 110, 116), elevation: 0, color: '#292c31' },
   { id: 'rug', kind: 'rug', group: 'fDecor', name: '地毯 160×230', nameEn: 'Rug 160x230', nameFr: 'Tapis 160×230', type: 'Rug, low pile, bordered', dims: d(160, 230, 1.2), elevation: 0, color: '#c9bca5' },
   { id: 'round-rug', kind: 'roundRug', group: 'fDecor', name: '圆地毯 Ø200', nameEn: 'Round rug 200 cm', nameFr: 'Tapis rond Ø200', type: 'Round rug, low pile', dims: d(200, 200, 1.2), elevation: 0, color: '#9aa7a1' },
 
@@ -275,6 +276,19 @@ export function applianceDef(catalogId: string): ApplianceDef | null {
   const raw = catalogId.startsWith(APPLIANCE_PREFIX) ? catalogId.slice(APPLIANCE_PREFIX.length) : catalogId;
   const id = RETIRED[raw] ?? raw;
   return APPLIANCES.find((a) => a.id === id) ?? HIDDEN.find((a) => a.id === id) ?? null;
+}
+
+/** an appliance's short description in the current UI language */
+export function applianceType(a: ApplianceDef): string {
+  const tr = APPLIANCE_TYPES[a.id];
+  return tr ? pick(a.type, tr[0], tr[1]) : a.type;
+}
+
+/** a placed item's description: a built-in piece's own type in the current language, any other as stored */
+export function itemType(f: Pick<FurnitureItem, 'type' | 'catalogId' | 'source'>): string {
+  if (f.source !== 'appliance') return f.type;
+  const def = applianceDef(f.catalogId);
+  return def && f.type === def.type ? applianceType(def) : f.type;
 }
 
 /** an appliance's name in the current UI language */
