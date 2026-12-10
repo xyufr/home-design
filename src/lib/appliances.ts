@@ -18,27 +18,29 @@ export type ApplianceKind =
  * shapes (components/FurnitureModels), one kind per piece of furniture.
  */
 export type FurnitureKind =
-  | 'sofa' | 'cornerSofa' | 'armchair' | 'ottoman' | 'daybed' | 'bedHigh'
-  | 'bed' | 'bedside'
-  | 'diningTable' | 'roundTable' | 'coffeeTable' | 'sideTable' | 'desk' | 'standingDesk' | 'trestleDesk'
+  | 'sofa' | 'cornerSofa' | 'armchair' | 'ottoman' | 'loungeChair' | 'daybed' | 'bedHigh'
+  | 'bed' | 'upholsteredBed' | 'bunkBed' | 'bedside' | 'dressingTable'
+  | 'diningTable' | 'ovalTable' | 'roundTable' | 'coffeeTable' | 'nestingTables' | 'sideTable' | 'consoleTable' | 'desk' | 'cornerDesk' | 'standingDesk' | 'trestleDesk'
   | 'diningChair' | 'officeChair' | 'barStool' | 'barChair' | 'bench'
-  | 'wardrobe' | 'openWardrobe' | 'drawers' | 'sideboard' | 'tvBench' | 'bookcase'
-  | 'floorLamp' | 'floorMirror' | 'rug' | 'roundRug';
+  | 'wardrobe' | 'openWardrobe' | 'drawers' | 'sideboard' | 'tvBench' | 'bookcase' | 'shoeCabinet' | 'kitchenIsland' | 'displayCabinet' | 'coatRack'
+  | 'floorLamp' | 'arcLamp' | 'tableLamp' | 'floorMirror' | 'rug' | 'roundRug';
 
 const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
-  'sofa', 'cornerSofa', 'armchair', 'ottoman', 'daybed', 'bedHigh', 'bed', 'bedside', 'diningTable', 'roundTable', 'coffeeTable', 'sideTable', 'desk', 'standingDesk', 'trestleDesk',
-  'diningChair', 'officeChair', 'barStool', 'barChair', 'bench', 'wardrobe', 'openWardrobe', 'drawers', 'sideboard', 'tvBench', 'bookcase',
-  'floorLamp', 'floorMirror', 'rug', 'roundRug',
+  'sofa', 'cornerSofa', 'armchair', 'ottoman', 'loungeChair', 'daybed', 'bedHigh', 'bed', 'upholsteredBed', 'bunkBed', 'bedside', 'dressingTable',
+  'diningTable', 'ovalTable', 'roundTable', 'coffeeTable', 'nestingTables', 'sideTable', 'consoleTable', 'desk', 'cornerDesk', 'standingDesk', 'trestleDesk',
+  'diningChair', 'officeChair', 'barStool', 'barChair', 'bench',
+  'wardrobe', 'openWardrobe', 'drawers', 'sideboard', 'tvBench', 'bookcase', 'shoeCabinet', 'kitchenIsland', 'displayCabinet', 'coatRack',
+  'floorLamp', 'arcLamp', 'tableLamp', 'floorMirror', 'rug', 'roundRug',
 ]);
 
 /** the line-art icon (components/ProductIcon) each piece of furniture is shown with */
 export const FURNITURE_ICONS: Record<FurnitureKind, IconKind> = {
-  sofa: 'sofa', cornerSofa: 'cornerSofa', armchair: 'armchair', ottoman: 'ottoman', daybed: 'daybed', bedHigh: 'bedHigh',
-  bed: 'bed', bedside: 'bedside',
-  diningTable: 'table', roundTable: 'roundTable', coffeeTable: 'table', sideTable: 'roundTable', desk: 'desk', standingDesk: 'standingDesk', trestleDesk: 'trestleDesk',
+  sofa: 'sofa', cornerSofa: 'cornerSofa', armchair: 'armchair', ottoman: 'ottoman', loungeChair: 'armchair', daybed: 'daybed', bedHigh: 'bedHigh',
+  bed: 'bed', upholsteredBed: 'bed', bunkBed: 'bed', bedside: 'bedside', dressingTable: 'desk',
+  diningTable: 'table', ovalTable: 'table', roundTable: 'roundTable', coffeeTable: 'table', nestingTables: 'roundTable', sideTable: 'roundTable', consoleTable: 'table', desk: 'desk', cornerDesk: 'desk', standingDesk: 'standingDesk', trestleDesk: 'trestleDesk',
   diningChair: 'chair', officeChair: 'officeChair', barStool: 'stool', barChair: 'barChair', bench: 'bench',
-  wardrobe: 'wardrobe', openWardrobe: 'wardrobe', drawers: 'drawers', sideboard: 'cabinet', tvBench: 'tvbench', bookcase: 'shelf',
-  floorLamp: 'lamp', floorMirror: 'mirror', rug: 'rug', roundRug: 'rug',
+  wardrobe: 'wardrobe', openWardrobe: 'wardrobe', drawers: 'drawers', sideboard: 'cabinet', tvBench: 'tvbench', bookcase: 'shelf', shoeCabinet: 'cabinet', kitchenIsland: 'cabinet', displayCabinet: 'cabinet', coatRack: 'generic',
+  floorLamp: 'lamp', arcLamp: 'lamp', tableLamp: 'lamp', floorMirror: 'mirror', rug: 'rug', roundRug: 'rug',
 };
 
 export const isFurnitureKind = (kind: string): kind is FurnitureKind => FURNITURE_KINDS.has(kind);
@@ -171,17 +173,25 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'corner-sofa', kind: 'cornerSofa', group: 'fSofa', name: '转角沙发床 (储物贵妃位)', nameEn: 'Corner sofa-bed (storage chaise)', nameFr: 'Canapé d’angle convertible (méridienne coffre)', type: 'Corner sofa-bed, fabric, storage chaise, left or right', dims: d(240, 151, 85), elevation: 0, color: '#7f938f' },
   { id: 'armchair', kind: 'armchair', group: 'fSofa', name: '扶手椅', nameEn: 'Armchair', nameFr: 'Fauteuil', type: 'Armchair, fabric, oak legs', dims: d(84, 82, 84), elevation: 0, color: SAGE },
   { id: 'ottoman', kind: 'ottoman', group: 'fSofa', name: '脚凳 (方形软包)', nameEn: 'Footstool (square, upholstered)', nameFr: 'Repose-pieds (carré, rembourré)', type: 'Footstool, upholstered fabric', dims: d(62, 62, 42), elevation: 0, color: '#c6b399' },
+  { id: 'lounge-chair', kind: 'loungeChair', group: 'fSofa', name: '休闲躺椅 (实木框)', nameEn: 'Lounge chair (oak frame)', nameFr: 'Fauteuil lounge (cadre chêne)', type: 'Lounge chair, bouclé cushions, solid oak frame', dims: d(74, 84, 78), elevation: 0, color: '#d8cfc0' },
 
   { id: 'bed-double', kind: 'bed', group: 'fBed', name: '双人床 160×200', nameEn: 'Double bed 160x200', nameFr: 'Lit double 160×200', type: 'Bed frame with headboard and mattress, oak', dims: d(170, 212, 98), elevation: 0, color: OAK },
+  { id: 'bed-king-soft', kind: 'upholsteredBed', group: 'fBed', name: '软包双人床 180×200', nameEn: 'King bed 180x200 (upholstered)', nameFr: 'Lit king 180×200 (rembourré)', type: 'Upholstered bed frame, tufted linen headboard and mattress', dims: d(192, 216, 108), elevation: 0, color: '#c8bfb0' },
   { id: 'bed-single', kind: 'bed', group: 'fBed', name: '单人床 90×200', nameEn: 'Single bed 90x200', nameFr: 'Lit simple 90×200', type: 'Bed frame with headboard and mattress', dims: d(98, 208, 88), elevation: 0, color: CHALK },
+  { id: 'bunk-bed', kind: 'bunkBed', group: 'fBed', name: '上下铺高低床 90×200', nameEn: 'Bunk bed 90x200', nameFr: 'Lit superposé 90×200', type: 'Bunk bed with ladder, guardrails and 2 mattresses, oak', dims: d(102, 208, 172), elevation: 0, color: ASH },
   { id: 'daybed', kind: 'daybed', group: 'fBed', name: '沙发床 (三抽屉)', nameEn: 'Daybed (3 drawers)', nameFr: 'Lit de repos (3 tiroirs)', type: 'Day bed with 3 drawers, painted wood, mattress', dims: d(208, 92, 84), elevation: 0, color: '#f1efea' },
   { id: 'bedside', kind: 'bedside', group: 'fBed', name: '床头柜 (两抽)', nameEn: 'Bedside table (2 drawers)', nameFr: 'Table de chevet (2 tiroirs)', type: 'Bedside table, oak, 2 drawers', dims: d(45, 40, 52), elevation: 0, color: OAK },
+  { id: 'dressing-table', kind: 'dressingTable', group: 'fBed', name: '梳妆台 (带圆镜)', nameEn: 'Dressing table (with mirror)', nameFr: 'Coiffeuse (avec miroir)', type: 'Dressing table with round mirror and 2 drawers, ash', dims: d(100, 44, 134), elevation: 0, color: ASH },
 
   { id: 'dining-table-4', kind: 'diningTable', group: 'fTable', name: '餐桌 (4 人)', nameEn: 'Dining table (4 seats)', nameFr: 'Table à manger (4 places)', type: 'Dining table, ash veneer', dims: d(125, 75, 75), elevation: 0, color: ASH },
+  { id: 'oval-table', kind: 'ovalTable', group: 'fTable', name: '椭圆餐桌 (6 人)', nameEn: 'Oval dining table (6 seats)', nameFr: 'Table à manger ovale (6 places)', type: 'Oval dining table, fluted twin pedestal, oak', dims: d(180, 95, 75), elevation: 0, color: OAK },
   { id: 'round-table', kind: 'roundTable', group: 'fTable', name: '圆餐桌', nameEn: 'Round dining table', nameFr: 'Table ronde', type: 'Round dining table, pedestal base', dims: d(110, 110, 75), elevation: 0, color: CHALK },
   { id: 'coffee-table', kind: 'coffeeTable', group: 'fTable', name: '茶几', nameEn: 'Coffee table', nameFr: 'Table basse', type: 'Coffee table with shelf, walnut', dims: d(110, 60, 42), elevation: 0, color: WALNUT },
+  { id: 'nesting-tables', kind: 'nestingTables', group: 'fTable', name: '圆形组合茶几 (双层)', nameEn: 'Nesting coffee tables (set of 2)', nameFr: 'Tables basses gigognes (lot de 2)', type: 'Nesting round coffee tables, walnut and oak', dims: d(94, 74, 44), elevation: 0, color: WALNUT },
   { id: 'side-table', kind: 'sideTable', group: 'fTable', name: '边几 (圆形)', nameEn: 'Side table (round)', nameFr: 'Table d’appoint (ronde)', type: 'Round side table, metal', dims: d(45, 45, 55), elevation: 0, color: CHARCOAL },
+  { id: 'console-table', kind: 'consoleTable', group: 'fTable', name: '玄关桌 (窄边条案)', nameEn: 'Console table', nameFr: 'Console d’entrée', type: 'Slim console table, oak top, metal frame and shelf', dims: d(120, 34, 78), elevation: 0, color: OAK },
   { id: 'desk', kind: 'desk', group: 'fChair', name: '书桌 (带抽屉)', nameEn: 'Desk (with drawers)', nameFr: 'Bureau (avec tiroirs)', type: 'Desk with drawer unit, ash', dims: d(140, 70, 75), elevation: 0, color: ASH },
+  { id: 'corner-desk', kind: 'cornerDesk', group: 'fChair', name: 'L 型转角书桌', nameEn: 'L-shaped corner desk', nameFr: 'Bureau d’angle en L', type: 'Corner desk with side return and drawers, oak', dims: d(150, 120, 75), elevation: 0, color: OAK },
   { id: 'trestle-desk', kind: 'trestleDesk', group: 'fChair', name: '办公桌 (支架腿)', nameEn: 'Work desk (trestle legs)', nameFr: 'Bureau (tréteaux)', type: 'Desk on trestles, A-frame legs', dims: d(120, 60, 73), elevation: 0, color: '#d3cec4' },
   { id: 'standing-desk', kind: 'standingDesk', group: 'fChair', name: '升降桌 (电动)', nameEn: 'Standing desk (electric)', nameFr: 'Bureau assis-debout (électrique)', type: 'Sit-stand desk, electric frame with T feet', dims: d(120, 60, 74), elevation: 0, color: '#d6d1c6' },
 
@@ -198,8 +208,14 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'sideboard', kind: 'sideboard', group: 'fStorage', name: '餐边柜', nameEn: 'Sideboard', nameFr: 'Buffet', type: 'Sideboard with doors, walnut', dims: d(160, 45, 78), elevation: 0, color: WALNUT, doors: 3 },
   { id: 'tv-bench', kind: 'tvBench', group: 'fStorage', name: '电视柜 (低柜)', nameEn: 'TV bench (low)', nameFr: 'Meuble TV (bas)', type: 'TV bench with drawers and open shelf, oak', dims: d(180, 40, 48), elevation: 0, color: OAK },
   { id: 'bookcase', kind: 'bookcase', group: 'fStorage', name: '书架 (开放式)', nameEn: 'Bookcase (open)', nameFr: 'Bibliothèque (ouverte)', type: 'Bookcase, open shelves', dims: d(80, 30, 200), elevation: 0, color: CHALK, shelves: 5 },
+  { id: 'shoe-cabinet', kind: 'shoeCabinet', group: 'fStorage', name: '超薄翻斗鞋柜 (三层)', nameEn: 'Slim shoe cabinet (3-tier)', nameFr: 'Meuble à chaussures fin (3 tiroirs)', type: 'Slim entryway shoe cabinet, 3 tilt compartments, oak top', dims: d(80, 26, 112), elevation: 0, color: CHALK },
+  { id: 'kitchen-island', kind: 'kitchenIsland', group: 'fStorage', name: '厨房中岛台', nameEn: 'Kitchen island', nameFr: 'Îlot de cuisine', type: 'Kitchen island, oak butcher-block top, drawers and open shelves', dims: d(130, 75, 90), elevation: 0, color: '#eef0ec' },
+  { id: 'display-cabinet', kind: 'displayCabinet', group: 'fStorage', name: '玻璃展示柜', nameEn: 'Glass-door display cabinet', nameFr: 'Vitrine portes vitrées', type: 'Display cabinet, powder-coated steel and glass, 4 shelves', dims: d(80, 40, 180), elevation: 0, color: CHARCOAL, shelves: 4 },
+  { id: 'coat-rack', kind: 'coatRack', group: 'fStorage', name: '落地实木衣帽架', nameEn: 'Standing coat rack (oak)', nameFr: 'Porte-manteau sur pied (chêne)', type: 'Standing tripod coat rack, solid oak with tray', dims: d(46, 46, 176), elevation: 0, color: OAK },
 
   { id: 'floor-lamp', kind: 'floorLamp', group: 'fDecor', name: '落地灯 (布艺灯罩)', nameEn: 'Floor lamp (fabric shade)', nameFr: 'Lampadaire (abat-jour en tissu)', type: 'Floor lamp, fabric shade, metal stand', dims: d(40, 40, 158), elevation: 0, color: '#f1e8d8' },
+  { id: 'arc-lamp', kind: 'arcLamp', group: 'fDecor', name: '弧形钓鱼落地灯', nameEn: 'Arc floor lamp', nameFr: 'Lampadaire arc', type: 'Arc floor lamp, marble base, curved metal stem, fabric shade', dims: d(118, 36, 192), elevation: 0, color: '#f2eadc' },
+  { id: 'table-lamp', kind: 'tableLamp', group: 'fDecor', name: '床头台灯 (陶瓷底座)', nameEn: 'Table lamp (ceramic)', nameFr: 'Lampe de table (céramique)', type: 'Table lamp, ribbed ceramic base, linen shade', dims: d(28, 28, 44), elevation: 0.52, color: '#efe6d6' },
   { id: 'floor-mirror', kind: 'floorMirror', group: 'fDecor', name: '落地镜 (实木框)', nameEn: 'Floor mirror (wooden frame)', nameFr: 'Miroir sur pied (cadre en bois)', type: 'Standing floor mirror, oak frame', dims: d(55, 40, 170), elevation: 0, color: OAK },
   { id: 'rug', kind: 'rug', group: 'fDecor', name: '地毯 160×230', nameEn: 'Rug 160x230', nameFr: 'Tapis 160×230', type: 'Rug, low pile, bordered', dims: d(160, 230, 1.2), elevation: 0, color: '#c9bca5' },
   { id: 'round-rug', kind: 'roundRug', group: 'fDecor', name: '圆地毯 Ø200', nameEn: 'Round rug 200 cm', nameFr: 'Tapis rond Ø200', type: 'Round rug, low pile', dims: d(200, 200, 1.2), elevation: 0, color: '#9aa7a1' },

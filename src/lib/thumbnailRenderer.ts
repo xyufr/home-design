@@ -55,11 +55,15 @@ const FLAT_TOP_KINDS = new Set<ApplianceKind>(['rug', 'roundRug', 'cooktop', 'ro
 
 const TALL_NARROW_KINDS = new Set<ApplianceKind>([
   'floorLamp',
+  'arcLamp',
   'floorMirror',
   'acTower',
   'waterHeater',
   'snakePlant',
   'fiddleFig',
+  'coatRack',
+  'displayCabinet',
+  'bunkBed',
 ]);
 
 /** Optimal 3/4 studio camera preset tailored to an appliance/furniture item's shape. */

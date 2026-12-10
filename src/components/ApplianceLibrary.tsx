@@ -190,6 +190,132 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-k" d="M23 58v6M57 58v6" />
       </>
     ),
+    loungeChair: (
+      <>
+        {shadow(24)}
+        <path className="ai-k" d="M16 32l4 32M64 32l-4 32M14 34h52" />
+        <rect className="ai-p" x="20" y="18" width="40" height="22" rx="6" />
+        <rect className="ai-o" x="18" y="38" width="44" height="13" rx="4" />
+      </>
+    ),
+    upholsteredBed: (
+      <>
+        {shadow(35)}
+        <rect className="ai-p" x="10" y="10" width="60" height="32" rx="6" />
+        <path className="ai-l" d="M25 14v22M40 14v22M55 14v22" />
+        <rect className="ai-o" x="17" y="28" width="20" height="9" rx="3" />
+        <rect className="ai-o" x="43" y="28" width="20" height="9" rx="3" />
+        <rect className="ai-a-soft" x="8" y="36" width="64" height="12" rx="3" />
+        <rect className="ai-o" x="7" y="47" width="66" height="11" rx="2" />
+        <path className="ai-k" d="M11 58v6M69 58v6" />
+      </>
+    ),
+    bunkBed: (
+      <>
+        {shadow(34)}
+        <path className="ai-k" d="M10 8v56M70 8v56" />
+        <rect className="ai-p" x="10" y="18" width="60" height="8" rx="2" />
+        <rect className="ai-o" x="10" y="26" width="60" height="6" />
+        <rect className="ai-p" x="10" y="44" width="60" height="8" rx="2" />
+        <rect className="ai-o" x="10" y="52" width="60" height="6" />
+        <path className="ai-l" d="M54 20v44M62 20v44M54 30h8M54 40h8M54 50h8" />
+      </>
+    ),
+    dressingTable: (
+      <>
+        {shadow(30)}
+        <circle className="ai-g" cx="40" cy="18" r="11" />
+        {glare('M35 23l8-10')}
+        <rect className="ai-p" x="8" y="32" width="64" height="5" rx="1" />
+        <rect className="ai-o" x="12" y="37" width="56" height="11" />
+        <path className="ai-l" d="M40 37v11" />
+        <path className="ai-k" d="M14 48v16M66 48v16" />
+      </>
+    ),
+    ovalTable: (
+      <>
+        {shadow(34)}
+        <ellipse className="ai-p" cx="40" cy="24" rx="35" ry="6" />
+        <rect className="ai-o" x="20" y="30" width="9" height="32" rx="2" />
+        <rect className="ai-o" x="51" y="30" width="9" height="32" rx="2" />
+      </>
+    ),
+    nestingTables: (
+      <>
+        {shadow(32)}
+        <ellipse className="ai-p" cx="31" cy="34" rx="22" ry="5.5" />
+        <path className="ai-k" d="M18 39l-3 24M44 39l3 24" />
+        <ellipse className="ai-o" cx="53" cy="43" rx="17" ry="4.5" />
+        <path className="ai-k" d="M43 47l-2 16M63 47l2 16" />
+      </>
+    ),
+    consoleTable: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="6" y="20" width="68" height="5" rx="1" />
+        <path className="ai-k" d="M12 25v39M68 25v39M12 52h56" />
+      </>
+    ),
+    cornerDesk: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="6" y="24" width="68" height="6" rx="1" />
+        <rect className="ai-o" x="50" y="30" width="22" height="34" />
+        <path className="ai-l" d="M50 41h22M50 52h22" />
+        <path className="ai-k" d="M10 30v34M28 30v34" />
+      </>
+    ),
+    shoeCabinet: (
+      <>
+        {shadow(24)}
+        <rect className="ai-p" x="14" y="10" width="52" height="4" rx="1" />
+        <rect className="ai-o" x="16" y="14" width="48" height="46" />
+        <path className="ai-l" d="M16 29h48M16 44h48" />
+        <path className="ai-k" d="M34 19h12M34 34h12M34 49h12M20 60v4M60 60v4" />
+      </>
+    ),
+    kitchenIsland: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="4" y="18" width="72" height="6" rx="1.5" />
+        <rect className="ai-o" x="9" y="24" width="62" height="40" />
+        <path className="ai-l" d="M9 36h62M9 50h62M40 24v12" />
+        <path className="ai-k" d="M20 30h8M52 30h8" />
+      </>
+    ),
+    displayCabinet: (
+      <>
+        {shadow(24)}
+        <rect className="ai-o" x="18" y="6" width="44" height="54" rx="1.5" />
+        <rect className="ai-g" x="22" y="10" width="36" height="46" />
+        <path className="ai-l" d="M40 10v46M22 22h36M22 34h36M22 46h36" />
+        <path className="ai-k" d="M21 60v4M59 60v4" />
+      </>
+    ),
+    coatRack: (
+      <>
+        {shadow(16)}
+        <path className="ai-k" d="M40 10v44M40 54l-14 10M40 54l14 10M40 18l-11-6M40 22l11-6M40 28l-10-4" />
+        <ellipse className="ai-p" cx="40" cy="44" rx="10" ry="2.5" />
+      </>
+    ),
+    arcLamp: (
+      <>
+        {shadow(24)}
+        <rect className="ai-o" x="12" y="54" width="12" height="10" rx="2" />
+        <path className="ai-k" d="M18 54V22c0-14 34-16 38-2" />
+        <path className="ai-p" d="M46 20h20l4 13H42z" />
+        <path className="ai-w" d="M50 36l-2 4M56 36v4M62 36l2 4" />
+      </>
+    ),
+    tableLamp: (
+      <>
+        {shadow(16)}
+        <path className="ai-p" d="M24 14h32l6 20H18z" />
+        <ellipse className="ai-o" cx="40" cy="50" rx="12" ry="13" />
+        <path className="ai-w" d="M32 37l-2 4M48 37l2 4" />
+      </>
+    ),
     daybed: (
       <>
         {shadow(34)}

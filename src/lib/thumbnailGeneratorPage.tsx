@@ -34,6 +34,15 @@ interface GeneratedThumb {
 
 function buildJobList(filter?: string | null): BatchJob[] {
   const jobs: BatchJob[] = [];
+  if (filter?.startsWith('ids:')) {
+    const wanted = new Set(filter.slice(4).split(',').map((s) => s.trim()).filter(Boolean));
+    for (const def of APPLIANCES) {
+      if (wanted.has(def.id)) {
+        jobs.push({ category: 'furniture', id: def.id, label: def.name, def, opts: cameraPresetForAppliance(def) });
+      }
+    }
+    return jobs;
+  }
   if (!filter || filter === 'furniture') {
     for (const def of APPLIANCES) {
       jobs.push({
@@ -247,7 +256,7 @@ function StudioStage({
 export function ThumbnailGeneratorPage() {
   const filter = useMemo(() => {
     const v = new URLSearchParams(location.search).get('generate-thumbnails');
-    return v && ['furniture', 'openings', 'floors'].includes(v) ? v : null;
+    return v && (['furniture', 'openings', 'floors'].includes(v) || v.startsWith('ids:')) ? v : null;
   }, []);
   const jobs = useMemo(() => buildJobList(filter), [filter]);
   const [ready, setReady] = useState(false);
