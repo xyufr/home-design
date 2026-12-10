@@ -5045,6 +5045,684 @@ function buildExerciseBike(w: number, d: number, h: number): FurnitureMeshBundle
 
 export type NonSofaFurnitureKind = Exclude<FurnitureKind, 'sofa' | 'cornerSofa' | 'armchair'>;
 
+/* ────────────────────── everyday additions: tea table, egg chair, storage bed, banquette, shoe rack, drying rack ────────────────────── */
+
+/** a copy of a shell geometry facing inward, so open shells (egg chair) read from inside too */
+function insideOf(geo: THREE.BufferGeometry, scale: number): THREE.BufferGeometry {
+  const g = geo.clone();
+  g.scale(scale, scale, scale);
+  const idx = g.getIndex();
+  if (idx) {
+    const a = idx.array as Uint16Array | Uint32Array;
+    for (let i = 0; i < a.length; i += 3) {
+      const t = a[i + 1];
+      a[i + 1] = a[i + 2];
+      a[i + 2] = t;
+    }
+    idx.needsUpdate = true;
+  }
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  n.needsUpdate = true;
+  setVertexAO(g, (_x, y) => 0.8 + 0.1 * Math.max(-1, Math.min(1, y / 0.6)));
+  return g;
+}
+
+/** Chinese tea table (茶桌): thick solid top with an inset tea tray, a small tea set, 3 drawers in the apron. */
+function buildTeaTable(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'walnut');
+  const tile = woodTileMeters(preset);
+  const topT = 0.055;
+  const legW = 0.065;
+  const apronH = 0.12;
+  const lx = w / 2 - legW / 2 - 0.03;
+  const lz = d / 2 - legW / 2 - 0.03;
+
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.012, tile, aoBottom: 0.2 }), [0, h - topT / 2, 0]),
+  ];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    wood.push(transformGeo(createBeveledSlab({ w: legW, h: h - topT, d: legW, bevel: 0.006, tile, aoBottom: 0.26 }), [sx * lx, (h - topT) / 2, sz * lz]));
+  }
+  const apronY = h - topT - apronH / 2;
+  wood.push(
+    transformGeo(createBeveledSlab({ w: 2 * lx, h: apronH, d: 0.022, bevel: 0.004, tile, tone: 0.9 }), [0, apronY, -lz]),
+    transformGeo(createBeveledSlab({ w: 0.022, h: apronH, d: 2 * lz, bevel: 0.004, tile, tone: 0.9 }), [-lx, apronY, 0]),
+    transformGeo(createBeveledSlab({ w: 0.022, h: apronH, d: 2 * lz, bevel: 0.004, tile, tone: 0.9 }), [lx, apronY, 0]),
+    // low stretcher shelf for tea canisters
+    transformGeo(createBeveledSlab({ w: 2 * lx, h: 0.024, d: 2 * lz - 0.02, bevel: 0.004, tile, tone: 0.92, aoBottom: 0.22 }), [0, 0.12, 0]),
+  );
+  // 3 drawer fronts across the front apron
+  const brass: THREE.BufferGeometry[] = [];
+  const dw = (2 * lx - legW) / 3 - 0.012;
+  for (let i = -1; i <= 1; i++) {
+    const x = i * (dw + 0.012);
+    wood.push(transformGeo(createBeveledSlab({ w: dw, h: apronH - 0.02, d: 0.024, bevel: 0.004, tile, tone: 1.04 }), [x, apronY, lz]));
+    brass.push(createKnobSphere(0.011, [x, apronY, lz + 0.018], 1, 1, 0.7));
+  }
+
+  // Inset tea tray at the right end (stone/ebony), drainage slats
+  const trayW = Math.min(0.6, w * 0.38);
+  const trayD = Math.min(0.42, d * 0.55);
+  const trayX = w / 2 - trayW / 2 - 0.12;
+  const trayY = h + 0.008;
+  const tray: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w: trayW, h: 0.02, d: trayD, bevel: 0.006, aoBottom: 0.3 }), [trayX, trayY, 0]),
+  ];
+  for (let i = 0; i < 7; i++) {
+    const z = -trayD / 2 + 0.04 + (i * (trayD - 0.08)) / 6;
+    tray.push(transformGeo(createBeveledSlab({ w: trayW - 0.06, h: 0.006, d: 0.012, bevel: 0.002, tone: 0.82 }), [trayX, trayY + 0.012, z]));
+  }
+
+  // Tea set: round teapot with spout & lid knob, 4 small cups, a fair cup
+  const tea: THREE.BufferGeometry[] = [];
+  const potY = trayY + 0.01 + 0.05;
+  tea.push(
+    createKnobSphere(0.06, [trayX - 0.06, potY, -0.02], 1, 0.82, 1, 18),
+    createKnobSphere(0.014, [trayX - 0.06, potY + 0.055, -0.02], 1, 0.7, 1, 10),
+    createTubeBar([trayX - 0.0, potY - 0.005, -0.02], [trayX + 0.05, potY + 0.03, -0.02], 0.008, 8, 0.96),
+  );
+  for (let i = 0; i < 4; i++) {
+    const cup = new THREE.CylinderGeometry(0.026, 0.018, 0.036, 16);
+    setVertexAO(cup, (_x, y) => 0.92 + y);
+    tea.push(transformGeo(cup, [trayX + 0.1 - (i % 2) * 0.07, trayY + 0.03, 0.08 + Math.floor(i / 2) * 0.06]));
+  }
+  const fair = new THREE.CylinderGeometry(0.035, 0.03, 0.08, 18);
+  setVertexAO(fair, (_x, y) => 0.92 + y * 0.5);
+  tea.push(transformGeo(fair, [trayX - 0.12, trayY + 0.05, 0.09]));
+
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'tray', geometry: mergeAndDispose(tray), role: { kind: 'fixedPainted', color: '#2a2725', roughness: 0.3 } },
+      { slot: 'teaSet', geometry: mergeAndDispose(tea), role: { kind: 'fixedCeramic', color: '#e9e4d8' } },
+      { slot: 'knobs', geometry: mergeAndDispose(brass), role: { kind: 'fixedMetal', color: '#c8ab6e', finish: 'brass' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.16, d: d + 0.16, opacity: 0.48 }],
+  };
+}
+
+/** Hanging egg chair (吊椅): woven shell open at the front, seat cushion, arched steel stand on a round base. */
+function buildHangingChair(w: number, d: number, h: number): FurnitureMeshBundle {
+  const baseR = Math.min(w, d) * 0.4;
+  const rc = Math.min(w * 0.42, 0.46);
+  const ry = 1.28;
+  const chairZ = 0.06;
+  const bottom = 0.34;
+  const cy = bottom + rc * ry;
+  const topY = h - 0.04;
+
+  // Shell: an egg with a wide front opening, plus its inner face
+  const open = 0.95;
+  const shell = new THREE.SphereGeometry(rc, 36, 26, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0.1 * Math.PI, 0.9 * Math.PI);
+  shell.scale(1, ry, 1);
+  applyWorldUVs(shell, 0.5);
+  setVertexAO(shell, (_x, y) => 0.96 - 0.12 * Math.max(0, -y / (rc * ry)));
+  const inner = insideOf(shell, 0.965);
+  // bottom bowl closes the seat under the opening
+  const bowl = new THREE.SphereGeometry(rc, 36, 10, 0, Math.PI * 2, 0.62 * Math.PI, 0.38 * Math.PI);
+  bowl.scale(1, ry, 1);
+  applyWorldUVs(bowl, 0.5);
+  setVertexAO(bowl, () => 0.9);
+  const shellParts = [shell, inner, bowl].map((g) => transformGeo(g, [0, cy, chairZ]));
+  // woven rim ring around the opening edge reads as a thicker rattan band
+  const rim = new THREE.TorusGeometry(rc * 0.98, 0.016, 8, 48);
+  rim.scale(1, ry, 1);
+  setVertexAO(rim, () => 0.9);
+  shellParts.push(transformGeo(rim, [0, cy, chairZ], [0, Math.PI / 2, 0]));
+
+  // Cushions: round seat pad + back pillow
+  const seatY = cy - rc * ry * 0.55;
+  const cushions = [
+    transformGeo(createBeveledDisc({ rx: rc * 0.78, h: 0.1, bevel: 0.035, tile: fabricTileMeters('boucle'), aoBottom: 0.2 }), [0, seatY, chairZ + 0.02]),
+    transformGeo(createThrowPillow({ w: rc * 1.0, h: rc * 0.85, d: 0.14, tile: fabricTileMeters('boucle'), seed: 7 }), [0, seatY + rc * 0.55, chairZ - rc * 0.55], [-0.3, 0, 0]),
+  ];
+
+  // Stand: round base, rear pole curving over the chair, hook and chain
+  const stand: THREE.BufferGeometry[] = [transformGeo(createBeveledDisc({ rx: baseR, h: 0.035, bevel: 0.01 }), [0, 0.018, 0])];
+  const poleZ = -Math.min(baseR * 0.85, d / 2 - 0.08);
+  const p0 = new THREE.Vector3(0, 0.03, poleZ);
+  const p1 = new THREE.Vector3(0, h * 0.62, poleZ - 0.04);
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, h * 0.62, poleZ - 0.04), new THREE.Vector3(0, h + 0.06, poleZ - 0.06), new THREE.Vector3(0, topY, chairZ));
+  stand.push(createTubeBar([p0.x, p0.y, p0.z], [p1.x, p1.y, p1.z], 0.024, 14));
+  const pts = curve.getPoints(10);
+  for (let i = 0; i < pts.length - 1; i++) {
+    stand.push(createTubeBar([pts[i].x, pts[i].y, pts[i].z], [pts[i + 1].x, pts[i + 1].y, pts[i + 1].z], 0.024, 14));
+  }
+  const chainTop = topY - 0.02;
+  const shellTop = cy + rc * ry * Math.cos(0.1 * Math.PI);
+  stand.push(createTubeBar([0, chainTop, chairZ], [0, shellTop, chairZ], 0.006, 6));
+  for (let y = shellTop + 0.03; y < chainTop - 0.02; y += 0.05) {
+    const link = new THREE.TorusGeometry(0.016, 0.004, 6, 12);
+    setVertexAO(link, () => 0.9);
+    stand.push(transformGeo(link, [0, y, chairZ], [0, (y * 37) % 2 > 1 ? Math.PI / 2 : 0, 0]));
+  }
+
+  return {
+    layers: [
+      { slot: 'shell', geometry: mergeAndDispose(shellParts), role: { kind: 'mainWood', preset: 'ash' } },
+      { slot: 'cushions', geometry: mergeAndDispose(cushions), role: { kind: 'fixedFabric', color: '#f1ede4', preset: 'boucle' } },
+      { slot: 'stand', geometry: mergeAndDispose(stand), role: { kind: 'fixedMetal', color: '#2e3033', finish: 'powder' } },
+    ],
+    shadows: [
+      { x: 0, z: 0, w: baseR * 2 + 0.12, d: baseR * 2 + 0.12, opacity: 0.4 },
+      { x: 0, z: chairZ, w: rc * 1.8, d: rc * 1.8, opacity: 0.22 },
+    ],
+  };
+}
+
+/** Upholstered storage bed (箱体储物床): solid base to the floor with 2 drawers each side, padded headboard, bedding. */
+function buildStorageBed(w: number, d: number, h: number): FurnitureMeshBundle {
+  const ftile = fabricTileMeters('linen');
+  const plinthH = 0.04;
+  const baseH = 0.36;
+  const hbT = 0.09;
+  const mattH = 0.2;
+  const mw = w - 0.06;
+  const ml = d - hbT - 0.04;
+  const mz = -d / 2 + hbT + ml / 2 + 0.01;
+  const mattTop = plinthH + baseH + mattH - 0.02;
+
+  const body: THREE.BufferGeometry[] = [
+    transformGeo(
+      createSculptedCushion({ w, h: baseH, d: d - hbT, r: 0.03, topCrown: 0.002, bottomCrown: 0, sideBulge: 0.003, frontDrop: 0, seamPinch: 0.002, wrinkleAmp: 0.0008, seg: [10, 4, 12], tile: ftile, aoBottom: 0.22 }),
+      [0, plinthH + baseH / 2, hbT / 2],
+    ),
+    // padded headboard with two horizontal channels
+    transformGeo(
+      createSculptedCushion({ w: w + 0.04, h: h - plinthH, d: hbT, r: 0.035, topCrown: 0.008, sideBulge: 0.006, frontDrop: 0, seamPinch: 0.004, wrinkleAmp: 0.0012, channels: [-0.6, -0.2, 0.2, 0.6], seg: [12, 10, 3], tile: ftile, aoBottom: 0.18 }),
+      [0, plinthH + (h - plinthH) / 2, -d / 2 + hbT / 2],
+    ),
+  ];
+  // drawers: 2 per long side, slightly proud, with a darker reveal
+  const drawers: THREE.BufferGeometry[] = [];
+  const handles: THREE.BufferGeometry[] = [];
+  const dl = (d - hbT - 0.2) / 2 - 0.02;
+  for (const sx of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const z = -d / 2 + hbT + 0.08 + dl / 2 + i * (dl + 0.04);
+    const x = sx * (w / 2 + 0.006);
+    drawers.push(transformGeo(createBeveledSlab({ w: 0.014, h: baseH - 0.1, d: dl, bevel: 0.004, tile: ftile }), [x, plinthH + baseH / 2, z]));
+    handles.push(createTubeBar([x + sx * 0.014, plinthH + baseH * 0.68, z - 0.07], [x + sx * 0.014, plinthH + baseH * 0.68, z + 0.07], 0.005, 8));
+  }
+  const plinth = [transformGeo(createBeveledSlab({ w: w - 0.06, h: plinthH, d: d - hbT - 0.06, bevel: 0.004 }), [0, plinthH / 2, hbT / 2])];
+
+  const mattress = [
+    transformGeo(createSculptedCushion({ w: mw, h: mattH, d: ml, r: 0.045, topCrown: 0.012, sideBulge: 0.005, seamPinch: 0.003, wrinkleAmp: 0.0012, seg: [10, 4, 12], tile: ftile, aoBottom: 0.2 }), [0, mattTop - mattH / 2, mz]),
+  ];
+  const duvetL = ml * 0.7;
+  const duvet = [
+    transformGeo(
+      createSculptedCushion({ w: mw + 0.06, h: mattH * 0.55, d: duvetL, r: 0.05, topCrown: 0.024, sideBulge: 0.014, frontDrop: 0.022, wrinkleAmp: 0.004, seg: [12, 4, 12], tile: ftile, seed: 5, aoBottom: 0.2 }),
+      [0, mattTop - mattH * 0.12, mz + ml / 2 - duvetL / 2 + 0.02],
+    ),
+  ];
+  const pillows: THREE.BufferGeometry[] = [];
+  const n = w > 1.2 ? 2 : 1;
+  const pw = Math.min(0.62, (mw - 0.1) / n - 0.04);
+  for (let i = 0; i < n; i++) {
+    const px = n === 1 ? 0 : (i === 0 ? -1 : 1) * (pw / 2 + 0.035);
+    pillows.push(transformGeo(createThrowPillow({ w: pw, h: 0.4, d: 0.14, tile: ftile, seed: 60 + i * 9 }), [px, mattTop + 0.12, -d / 2 + hbT + 0.19], [-0.6, 0, 0]));
+  }
+
+  return {
+    layers: [
+      { slot: 'body', geometry: mergeAndDispose(body), role: { kind: 'mainFabric', preset: 'linen' } },
+      { slot: 'drawers', geometry: mergeAndDispose(drawers), role: { kind: 'mainFabric', preset: 'linen', shade: 0.93 } },
+      { slot: 'handles', geometry: mergeAndDispose(handles), role: { kind: 'fixedMetal', color: '#c8ab6e', finish: 'brass' } },
+      { slot: 'plinth', geometry: mergeAndDispose(plinth), role: { kind: 'plinth' } },
+      { slot: 'mattress', geometry: mergeAndDispose(mattress), role: { kind: 'fixedFabric', color: '#f4f2ec', preset: 'linen' } },
+      { slot: 'duvet', geometry: mergeAndDispose(duvet), role: { kind: 'fixedFabric', color: '#e3ddd2', preset: 'linen' } },
+      { slot: 'pillows', geometry: mergeAndDispose(pillows), role: { kind: 'fixedFabric', color: '#fbfaf7', preset: 'linen' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.24, d: d + 0.24, opacity: 0.55 }],
+  };
+}
+
+/** Dining banquette (卡座): oak storage box with a lift-up seat line, upholstered seat and back cushions. */
+function buildBanquette(w: number, d: number, h: number): FurnitureMeshBundle {
+  const ftile = fabricTileMeters('melange');
+  const wtile = woodTileMeters('oak');
+  const plinthH = 0.06;
+  const boxH = 0.36;
+  const backT = 0.04;
+  const seatT = 0.08;
+  const seatD = d - backT - 0.02;
+
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: boxH, d: d - backT, bevel: 0.008, tile: wtile, aoBottom: 0.24 }), [0, plinthH + boxH / 2, backT / 2]),
+    transformGeo(createBeveledSlab({ w, h: h - 0.02, d: backT, bevel: 0.008, tile: wtile, aoBottom: 0.2 }), [0, (h - 0.02) / 2, -d / 2 + backT / 2]),
+    // vertical slats on the front of the box
+  ];
+  const slats = Math.max(4, Math.round(w / 0.09));
+  for (let i = 0; i < slats; i++) {
+    const x = -w / 2 + 0.04 + (i * (w - 0.08)) / (slats - 1);
+    wood.push(transformGeo(createBeveledSlab({ w: 0.024, h: boxH - 0.04, d: 0.012, bevel: 0.003, tile: wtile, tone: 1.05 }), [x, plinthH + boxH / 2, d / 2 + 0.004]));
+  }
+  const plinth = [transformGeo(createBeveledSlab({ w: w - 0.06, h: plinthH, d: d - backT - 0.06, bevel: 0.004 }), [0, plinthH / 2, backT / 2])];
+
+  const seatY = plinthH + boxH + seatT / 2;
+  const seats = Math.max(1, Math.round(w / 0.7));
+  const sw = w / seats;
+  const fabric: THREE.BufferGeometry[] = [
+    transformGeo(
+      createSculptedCushion({ w: w - 0.01, h: seatT, d: seatD, r: 0.03, topCrown: 0.008, frontDrop: 0.008, seg: [16, 4, 8], tile: ftile, aoBottom: 0.18 }),
+      [0, seatY, -d / 2 + backT + seatD / 2 + 0.01],
+    ),
+  ];
+  const backH = h - plinthH - boxH - seatT - 0.06;
+  for (let i = 0; i < seats; i++) {
+    const x = -w / 2 + sw / 2 + i * sw;
+    fabric.push(
+      transformGeo(
+        createSculptedCushion({ w: sw - 0.02, h: backH, d: 0.1, r: 0.035, topCrown: 0.012, sideBulge: 0.008, lumbarBulge: 0.01, seg: [10, 8, 4], tile: ftile, seed: 3 + i, aoBottom: 0.16 }),
+        [x, seatY + seatT / 2 + backH / 2 + 0.01, -d / 2 + backT + 0.055],
+        [-0.12, 0, 0],
+      ),
+    );
+  }
+
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: { kind: 'fixedWood', color: '#c9a378', preset: 'oak' } },
+      { slot: 'cushions', geometry: mergeAndDispose(fabric), role: { kind: 'mainFabric', preset: 'melange' } },
+      { slot: 'plinth', geometry: mergeAndDispose(plinth), role: { kind: 'plinth' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.14, d: d + 0.14, opacity: 0.5 }],
+  };
+}
+
+/** Open shoe rack (鞋架): solid side frames, 4 tiers of round rails, a solid top, a few pairs of shoes. */
+function buildShoeRack(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const sideT = 0.022;
+  const topT = 0.022;
+  const tiers = Math.max(2, Math.min(6, Math.round((h - topT) / 0.19)));
+  const iw = w - 2 * sideT;
+
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.005, tile, aoBottom: 0.18 }), [0, h - topT / 2, 0]),
+  ];
+  for (const sx of [-1, 1]) {
+    wood.push(transformGeo(createBeveledSlab({ w: sideT, h: h - topT, d, bevel: 0.005, tile, aoBottom: 0.24 }), [sx * (w / 2 - sideT / 2), (h - topT) / 2, 0]));
+  }
+  const tierY = (i: number) => 0.05 + (i * (h - topT - 0.12)) / Math.max(1, tiers - 1);
+  for (let i = 0; i < tiers; i++) {
+    const y = tierY(i);
+    // two rails per tier, the front one a little higher so heels hook on
+    wood.push(
+      createTubeBar([-iw / 2, y + 0.03, d / 2 - 0.04], [iw / 2, y + 0.03, d / 2 - 0.04], 0.011, 12),
+      createTubeBar([-iw / 2, y, -d / 2 + 0.05], [iw / 2, y, -d / 2 + 0.05], 0.011, 12),
+    );
+  }
+  applyWorldUVs(wood[wood.length - 1], tile);
+
+  // shoes: rounded low blocks in pairs on the lower tiers
+  const dark: THREE.BufferGeometry[] = [];
+  const light: THREE.BufferGeometry[] = [];
+  const pairW = 0.2;
+  const pairs = Math.max(1, Math.floor(iw / (pairW + 0.04)));
+  for (let t = 0; t < Math.min(tiers, 3); t++) {
+    for (let p = 0; p < pairs; p++) {
+      if ((t + p) % 3 === 2) continue;
+      const target = (t + p) % 2 === 0 ? dark : light;
+      const px = -iw / 2 + 0.03 + (pairW + 0.04) * p + pairW / 2;
+      for (const s of [-1, 1]) {
+        const shoe = createSculptedCushion({ w: 0.085, h: 0.075, d: Math.min(0.27, d - 0.04), r: 0.03, topCrown: 0.015, frontDrop: 0.03, topTaper: 0.2, seg: [6, 4, 8], tile: 0.3, seed: t * 7 + p, aoBottom: 0.26 });
+        target.push(transformGeo(shoe, [px + s * 0.048, tierY(t) + 0.05, 0.005], [-0.12, 0, 0]));
+      }
+    }
+  }
+
+  const layers: FurnitureLayer[] = [
+    { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+  ];
+  if (dark.length) layers.push({ slot: 'shoesDark', geometry: mergeAndDispose(dark), role: { kind: 'fixedFabric', color: '#3a3b3e', preset: 'wool' } });
+  if (light.length) layers.push({ slot: 'shoesLight', geometry: mergeAndDispose(light), role: { kind: 'fixedFabric', color: '#e9e6df', preset: 'linen' } });
+  return { layers, shadows: [{ x: 0, z: 0, w: w + 0.12, d: d + 0.12, opacity: 0.44 }] };
+}
+
+/** Wing clothes drying rack (落地晾衣架): flat central deck on X legs, two raised side wings, towels drying. */
+function buildDryingRack(w: number, d: number, h: number): FurnitureMeshBundle {
+  const r = 0.007;
+  const deckY = h * 0.82;
+  const cw = w * 0.52;
+  const hz = d / 2 - 0.01;
+  const steel: THREE.BufferGeometry[] = [];
+
+  // deck frame and rails along the length
+  steel.push(
+    createTubeBar([-cw / 2, deckY, -hz], [cw / 2, deckY, -hz], r * 1.4),
+    createTubeBar([-cw / 2, deckY, hz], [cw / 2, deckY, hz], r * 1.4),
+    createTubeBar([-cw / 2, deckY, -hz], [-cw / 2, deckY, hz], r * 1.4),
+    createTubeBar([cw / 2, deckY, -hz], [cw / 2, deckY, hz], r * 1.4),
+  );
+  const rails = Math.max(4, Math.round(d / 0.06));
+  for (let i = 1; i < rails; i++) {
+    const z = -hz + (i * 2 * hz) / rails;
+    steel.push(createTubeBar([-cw / 2, deckY, z], [cw / 2, deckY, z], r, 8));
+  }
+  // X legs under each end of the deck, with a foot bar
+  for (const sx of [-1, 1]) {
+    const x = sx * (cw / 2 - 0.02);
+    steel.push(
+      createTubeBar([x, 0.01, -hz], [x, deckY, hz], r * 1.5),
+      createTubeBar([x, 0.01, hz], [x, deckY, -hz], r * 1.5),
+    );
+  }
+  steel.push(createTubeBar([-cw / 2 + 0.02, 0.012, -hz], [cw / 2 - 0.02, 0.012, -hz], r * 1.2), createTubeBar([-cw / 2 + 0.02, 0.012, hz], [cw / 2 - 0.02, 0.012, hz], r * 1.2));
+  // wings rising outwards, rails across the depth
+  const wingL = (w - cw) / 2;
+  const rise = Math.min(h - deckY, wingL * 0.5);
+  for (const sx of [-1, 1]) {
+    const x0 = sx * (cw / 2);
+    const x1 = sx * (w / 2);
+    const y1 = deckY + rise;
+    steel.push(createTubeBar([x0, deckY, -hz], [x1, y1, -hz], r * 1.3), createTubeBar([x0, deckY, hz], [x1, y1, hz], r * 1.3));
+    const n = Math.max(3, Math.round(wingL / 0.07));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      steel.push(createTubeBar([x0 + (x1 - x0) * t, deckY + rise * t, -hz], [x0 + (x1 - x0) * t, deckY + rise * t, hz], r, 8));
+    }
+    // wing support strut down to the leg
+    steel.push(createTubeBar([sx * (cw / 2 - 0.02), deckY * 0.6, 0], [x0 + (x1 - x0) * 0.6, deckY + rise * 0.6, 0], r));
+  }
+  // nylon foot caps
+  const caps: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) caps.push(createKnobSphere(0.016, [sx * (cw / 2 - 0.02), 0.012, sz * hz], 1.2, 0.7, 1.2));
+
+  // towels draped over deck rails (both sides hang down)
+  const towelA: THREE.BufferGeometry[] = [];
+  const towelB: THREE.BufferGeometry[] = [];
+  const ttile = fabricTileMeters('boucle');
+  const drape = (x: number, z: number, tw: number, drop: number, seed: number) =>
+    transformGeo(
+      createSculptedCushion({ w: tw, h: drop, d: 0.022, r: 0.01, topCrown: 0.004, sideBulge: 0.004, frontDrop: 0, wrinkleAmp: 0.004, seg: [8, 8, 2], tile: ttile, seed, aoBottom: 0.1 }),
+      [x, deckY - drop / 2 + 0.008, z],
+    );
+  const step = (2 * hz) / rails;
+  towelA.push(drape(-cw * 0.18, -hz + step * 1, cw * 0.4, Math.min(0.45, deckY * 0.5), 3));
+  towelB.push(drape(cw * 0.2, -hz + step * 3, cw * 0.36, Math.min(0.38, deckY * 0.42), 9));
+  if (rails > 5) towelA.push(drape(cw * 0.05, hz - step * 1, cw * 0.55, Math.min(0.3, deckY * 0.35), 17));
+
+  return {
+    layers: [
+      { slot: 'frame', geometry: mergeAndDispose(steel), role: { kind: 'mainMetal', finish: 'brushed' } },
+      { slot: 'caps', geometry: mergeAndDispose(caps), role: { kind: 'plinth', color: '#2b2c2e' } },
+      { slot: 'towelA', geometry: mergeAndDispose(towelA), role: { kind: 'fixedFabric', color: '#e9e3d6', preset: 'boucle' } },
+      { slot: 'towelB', geometry: mergeAndDispose(towelB), role: { kind: 'fixedFabric', color: '#9fb0b5', preset: 'boucle' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.12, opacity: 0.3 }],
+  };
+}
+
+/* ────────────────────── everyday additions 2: sofa bed, tatami, folding chair, step stool, plant stand, pet bed ────────────────────── */
+
+/** Click-clack sofa bed (沙发床): tufted seat and back mattress on a low steel frame, two throw pillows. */
+function buildSofaBed(w: number, d: number, h: number): FurnitureMeshBundle {
+  const tile = fabricTileMeters('melange');
+  const legH = 0.17;
+  const seatT = 0.15;
+  const seatD = d * 0.78;
+  const seatY = legH + 0.05 + seatT / 2;
+  const backH = h - seatY - seatT / 2 + 0.06;
+  const tuftsFor = (cols: number, rows: number): [number, number][] => {
+    const t: [number, number][] = [];
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) t.push([-0.8 + (1.6 * i) / (cols - 1), rows === 1 ? 0 : -0.6 + (1.2 * j) / (rows - 1)]);
+    return t;
+  };
+  const cols = Math.max(3, Math.round(w / 0.3));
+  const fabric = [
+    transformGeo(
+      createSculptedCushion({ w, h: seatT, d: seatD, r: 0.04, topCrown: 0.014, frontDrop: 0.012, seamPinch: 0.004, seg: [18, 4, 10], tile, aoBottom: 0.2 }),
+      [0, seatY, d / 2 - seatD / 2],
+    ),
+    transformGeo(
+      createSculptedCushion({ w, h: backH, d: seatT, r: 0.04, topCrown: 0.01, sideBulge: 0.006, frontDrop: 0, tufts: tuftsFor(cols, 2), seg: [18, 10, 4], tile, seed: 4, aoBottom: 0.16 }),
+      [0, seatY + backH / 2 - 0.02, -d / 2 + seatT / 2 + 0.06],
+      [-0.2, 0, 0],
+    ),
+  ];
+  // steel frame: two side rails + cross bars, splayed tapered metal legs
+  const steel: THREE.BufferGeometry[] = [];
+  const fy = legH + 0.03;
+  const fx = w / 2 - 0.04;
+  for (const sx of [-1, 1]) {
+    steel.push(createTubeBar([sx * fx, fy, -d / 2 + 0.08], [sx * fx, fy, d / 2 - 0.06], 0.014, 10));
+    steel.push(createTubeBar([sx * (fx - 0.04), 0.004, -d / 2 + 0.12], [sx * fx, fy, -d / 2 + 0.16], 0.012, 10));
+    steel.push(createTubeBar([sx * (fx - 0.04), 0.004, d / 2 - 0.1], [sx * fx, fy, d / 2 - 0.14], 0.012, 10));
+  }
+  steel.push(createTubeBar([-fx, fy, d / 2 - 0.06], [fx, fy, d / 2 - 0.06], 0.012, 10), createTubeBar([-fx, fy, -d / 2 + 0.1], [fx, fy, -d / 2 + 0.1], 0.012, 10));
+  const pillows = [
+    transformGeo(createThrowPillow({ w: 0.45, h: 0.45, d: 0.14, tile, seed: 21 }), [-w / 2 + 0.36, seatY + 0.27, -d / 2 + 0.3], [-0.28, 0.18, 0.05]),
+    transformGeo(createThrowPillow({ w: 0.42, h: 0.42, d: 0.13, tile, seed: 33 }), [w / 2 - 0.34, seatY + 0.26, -d / 2 + 0.3], [-0.28, -0.2, -0.04]),
+  ];
+  return {
+    layers: [
+      { slot: 'mattress', geometry: mergeAndDispose(fabric), role: { kind: 'mainFabric', preset: 'melange' } },
+      { slot: 'frame', geometry: mergeAndDispose(steel), role: { kind: 'fixedMetal', color: '#cfd2d5', finish: 'brushed' } },
+      { slot: 'pillows', geometry: mergeAndDispose(pillows), role: { kind: 'fixedFabric', color: '#e8e1d3', preset: 'linen' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.16, d: d + 0.14, opacity: 0.46 }],
+  };
+}
+
+/** Tatami platform (榻榻米地台): raised storage platform with drawers, straw mats with dark borders, a floor cushion. */
+function buildTatami(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const plinth = 0.04;
+  const matT = 0.03;
+  const bodyH = h - matT - plinth;
+  const wood: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: bodyH, d, bevel: 0.008, tile, aoBottom: 0.22 }), [0, plinth + bodyH / 2, 0]),
+  ];
+  // front drawers
+  const n = Math.max(2, Math.round(w / 0.65));
+  const dw = w / n - 0.016;
+  const pulls: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (i + 0.5) * (w / n);
+    wood.push(transformGeo(createBeveledSlab({ w: dw, h: bodyH - 0.05, d: 0.018, bevel: 0.004, tile, tone: 1.04 }), [x, plinth + bodyH / 2, d / 2 + 0.006]));
+    pulls.push(transformGeo(createBeveledSlab({ w: 0.12, h: 0.014, d: 0.012, bevel: 0.003 }), [x, plinth + bodyH - 0.05, d / 2 + 0.02]));
+  }
+  const base = [transformGeo(createBeveledSlab({ w: w - 0.06, h: plinth, d: d - 0.06, bevel: 0.004 }), [0, plinth / 2, 0])];
+
+  // mats: 90×180 cm rough grid, each with a dark cloth border (heri)
+  const mats: THREE.BufferGeometry[] = [];
+  const borders: THREE.BufferGeometry[] = [];
+  const top = plinth + bodyH;
+  const cols = Math.max(1, Math.round(w / 0.9));
+  const rows = Math.max(1, Math.round(d / 1.8)) * (d > 1.2 ? 1 : 1);
+  const mw = w / cols;
+  const md = d / rows;
+  const mtile = fabricTileMeters('linen');
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const x = -w / 2 + (i + 0.5) * mw;
+    const z = -d / 2 + (j + 0.5) * md;
+    mats.push(transformGeo(createBeveledSlab({ w: mw - 0.006, h: matT, d: md - 0.006, bevel: 0.006, tile: mtile, seg: [6, 2, 6] }), [x, top + matT / 2, z]));
+    for (const sx of [-1, 1]) borders.push(transformGeo(createBeveledSlab({ w: 0.03, h: matT + 0.002, d: md - 0.006, bevel: 0.003 }), [x + sx * (mw / 2 - 0.018), top + matT / 2, z]));
+  }
+  // a zabuton floor cushion
+  const cushions = [transformGeo(createSculptedCushion({ w: 0.55, h: 0.08, d: 0.6, r: 0.03, topCrown: 0.02, seg: [8, 3, 8], tile: mtile, aoBottom: 0.2 }), [w * 0.18, top + matT + 0.04, d * 0.12], [0, 0.3, 0])];
+
+  return {
+    layers: [
+      { slot: 'platform', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'mats', geometry: mergeAndDispose(mats), role: { kind: 'fixedFabric', color: '#cdbf8a', preset: 'linen' } },
+      { slot: 'borders', geometry: mergeAndDispose(borders), role: { kind: 'fixedFabric', color: '#2f3a33', preset: 'linen' } },
+      { slot: 'cushion', geometry: mergeAndDispose(cushions), role: { kind: 'fixedFabric', color: '#7c8f7f', preset: 'linen' } },
+      { slot: 'pulls', geometry: mergeAndDispose(pulls), role: { kind: 'fixedMetal', color: '#2c2d2f', finish: 'powder' } },
+      { slot: 'plinth', geometry: mergeAndDispose(base), role: { kind: 'plinth' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.16, d: d + 0.16, opacity: 0.5 }],
+  };
+}
+
+/** Folding chair (折叠椅): steel tube frame with crossed legs, wooden slat seat and back. */
+function buildFoldingChair(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const seatY = Math.min(0.46, h * 0.56);
+  const fx = w / 2 - 0.02;
+  const r = 0.011;
+  const steel: THREE.BufferGeometry[] = [];
+  const backZ = -d / 2 + 0.06;
+  for (const sx of [-1, 1]) {
+    const x = sx * fx;
+    // rear upright runs from back foot up through the backrest
+    steel.push(createTubeBar([x, 0.005, -d / 2 + 0.02], [x, h - 0.01, backZ - 0.03], r));
+    // front leg rises to the back of the seat (crossing the upright)
+    steel.push(createTubeBar([x, 0.005, d / 2 - 0.03], [x, seatY - 0.02, -d / 2 + 0.12], r));
+    // seat side rail
+    steel.push(createTubeBar([x, seatY - 0.02, -d / 2 + 0.1], [x, seatY - 0.02, d / 2 - 0.05], r * 0.9));
+  }
+  steel.push(
+    createTubeBar([-fx, 0.06, d / 2 - 0.05], [fx, 0.06, d / 2 - 0.05], r * 0.85),
+    createTubeBar([-fx, 0.06, -d / 2 + 0.03], [fx, 0.06, -d / 2 + 0.03], r * 0.85),
+  );
+  const caps: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) for (const z of [-d / 2 + 0.02, d / 2 - 0.03]) caps.push(createKnobSphere(0.014, [sx * (fx - 0), 0.008, z], 1, 0.6, 1.2));
+
+  const wood: THREE.BufferGeometry[] = [];
+  const slats = 4;
+  const sd = d - 0.16;
+  for (let i = 0; i < slats; i++) {
+    const z = -d / 2 + 0.1 + (i + 0.5) * (sd / slats);
+    wood.push(transformGeo(createBeveledSlab({ w: w - 0.02, h: 0.018, d: sd / slats - 0.012, bevel: 0.004, tile }), [0, seatY, z]));
+  }
+  const bh = Math.min(0.2, (h - seatY) * 0.5);
+  for (let i = 0; i < 2; i++) {
+    const y = h - 0.06 - i * (bh / 2 + 0.02);
+    const z = backZ - 0.03 + ((h - 0.01 - y) / (h - 0.01)) * 0.0;
+    wood.push(transformGeo(createBeveledSlab({ w: w - 0.01, h: bh / 2 - 0.01, d: 0.018, bevel: 0.004, tile }), [0, y, z - 0.012 + i * 0.006], [-0.1, 0, 0]));
+  }
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.4 } : { kind: 'mainWood', preset } },
+      { slot: 'frame', geometry: mergeAndDispose(steel), role: { kind: 'fixedMetal', color: '#3a3d41', finish: 'powder' } },
+      { slot: 'caps', geometry: mergeAndDispose(caps), role: { kind: 'plinth', color: '#1f2022' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.1, opacity: 0.38 }],
+  };
+}
+
+/** Two-step wooden step stool (梯凳): solid sides with a hand-hold slot, two treads, back brace. */
+function buildStepStool(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'ash');
+  const tile = woodTileMeters(preset);
+  const t = 0.022;
+  const wood: THREE.BufferGeometry[] = [];
+  // side profile: lower front block + taller back block (stepped silhouette)
+  const lowH = h * 0.5;
+  for (const sx of [-1, 1]) {
+    const x = sx * (w / 2 - t / 2);
+    wood.push(
+      transformGeo(createBeveledSlab({ w: t, h: lowH, d, bevel: 0.005, tile, aoBottom: 0.24 }), [x, lowH / 2, 0]),
+      transformGeo(createBeveledSlab({ w: t, h: h - lowH, d: d / 2, bevel: 0.005, tile }), [x, lowH + (h - lowH) / 2, -d / 4]),
+    );
+  }
+  // treads
+  wood.push(
+    transformGeo(createBeveledSlab({ w: w - 2 * t + 0.004, h: t, d: d / 2, bevel: 0.005, tile, tone: 1.04 }), [0, lowH - t / 2, d / 4]),
+    transformGeo(createBeveledSlab({ w: w + 0.01, h: t, d: d / 2 + 0.01, bevel: 0.006, tile, tone: 1.04 }), [0, h - t / 2, -d / 4]),
+    // risers / back panel
+    transformGeo(createBeveledSlab({ w: w - 2 * t, h: h - lowH - t, d: t, bevel: 0.004, tile, tone: 0.95 }), [0, lowH + (h - lowH - t) / 2, 0]),
+    transformGeo(createBeveledSlab({ w: w - 2 * t, h: lowH * 0.45, d: t, bevel: 0.004, tile, tone: 0.93 }), [0, lowH * 0.3, -d / 2 + t / 2]),
+  );
+  // dark hand-hold slot cut into the top tread's side faces
+  const slots: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) slots.push(transformGeo(createBeveledSlab({ w: 0.004, h: 0.03, d: Math.min(0.1, d * 0.25), bevel: 0.002 }), [sx * (w / 2 + 0.001), h - 0.07, -d / 4]));
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.4 } : { kind: 'mainWood', preset } },
+      { slot: 'slots', geometry: mergeAndDispose(slots), role: { kind: 'plinth', color: '#3b332b' } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.1, opacity: 0.42 }],
+  };
+}
+
+/** Leaves as a loose clump of flattened spheres, for potted plants on stands. */
+function leafClump(cx: number, cy: number, cz: number, r: number, seed: number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = seed * 1.7 + i * 2.39996;
+    const rr = r * (0.45 + ((i * 37 + seed * 13) % 10) / 20);
+    const y = cy + r * 0.2 + (i % 3) * r * 0.32;
+    out.push(createKnobSphere(r * 0.42, [cx + Math.cos(a) * rr, y, cz + Math.sin(a) * rr], 1.2, 0.45, 0.8, 10));
+  }
+  return out;
+}
+
+/** 3-tier ladder plant stand (花架): splayed wooden frame, three shelves of different heights, potted plants. */
+function buildPlantStand(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const wood: THREE.BufferGeometry[] = [];
+  const legR = 0.016;
+  // A-frame side legs: back legs vertical, front legs lean back to the top
+  for (const sx of [-1, 1]) {
+    const x = sx * (w / 2 - 0.03);
+    wood.push(
+      createTubeBar([x, 0, -d / 2 + 0.03], [x, h, -d / 2 + 0.05], legR, 10),
+      createTubeBar([x, 0, d / 2 - 0.02], [x, h, -d / 2 + 0.09], legR, 10),
+    );
+  }
+  // three stepped shelves (lowest deepest, front)
+  const shelves = [0.22, 0.5, 0.78].map((f) => f * h);
+  const pots: THREE.BufferGeometry[] = [];
+  const leaves: THREE.BufferGeometry[] = [];
+  shelves.forEach((y, i) => {
+    const frontZ = d / 2 - 0.02 - (y / h) * (d - 0.11);
+    const sd = Math.max(0.12, frontZ + d / 2 - 0.03);
+    const zc = frontZ - sd / 2;
+    wood.push(transformGeo(createBeveledSlab({ w: w - 0.03, h: 0.02, d: sd, bevel: 0.004, tile, aoBottom: 0.2 }), [0, y, zc]));
+    const count = i === 2 ? 1 : 2;
+    for (let k = 0; k < count; k++) {
+      const px = count === 1 ? 0 : (k === 0 ? -1 : 1) * w * 0.24;
+      const pr = Math.min(0.075, sd * 0.42);
+      const ph = pr * 1.4;
+      const pot = new THREE.CylinderGeometry(pr, pr * 0.78, ph, 20);
+      setVertexAO(pot, (_x, yy) => 0.9 + yy * 0.6);
+      pots.push(transformGeo(pot, [px, y + 0.01 + ph / 2, zc]));
+      leaves.push(...leafClump(px, y + ph, zc, pr * 1.5, i * 3 + k));
+    }
+  });
+  return {
+    layers: [
+      { slot: 'wood', geometry: mergeAndDispose(wood), role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.42 } : { kind: 'mainWood', preset } },
+      { slot: 'pots', geometry: mergeAndDispose(pots), role: { kind: 'fixedCeramic', color: '#e8e2d6' } },
+      { slot: 'leaves', geometry: mergeAndDispose(leaves), role: { kind: 'fixedPainted', color: '#4f7a4a', roughness: 0.62 } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.12, opacity: 0.38 }],
+  };
+}
+
+/** Round pet bed (宠物窝): plush bolster ring around a soft inner cushion, a toy ball. */
+function buildPetBed(w: number, d: number, h: number): FurnitureMeshBundle {
+  const tile = fabricTileMeters('boucle');
+  const R = Math.min(w, d) / 2;
+  const tube = Math.min(h / 2, R * 0.2);
+  const ring = new THREE.TorusGeometry(R - tube, tube, 14, 48);
+  ring.rotateX(Math.PI / 2);
+  ring.scale(w / (2 * R), (h / 2) / tube * 1, d / (2 * R));
+  applyWorldUVs(ring, tile);
+  setVertexAO(ring, (_x, y) => 0.92 + 0.08 * Math.max(-1, Math.min(1, y / tube)));
+  const outer = [transformGeo(ring, [0, h / 2, 0])];
+  const base = transformGeo(createBeveledDisc({ rx: (R - tube) * (w / (2 * R)) + 0.01, rz: (R - tube) * (d / (2 * R)) + 0.01, h: 0.05, bevel: 0.02, tile, aoBottom: 0.2 }), [0, 0.025, 0]);
+  const inner = [transformGeo(createBeveledDisc({ rx: (R - tube) * (w / (2 * R)), rz: (R - tube) * (d / (2 * R)), h: h * 0.5, bevel: h * 0.2, tile, aoBottom: 0.1 }), [0, 0.03 + h * 0.25, 0])];
+  outer.push(base);
+  const ball = [createKnobSphere(0.035, [R * 0.25, 0.03 + h * 0.5 + 0.03, R * 0.2], 1, 1, 1, 14)];
+  return {
+    layers: [
+      { slot: 'bolster', geometry: mergeAndDispose(outer), role: { kind: 'mainFabric', preset: 'boucle' } },
+      { slot: 'cushion', geometry: mergeAndDispose(inner), role: { kind: 'fixedFabric', color: '#8f9c8c', preset: 'boucle' } },
+      { slot: 'toy', geometry: mergeAndDispose(ball), role: { kind: 'fixedPainted', color: '#d9783f', roughness: 0.5 } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.1, d: d + 0.1, opacity: 0.42 }],
+  };
+}
+
 export function buildFurnitureBundle(opts: {
   kind: NonSofaFurnitureKind;
   dims: Dimensions;
@@ -5205,6 +5883,30 @@ export function buildFurnitureBundle(opts: {
       return buildTreadmill(w, d, h);
     case 'exerciseBike':
       return buildExerciseBike(w, d, h);
+    case 'teaTable':
+      return buildTeaTable(w, d, h, color);
+    case 'hangingChair':
+      return buildHangingChair(w, d, h);
+    case 'storageBed':
+      return buildStorageBed(w, d, h);
+    case 'banquette':
+      return buildBanquette(w, d, h);
+    case 'shoeRack':
+      return buildShoeRack(w, d, h, color);
+    case 'dryingRack':
+      return buildDryingRack(w, d, h);
+    case 'sofaBed':
+      return buildSofaBed(w, d, h);
+    case 'tatami':
+      return buildTatami(w, d, h, color);
+    case 'foldingChair':
+      return buildFoldingChair(w, d, h, color);
+    case 'stepStool':
+      return buildStepStool(w, d, h, color);
+    case 'plantStand':
+      return buildPlantStand(w, d, h, color);
+    case 'petBed':
+      return buildPetBed(w, d, h);
     case 'rug':
       return buildRug(w, d, h);
     case 'roundRug':

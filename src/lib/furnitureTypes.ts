@@ -4,6 +4,18 @@
  * tried first, so "coffee table" wins over "table".
  */
 const ZH_TYPES: [RegExp, string][] = [
+  [/click-clack|sofa bed/i, '沙发床'],
+  [/tatami/i, '榻榻米'],
+  [/folding chair/i, '折叠椅'],
+  [/step stool/i, '梯凳'],
+  [/plant stand/i, '花架'],
+  [/pet bed/i, '宠物窝'],
+  [/tea table/i, '茶桌'],
+  [/hanging (egg )?chair/i, '吊椅'],
+  [/storage bed/i, '储物床'],
+  [/banquette/i, '卡座'],
+  [/shoe rack/i, '鞋架'],
+  [/drying rack/i, '晾衣架'],
   [/corner sofa/i, '转角沙发'],
   [/sofa-?bed/i, '沙发床'],
   [/3-seat sofa|three-seat sofa/i, '三人沙发'],
@@ -78,6 +90,18 @@ export function zhFurnitureType(type: string): string | null {
  * says "Voici : canapé 3 places KIVIK"). Same order as ZH_TYPES.
  */
 const FR_TYPES: [RegExp, string][] = [
+  [/click-clack|sofa bed/i, 'banquette clic-clac'],
+  [/tatami/i, 'estrade tatami'],
+  [/folding chair/i, 'chaise pliante'],
+  [/step stool/i, 'escabeau'],
+  [/plant stand/i, 'étagère à plantes'],
+  [/pet bed/i, 'panier pour animal'],
+  [/tea table/i, 'table à thé'],
+  [/hanging (egg )?chair/i, 'fauteuil suspendu'],
+  [/storage bed/i, 'lit coffre'],
+  [/banquette/i, 'banquette'],
+  [/shoe rack/i, 'étagère à chaussures'],
+  [/drying rack/i, 'étendoir à linge'],
   [/corner sofa/i, 'canapé d’angle'],
   [/sofa-?bed/i, 'canapé convertible'],
   [/3-seat sofa|three-seat sofa/i, 'canapé 3 places'],

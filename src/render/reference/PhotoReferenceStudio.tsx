@@ -2442,7 +2442,7 @@ const LABEL_SEARCH: Partial<Record<RegionLabel, string>> = {
   rug: '地毯',
 };
 
-const QUICK_GROUP_ORDER: ApplianceGroup[] = ['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'wallDecor', 'fFun', 'plants', 'living', 'office', 'kitchen', 'laundry', 'climate'];
+const QUICK_GROUP_ORDER: ApplianceGroup[] = ['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'wallDecor', 'fFun', 'fPet', 'plants', 'living', 'office', 'kitchen', 'laundry', 'climate'];
 const ORDERED_BUILTIN = [...APPLIANCES].sort((a, b) => QUICK_GROUP_ORDER.indexOf(a.group) - QUICK_GROUP_ORDER.indexOf(b.group));
 
 const isWallMountedBuiltIn = (a: ApplianceDef) =>

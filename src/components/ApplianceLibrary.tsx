@@ -496,6 +496,127 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-a-soft" d="M34 55c0-6 6-12 6-12s6 6 6 12z" />
       </>
     ),
+    teaTable: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="8" y="26" width="64" height="7" rx="1.5" />
+        <rect className="ai-a-soft" x="44" y="22" width="22" height="4" rx="1" />
+        <circle className="ai-o" cx="50" cy="18" r="4" />
+        <rect className="ai-o" x="14" y="33" width="52" height="9" />
+        <path className="ai-l" d="M31 33v9M49 33v9" />
+        <path className="ai-k" d="M14 42v21M66 42v21M14 56h52" />
+      </>
+    ),
+    hangingChair: (
+      <>
+        {shadow(22)}
+        <path className="ai-k" d="M22 64V22q0-14 18-14M40 8v12" />
+        <ellipse className="ai-p" cx="44" cy="38" rx="16" ry="20" />
+        <ellipse className="ai-a-soft" cx="46" cy="40" rx="10" ry="13" />
+        <rect className="ai-o" x="34" y="46" width="22" height="6" rx="3" />
+        <ellipse className="ai-o" cx="22" cy="64" rx="12" ry="2.5" />
+      </>
+    ),
+    storageBed: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="8" y="14" width="64" height="30" rx="4" />
+        <path className="ai-l" d="M24 16v26M40 16v26M56 16v26" />
+        <rect className="ai-a-soft" x="10" y="38" width="60" height="8" rx="3" />
+        <rect className="ai-o" x="8" y="46" width="64" height="15" rx="2" />
+        <path className="ai-l" d="M40 46v15M20 53h8M52 53h8" />
+      </>
+    ),
+    banquette: (
+      <>
+        {shadow(34)}
+        <rect className="ai-o" x="10" y="12" width="60" height="4" rx="1" />
+        <rect className="ai-p" x="12" y="16" width="27" height="20" rx="5" />
+        <rect className="ai-p" x="41" y="16" width="27" height="20" rx="5" />
+        <rect className="ai-p" x="10" y="36" width="60" height="8" rx="3" />
+        <rect className="ai-o" x="10" y="44" width="60" height="18" rx="1" />
+        <path className="ai-l" d="M18 46v14M26 46v14M34 46v14M42 46v14M50 46v14M58 46v14" />
+      </>
+    ),
+    shoeRack: (
+      <>
+        {shadow(30)}
+        <rect className="ai-o" x="12" y="16" width="56" height="4" rx="1" />
+        <path className="ai-k" d="M14 20v44M66 20v44M14 34h52M14 48h52M14 62h52" />
+        <rect className="ai-p" x="20" y="27" width="9" height="6" rx="3" />
+        <rect className="ai-p" x="31" y="27" width="9" height="6" rx="3" />
+        <rect className="ai-a-soft" x="46" y="41" width="9" height="6" rx="3" />
+        <rect className="ai-a-soft" x="57" y="41" width="6" height="6" rx="3" />
+        <rect className="ai-p" x="22" y="55" width="9" height="6" rx="3" />
+      </>
+    ),
+    dryingRack: (
+      <>
+        {shadow(34)}
+        <path className="ai-k" d="M26 30h28M26 30L8 20M54 30l18-10M26 30l8 34M34 30l-8 34M46 30l8 34M54 30l-8 34" />
+        <path className="ai-l" d="M14 23v-3M20 26v-3M60 26v-3M66 23v-3" />
+        <rect className="ai-p" x="28" y="30" width="10" height="16" rx="1" />
+        <rect className="ai-a-soft" x="42" y="30" width="10" height="12" rx="1" />
+      </>
+    ),
+    sofaBed: (
+      <>
+        {shadow(34)}
+        <rect className="ai-p" x="8" y="18" width="64" height="22" rx="3" />
+        <path className="ai-l" d="M20 24v1M32 24v1M44 24v1M56 24v1" />
+        <rect className="ai-a-soft" x="12" y="26" width="14" height="12" rx="4" />
+        <rect className="ai-p" x="8" y="40" width="64" height="12" rx="3" />
+        <path className="ai-k" d="M14 52l-2 10M66 52l2 10M14 54h52" />
+      </>
+    ),
+    tatami: (
+      <>
+        {shadow(36)}
+        <path className="ai-a-soft" d="M14 26h52l8 12H6z" />
+        <path className="ai-l" d="M40 26v12M27 26l-3 12M53 26l3 12" />
+        <rect className="ai-o" x="6" y="38" width="68" height="22" rx="1.5" />
+        <path className="ai-l" d="M29 38v22M51 38v22M14 42h8M36 42h8M58 42h8" />
+      </>
+    ),
+    foldingChair: (
+      <>
+        {shadow(20)}
+        <rect className="ai-o" x="27" y="12" width="26" height="6" rx="1.5" />
+        <rect className="ai-o" x="27" y="20" width="26" height="6" rx="1.5" />
+        <path className="ai-k" d="M28 10l4 54M52 10l-4 54M26 40l26 22M54 40L28 62" />
+        <rect className="ai-p" x="24" y="38" width="32" height="5" rx="1.5" />
+      </>
+    ),
+    stepStool: (
+      <>
+        {shadow(24)}
+        <path className="ai-o" d="M18 64V40h20V14h26v50z" />
+        <rect className="ai-p" x="16" y="38" width="24" height="5" rx="1" />
+        <rect className="ai-p" x="36" y="12" width="30" height="5" rx="1" />
+        <rect className="ai-k" x="46" y="22" width="10" height="3" rx="1.5" />
+      </>
+    ),
+    plantStand: (
+      <>
+        {shadow(30)}
+        <path className="ai-k" d="M18 64L44 10M62 64V10" />
+        <rect className="ai-o" x="20" y="52" width="44" height="3" />
+        <rect className="ai-o" x="30" y="34" width="34" height="3" />
+        <rect className="ai-o" x="40" y="16" width="24" height="3" />
+        <path className="ai-a-soft" d="M26 44h8l-1 8h-6zM46 26h8l-1 8h-6zM50 8h6l-1 8h-4z" />
+        <circle className="ai-p" cx="30" cy="42" r="5" />
+        <circle className="ai-p" cx="50" cy="24" r="5" />
+        <circle className="ai-p" cx="53" cy="6" r="4" />
+      </>
+    ),
+    petBed: (
+      <>
+        {shadow(32)}
+        <ellipse className="ai-p" cx="40" cy="50" rx="30" ry="13" />
+        <ellipse className="ai-a-soft" cx="40" cy="46" rx="20" ry="7" />
+        <circle className="ai-o" cx="50" cy="44" r="3.5" />
+      </>
+    ),
     exerciseBike: (
       <>
         {shadow(28)}

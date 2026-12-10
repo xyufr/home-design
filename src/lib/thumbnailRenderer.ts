@@ -73,6 +73,8 @@ const TALL_NARROW_KINDS = new Set<ApplianceKind>([
   'canopyBed',
   'garmentRack',
   'roomDivider',
+  'hangingChair',
+  'plantStand',
 ]);
 
 /** Optimal 3/4 studio camera preset tailored to an appliance/furniture item's shape. */
