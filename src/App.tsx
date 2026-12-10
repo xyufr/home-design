@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSPrope
 import { useScene } from './store/sceneStore';
 import { useRuntime } from './store/runtimeStore';
 import { Toolbar, TOOL_KEYS } from './components/Toolbar';
+import { LoadingScreen } from './components/LoadingIndicator';
 import { LibraryPanel } from './components/LibraryPanel';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { Editor2D } from './components/Editor2D';
@@ -184,7 +185,17 @@ export default function App() {
         {!rightCollapsed && <PanelResizer side="right" width={rightW} onChange={setRightW} />}
       </main>
       {studioOpen && (
-        <Suspense fallback={<div className={`studio studio-loading${theme === 'dark' ? ' dark' : ''}`}>{t('app.loadingStudio')}</div>}>
+        <Suspense
+          fallback={
+            <LoadingScreen
+              className={`studio${theme === 'dark' ? ' dark' : ''}`}
+              title={studioOpenRef ? t('ref.title') : 'Render Studio'}
+              message={studioOpenRef ? t('studio.loadingRef') : t('app.loadingStudio')}
+              onBack={closeStudio}
+              backLabel={studioOpenRef ? t('ref.back') : t('studio.close')}
+            />
+          }
+        >
           <RenderStudio onClose={closeStudio} initialRefOpen={studioOpenRef} initialAiOpen={studioOpenAi} />
         </Suspense>
       )}

@@ -49,6 +49,7 @@ const WALL_MOUNTED_KINDS = new Set<ApplianceKind>([
   'ac',
   'radiator',
   'hood',
+  'pendantLamp',
 ]);
 
 const FLAT_TOP_KINDS = new Set<ApplianceKind>(['rug', 'roundRug', 'cooktop', 'robot']);
@@ -64,6 +65,8 @@ const TALL_NARROW_KINDS = new Set<ApplianceKind>([
   'coatRack',
   'displayCabinet',
   'bunkBed',
+  'bookcaseCube',
+  'wineCabinet',
 ]);
 
 /** Optimal 3/4 studio camera preset tailored to an appliance/furniture item's shape. */

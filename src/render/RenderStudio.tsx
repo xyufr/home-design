@@ -8,6 +8,7 @@ import { isInsideView, useScene } from '../store/sceneStore';
 import { useRuntime } from '../store/runtimeStore';
 import { usePrefs } from '../store/prefsStore';
 import { PerfMonitor } from '../components/PerfMonitor';
+import { LoadingScreen, LoadingSpinner } from '../components/LoadingIndicator';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
 import { aiRunning } from './reference/segment';
 import { LIGHTING, loadHdriFile, SCENE_LIGHTING_PROFILES, type LightingPreset, type LightingProfile } from './environments';
@@ -922,9 +923,17 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
           {aiGalleryOpen && <AiGallery onClose={() => useAiRender.getState().setGalleryOpen(false)} />}
           {pip && <img className="studio-pip" src={pip.url} alt={t('studio.refPhoto')} title={t('studio.refPhotoTitle')} />}
           {perfOpen && !refOpen && <PerfMonitor />}
+          {!refOpen && (!ready || status.stage === 'materials' || status.stage === 'building' || status.stage === 'compiling') && !exporting && (
+            <LoadingScreen
+              overlay
+              message={!ready ? (status.stage === 'materials' ? stageText('materials') : t('studio.preparing')) : stageText(status.stage)}
+              progress={status.progress}
+            />
+          )}
           <div className="studio-status">
             {photo ? (
               <>
+                {(status.stage === 'building' || status.stage === 'compiling' || status.stage === 'denoising') && <LoadingSpinner size={13} />}
                 <span>{stageText(status.stage)}</span>
                 {sampling && (
                   <>
@@ -946,11 +955,15 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
               </>
             ) : status.stage === 'materials' ? (
               <>
+                <LoadingSpinner size={13} />
                 <span>{stageText('materials')}</span>
                 <div className="studio-progress"><div style={{ width: `${(status.progress ?? 0) * 100}%` }} /></div>
               </>
             ) : (
-              <span>{ready ? t('studio.navHint', { mode: t(settings.mode === 'realtime' ? 'studio.mode.realtime' : 'studio.mode.enhanced') }) : t('studio.preparing')}</span>
+              <>
+                {!ready && <LoadingSpinner size={13} />}
+                <span>{ready ? t('studio.navHint', { mode: t(settings.mode === 'realtime' ? 'studio.mode.realtime' : 'studio.mode.enhanced') }) : t('studio.preparing')}</span>
+              </>
             )}
           </div>
           <div className="studio-stats mono">
@@ -960,6 +973,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
           </div>
           {exporting && (
             <div className="studio-exporting">
+              <LoadingSpinner size={28} />
               <div>{t(exporting.bundle ? 'studio.exportingBundle' : 'studio.exportingImage', { label: exporting.label, pct: Math.round(exporting.done * 100) })}</div>
               <div className="studio-progress wide"><div style={{ width: `${exporting.done * 100}%` }} /></div>
               <button onClick={() => abortRef.current?.abort()}>{t('studio.cancelRender')}</button>
@@ -1322,14 +1336,13 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
       {refOpen && (
         <Suspense
           fallback={
-            <div className="refstudio">
-              <header className="refstudio-bar">
-                <strong>{t('ref.title')}</strong>
-                <div className="spacer" />
-                <button onClick={closeRef}>{t('ref.back')}</button>
-              </header>
-              <div className="studio-loading" style={{ flex: 1 }}>{t('studio.loadingRef')}</div>
-            </div>
+            <LoadingScreen
+              className="refstudio"
+              title={t('ref.title')}
+              message={t('studio.loadingRef')}
+              onBack={closeRef}
+              backLabel={t('ref.back')}
+            />
           }
         >
           <PhotoReferenceStudio

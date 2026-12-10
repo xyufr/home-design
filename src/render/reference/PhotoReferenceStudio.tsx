@@ -3,6 +3,7 @@ import { kv } from '../../lib/db';
 import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
+import { LoadingScreen, LoadingSpinner } from '../../components/LoadingIndicator';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
 import { EditableDims, EditableElevation } from '../../components/EditableDims';
 import { ApplianceIcon } from '../../components/ApplianceLibrary';
@@ -128,6 +129,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const [located, setLocated] = useState<string | null>(null);
   const [pixels, setPixels] = useState<Pixels | null>(null);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
+  const [stageLoading, setStageLoading] = useState(false);
   const [tool, setTool] = useState<Tool>('rect');
   const [draft, setDraft] = useState<Mask | null>(null);
   const [draftSource, setDraftSource] = useState<Binding['source']>('rect');
@@ -297,24 +299,34 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
     }
     (async () => {
       if (view?.kind === 'photo' && photo) {
+        setStageLoading(true);
         const px = await photoPixels(photo);
         if (!alive) return;
         setPixels(px);
         setBitmap(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)));
+        if (alive) setStageLoading(false);
         const seg = await loadSegmentation(photo.id, segModel);
         if (alive && seg) setSegments(sortSegments(markBarStools(segmentsFromMap(seg.labelMap, seg.segments), seg.width)));
       } else if (view?.kind === 'source' && !engine && source) {
+        setStageLoading(true);
         const blob = await (await fetch(source.url)).blob();
         const px = await blobPixels(blob);
         if (!alive) return;
         setPixels(px);
         setBitmap(await createImageBitmap(blob));
         setTool('pick');
+        setStageLoading(false);
       } else if (view?.kind !== 'source') {
+        setStageLoading(false);
         setPixels(null);
         setBitmap(null);
+      } else {
+        setStageLoading(false);
       }
-    })().catch((e) => onError(String((e as Error).message ?? e)));
+    })().catch((e) => {
+      if (alive) setStageLoading(false);
+      onError(String((e as Error).message ?? e));
+    });
     return () => {
       alive = false;
     };
@@ -1636,6 +1648,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       <header className="refstudio-bar">
         <strong>{tr('ref.title')}</strong>
         <span className="muted small">{tr('ref.subtitle')}</span>
+        {!engine && (
+          <span className="ui-loading-pill" role="status">
+            <LoadingSpinner size={12} />
+            <span>{tr('studio.preparing')}</span>
+          </span>
+        )}
         <div className="spacer" />
         <button onClick={undo} disabled={!canUndo} title={tr('ref.undoTitle')}>{tr('ref.undo')}</button>
         <button onClick={redo} disabled={!canRedo} title={tr('ref.redoTitle')}>{tr('ref.redo')}</button>
@@ -1844,9 +1862,18 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                 <p>{tr('ref.empty2')}</p>
               </div>
             )}
+            {(stageLoading || (view?.kind === 'source' && !engine && !source)) && (
+              <LoadingScreen overlay message={view?.kind === 'source' ? tr('studio.preparing') : tr('studio.loadingRef')} />
+            )}
             {perfOpen && <PerfMonitor />}
           </div>
-          {busy && <div className="refstudio-busy">{busy}{abortRef.current && <button className="small-btn" onClick={() => abortRef.current?.abort()}>{tr('ref.cancel')}</button>}</div>}
+          {busy && (
+            <div className="refstudio-busy">
+              <LoadingSpinner size={14} />
+              <span>{busy}</span>
+              {abortRef.current && <button className="small-btn" onClick={() => abortRef.current?.abort()}>{tr('ref.cancel')}</button>}
+            </div>
+          )}
         </main>
 
         <aside className="studio-panel refstudio-panel">

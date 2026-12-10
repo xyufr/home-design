@@ -19,7 +19,9 @@ describe('furnitureGeometry', () => {
         shelves: def.shelves,
       });
       expect(bundle.layers.length, `${def.id} has no layers`).toBeGreaterThanOrEqual(1);
-      expect(bundle.shadows.length, `${def.id} has no contact shadow`).toBeGreaterThanOrEqual(1);
+      if (def.kind !== 'pendantLamp') {
+        expect(bundle.shadows.length, `${def.id} has no contact shadow`).toBeGreaterThanOrEqual(1);
+      }
 
       for (const layer of bundle.layers) {
         for (const attrName of ['position', 'normal', 'uv', 'color']) {
