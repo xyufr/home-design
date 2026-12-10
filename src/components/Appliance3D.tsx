@@ -664,6 +664,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <ArchMirror w={w} d={d} h={h} color={color} />;
     case 'mirrorCabinet':
       return <MirrorCabinet w={w} d={d} h={h} color={color} />;
+    case 'showerRail':
+      return <ShowerRail w={w} d={d} h={h} color={color} />;
     case 'monstera':
       return <Monstera w={w} d={d} h={h} color={color} />;
     case 'snakePlant':
@@ -1286,6 +1288,106 @@ function MirrorCabinet({ w, d, h, color }: { w: number; d: number; h: number; co
           <mesh position={[0, doorH / 2, doorT / 2 + 0.0006]} scale={[doorW - 0.008, doorH - 0.008, 1]} geometry={unitPlane()} material={getMirrorFaceMaterial('#ffffff')} />
         </group>
       ))}
+    </group>
+  );
+}
+
+/** a round bar from a to b, as position / rotation / scale for unitCylinder (axis +y, unit height and radius) */
+function barBetween(a: THREE.Vector3, b: THREE.Vector3, r: number) {
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return { position: a.clone().add(b).multiplyScalar(0.5), quaternion: q, scale: new THREE.Vector3(r, len, r) };
+}
+
+/**
+ * Shower slide rail kit: a chrome riser rail held off the wall by a round
+ * bracket at the top and an oval soap dish at the bottom, a sliding holder
+ * with a handheld shower head (round, dark nozzle face, tilted up), and a
+ * braided metal hose hanging from the handle down past the dish to the mixer
+ * below. Back against the wall at -d/2.
+ */
+function ShowerRail({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const back = -d / 2;
+  const railR = 0.011;
+  const railX = -w * 0.12;
+  const railZ = back + 0.045;
+  const dishY = 0.06;
+  const dishT = 0.022;
+  const railTop = h - 0.01;
+  const headR = Math.min(0.06, w * 0.24, d * 0.45);
+  const headZ = Math.min(d / 2 - headR * 0.35, railZ + 0.06);
+  const headC = new THREE.Vector3(railX + w * 0.3, h * 0.74, headZ);
+  // the holder sits just under the head: a short handle, as on a real kit
+  const holderY = headC.y - headR - 0.11;
+  const tilt = 0.25; // nozzle face turned down from vertical
+  const chrome = stdMaterial(color, 0.16, 0.8);
+  const brushed = stdMaterial(color, 0.36, 0.6);
+  const nozzle = stdMaterial('#26282b', 0.6, 0.1);
+
+  const handleBase = new THREE.Vector3(railX + 0.055, holderY + 0.01, railZ + 0.03);
+  // the nozzle face points forward and a little down; the handle meets the head's lower rim from behind
+  const faceN = new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt));
+  const headDown = new THREE.Vector3(0, -Math.cos(tilt), -Math.sin(tilt));
+  const handleTop = headC.clone().add(headDown.multiplyScalar(headR * 0.7)).add(faceN.clone().multiplyScalar(-0.02));
+  const handle = barBetween(handleBase, handleTop, 0.015);
+  const bracketArm = barBetween(new THREE.Vector3(railX, railTop - 0.06, back + 0.004), new THREE.Vector3(railX, railTop - 0.06, railZ), 0.008);
+  const holderArm = barBetween(new THREE.Vector3(railX, holderY, railZ), handleBase, 0.012);
+  const headQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), faceN);
+
+  const dishGeo = useCachedGeometry(`shower-dish|${qmm(w)}|${qmm(d)}`, () => {
+    const tw = w * 0.92, td = Math.min(d * 0.8, 0.11);
+    const s = roundedRect(tw, td, td / 2 - 0.001);
+    const g = new THREE.ExtrudeGeometry(s, { depth: dishT, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 16 });
+    g.rotateX(-Math.PI / 2);
+    g.translate(w * 0.04, 0, back + td / 2 + 0.006);
+    return g;
+  });
+  const recessGeo = useCachedGeometry(`shower-dish-in|${qmm(w)}|${qmm(d)}`, () => {
+    const tw = w * 0.92 - 0.02, td = Math.min(d * 0.8, 0.11) - 0.02;
+    const g = new THREE.ShapeGeometry(roundedRect(tw, td, td / 2 - 0.001), 16);
+    g.rotateX(-Math.PI / 2);
+    g.translate(w * 0.04, 0, back + Math.min(d * 0.8, 0.11) / 2 + 0.006);
+    return g;
+  });
+  const hose = useMemo(() => {
+    const p0 = handleBase.clone().add(new THREE.Vector3(0.004, -0.01, 0.004));
+    const curve = new THREE.CatmullRomCurve3([
+      p0,
+      new THREE.Vector3(p0.x - 0.004, holderY * 0.6, railZ + 0.03),
+      new THREE.Vector3(railX + 0.03, dishY + dishT + 0.05, railZ + 0.035),
+      new THREE.Vector3(railX + 0.035, dishY - 0.02, railZ + 0.045),
+      new THREE.Vector3(railX + 0.02, 0.002, railZ + 0.03),
+    ]);
+    return new THREE.TubeGeometry(curve, 48, 0.0065, 8, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [w, d, h]);
+  useEffect(() => () => hose.dispose(), [hose]);
+
+  return (
+    <group>
+      {/* riser rail with end caps */}
+      <mesh position={[railX, (dishY + railTop) / 2, railZ]} scale={[railR, railTop - dishY, railR]} geometry={unitCylinder(20)} castShadow material={chrome} />
+      <mesh position={[railX, railTop, railZ]} scale={[railR, railR, railR]} geometry={unitSphere(14, 8)} material={chrome} />
+      {/* top wall bracket: round rosette, short arm */}
+      <mesh position={[railX, railTop - 0.06, back + 0.004]} rotation-x={Math.PI / 2} scale={[0.026, 0.008, 0.026]} geometry={unitCylinder(28)} castShadow material={chrome} />
+      <mesh {...bracketArm} geometry={unitCylinder(14)} material={chrome} />
+      {/* soap dish at the foot of the rail, its inside a shade darker */}
+      {dishGeo && <mesh position={[0, dishY, 0]} geometry={dishGeo} castShadow receiveShadow material={brushed} />}
+      {recessGeo && <mesh position={[0, dishY + dishT + 0.0035, 0]} geometry={recessGeo} material={stdMaterial('#5c5f63', 0.5, 0.6)} />}
+      {/* sliding holder: collar round the rail, arm out to the cradle */}
+      <mesh position={[railX, holderY, railZ]} scale={[railR + 0.008, 0.034, railR + 0.008]} geometry={unitCylinder(20)} castShadow material={chrome} />
+      <mesh position={[railX - railR - 0.008, holderY - 0.004, railZ]} rotation-z={Math.PI / 2} scale={[0.005, 0.014, 0.005]} geometry={unitCylinder(10)} material={chrome} />
+      <mesh {...holderArm} geometry={unitCylinder(14)} material={chrome} />
+      <mesh position={handleBase} scale={[0.02, 0.026, 0.02]} geometry={unitCylinder(18)} castShadow material={chrome} />
+      {/* handheld shower: tapered handle up to the round head */}
+      <mesh {...handle} geometry={unitCylinder(18)} castShadow material={chrome} />
+      <group position={headC} quaternion={headQ}>
+        <mesh position={[0, -0.012, 0]} scale={[headR, 0.026, headR]} geometry={unitCylinder(40)} castShadow material={chrome} />
+        <mesh position={[0, 0.0015, 0]} scale={[headR * 0.93, 0.004, headR * 0.93]} geometry={unitCylinder(40)} material={nozzle} />
+      </group>
+      {/* braided hose */}
+      <mesh geometry={hose} castShadow material={brushed} />
     </group>
   );
 }

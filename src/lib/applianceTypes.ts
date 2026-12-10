@@ -29,6 +29,7 @@ export const APPLIANCE_TYPES: Record<string, [zh: string, fr: string]> = {
   'kitchen-faucet': ['抽拉式鹅颈厨房龙头，冷热单把手，镀铬', 'Mitigeur de cuisine col de cygne à douchette extractible, chromé'],
   'soap-dispenser': ['陶瓷按压皂液器，拉丝金属泵头', 'Distributeur de savon en céramique, pompe en métal brossé'],
   'dish-rack': ['镀铬钢丝沥水碗碟架，带接水盘和筷笼', 'Égouttoir à vaisselle en fil chromé avec plateau et porte-couverts'],
+  'shower-rail': ['花洒升降杆套装：镀铬滑杆、可升降手持花洒、皂盘和金属软管', 'Barre de douche chromée avec douchette coulissante, porte-savon et flexible métallique'],
   'bath-mirror-round': ['无框圆形浴室镜，LED 背光光晕', 'Miroir rond sans cadre, halo rétroéclairé LED'],
   'bath-mirror-led': ['矩形浴室防雾镜，磨砂 LED 灯带，触摸开关', 'Miroir rectangulaire anti-buée, bandeau LED dépoli, interrupteur tactile'],
   'bath-mirror-arch': ['拱形浴室镜，黑色金属细框', 'Miroir en arche, fin cadre en métal noir'],

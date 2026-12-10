@@ -16,7 +16,7 @@ export type ApplianceKind =
   | 'kitchenSink' | 'kitchenSinkDouble' | 'kitchenFaucet' | 'soapDispenser' | 'dishRack'
   | 'ac' | 'acTower' | 'airPurifier' | 'humidifier' | 'towerFan' | 'waterHeater' | 'radiator' | 'robot'
   | FurnitureKind
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'bathMirrorRound' | 'bathMirrorLed' | 'bathMirrorArch' | 'mirrorCabinet' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'bathMirrorRound' | 'bathMirrorLed' | 'bathMirrorArch' | 'mirrorCabinet' | 'showerRail' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
 /**
  * The house furniture range (家具 tab): original designs drawn from simple
@@ -210,6 +210,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'macrame', kind: 'macrame', group: 'wallDecor', name: '编织挂毯 (流苏)', nameEn: 'Macrame wall hanging', nameFr: 'Tenture murale en macramé', type: 'Macrame wall hanging on a wooden rod', dims: d(50, 3, 80), elevation: 1.2, color: '#a97c50' },
   { id: 'wall-baskets', kind: 'wallBaskets', group: 'wallDecor', name: '藤编挂盘 (三件套)', nameEn: 'Rattan wall baskets (set of 3)', nameFr: 'Paniers muraux en rotin (lot de 3)', type: 'Wall decor, 3 round woven rattan baskets', dims: d(90, 5, 60), elevation: 1.3, color: '#c79d63' },
   { id: 'shower', kind: 'shower', group: 'fBath', name: '淋浴 (玻璃隔断)', nameEn: 'Shower (glass enclosure)', nameFr: 'Douche (paroi en verre)', type: 'Corner shower: tray, glass screens, rain head', dims: d(90, 90, 200), elevation: 0, color: '#f4f3ef' },
+  { id: 'shower-rail', kind: 'showerRail', group: 'fBath', name: '花洒升降杆 (手持花洒+皂盘)', nameEn: 'Shower slide rail (hand shower)', nameFr: 'Barre de douche (douchette et porte-savon)', type: 'Shower slide rail kit: chrome riser rail, handheld shower head on a sliding holder, soap dish and metal hose', dims: d(26, 14, 90), elevation: 0.95, color: '#c9ccd0' },
   { id: 'toilet', kind: 'toilet', group: 'fBath', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', nameFr: 'WC (réservoir attenant)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
   { id: 'bath-mirror-round', kind: 'bathMirrorRound', group: 'fBath', name: '圆形浴室镜 (LED 背光)', nameEn: 'Round bathroom mirror (LED backlit)', nameFr: 'Miroir de salle de bain rond (rétroéclairé LED)', type: 'Round frameless bathroom mirror with LED backlight halo', dims: d(60, 3.5, 60), elevation: 1.1, color: '#ffffff' },
   { id: 'bath-mirror-led', kind: 'bathMirrorLed', group: 'fBath', name: '方形防雾镜 (LED 灯带)', nameEn: 'LED anti-fog bathroom mirror', nameFr: 'Miroir anti-buée à bandeau LED', type: 'Rectangular bathroom mirror with frosted LED light band and touch switch', dims: d(80, 3.5, 60), elevation: 1.1, color: '#ffffff' },

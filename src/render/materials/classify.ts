@@ -183,7 +183,7 @@ function classifyAppliance(kind: string, all: string): Classification {
   const k = kind.toLowerCase();
   if (/fridge|oven|hood|microwave|dishwasher|washer|dryer/.test(k)) return { choice: /steel|stainless/.test(all) || /sxs|oven|hood|microwave/.test(k) ? 'steel_stainless' : 'painted_gloss', confidence: 'medium', reason: 'why.appliance' };
   if (/kitchensink/.test(k)) return { choice: 'steel_stainless', confidence: 'medium', reason: 'why.appliance' };
-  if (/kitchenfaucet|dishrack/.test(k)) return { choice: 'metal_chrome', confidence: 'medium', reason: 'why.appliance' };
+  if (/kitchenfaucet|dishrack|showerrail/.test(k)) return { choice: 'metal_chrome', confidence: 'medium', reason: 'why.appliance' };
   if (/toilet|bathtub|shower|vanity|soapdispenser/.test(k)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: 'why.sanitary' };
   if (/barcounter/.test(k)) return { choice: 'stone_granite', confidence: 'medium', reason: 'why.barTop' };
   if (/cabinet|wardrobe|shelves|halltree/.test(k)) return { choice: /birch|wood|oak|pine/.test(all) ? woodKind(all, false) : 'painted_matte', confidence: 'medium', reason: 'why.cabinet' };
