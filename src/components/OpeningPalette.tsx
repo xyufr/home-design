@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { OPENING_STYLES, openingFromStyle, openingStyle, restyle, wallOpenings, type OpeningStyleDef } from '../lib/openingStyles';
 import { wallLength } from '../lib/geometry';
 import { toast } from '../lib/autoDetect';
+import { openingThumbnailUrl } from '../lib/furnitureThumbnails';
 import type { OpeningStyle } from '../types/scene';
 import { endOpeningDrag, startOpeningDrag } from './dragData';
 import { useT } from '../i18n';
@@ -69,8 +71,28 @@ export function OpeningPalette() {
   );
 }
 
-/** Small front-elevation drawing of each style (original line art). */
+/** Pre-generated 3D studio WebP preview of a door/window style, falling back to SVG line art on load failure. */
 export function OpeningThumb({ style }: { style: OpeningStyle }) {
+  const url = openingThumbnailUrl(style);
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) {
+    return (
+      <img
+        className="opening-thumb opening-thumb-img"
+        src={url}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return <OpeningThumbSvg style={style} />;
+}
+
+/** Small front-elevation drawing of each style (original line art fallback). */
+function OpeningThumbSvg({ style }: { style: OpeningStyle }) {
   const stroke = '#5b6470';
   const glass = '#cfdbe6';
   const leaf = '#fbfbf9';

@@ -1,10 +1,26 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { PaintPicker } from './PaintPicker';
 import { DEFAULT_FLOOR, FLOOR_MATERIALS, floorDef, floorSwatch } from '../lib/floorMaterials';
+import { floorThumbnailUrl } from '../lib/furnitureThumbnails';
 import { useT } from '../i18n';
 import { ToolbarIcon } from './ToolbarIcons';
+
+function FloorThumb({ id, fallback }: { id: string; fallback: string }) {
+  const url = floorThumbnailUrl(id);
+  const [failed, setFailed] = useState(false);
+  return (
+    <img
+      src={!url || failed ? fallback : url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 /** Wall paint and floor finish for the whole project. */
 export function StylePanel() {
@@ -56,7 +72,7 @@ export function StylePanel() {
               aria-label={m.label}
               onClick={() => update({ floorMaterial: m.id })}
             >
-              <img src={swatches[m.id]} alt="" />
+              <FloorThumb id={m.id} fallback={swatches[m.id]} />
             </button>
           ))}
         </div>

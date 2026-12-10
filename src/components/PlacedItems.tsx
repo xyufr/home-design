@@ -7,7 +7,7 @@ import { openingStyle, styleDef } from '../lib/openingStyles';
 import { OpeningThumb } from './OpeningPalette';
 import { furnitureByRoom, type RoomGroup } from '../lib/roomGroups';
 import { useRuntime } from '../store/runtimeStore';
-import { ApplianceIcon } from './ApplianceLibrary';
+import { FurnitureThumb } from './ApplianceLibrary';
 import { iconKind, ProductIcon } from './ProductIcon';
 import { useLang, useT } from '../i18n';
 
@@ -227,7 +227,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                   title={locked ? t('placed.rowLocked') : t('placed.rowTitle')}
                 >
                   <span className="placed-icon" style={def ? undefined : { color: f.color }}>
-                    {def ? <ApplianceIcon kind={def.kind} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
+                    {def ? <FurnitureThumb id={def.id} kind={def.kind} alt={itemName(f)} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
                   </span>
                   <span className="placed-text">
                     <b>{itemName(f)}</b>

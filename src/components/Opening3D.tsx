@@ -31,7 +31,7 @@ function Glass({ w, h, ghost }: { w: number; h: number; ghost?: boolean }) {
 
 /** box with its min-x edge at x0, centred in y on yc (wall-local) */
 function Bar({ x0, w, yc, h, d, color }: { x0: number; w: number; yc: number; h: number; d: number; color: string }) {
-  return <mesh position={[x0 + w / 2, yc, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow material={stdMaterial(color, 0.6)} />;
+  return <mesh position={[x0 + w / 2, yc, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(color, 0.44)} />;
 }
 
 /** a door leaf extending along +x from its hinge at x=0, bottom at y=0 */
@@ -63,18 +63,18 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
   });
 
   const handle = (
-    <mesh position={[w - 0.07, 1.0, 0]} scale={[0.03, 0.12, LEAF_T + 0.05]} geometry={unitBox()} material={stdMaterial(COLORS.handle, 0.35, 0.6)} />
+    <mesh position={[w - 0.07, 1.0, 0]} scale={[0.028, 0.12, LEAF_T + 0.05]} geometry={unitBox()} castShadow material={stdMaterial(COLORS.handle, 0.28, 0.78)} />
   );
   if (kind === 'solid' || kind === 'panel') {
     const pw = w - 2 * stile;
-    const panelMat = stdMaterial(color, 0.75);
+    const panelMat = stdMaterial(color, 0.52);
     return (
       <group>
         <Bar x0={0} w={w} yc={h / 2} h={h} d={LEAF_T} color={color} />
         {kind === 'panel' &&
           [h * 0.27, h * 0.7].map((yc, i) => (
-            <mesh key={i} position={[w / 2, yc, 0]} material={panelMat}>
-              <boxGeometry args={[pw, i ? h * 0.42 : h * 0.36, LEAF_T + 0.012]} />
+            <mesh key={i} position={[w / 2, yc, 0]} castShadow receiveShadow material={panelMat}>
+              <boxGeometry args={[pw, i ? h * 0.42 : h * 0.36, LEAF_T + 0.014]} />
               <Edges color="#d9d5cc" />
             </mesh>
           ))}
@@ -84,7 +84,7 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
   }
   return (
     <group>
-      {glazedFrameGeo && <mesh geometry={glazedFrameGeo} castShadow material={stdMaterial(color, 0.6)} />}
+      {glazedFrameGeo && <mesh geometry={glazedFrameGeo} castShadow receiveShadow material={stdMaterial(color, 0.44)} />}
       <group position={[w / 2, gy, 0]}>
         <Glass w={gw} h={gh} />
       </group>
@@ -209,10 +209,10 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   );
   return (
     <group position={[0, o.sill + o.height / 2, 0]}>
-      {sashGeo && <mesh geometry={sashGeo} castShadow material={stdMaterial(color, 0.6)} />}
+      {sashGeo && <mesh geometry={sashGeo} castShadow receiveShadow material={stdMaterial(color, 0.44)} />}
       {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.35)} />}
       {/* sill board, proud of both wall faces */}
-      <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow material={stdMaterial(COLORS.frame, 0.6)} />
+      <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(COLORS.frame, 0.42)} />
     </group>
   );
 }
@@ -232,7 +232,17 @@ function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
     if (o.type === 'window') parts.push({ p: [0, bottom + CASING / 2, 0], s: [o.width, CASING, d] });
     return mergeBoxes(parts);
   });
-  return geo ? <mesh geometry={geo} material={stdMaterial(color, 0.6)} /> : null;
+  return geo ? <mesh geometry={geo} castShadow receiveShadow material={stdMaterial(color, 0.45)} /> : null;
+}
+
+/** Standalone presentational door / window mesh used by the studio Thumbnail Renderer. */
+export function OpeningPreviewMesh({ opening: o, wallThickness = 0.15 }: { opening: Opening; wallThickness?: number }) {
+  return (
+    <group>
+      <Casing o={o} t={wallThickness} color={COLORS.frame} />
+      {o.type === 'door' ? <DoorBody o={o} t={wallThickness} color={COLORS.leaf} /> : <WindowBody o={o} t={wallThickness} color={COLORS.leaf} />}
+    </group>
+  );
 }
 
 /**

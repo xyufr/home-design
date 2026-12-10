@@ -23,8 +23,16 @@ window.addEventListener('vite:preloadError', (e) => {
 // longer used: free the space its downloads took in this browser
 void cacheDb.dropPrefix('https://huggingface.co/datasets/T-K-233/ikea-furniture/').catch(() => undefined);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById('root')!);
+
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('generate-thumbnails')) {
+  void import('./lib/thumbnailGeneratorPage').then(({ ThumbnailGeneratorPage }) => {
+    root.render(<ThumbnailGeneratorPage />);
+  });
+} else {
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

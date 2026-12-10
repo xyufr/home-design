@@ -3,6 +3,7 @@ import { useScene } from '../store/sceneStore';
 import { sceneBounds } from '../lib/geometry';
 import { lockedRoomAt, sceneRooms } from '../lib/rooms';
 import { APPLIANCE_GROUPS, APPLIANCES, applianceName, furnitureFromAppliance, type ApplianceDef, type ApplianceGroup, type ApplianceKind } from '../lib/appliances';
+import { furnitureThumbnailUrl } from '../lib/furnitureThumbnails';
 import { startFurnitureDrag } from './dragData';
 import { useLang, useT } from '../i18n';
 
@@ -86,10 +87,33 @@ export function ApplianceLibrary({ title: titleProp, groups = APPLIANCE_GROUPS, 
   );
 }
 
+/**
+ * Renders the pre-generated static WebP 3D studio thumbnail for upgraded
+ * furniture items, falling back seamlessly to the vector SVG icon if no
+ * thumbnail exists yet or if the image fails to load.
+ */
+export function FurnitureThumb({ id, kind, alt }: { id: string; kind: ApplianceKind; alt: string }) {
+  const url = furnitureThumbnailUrl(id);
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) return <ApplianceIcon kind={kind} />;
+  return (
+    <img
+      className="furniture-thumb"
+      src={url}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 function ApplianceCard({ a }: { a: ApplianceDef }) {
   const add = () => useScene.getState().addFurniture(furnitureFromAppliance(a, placementPoint()));
   const t = useT();
   const d = a.dims;
+  const label = applianceName(a);
   return (
     <div
       className="product"
@@ -99,10 +123,10 @@ function ApplianceCard({ a }: { a: ApplianceDef }) {
       title={t('appl.cardTitle')}
     >
       <div className="product-img appliance-img">
-        <ApplianceIcon kind={a.kind} />
+        <FurnitureThumb id={a.id} kind={a.kind} alt={label} />
         <button className="icon-btn add" onClick={add} title={t('appl.add')}>＋</button>
       </div>
-      <div className="product-name">{applianceName(a)}</div>
+      <div className="product-name">{label}</div>
       <div className="product-desc">{a.type}{a.elevation > 0 ? ` · ${t('item.aboveFloor', { cm: Math.round(a.elevation * 100) })}` : ''}</div>
       <div className="product-size">{Math.round(d.width * 100)}×{Math.round(d.depth * 100)}×{Math.round(d.height * 100)} cm</div>
     </div>

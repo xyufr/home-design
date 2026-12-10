@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { NO_EXPORT, setLiveView } from '../lib/exportGlb';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Html, OrbitControls, OrthographicCamera, PerspectiveCamera, PointerLockControls } from '@react-three/drei';
@@ -17,7 +18,8 @@ import { getCachedModel, loadModel, measure, releaseModel, retainModel } from '.
 import { wallSegments } from './wallSegments';
 import { Opening3D } from './Opening3D';
 import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
-import { DEFAULT_FLOOR, floorDef, floorTexture } from '../lib/floorMaterials';
+import { DEFAULT_FLOOR, floorDef, floorDetailMaps, floorTexture } from '../lib/floorMaterials';
+import { wallPlasterNormalMap } from '../lib/furnitureMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { Appliance3D } from './Appliance3D';
 import { applianceDef, cabinetDoors, isFurnitureGroup, shelfCount } from '../lib/appliances';
@@ -39,6 +41,8 @@ import { useTheme, type Theme } from '../lib/theme';
 import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
 
 const GROUND_COLOR = '#e3e0d8';
+const FLOOR_NORMAL_SCALE = new THREE.Vector2(0.42, 0.42);
+const WALL_NORMAL_SCALE = new THREE.Vector2(0.14, 0.14);
 const EYE_HEIGHT = 1.6;
 const EMPTY_OPENINGS: Opening[] = [];
 const EMPTY_DECKS: BedDeck[] = [];
@@ -62,6 +66,31 @@ const DECOR_NO_EXPORT = { ...NO_EXPORT, perfKind: 'helpers' };
 const CANVAS_DPR: [number, number] = [1, 2];
 const CANVAS_GL = { antialias: true, powerPreference: 'high-performance' as const };
 const HIDDEN_HTML_STYLE: React.CSSProperties = { visibility: 'hidden', pointerEvents: 'none' };
+
+/** Subtle procedural studio IBL so PBR normal/roughness maps catch soft realistic highlights with zero network cost. */
+function SceneEnvironment() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const env = new RoomEnvironment();
+    const rt = pmrem.fromScene(env, 0.04);
+    const prevEnv = scene.environment;
+    const prevIntensity = scene.environmentIntensity;
+    scene.environment = rt.texture;
+    scene.environmentIntensity = 0.28;
+    env.dispose();
+    pmrem.dispose();
+    invalidate();
+    return () => {
+      scene.environment = prevEnv;
+      scene.environmentIntensity = prevIntensity;
+      rt.dispose();
+    };
+  }, [gl, scene, invalidate]);
+  return null;
+}
 
 /** The 3D view's surround; repaints when the theme changes (the canvas only renders on demand). */
 const VIEW_BG: Record<Theme, string> = { light: '#eef1f4', dark: '#1a1e24', gold: '#f3e6c0' };
@@ -207,9 +236,11 @@ export const Viewer3D = memo(function Viewer3D() {
         }}
       >
         <ThemeBackground theme={theme} />
-        <hemisphereLight args={['#ffffff', '#c9c2b5', 0.9]} />
+        <SceneEnvironment />
+        <hemisphereLight args={['#fbfcff', '#cfc6b8', 0.82]} />
         <ShadowRig />
-        <ambientLight intensity={0.25} />
+        <directionalLight position={[-8, 6, -6]} intensity={0.36} color="#e8f0fa" />
+        <ambientLight intensity={0.18} />
         <ThreeBridge target={three} />
         <SceneContent ghost={ghost} />
         {furnitureGhost && <FurnitureGhost item={furnitureGhost} />}
@@ -410,7 +441,8 @@ function ShadowRig() {
       <directionalLight
         ref={lightRef}
         position={[cx + 6, 10, cz + 4]}
-        intensity={1.6}
+        intensity={1.65}
+        color="#fffaf2"
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
@@ -595,23 +627,47 @@ const RoomFloor = memo(function RoomFloor({ mask }: { mask: FloorMask | null }) 
     t.needsUpdate = true;
     return t;
   }, [mask]);
-  const map = useMemo(() => {
+  const maps = useMemo(() => {
     if (!mask) return null;
     const def = floorDef(materialId);
-    const t = floorTexture(def.id).clone();
-    t.repeat.set((mask.cols * mask.res) / def.size, (mask.rows * mask.res) / def.size);
-    t.needsUpdate = true;
-    return t;
+    const rx = (mask.cols * mask.res) / def.size;
+    const ry = (mask.rows * mask.res) / def.size;
+    const map = floorTexture(def.id).clone();
+    map.repeat.set(rx, ry);
+    map.needsUpdate = true;
+    const detail = floorDetailMaps(def.id);
+    const normalMap = detail.normalMap.clone();
+    normalMap.repeat.set(rx, ry);
+    normalMap.needsUpdate = true;
+    const roughnessMap = detail.roughnessMap.clone();
+    roughnessMap.repeat.set(rx, ry);
+    roughnessMap.needsUpdate = true;
+    return { map, normalMap, roughnessMap };
   }, [mask, materialId]);
   useEffect(() => () => alpha?.dispose(), [alpha]);
-  useEffect(() => () => map?.dispose(), [map]);
-  if (!mask || !alpha || !map) return null;
+  useEffect(
+    () => () => {
+      maps?.map.dispose();
+      maps?.normalMap.dispose();
+      maps?.roughnessMap.dispose();
+    },
+    [maps],
+  );
+  if (!mask || !alpha || !maps) return null;
   const w = mask.cols * mask.res;
   const h = mask.rows * mask.res;
   return (
     <mesh name="room-floor" userData={{ floorMaterial: materialId }} rotation-x={-Math.PI / 2} position={[mask.x + w / 2, 0.002, mask.y + h / 2]} receiveShadow raycast={noRaycast}>
       <planeGeometry args={[w, h]} />
-      <meshStandardMaterial map={map} alphaMap={alpha} alphaTest={0.5} roughness={floorDef(materialId).roughness} />
+      <meshStandardMaterial
+        map={maps.map}
+        normalMap={maps.normalMap}
+        normalScale={FLOOR_NORMAL_SCALE}
+        roughnessMap={maps.roughnessMap}
+        roughness={1}
+        alphaMap={alpha}
+        alphaTest={0.5}
+      />
     </mesh>
   );
 });
@@ -785,8 +841,14 @@ const Wall3D = memo(function Wall3D({
   const ref = useRef<THREE.Group>(null);
   const segsRef = useRef<THREE.Group>(null);
   const openingsRef = useRef<THREE.Group>(null);
-  // one material per wall so it can fade as a whole
-  const material = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.95 }), []);
+  // one material per wall so it can fade as a whole (shares 1 subtle plaster micro-normal map)
+  const material = useMemo(() => {
+    const nMap = wallPlasterNormalMap();
+    return new THREE.MeshStandardMaterial({
+      roughness: 0.92,
+      ...(nMap ? { normalMap: nMap, normalScale: WALL_NORMAL_SCALE } : {}),
+    });
+  }, []);
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => {
     // keep the paint visible while selected; a blue glow marks the selection
