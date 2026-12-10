@@ -121,7 +121,7 @@ const group = (id: ApplianceGroup) => ({
 
 export const APPLIANCE_GROUPS: { id: ApplianceGroup; label: string }[] = (['living', 'office', 'laundry', 'climate'] as const).map(group);
 
-export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor', 'fFun', 'fPet', 'kitchen'] as const).map(group);
+export const FURNITURE_GROUPS: { id: ApplianceGroup; label: string }[] = (['fSofa', 'fBed', 'fChair', 'fStorage', 'kitchen', 'fTable', 'fBath', 'fDecor', 'plants', 'wallDecor', 'fFun', 'fPet'] as const).map(group);
 
 /** whether an item is one of the house furniture range (家具 tab) */
 export function isFurnitureGroup(def: ApplianceDef | null): boolean {
