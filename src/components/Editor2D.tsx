@@ -161,9 +161,12 @@ export const Editor2D = memo(function Editor2D() {
     [walls, wallExt],
   );
   const lockedFurniture = useMemo(() => {
-    if (!rooms || !rooms.rooms.some((r) => r.locked)) return EMPTY_LOCKED;
+    const roomLocks = !!rooms && rooms.rooms.some((r) => r.locked);
+    if (!roomLocks && !furniture.some((f) => f.locked)) return EMPTY_LOCKED;
     const set = new Set<string>();
     for (const f of furniture) {
+      if (f.locked) set.add(f.id);
+      if (!rooms || !roomLocks) continue;
       const ri = roomIndexAt(rooms, f.position);
       if (ri >= 0 && rooms.rooms[ri].locked) set.add(f.id);
     }

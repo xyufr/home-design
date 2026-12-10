@@ -13,7 +13,7 @@ import {
   type Vec2,
   type Wall,
 } from '../types/scene';
-import { inLockedRoom, isIndoors, lockedRoomAt, sceneRooms } from '../lib/rooms';
+import { inLockedRoom, isFurnitureLocked, isIndoors, lockedRoomAt, sceneRooms } from '../lib/rooms';
 import { clampOpeningOffset, computeAllCollisions, dot, findCollisions, pushOutOfWalls, snapEdgesToWalls, snapToWall, snapValue, updateFurnitureCollisions, wallDir, wallLength } from '../lib/geometry';
 import { t } from '../i18n';
 
@@ -202,7 +202,7 @@ export const useScene = create<SceneState>((set, get) => {
       if (selection?.kind === 'furniture') {
         const scene = get().scene;
         const f = scene.furniture.find((x) => x.id === selection.id);
-        if (f && inLockedRoom(scene, f.position)) return;
+        if (f && isFurnitureLocked(scene, f)) return;
       }
       if (isStructure(selection) && wallsLocked()) return;
       set({ selection, picked: [] });
@@ -211,7 +211,7 @@ export const useScene = create<SceneState>((set, get) => {
       const { scene } = get();
       const ok = items.filter((p) =>
         p.kind === 'furniture'
-          ? scene.furniture.some((f) => f.id === p.id && !inLockedRoom(scene, f.position))
+          ? scene.furniture.some((f) => f.id === p.id && !isFurnitureLocked(scene, f))
           : !wallsLocked() && (p.kind === 'wall' ? scene.walls.some((w) => w.id === p.id) : scene.openings.some((o) => o.id === p.id)),
       );
       if (ok.length === 1) set({ selection: ok[0], picked: [] });
@@ -350,6 +350,15 @@ export const useScene = create<SceneState>((set, get) => {
       const { scene } = get();
       const f = scene.furniture.find((x) => x.id === id);
       if (!f) return;
+      // a locked piece takes no change at all (not even from the studios), only being unlocked
+      if (f.locked && p.locked !== false) return;
+      // unlocked is stored as no flag at all
+      if (p.locked === false) p = { ...p, locked: undefined };
+      if (p.locked) {
+        const { selection, picked } = get();
+        if (selection?.kind === 'furniture' && selection.id === id) set({ selection: null });
+        if (picked.some((x) => x.id === id)) set({ picked: picked.filter((x) => x.id !== id) });
+      }
       let patch = p;
       if (!opts?.ignoreLock && (p.position || p.rotation != null)) {
         const moving = (p.position && (p.position.x !== f.position.x || p.position.y !== f.position.y)) || (p.rotation != null && p.rotation !== f.rotation);
@@ -374,7 +383,7 @@ export const useScene = create<SceneState>((set, get) => {
       const { scene } = get();
       const f = scene.furniture.find((x) => x.id === id);
       if (!f) return;
-      if (inLockedRoom(scene, f.position)) return;
+      if (isFurnitureLocked(scene, f)) return;
       const next = fitInsideWalls(snapFurniture({ ...f, position: pos }, scene), scene, f.position);
       if (!next || inLockedRoom(scene, next.position)) return;
       // Skip no-op commits (e.g. snapped to the same 5 cm grid cell or stopped against a wall)
@@ -388,7 +397,7 @@ export const useScene = create<SceneState>((set, get) => {
     },
     rotateFurniture: (id, delta) => {
       const f = get().scene.furniture.find((x) => x.id === id);
-      if (!f || inLockedRoom(get().scene, f.position)) return;
+      if (!f || isFurnitureLocked(get().scene, f)) return;
       // turning next to a wall nudges the item clear of it, or is refused
       const next = fitInsideWalls({ ...f, rotation: normaliseAngle(f.rotation + delta) }, get().scene, f.position);
       if (!next) return;
@@ -422,7 +431,7 @@ export const useScene = create<SceneState>((set, get) => {
         const st = get();
         if (st.selection?.kind === 'furniture') {
           const f = st.scene.furniture.find((x) => x.id === st.selection!.id);
-          if (f && inLockedRoom(st.scene, f.position)) set({ selection: null });
+          if (f && isFurnitureLocked(st.scene, f)) set({ selection: null });
         }
       }
     },
@@ -475,7 +484,7 @@ export const useScene = create<SceneState>((set, get) => {
           walls,
           openings,
           furniture: s.furniture.map((f) => {
-            const b = ids.has(f.id) ? base.furniture.find((x) => x.id === f.id) : undefined;
+            const b = ids.has(f.id) && !f.locked ? base.furniture.find((x) => x.id === f.id) : undefined;
             return b ? { ...f, position: { x: b.position.x + dx, y: b.position.y + dy } } : f;
           }),
         };
@@ -518,7 +527,7 @@ export const useScene = create<SceneState>((set, get) => {
         // a wall takes its doors and windows with it
         commit((s) => ({
           ...s,
-          furniture: s.furniture.filter((f) => !gone.has(f.id)),
+          furniture: s.furniture.filter((f) => f.locked || !gone.has(f.id)),
           walls: s.walls.filter((w) => !gone.has(w.id)),
           openings: s.openings.filter((o) => !gone.has(o.id) && !gone.has(o.wallId)),
         }));
@@ -527,7 +536,7 @@ export const useScene = create<SceneState>((set, get) => {
       }
       if (!selection || (isStructure(selection) && wallsLocked())) return;
       commit((s) => {
-        if (selection.kind === 'furniture') return { ...s, furniture: s.furniture.filter((f) => f.id !== selection.id) };
+        if (selection.kind === 'furniture') return { ...s, furniture: s.furniture.filter((f) => f.locked || f.id !== selection.id) };
         if (selection.kind === 'opening') return { ...s, openings: s.openings.filter((o) => o.id !== selection.id) };
         return {
           ...s,

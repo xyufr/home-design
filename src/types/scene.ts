@@ -90,6 +90,8 @@ export interface FurnitureItem {
   rotation: number;
   /** metres above floor */
   elevation: number;
+  /** locked by the user in the 已添加 list: it can't be selected, moved, edited or deleted; undefined = unlocked */
+  locked?: boolean;
   source: FurnitureSource;
   /** custom model asset key "asset:<id>" (the GLB stays in IndexedDB) */
   modelUrl?: string;

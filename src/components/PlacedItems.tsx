@@ -207,14 +207,15 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
           {!isFolded(g.id) && <ul>
             {g.items.map((f) => {
               const def = f.source === 'appliance' ? applianceDef(f.catalogId) : null;
-              const locked = !!g.room?.locked;
+              const roomLocked = !!g.room?.locked;
+              const locked = roomLocked || !!f.locked;
               const active = !locked && ((selection?.kind === 'furniture' && selection.id === f.id) || picked.some((p) => p.id === f.id));
               const d = f.dims;
               return (
                 <li
                   key={f.id}
                   data-key={`furniture:${f.id}`}
-                  className={`placed-row${active ? ' active' : ''}`}
+                  className={`placed-row${active ? ' active' : ''}${f.locked ? ' item-locked' : ''}`}
                   onClick={() => pick(f, locked)}
                   onDoubleClick={
                     locked
@@ -224,7 +225,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                           onEdit();
                         }
                   }
-                  title={locked ? t('placed.rowLocked') : t('placed.rowTitle')}
+                  title={f.locked ? t('placed.itemRowLocked') : roomLocked ? t('placed.rowLocked') : t('placed.rowTitle')}
                 >
                   <span className="placed-icon" style={def ? undefined : { color: f.color }}>
                     {def ? <FurnitureThumb id={def.id} kind={def.kind} alt={itemName(f)} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
@@ -262,6 +263,17 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                       </button>
                     </span>
                   )}
+                  <button
+                    className={`icon-btn item-lock${f.locked ? ' on' : ''}`}
+                    aria-pressed={!!f.locked}
+                    title={f.locked ? t('placed.itemLockedTitle') : t('placed.itemLockTitle')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useScene.getState().updateFurniture(f.id, { locked: !f.locked });
+                    }}
+                  >
+                    <LockIcon open={!f.locked} />
+                  </button>
                 </li>
               );
             })}

@@ -165,9 +165,9 @@ export function lockedRoomAt(scene: Pick<Scene, 'walls' | 'rooms'>, p: Vec2): Ro
   return i >= 0 && map.rooms[i].locked ? map.rooms[i] : null;
 }
 
-/** a piece of furniture that may not move: it stands in a locked room */
-export function isFurnitureLocked(scene: Pick<Scene, 'walls' | 'rooms'>, f: Pick<FurnitureItem, 'position'>): boolean {
-  return inLockedRoom(scene, f.position);
+/** a piece of furniture that may not change: locked itself, or it stands in a locked room */
+export function isFurnitureLocked(scene: Pick<Scene, 'walls' | 'rooms'>, f: Pick<FurnitureItem, 'position' | 'locked'>): boolean {
+  return !!f.locked || inLockedRoom(scene, f.position);
 }
 
 /** whether a plan point is indoors (inside the outline the walls close); true when nothing is closed */

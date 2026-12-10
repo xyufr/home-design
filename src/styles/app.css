@@ -549,6 +549,12 @@ body.split-dragging .pane { pointer-events: none; }
 .placed-actions { flex: none; display: flex; gap: 2px; opacity: 0; transition: opacity .1s; }
 .placed-row:hover .placed-actions, .placed-row.active .placed-actions { opacity: 1; }
 .placed-actions .icon-btn { width: 26px; height: 26px; padding: 0; }
+/* each piece's own padlock: faint while open, amber once locked */
+.placed-row .item-lock { flex: none; width: 26px; height: 26px; padding: 0; opacity: .3; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
+.placed-row:hover .item-lock, .placed-row .item-lock:hover { opacity: .8; }
+.placed-row .item-lock.on { opacity: 1; background: var(--d-lock-bg, #fff4d6); border-radius: 4px; color: var(--d-lock, #b7791f); }
+.placed-row.item-locked { color: var(--d-locked-row, #6b6f76); cursor: default; }
+.placed-row.item-locked:hover { background: transparent; }
 
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 fieldset.plain:disabled { opacity: .55; }

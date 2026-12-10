@@ -39,6 +39,45 @@ describe('忽略碰撞', () => {
   });
 });
 
+describe('锁定家具', () => {
+  beforeEach(() => {
+    const scene = createEmptyScene();
+    useScene.getState().loadScene({ ...scene, settings: { ...scene.settings, keepInsideWalls: false, snapToGrid: false, snapToWalls: false }, furniture: [box('a', 0), box('b', 3)] });
+  });
+  const a = () => useScene.getState().scene.furniture.find((f) => f.id === 'a');
+
+  it('is unlocked by default', () => {
+    expect(a()!.locked).toBeUndefined();
+  });
+
+  it('refuses selecting, moving, rotating, editing and deleting a locked piece', () => {
+    const st = useScene.getState();
+    st.select({ kind: 'furniture', id: 'a' });
+    st.updateFurniture('a', { locked: true });
+    expect(useScene.getState().selection).toBeNull();
+    st.select({ kind: 'furniture', id: 'a' });
+    expect(useScene.getState().selection).toBeNull();
+    st.dragFurniture('a', { x: 1, y: 1 });
+    st.rotateFurniture('a', Math.PI / 2);
+    st.updateFurniture('a', { dims: { width: 2, depth: 2, height: 2 }, label: 'x' }, { ignoreLock: true });
+    st.pick([{ kind: 'furniture', id: 'a' }, { kind: 'furniture', id: 'b' }]);
+    expect(useScene.getState().picked).toEqual([]);
+    expect(useScene.getState().selection).toEqual({ kind: 'furniture', id: 'b' });
+    st.deleteSelection();
+    expect(a()).toMatchObject({ position: { x: 0, y: 0 }, rotation: 0, dims: { width: 1, depth: 1, height: 1 }, locked: true });
+    expect(a()!.label).toBeUndefined();
+  });
+
+  it('allows edits again once unlocked', () => {
+    const st = useScene.getState();
+    st.updateFurniture('a', { locked: true });
+    st.updateFurniture('a', { locked: false });
+    expect(a()!.locked).toBeUndefined();
+    st.rotateFurniture('a', Math.PI / 2);
+    expect(a()!.rotation).toBeCloseTo(Math.PI / 2);
+  });
+});
+
 describe('锁定墙体', () => {
   beforeEach(() => {
     useScene.getState().loadScene(createEmptyScene());
