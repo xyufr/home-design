@@ -52,7 +52,7 @@ const WALL_MOUNTED_KINDS = new Set<ApplianceKind>([
   'pendantLamp',
 ]);
 
-const FLAT_TOP_KINDS = new Set<ApplianceKind>(['rug', 'roundRug', 'cooktop', 'robot']);
+const FLAT_TOP_KINDS = new Set<ApplianceKind>(['rug', 'roundRug', 'cooktop', 'robot', 'kitchenSink', 'kitchenSinkDouble']);
 
 const TALL_NARROW_KINDS = new Set<ApplianceKind>([
   'floorLamp',
@@ -80,6 +80,7 @@ const TALL_NARROW_KINDS = new Set<ApplianceKind>([
   'towerFan',
   'airPurifier',
   'blender',
+  'soapDispenser',
   'pantryCabinet',
   'easelStand',
   'aquariumStand',

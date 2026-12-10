@@ -19,6 +19,15 @@ describe('geometry', () => {
     expect(polygonsOverlap(furnitureCorners(item(0, 0)), furnitureCorners(item(0.9, 0)))).toBe(true);
     expect(polygonsOverlap(furnitureCorners(item(0, 0)), furnitureCorners(item(1, 0)))).toBe(false);
   });
+  it('lets a tap stand on a worktop sink but not on a cooktop', () => {
+    const on = (id: string, height: number, elevation: number): FurnitureItem => ({ ...item(0, 0, 0, id), dims: { width: 0.6, depth: 0.45, height }, elevation });
+    const sink = on('sink', 0.03, 0.9);
+    const tap = on('tap', 0.4, 0.9);
+    const hob = on('hob', 0.05, 0.9);
+    expect(findCollisions(tap, [sink], [])).toEqual([]);
+    expect(findCollisions(tap, [hob], [])).toEqual(['hob']);
+    expect(findCollisions(on('sink2', 0.03, 0.9), [sink], [])).toEqual(['sink']);
+  });
   it('finds wall collisions', () => {
     expect(findCollisions(item(2, 0.2), [], [wall])).toEqual(['w']);
     expect(findCollisions(item(2, 0.36), [], [wall])).toEqual([]);

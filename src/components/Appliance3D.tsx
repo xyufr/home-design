@@ -292,6 +292,16 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <SmartSpeaker w={w} d={d} h={h} color={color} />;
     case 'printer':
       return <Printer w={w} d={d} h={h} color={color} />;
+    case 'kitchenSink':
+      return <KitchenSink w={w} d={d} h={h} color={color} bowls={1} />;
+    case 'kitchenSinkDouble':
+      return <KitchenSink w={w} d={d} h={h} color={color} bowls={2} />;
+    case 'kitchenFaucet':
+      return <KitchenFaucet w={w} d={d} h={h} color={color} />;
+    case 'soapDispenser':
+      return <SoapDispenser w={w} d={d} h={h} color={color} />;
+    case 'dishRack':
+      return <DishRack w={w} d={d} h={h} color={color} />;
     case 'barCounter': {
       // half-height counter: dark worktop overhanging a flat white panel,
       // a white skirting board at the foot and a wooden end strip
@@ -2594,6 +2604,201 @@ function Printer({ w, d, h, color }: { w: number; d: number; h: number; color: s
       <mesh position={[w * 0.4, bodyH * 0.72, bodyZ + bodyD / 2 + 0.01]} material={stdMaterial('#46d686', 0.2, 0, { emissive: '#38cc78', emissiveIntensity: 0.85 })}>
         <sphereGeometry args={[0.004, 8, 8]} />
       </mesh>
+    </group>
+  );
+}
+
+/** rounded rectangle path (centred at cx, cy) for Shape / Path outlines */
+function roundedRectPath<T extends THREE.Path>(path: T, cx: number, cy: number, w: number, h: number, r: number): T {
+  const x0 = cx - w / 2;
+  const y0 = cy - h / 2;
+  const rr = Math.min(r, w / 2, h / 2);
+  path.moveTo(x0 + rr, y0);
+  path.lineTo(x0 + w - rr, y0);
+  path.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + rr);
+  path.lineTo(x0 + w, y0 + h - rr);
+  path.quadraticCurveTo(x0 + w, y0 + h, x0 + w - rr, y0 + h);
+  path.lineTo(x0 + rr, y0 + h);
+  path.quadraticCurveTo(x0, y0 + h, x0, y0 + h - rr);
+  path.lineTo(x0, y0 + rr);
+  path.quadraticCurveTo(x0, y0, x0 + rr, y0);
+  return path;
+}
+
+/**
+ * Drop-in kitchen sink sitting on the worktop: a brushed stainless deck with
+ * 1 or 2 bowls (the second one smaller) and a rear tap ledge. Every bowl is a
+ * hole through the deck so its walls come from the extrusion, with a darker
+ * satin floor and a chrome basket strainer.
+ */
+function KitchenSink({ w, d, h, color, bowls }: { w: number; d: number; h: number; color: string; bowls: 1 | 2 }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${bowls}`;
+  const bevel = 0.0025;
+  const rim = 0.03;
+  const ledge = Math.min(0.09, d * 0.2); // tap ledge at the back
+  const bowlD = d - rim * 2 - ledge;
+  const gap = 0.035;
+  const inner = w - rim * 2 - (bowls === 2 ? gap : 0);
+  const widths = bowls === 2 ? [inner * 0.56, inner * 0.44] : [inner];
+  const centres = bowls === 2 ? [-w / 2 + rim + widths[0] / 2, w / 2 - rim - widths[1] / 2] : [0];
+  // world z of the bowls' centre: from the front rim to the ledge
+  const zc = d / 2 - rim - bowlD / 2;
+
+  const deckGeo = useCachedGeometry(`sink-deck|${dimKey}`, () => {
+    // shape lies in XY with y = -world z, extruded along +z = world up
+    const shape = roundedRectPath(new THREE.Shape(), 0, 0, w - bevel * 2, d - bevel * 2, 0.02);
+    widths.forEach((bw, i) => shape.holes.push(roundedRectPath(new THREE.Path(), centres[i], -zc, bw + bevel * 2, bowlD + bevel * 2, 0.035)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: h - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, bevel, 0);
+    return g;
+  });
+  const floorGeo = useCachedGeometry(`sink-floor|${dimKey}`, () => {
+    const parts = widths.map((bw, i) => {
+      const g = new THREE.ShapeGeometry(roundedRectPath(new THREE.Shape(), centres[i], -zc, bw, bowlD, 0.035), 6);
+      g.rotateX(-Math.PI / 2);
+      return g;
+    });
+    return mergeAndDispose(parts);
+  });
+
+  const steelMat = stdMaterial(color, 0.3, 0.62);
+  const floorMat = stdMaterial('#9da2a6', 0.38, 0.6);
+  const chromeMat = stdMaterial('#e3e6e9', 0.16, 0.8);
+  const darkMat = stdMaterial('#2a2d31', 0.5, 0.3);
+
+  return (
+    <group>
+      {deckGeo && <mesh geometry={deckGeo} castShadow receiveShadow material={steelMat} />}
+      {floorGeo && <mesh geometry={floorGeo} position={[0, 0.004, 0]} receiveShadow material={floorMat} />}
+      {centres.map((x, i) => (
+        <group key={i} position={[x, 0.004, zc + bowlD * 0.12]}>
+          <mesh position={[0, 0.002, 0]} scale={[0.042, 0.004, 0.042]} geometry={unitCylinder(28)} material={chromeMat} />
+          <mesh position={[0, 0.0045, 0]} scale={[0.03, 0.002, 0.03]} geometry={unitCylinder(24)} material={darkMat} />
+        </group>
+      ))}
+      {/* tap hole on the rear ledge, behind the main bowl */}
+      <mesh position={[centres[0], h + 0.0005, -d / 2 + ledge / 2 + 0.006]} scale={[0.018, 0.001, 0.018]} geometry={unitCylinder(24)} material={darkMat} />
+      {/* overflow slot on the rear wall of the main bowl */}
+      <mesh position={[centres[0], h * 0.62, zc - bowlD / 2 + 0.001]} scale={[0.04, 0.008, 1]} geometry={unitPlane()} material={darkMat} />
+    </group>
+  );
+}
+
+/** Pull-down gooseneck kitchen mixer tap: round escutcheon, slim body, side lever and an arched spout over the bowl (+z). */
+function KitchenFaucet({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const r = 0.0135;
+  const baseZ = -d / 2 + 0.03;
+  const bodyTop = h * 0.36;
+  const reach = d - 0.03 - 0.022; // spout head centre from the body axis
+  const headLen = 0.065;
+
+  const spoutGeo = useCachedGeometry(`faucet-spout|${dimKey}`, () => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, bodyTop - 0.01, baseZ),
+      new THREE.Vector3(0, h * 0.72, baseZ),
+      new THREE.Vector3(0, h - r, baseZ + reach * 0.42),
+      new THREE.Vector3(0, h * 0.86, baseZ + reach * 0.9),
+      new THREE.Vector3(0, h * 0.74, baseZ + reach),
+    ]);
+    return new THREE.TubeGeometry(curve, 48, r * 0.82, 16, false);
+  });
+
+  const chromeMat = stdMaterial(color, 0.16, 0.78);
+  const darkMat = stdMaterial('#2a2d31', 0.45, 0.2);
+  const headY = h * 0.74 - headLen / 2 + 0.004;
+
+  return (
+    <group>
+      {/* escutcheon + body */}
+      <mesh position={[0, 0.004, baseZ]} scale={[0.029, 0.008, 0.029]} geometry={unitCylinder(28)} castShadow receiveShadow material={chromeMat} />
+      <mesh position={[0, bodyTop / 2 + 0.006, baseZ]} scale={[r * 1.35, bodyTop, r * 1.35]} geometry={unitCylinder(24, false, 0.92, 1)} castShadow material={chromeMat} />
+      {/* single lever on the right */}
+      <group position={[r * 1.35, bodyTop * 0.72, baseZ]} rotation-z={-Math.PI / 2 + 0.25}>
+        <mesh position={[0, 0.006, 0]} scale={[0.011, 0.014, 0.011]} geometry={unitCylinder(18)} material={chromeMat} />
+        <mesh position={[0, 0.045, 0]} scale={[0.0055, 0.07, 0.0055]} geometry={unitCylinder(14, false, 0.75, 1)} castShadow material={chromeMat} />
+      </group>
+      {spoutGeo && <mesh geometry={spoutGeo} castShadow material={chromeMat} />}
+      {/* pull-down spray head with a dark aerator face */}
+      <mesh position={[0, headY, baseZ + reach]} scale={[r * 1.25, headLen, r * 1.25]} geometry={unitCylinder(20, false, 0.95, 1.05)} castShadow material={chromeMat} />
+      <mesh position={[0, headY - headLen / 2 - 0.001, baseZ + reach]} scale={[r * 1.0, 0.003, r * 1.0]} geometry={unitCylinder(20)} material={darkMat} />
+    </group>
+  );
+}
+
+/** Ceramic pump soap dispenser with a brushed metal collar and a pump head pointing forward. */
+function SoapDispenser({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const rad = Math.min(w, d) / 2;
+  const bodyH = h * 0.68;
+  const bodyMat = stdMaterial(color, 0.3, 0.02);
+  const metalMat = stdMaterial('#cfd2d5', 0.25, 0.85);
+
+  return (
+    <group>
+      <mesh position={[0, bodyH / 2, 0]} scale={[rad * 0.96, bodyH, rad * 0.96]} geometry={unitCylinder(32, false, 0.86, 1)} castShadow receiveShadow material={bodyMat} />
+      <mesh position={[0, bodyH + 0.004, 0]} scale={[rad * 0.82, 0.008, rad * 0.82]} geometry={unitSphere(24, 8)} material={bodyMat} />
+      <mesh position={[0, bodyH + 0.012, 0]} scale={[rad * 0.5, 0.016, rad * 0.5]} geometry={unitCylinder(24)} castShadow material={metalMat} />
+      <mesh position={[0, bodyH + 0.035, 0]} scale={[0.005, 0.034, 0.005]} geometry={unitCylinder(12)} material={metalMat} />
+      <mesh position={[0, h - 0.008, 0.006]} scale={[0.018, 0.014, 0.034]} geometry={unitBox()} castShadow material={metalMat} />
+      <mesh position={[0, h - 0.012, d / 2 - 0.004]} rotation-x={Math.PI / 2} scale={[0.0035, 0.016, 0.0035]} geometry={unitCylinder(10)} material={metalMat} />
+    </group>
+  );
+}
+
+/** Chrome wire dish rack on a drip tray: plate tines, two plates, a cutlery cup and a mug. */
+function DishRack({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const trayH = 0.016;
+  const wire = 0.0022;
+  const railY = [trayH + 0.012, h * 0.62];
+
+  const frame = useMemo(() => {
+    const parts: TransformedPart[] = [];
+    const halfPi = Math.PI / 2;
+    // two horizontal rings (front/back + sides) at the base and top rail
+    for (const y of railY) {
+      for (const z of [-d / 2 + 0.012, d / 2 - 0.012]) parts.push({ p: [0, y, z], s: [wire, w - 0.024, wire], rot: [0, 0, halfPi] });
+      for (const x of [-w / 2 + 0.012, w / 2 - 0.012]) parts.push({ p: [x, y, 0], s: [wire, d - 0.024, wire], rot: [halfPi, 0, 0] });
+    }
+    // corner posts
+    for (const x of [-w / 2 + 0.012, w / 2 - 0.012]) for (const z of [-d / 2 + 0.012, d / 2 - 0.012]) parts.push({ p: [x, (railY[0] + railY[1]) / 2, z], s: [wire, railY[1] - railY[0], wire] });
+    // base wires running front to back
+    for (let i = 1; i < 9; i++) parts.push({ p: [-w / 2 + 0.012 + ((w - 0.024) * i) / 9, railY[0], 0], s: [wire * 0.8, d - 0.024, wire * 0.8], rot: [halfPi, 0, 0] });
+    // plate tines: 2 rows across the left 60 %
+    const tineH = h * 0.42;
+    for (const z of [-d * 0.18, d * 0.18]) {
+      for (let i = 0; i < 9; i++) {
+        const x = -w / 2 + 0.03 + i * ((w * 0.6 - 0.03) / 8);
+        parts.push({ p: [x, railY[0] + tineH / 2, z], s: [wire * 0.9, tineH, wire * 0.9] });
+      }
+    }
+    return parts;
+  }, [w, d, h, railY[0], railY[1]]);
+
+  const wireMat = stdMaterial(color, 0.2, 0.9);
+  const trayMat = stdMaterial('#e9eaea', 0.35, 0.02);
+  const plateMat = stdMaterial('#f6f4ee', 0.22, 0.02);
+  const cupMat = stdMaterial('#dfe3e5', 0.3, 0.6);
+  const mugMat = stdMaterial('#7c9a8e', 0.35, 0.02);
+  const plateR = Math.min(h * 0.42, d * 0.42);
+  const cupX = w / 2 - 0.06;
+
+  return (
+    <group>
+      <RoundedBox args={[w, trayH, d]} radius={0.006} smoothness={3} position={[0, trayH / 2, 0]} castShadow receiveShadow material={trayMat} />
+      <MergedCylinders cacheKey={`dishrack-wire|${dimKey}`} parts={frame} segments={8} material={wireMat} castShadow />
+      {/* plates standing between the tines */}
+      {[-w / 2 + 0.08, -w / 2 + 0.14].map((x, i) => (
+        <mesh key={i} position={[x, railY[0] + plateR + 0.004, 0]} rotation-z={Math.PI / 2 + (i ? 0.06 : -0.04)} scale={[plateR, 0.008, plateR]} geometry={unitCylinder(36)} castShadow material={plateMat} />
+      ))}
+      {/* cutlery cup with handles sticking out */}
+      <mesh position={[cupX, railY[0] + 0.05, -d * 0.18]} scale={[0.04, 0.1, 0.04]} geometry={unitCylinder(20, true)} castShadow material={cupMat} />
+      {[-0.012, 0.008, 0.016].map((x, i) => (
+        <mesh key={i} position={[cupX + x, railY[0] + 0.115, -d * 0.18 + (i - 1) * 0.01]} rotation-z={(i - 1) * 0.15} scale={[0.004, 0.07, 0.004]} geometry={unitCylinder(8)} material={cupMat} />
+      ))}
+      {/* upturned mug */}
+      <mesh position={[cupX, railY[0] + 0.045, d * 0.2]} scale={[0.038, 0.09, 0.038]} geometry={unitCylinder(24)} castShadow material={mugMat} />
     </group>
   );
 }

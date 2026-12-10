@@ -1596,6 +1596,53 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <rect className="ai-w-fill" x="71" y="53" width="4" height="4" rx="1" />
       </>
     ),
+    kitchenSink: (
+      <>
+        <path className="ai-p" d="M8 44v5h64v-5" />
+        <path className="ai-o" d="M8 44l10-18h44l10 18z" />
+        <path className="ai-g" d="M22 41l6-11h24l6 11z" />
+        <ellipse className="ai-l" cx="40" cy="37" rx="3" ry="1.2" />
+      </>
+    ),
+    kitchenSinkDouble: (
+      <>
+        <path className="ai-p" d="M4 44v5h72v-5" />
+        <path className="ai-o" d="M4 44l10-18h52l10 18z" />
+        <path className="ai-g" d="M13 41l6-11h20l-1 11z" />
+        <path className="ai-g" d="M43 41l1-11h16l6 11z" />
+        <ellipse className="ai-l" cx="28" cy="37" rx="2.6" ry="1" />
+        <ellipse className="ai-l" cx="54" cy="37" rx="2.6" ry="1" />
+      </>
+    ),
+    kitchenFaucet: (
+      <>
+        <rect className="ai-p" x="20" y="60" width="20" height="5" rx="2" />
+        <path className="ai-k" d="M30 60V24c0-12 24-14 26 2v8" />
+        <rect className="ai-o" x="52" y="32" width="8" height="12" rx="2" />
+        <path className="ai-k" d="M30 40l12-6" />
+        <path className="ai-la" d="M56 48v6M53 50v4M59 50v4" />
+      </>
+    ),
+    soapDispenser: (
+      <>
+        {shadow(14)}
+        <path className="ai-o" d="M28 30h24l2 34H26z" />
+        <rect className="ai-p" x="34" y="24" width="12" height="6" rx="1.5" />
+        <path className="ai-k" d="M40 24v-8h14" />
+        <path className="ai-a-soft" d="M30 46h20l1 14H29z" />
+      </>
+    ),
+    dishRack: (
+      <>
+        {shadow(32)}
+        <rect className="ai-p" x="8" y="56" width="64" height="7" rx="2" />
+        <path className="ai-k" d="M12 56V36h56v20" />
+        <circle className="ai-o" cx="26" cy="38" r="14" />
+        <circle className="ai-l" cx="26" cy="38" r="8" />
+        <rect className="ai-g" x="52" y="30" width="12" height="26" rx="2" />
+        <path className="ai-l" d="M55 30l-2-8M59 30v-9M62 30l2-7" />
+      </>
+    ),
     coffeeMachine: (
       <>
         {shadow(26)}

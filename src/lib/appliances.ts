@@ -13,6 +13,7 @@ export type ApplianceKind =
   | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
   | 'cooktop' | 'microwave' | 'hood'
   | 'coffeeMachine' | 'electricKettle' | 'toaster' | 'riceCooker' | 'airFryer' | 'blender' | 'waterDispenser'
+  | 'kitchenSink' | 'kitchenSinkDouble' | 'kitchenFaucet' | 'soapDispenser' | 'dishRack'
   | 'ac' | 'acTower' | 'airPurifier' | 'humidifier' | 'towerFan' | 'waterHeater' | 'radiator' | 'robot'
   | FurnitureKind
   | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
@@ -165,6 +166,11 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'air-fryer', kind: 'airFryer', group: 'kitchen', name: '空气炸锅', nameEn: 'Air fryer', nameFr: 'Friteuse sans huile', type: 'Countertop air fryer with pull-out basket and digital panel', dims: d(29, 34, 33), elevation: 0.9, color: '#2b2e33' },
   { id: 'blender', kind: 'blender', group: 'kitchen', name: '破壁机 / 搅拌机', nameEn: 'Countertop blender', nameFr: 'Blender de comptoir', type: 'High-speed countertop blender with glass pitcher', dims: d(20, 22, 44), elevation: 0.9, color: '#35383d' },
   { id: 'water-dispenser', kind: 'waterDispenser', group: 'kitchen', name: '台式即热净饮机', nameEn: 'Hot water dispenser', nameFr: 'Fontaine à eau instantanée', type: 'Countertop instant hot water dispenser with rear water tank', dims: d(22, 34, 36), elevation: 0.9, color: '#e9e7e1' },
+  { id: 'kitchen-sink', kind: 'kitchenSink', group: 'kitchen', name: '水槽 (单槽不锈钢)', nameEn: 'Kitchen sink (single bowl)', nameFr: 'Évier (1 bac)', type: 'Single bowl stainless steel kitchen sink, drop-in on the worktop', dims: d(60, 45, 3), elevation: 0.9, color: STEEL },
+  { id: 'kitchen-sink-double', kind: 'kitchenSinkDouble', group: 'kitchen', name: '水槽 (双槽不锈钢)', nameEn: 'Kitchen sink (double bowl)', nameFr: 'Évier (2 bacs)', type: 'Double bowl stainless steel kitchen sink, drop-in on the worktop', dims: d(86, 48, 3), elevation: 0.9, color: STEEL },
+  { id: 'kitchen-faucet', kind: 'kitchenFaucet', group: 'kitchen', name: '厨房水龙头 (抽拉式)', nameEn: 'Kitchen faucet (pull-down)', nameFr: 'Robinet de cuisine (douchette)', type: 'Pull-down gooseneck kitchen mixer faucet, chrome', dims: d(12, 24, 40), elevation: 0.9, color: '#dfe3e6' },
+  { id: 'soap-dispenser', kind: 'soapDispenser', group: 'kitchen', name: '皂液器 (按压式)', nameEn: 'Soap dispenser', nameFr: 'Distributeur de savon', type: 'Ceramic pump soap dispenser with brushed metal pump', dims: d(8, 8, 18), elevation: 0.9, color: '#ebe7df' },
+  { id: 'dish-rack', kind: 'dishRack', group: 'kitchen', name: '沥水架 (碗碟架)', nameEn: 'Dish drying rack', nameFr: 'Égouttoir à vaisselle', type: 'Chrome wire dish drainer with drip tray, plates and cutlery cup', dims: d(45, 32, 22), elevation: 0.9, color: '#d6dadd' },
 
   { id: 'washer', kind: 'washer', group: 'laundry', name: '滚筒洗衣机', nameEn: 'Front-load washer', nameFr: 'Lave-linge frontal', type: 'Washing machine', dims: d(60, 60, 85), elevation: 0, color: WHITE },
   { id: 'dryer', kind: 'dryer', group: 'laundry', name: '烘干机', nameEn: 'Tumble dryer', nameFr: 'Sèche-linge', type: 'Tumble dryer', dims: d(60, 64, 85), elevation: 0, color: WHITE },

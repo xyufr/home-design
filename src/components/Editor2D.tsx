@@ -138,6 +138,9 @@ export const Editor2D = memo(function Editor2D() {
   const sceneWallColor = useScene((s) => s.scene.settings.wallColor);
   const openings = useScene((s) => s.scene.openings);
   const furniture = useScene((s) => s.scene.furniture);
+  // draw low pieces first, so a hob, sink or tap on a worktop stays on top of
+  // (and clickable over) the cabinet below it, whichever was added first
+  const furnitureByHeight = useMemo(() => [...furniture].sort((a, b) => a.elevation - b.elevation), [furniture]);
   const roomMeta = useScene((s) => s.scene.rooms);
   const background = useScene((s) => s.scene.background);
   const gridSize = useScene((s) => s.scene.settings.gridSize);
@@ -525,7 +528,7 @@ export const Editor2D = memo(function Editor2D() {
         />
 
         <Layer>
-          {furniture.map((f) => (
+          {furnitureByHeight.map((f) => (
             <FurnitureShape
               key={f.id}
               item={f}
