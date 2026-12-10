@@ -51,6 +51,8 @@ export interface Opening {
   sill: number;
   /** door swing side: 1 or -1 (which side of the wall the leaf opens to) */
   swing?: 1 | -1;
+  /** doors: shut (leaves closed in 3D and blocking walk mode); undefined = open */
+  closed?: boolean;
   /** undefined = the type's default style */
   style?: OpeningStyle;
 }

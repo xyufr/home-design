@@ -463,6 +463,12 @@ function OpeningProps({ o }: { o: Opening }) {
           </button>
           {o.type === 'door' && <button onClick={() => updateOpening(o.id, { swing: (o.swing ?? 1) === 1 ? -1 : 1 })}>{t('props.flipSwing')}</button>}
         </div>
+        {o.type === 'door' && (
+          <label className="check">
+            <input type="checkbox" checked={!!o.closed} onChange={(e) => updateOpening(o.id, { closed: e.target.checked || undefined })} />
+            {t('props.closeDoor')}
+          </label>
+        )}
         {o.type === 'door' && <WalkEntryToggle doorId={o.id} />}
       </div>
       <div className="section"><button className="danger" onClick={deleteSelection}>{t('props.delete')} <kbd>Del</kbd></button></div>

@@ -93,12 +93,12 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
   );
 }
 
-function SlidingDoorBody({ inner, h, t, color }: { inner: number; h: number; t: number; color: string }) {
+function SlidingDoorBody({ inner, h, t, color, shut }: { inner: number; h: number; t: number; color: string; shut: boolean }) {
   // two glass panels on parallel tracks; one slid part-way open — merged into 2 cached geometries (frame + glass)
   const pw = inner / 2 + 0.04;
   const z = t / 6;
-  const x2 = inner - pw - inner * 0.3;
-  const frameGeo = useCachedGeometry(`door-slide-frame|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () => {
+  const x2 = inner - pw - (shut ? 0 : inner * 0.3);
+  const frameGeo = useCachedGeometry(`door-slide-frame|${shut ? 1 : 0}|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () => {
     const parts: BoxPart[] = [];
     for (const [x0, zz] of [
       [0, -z],
@@ -113,7 +113,7 @@ function SlidingDoorBody({ inner, h, t, color }: { inner: number; h: number; t: 
     }
     return mergeBoxes(parts);
   });
-  const glassGeo = useCachedGeometry(`door-slide-glass|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () =>
+  const glassGeo = useCachedGeometry(`door-slide-glass|${shut ? 1 : 0}|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () =>
     mergeBoxes([
       { p: [pw / 2, h / 2, -z], s: [pw - 0.1, h - 0.18, 0.01] },
       { p: [x2 + pw / 2, h / 2, z], s: [pw - 0.1, h - 0.18, 0.01] },
@@ -130,17 +130,18 @@ function SlidingDoorBody({ inner, h, t, color }: { inner: number; h: number; t: 
 function DoorBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   const style = openingStyle(o);
   const s = o.swing ?? 1;
+  const shut = !!o.closed;
   const w = o.width;
   const h = o.height;
   const inner = w - 2 * CASING * 0.5;
   const leafKind = style === 'glazed' ? 'glazed' : style === 'french' ? 'french' : style === 'double' ? 'panel' : 'solid';
   if (style === 'sliding') {
-    return <SlidingDoorBody inner={inner} h={h} t={t} color={color} />;
+    return <SlidingDoorBody inner={inner} h={h} t={t} color={color} shut={shut} />;
   }
   if (style === 'bifold') {
     // each half: two panels folded in a V beside its jamb
     const p = inner / 4;
-    const a = (55 * Math.PI) / 180;
+    const a = shut ? 0 : (55 * Math.PI) / 180;
     const half = (mirror: boolean) => (
       <group position={[mirror ? inner / 2 : -inner / 2, 0, (s * t) / 2]} scale={[mirror ? -1 : 1, 1, 1]}>
         <group rotation-y={-s * a}>
@@ -160,7 +161,7 @@ function DoorBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   }
   const leaf = (hingeX: number, lw: number, mirror: boolean) => (
     <group position={[hingeX, 0, (s * t) / 2]} scale={[mirror ? -1 : 1, 1, 1]}>
-      <group rotation-y={-s * OPEN}>
+      <group rotation-y={shut ? 0 : -s * OPEN}>
         <Leaf w={lw} h={h} kind={leafKind} color={color} />
       </group>
     </group>

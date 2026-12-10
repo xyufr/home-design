@@ -18,13 +18,13 @@ export interface Blocker {
 /**
  * Solid wall pieces that block a walking person. Door openings leave a gap
  * (the lintel is above head height); the part of a wall under a window sill
- * still blocks.
+ * still blocks. A closed door blocks like the wall around it.
  */
 export function walkBlockers(walls: Wall[], openings: Opening[], defaultHeight: number): Blocker[] {
   const out: Blocker[] = [];
   for (const w of walls) {
     const dir = wallDir(w);
-    const segs = wallSegments(w, openings.filter((o) => o.wallId === w.id), w.height ?? defaultHeight);
+    const segs = wallSegments(w, openings.filter((o) => o.wallId === w.id && !(o.type === 'door' && o.closed)), w.height ?? defaultHeight);
     for (const s of segs) {
       if (s.bottom >= BODY_TOP || s.top <= BODY_BOTTOM) continue;
       out.push({ a: w.a, dir, normal: perp(dir), from: s.from, to: s.to, halfThickness: w.thickness / 2 });

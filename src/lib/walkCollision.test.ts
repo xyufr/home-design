@@ -31,6 +31,10 @@ describe('walk collision', () => {
     const atWindow = resolveWalkPosition({ x: 2, y: 0.05 }, R, walkBlockers([wall], [win], 2.5));
     expect(atWindow.y).toBeCloseTo(0.35);
   });
+  it('a closed door blocks like the wall', () => {
+    const atClosedDoor = resolveWalkPosition({ x: 2, y: 0.05 }, R, walkBlockers([wall], [{ ...door, closed: true }], 2.5));
+    expect(atClosedDoor.y).toBeCloseTo(0.35);
+  });
   it('blocks at the wall end (corner)', () => {
     const p = resolveWalkPosition({ x: 4.2, y: 0 }, R, walkBlockers([wall], [], 2.5));
     expect(p.x).toBeCloseTo(4.1 + R);
