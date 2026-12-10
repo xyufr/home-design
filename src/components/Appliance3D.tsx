@@ -7,7 +7,7 @@ import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import { paintingTexture } from '../lib/paintingTexture';
 import { mirrorTexture } from '../lib/mirrorTexture';
 import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTextures';
-import { basicMaterial, stdMaterial } from '../lib/sharedMaterials';
+import { basicMaterial, glassMaterial, stdMaterial } from '../lib/sharedMaterials';
 import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
 import { isFurnitureKind, type ApplianceKind } from '../lib/appliances';
@@ -268,6 +268,30 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
     case 'radiator':
       return <Radiator w={w} d={d} h={h} color={color} />;
+    case 'coffeeMachine':
+      return <CoffeeMachine w={w} d={d} h={h} color={color} />;
+    case 'electricKettle':
+      return <ElectricKettle w={w} d={d} h={h} color={color} />;
+    case 'toaster':
+      return <Toaster w={w} d={d} h={h} color={color} />;
+    case 'riceCooker':
+      return <RiceCooker w={w} d={d} h={h} color={color} />;
+    case 'airFryer':
+      return <AirFryer w={w} d={d} h={h} color={color} />;
+    case 'blender':
+      return <Blender w={w} d={d} h={h} color={color} />;
+    case 'waterDispenser':
+      return <WaterDispenser w={w} d={d} h={h} color={color} />;
+    case 'airPurifier':
+      return <AirPurifier w={w} d={d} h={h} color={color} />;
+    case 'humidifier':
+      return <Humidifier w={w} d={d} h={h} color={color} />;
+    case 'towerFan':
+      return <TowerFan w={w} d={d} h={h} color={color} />;
+    case 'smartSpeaker':
+      return <SmartSpeaker w={w} d={d} h={h} color={color} />;
+    case 'printer':
+      return <Printer w={w} d={d} h={h} color={color} />;
     case 'barCounter': {
       // half-height counter: dark worktop overhanging a flat white panel,
       // a white skirting board at the foot and a wooden end strip
@@ -1993,3 +2017,583 @@ const RAIL = '#c9ccce';
 const TRACK = '#eeeeec';
 const STEEL = '#c4c7ca';
 const BLACK = '#25272b';
+
+/* ────────────────────── small household appliances (sculpted PBR) ────────────────────── */
+
+/** Breville/De'Longhi-inspired countertop espresso machine with bean hopper, pressure dial, walnut portafilter, steam wand & ceramic espresso cup. */
+function CoffeeMachine({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const bodyH = h * 0.78;
+  const hopperH = h * 0.22;
+  const trayH = Math.min(0.045, h * 0.12);
+  const rearD = d * 0.56;
+  const rearZ = -d / 2 + rearD / 2;
+  const headH = bodyH * 0.34;
+  const headY = bodyH - headH / 2;
+  const headZ = rearZ + rearD * 0.34;
+  const brewZ = d * 0.16;
+
+  // Curved chrome milk-frother steam wand on right side (+X)
+  const wandGeo = useCachedGeometry(`coffee-wand|${dimKey}`, () => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(w * 0.33, bodyH - headH + 0.01, brewZ - 0.02),
+      new THREE.Vector3(w * 0.36, bodyH * 0.5, brewZ + 0.01),
+      new THREE.Vector3(w * 0.39, trayH + 0.045, brewZ + 0.055),
+    ]);
+    return new THREE.TubeGeometry(curve, 16, 0.0045, 8, false);
+  });
+
+  const bodyMat = stdMaterial(color, 0.28, 0.52);
+  const chromeMat = stdMaterial('#e0e4e8', 0.16, 0.82);
+  const darkMat = stdMaterial('#232529', 0.45, 0.15);
+  const walnutMat = stdMaterial('#6e482c', 0.48, 0.05);
+  const ceramicMat = stdMaterial('#f6f3ec', 0.22, 0.02);
+
+  return (
+    <group>
+      {/* Rear stainless chassis tower */}
+      <RoundedBox args={[w, bodyH, rearD]} radius={0.016} smoothness={4} position={[0, bodyH / 2, rearZ]} castShadow receiveShadow material={bodyMat} />
+      {/* Overhanging upper brew head fascia */}
+      <RoundedBox args={[w - 0.006, headH, d * 0.62]} radius={0.014} smoothness={4} position={[0, headY, headZ]} castShadow receiveShadow material={bodyMat} />
+      {/* Dark matte recessed splash plate behind espresso cup */}
+      <mesh position={[0, trayH + (bodyH - headH - trayH) / 2, rearZ + rearD / 2 + 0.002]} scale={[w * 0.84, bodyH - headH - trayH, 0.006]} geometry={unitBox()} material={darkMat} />
+      {/* Lower drip tray base & brushed stainless slotted grate */}
+      <RoundedBox args={[w - 0.006, trayH, d * 0.96]} radius={0.01} smoothness={3} position={[0, trayH / 2, 0]} castShadow receiveShadow material={darkMat} />
+      <RoundedBox args={[w * 0.88, 0.008, d * 0.42]} radius={0.003} smoothness={2} position={[0, trayH + 0.003, brewZ + 0.03]} receiveShadow material={chromeMat} />
+      {/* Tinted top conical coffee bean hopper + dark lid */}
+      <mesh position={[0, bodyH + hopperH * 0.46, rearZ]} castShadow material={glassMaterial('#3f352d', 0.48)}>
+        <cylinderGeometry args={[w * 0.34, w * 0.21, hopperH * 0.88, 24]} />
+      </mesh>
+      <mesh position={[0, bodyH + hopperH * 0.92, rearZ]} castShadow material={darkMat}>
+        <cylinderGeometry args={[w * 0.35, w * 0.35, 0.014, 24]} />
+      </mesh>
+      {/* Analog pressure gauge dial + glowing white dial face + 3 tactile buttons */}
+      <group position={[0, headY + 0.006, headZ + d * 0.31 + 0.002]}>
+        <mesh rotation-x={Math.PI / 2} material={chromeMat}>
+          <cylinderGeometry args={[0.028, 0.028, 0.008, 24]} />
+        </mesh>
+        <mesh position={[0, 0, 0.0045]} rotation-x={Math.PI / 2} material={ceramicMat}>
+          <cylinderGeometry args={[0.023, 0.023, 0.002, 24]} />
+        </mesh>
+        <mesh position={[0.005, 0.006, 0.006]} rotation-z={-0.65} scale={[0.0022, 0.016, 0.001]} geometry={unitBox()} material={darkMat} />
+        {[-0.082, -0.054, 0.068].map((bx, i) => (
+          <mesh key={i} position={[bx, 0, 0.003]} rotation-x={Math.PI / 2} material={i === 0 ? stdMaterial('#4ad48a', 0.3, 0, { emissive: '#38c97a', emissiveIntensity: 0.65 }) : chromeMat}>
+            <cylinderGeometry args={[0.009, 0.009, 0.006, 16]} />
+          </mesh>
+        ))}
+      </group>
+      {/* Chrome group head + lock-in portafilter basket + angled warm walnut handle */}
+      <mesh position={[-0.01, bodyH - headH - 0.014, brewZ]} castShadow material={chromeMat}>
+        <cylinderGeometry args={[0.036, 0.032, 0.028, 22]} />
+      </mesh>
+      <mesh position={[-0.01, bodyH - headH - 0.032, brewZ]} castShadow material={darkMat}>
+        <cylinderGeometry args={[0.033, 0.027, 0.026, 22]} />
+      </mesh>
+      <mesh position={[-0.028, bodyH - headH - 0.032, brewZ + 0.088]} rotation={[Math.PI / 2, 0, 0.22]} castShadow material={walnutMat}>
+        <cylinderGeometry args={[0.011, 0.015, 0.135, 16]} />
+      </mesh>
+      {/* Steam wand + heat grip sleeve */}
+      {wandGeo && <mesh geometry={wandGeo} castShadow material={chromeMat} />}
+      <mesh position={[w * 0.355, bodyH * 0.54, brewZ + 0.005]} rotation={[0.28, 0, -0.14]} material={darkMat}>
+        <cylinderGeometry args={[0.0075, 0.0075, 0.036, 12]} />
+      </mesh>
+      {/* White ceramic espresso cup + saucer + espresso crema sitting on drip tray */}
+      <group position={[-0.01, trayH + 0.007, brewZ + 0.015]}>
+        <mesh position={[0, 0.004, 0]} castShadow receiveShadow material={ceramicMat}>
+          <cylinderGeometry args={[0.044, 0.032, 0.007, 22]} />
+        </mesh>
+        <mesh position={[0, 0.034, 0]} castShadow receiveShadow material={ceramicMat}>
+          <cylinderGeometry args={[0.03, 0.022, 0.056, 22]} />
+        </mesh>
+        <mesh position={[0, 0.058, 0]} material={stdMaterial('#4a2d1b', 0.22)}>
+          <cylinderGeometry args={[0.026, 0.026, 0.004, 20]} />
+        </mesh>
+        <mesh position={[0.03, 0.036, 0]} material={ceramicMat}>
+          <torusGeometry args={[0.013, 0.0036, 8, 16, Math.PI * 1.3]} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** Nordic gooseneck electric kettle resting on a slim circular power base with curved pouring spout & ergonomic C-handle. */
+function ElectricKettle({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const r = Math.min(w * 0.36, d * 0.44);
+  const baseH = 0.022;
+  const bodyH = h - baseH - 0.028;
+
+  const spoutGeo = useCachedGeometry(`kettle-spout|${dimKey}`, () => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-r * 0.85, baseH + bodyH * 0.16, 0),
+      new THREE.Vector3(-r * 1.24, baseH + bodyH * 0.34, 0),
+      new THREE.Vector3(-r * 1.28, baseH + bodyH * 0.78, 0),
+      new THREE.Vector3(-r * 1.48, baseH + bodyH * 0.98, 0),
+    ]);
+    return new THREE.TubeGeometry(curve, 22, 0.0085, 10, false);
+  });
+
+  const handleGeo = useCachedGeometry(`kettle-hdl|${dimKey}`, () => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(r * 0.8, baseH + bodyH * 0.86, 0),
+      new THREE.Vector3(r * 1.38, baseH + bodyH * 0.82, 0),
+      new THREE.Vector3(r * 1.44, baseH + bodyH * 0.45, 0),
+      new THREE.Vector3(r * 1.24, baseH + bodyH * 0.18, 0),
+    ]);
+    return new THREE.TubeGeometry(curve, 18, 0.0095, 10, false);
+  });
+
+  const bodyMat = stdMaterial(color, 0.38, 0.08);
+  const darkMat = stdMaterial('#25272b', 0.42, 0.12);
+  const steelMat = stdMaterial('#d5d8dc', 0.22, 0.72);
+  const walnutMat = stdMaterial('#8a6240', 0.52, 0.04);
+
+  return (
+    <group>
+      {/* Slim circular power base with warm indicator dot */}
+      <mesh position={[0, baseH / 2, 0]} castShadow receiveShadow material={darkMat}>
+        <cylinderGeometry args={[r * 1.08, r * 1.12, baseH, 32]} />
+      </mesh>
+      <mesh position={[0, baseH * 0.55, r * 1.1]} material={stdMaterial('#f09d42', 0.2, 0, { emissive: '#f09d42', emissiveIntensity: 0.9 })}>
+        <sphereGeometry args={[0.0045, 10, 8]} />
+      </mesh>
+      {/* Brushed steel bottom collar + gently tapered matte body */}
+      <mesh position={[0, baseH + 0.008, 0]} castShadow material={steelMat}>
+        <cylinderGeometry args={[r * 0.98, r * 1.0, 0.016, 32]} />
+      </mesh>
+      <mesh position={[0, baseH + 0.014 + bodyH / 2, 0]} castShadow receiveShadow material={bodyMat}>
+        <cylinderGeometry args={[r * 0.78, r * 0.98, bodyH, 32]} />
+      </mesh>
+      {/* Inset domed lid + solid walnut finial knob */}
+      <mesh position={[0, baseH + 0.014 + bodyH + 0.006, 0]} castShadow material={bodyMat}>
+        <cylinderGeometry args={[r * 0.68, r * 0.76, 0.012, 28]} />
+      </mesh>
+      <mesh position={[0, baseH + 0.014 + bodyH + 0.022, 0]} castShadow material={walnutMat}>
+        <cylinderGeometry args={[0.018, 0.014, 0.022, 18]} />
+      </mesh>
+      {/* Gooseneck pouring spout & ergonomic counterbalanced handle */}
+      {spoutGeo && <mesh geometry={spoutGeo} castShadow material={bodyMat} />}
+      {handleGeo && <mesh geometry={handleGeo} castShadow material={darkMat} />}
+    </group>
+  );
+}
+
+/** Retro 2-slice countertop toaster with rounded enamelled shell, chrome plinth, side lift lever, dial & 2 peeking toasted slices. */
+function Toaster({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const baseH = 0.024;
+  const bodyH = h * 0.82;
+  const bodyMat = stdMaterial(color, 0.26, 0.16);
+  const chromeMat = stdMaterial('#e0e4e8', 0.15, 0.85);
+  const darkMat = stdMaterial('#1f2125', 0.5);
+  const crustMat = stdMaterial('#b87b3e', 0.82);
+  const crumbMat = stdMaterial('#e7c78d', 0.86);
+
+  return (
+    <group>
+      {/* Brushed chrome stepped plinth base */}
+      <RoundedBox args={[w + 0.006, baseH, d + 0.006]} radius={0.008} smoothness={3} position={[0, baseH / 2, 0]} castShadow receiveShadow material={chromeMat} />
+      {/* Softly rounded retro enamelled body */}
+      <RoundedBox args={[w, bodyH, d]} radius={Math.min(0.032, d * 0.2)} smoothness={5} position={[0, baseH + bodyH / 2 - 0.004, 0]} castShadow receiveShadow material={bodyMat} />
+      {/* Top brushed chrome surround plate */}
+      <RoundedBox args={[w * 0.84, 0.008, d * 0.78]} radius={0.004} smoothness={2} position={[0, baseH + bodyH - 0.002, 0]} material={chromeMat} />
+      {/* 2 recessed bread slots + 2 warm golden toast slices peeking out */}
+      {[-d * 0.19, d * 0.19].map((sz, i) => (
+        <group key={i} position={[0, baseH + bodyH, sz]}>
+          <mesh position={[0, 0.002, 0]} scale={[w * 0.64, 0.006, 0.028]} geometry={unitBox()} material={darkMat} />
+          <RoundedBox args={[w * 0.48, h * 0.22, 0.018]} radius={0.006} smoothness={3} position={[0, h * 0.09, 0]} castShadow material={crustMat} />
+          <RoundedBox args={[w * 0.43, h * 0.18, 0.02]} radius={0.004} smoothness={2} position={[0, h * 0.085, 0]} material={crumbMat} />
+        </group>
+      ))}
+      {/* Right-side chrome carriage lift lever + ball knob + rotary browning dial */}
+      <mesh position={[w / 2 + 0.012, baseH + bodyH * 0.54, 0]} rotation-z={Math.PI / 2} material={chromeMat}>
+        <cylinderGeometry args={[0.004, 0.004, 0.024, 10]} />
+      </mesh>
+      <mesh position={[w / 2 + 0.024, baseH + bodyH * 0.54, 0]} castShadow material={chromeMat}>
+        <sphereGeometry args={[0.012, 14, 12]} />
+      </mesh>
+      <mesh position={[w / 2 + 0.006, baseH + bodyH * 0.24, d * 0.18]} rotation-z={Math.PI / 2} material={chromeMat}>
+        <cylinderGeometry args={[0.016, 0.018, 0.012, 18]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Minimalist rounded smart rice cooker with glossy top OLED display strip, chrome steam vent & front lid-release button. */
+function RiceCooker({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const footH = 0.01;
+  const lowerH = (h - footH) * 0.66;
+  const lidH = (h - footH) * 0.34;
+  const bodyMat = stdMaterial(color, 0.34, 0.04);
+  const darkMat = stdMaterial('#1b1e23', 0.14, 0.28);
+  const silverMat = stdMaterial('#d2d6da', 0.24, 0.72);
+
+  return (
+    <group>
+      {/* Main rounded lower body */}
+      <RoundedBox args={[w, lowerH, d]} radius={0.028} smoothness={5} position={[0, footH + lowerH / 2, 0]} castShadow receiveShadow material={bodyMat} />
+      {/* Clean recessed dark gasket seam between body & lid */}
+      <RoundedBox args={[w - 0.016, 0.014, d - 0.016]} radius={0.005} smoothness={3} position={[0, footH + lowerH, 0]} material={darkMat} />
+      {/* Softly domed top hinged lid */}
+      <RoundedBox args={[w - 0.004, lidH, d - 0.004]} radius={0.024} smoothness={5} position={[0, footH + lowerH + lidH / 2 + 0.002, 0]} castShadow receiveShadow material={bodyMat} />
+      {/* Flush dark glossy top touch control display strip */}
+      <RoundedBox args={[w * 0.56, 0.006, d * 0.24]} radius={0.002} smoothness={2} position={[0, h + 0.002, d * 0.2]} material={darkMat} />
+      {/* Tiny crisp white LED indicator dots on display */}
+      {[-0.035, 0, 0.035].map((x, i) => (
+        <mesh key={i} position={[x, h + 0.006, d * 0.2]} scale={[0.012, 0.002, 0.006]} geometry={unitBox()} material={stdMaterial('#ffffff', 0.2, 0, { emissive: '#d8eeff', emissiveIntensity: 0.75 })} />
+      ))}
+      {/* Brushed silver circular steam vent cap at rear of lid */}
+      <mesh position={[0, h + 0.003, -d * 0.2]} material={silverMat}>
+        <cylinderGeometry args={[0.028, 0.032, 0.008, 24]} />
+      </mesh>
+      <mesh position={[0, h + 0.007, -d * 0.2]} material={darkMat}>
+        <cylinderGeometry args={[0.014, 0.014, 0.004, 20]} />
+      </mesh>
+      {/* Front center chrome lid-release press button */}
+      <RoundedBox args={[0.044, 0.018, 0.01]} radius={0.004} smoothness={2} position={[0, footH + lowerH - 0.014, d / 2 + 0.002]} material={silverMat} />
+    </group>
+  );
+}
+
+/** Sleek matte-charcoal countertop air fryer with pull-out crisper basket, curved vertical chrome/black handle & sloped digital panel. */
+function AirFryer({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const basketH = h * 0.44;
+  const upperH = h - basketH;
+
+  const handleGeo = useCachedGeometry(`af-hdl|${dimKey}`, () => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, basketH * 0.84, d / 2 - 0.01),
+      new THREE.Vector3(0, basketH * 0.76, d / 2 + 0.038),
+      new THREE.Vector3(0, basketH * 0.26, d / 2 + 0.036),
+      new THREE.Vector3(0, basketH * 0.18, d / 2 - 0.01),
+    ]);
+    return new THREE.TubeGeometry(curve, 16, 0.01, 10, false);
+  });
+
+  const bodyMat = stdMaterial(color, 0.36, 0.14);
+  const trimMat = stdMaterial('#c8cdd3', 0.22, 0.76);
+  const screenMat = stdMaterial('#12151a', 0.1, 0.32);
+
+  return (
+    <group>
+      {/* Lower pull-out crisper basket */}
+      <RoundedBox args={[w, basketH, d]} radius={0.038} smoothness={5} position={[0, basketH / 2 + 0.004, 0]} castShadow receiveShadow material={bodyMat} />
+      {/* Brushed silver waist accent ring between basket & upper housing */}
+      <RoundedBox args={[w - 0.008, 0.012, d - 0.008]} radius={0.004} smoothness={3} position={[0, basketH + 0.006, 0]} material={trimMat} />
+      {/* Upper motor/heater housing */}
+      <RoundedBox args={[w - 0.004, upperH, d - 0.006]} radius={0.04} smoothness={5} position={[0, basketH + upperH / 2 + 0.008, -0.002]} castShadow receiveShadow material={bodyMat} />
+      {/* Clean glossy black digital touch control fascia mounted flush on upper front */}
+      <RoundedBox args={[w * 0.66, upperH * 0.42, 0.012]} radius={0.004} smoothness={3} position={[0, basketH + upperH * 0.56, d / 2 - 0.004]} material={screenMat} />
+      {/* Glowing crisp cyan & warm digital readout indicators */}
+      <mesh position={[0, basketH + upperH * 0.62, d / 2 + 0.003]} scale={[w * 0.26, 0.014, 0.002]} geometry={unitBox()} material={stdMaterial('#7ad8ff', 0.2, 0, { emissive: '#5ac8f8', emissiveIntensity: 0.75 })} />
+      {[-0.04, 0, 0.04].map((bx, i) => (
+        <mesh key={i} position={[bx, basketH + upperH * 0.48, d / 2 + 0.003]} scale={[0.012, 0.012, 0.002]} geometry={unitBox()} material={stdMaterial('#e8ecf2', 0.2, 0, { emissive: '#cde6ff', emissiveIntensity: 0.55 })} />
+      ))}
+      {/* Pull-out basket handle */}
+      {handleGeo && <mesh geometry={handleGeo} castShadow material={trimMat} />}
+    </group>
+  );
+}
+
+/** High-speed countertop blender with sculpted charcoal motor base, rotary chrome speed dial, clear borosilicate glass pitcher & sealed lid. */
+function Blender({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const baseH = h * 0.36;
+  const jarH = h * 0.54;
+  const lidH = h * 0.1;
+  const jarRBot = Math.min(w, d) * 0.36;
+  const jarRTop = Math.min(w, d) * 0.46;
+
+  const handleGeo = useCachedGeometry(`blnd-hdl|${dimKey}`, () => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(jarRTop * 0.9, baseH + jarH * 0.86, 0),
+      new THREE.Vector3(jarRTop * 1.44, baseH + jarH * 0.82, 0),
+      new THREE.Vector3(jarRTop * 1.4, baseH + jarH * 0.26, 0),
+      new THREE.Vector3(jarRBot * 0.94, baseH + jarH * 0.18, 0),
+    ]);
+    return new THREE.TubeGeometry(curve, 18, 0.0095, 10, false);
+  });
+
+  const baseMat = stdMaterial(color, 0.35, 0.18);
+  const chromeMat = stdMaterial('#d8dce0', 0.18, 0.82);
+  const darkMat = stdMaterial('#202226', 0.48, 0.1);
+
+  return (
+    <group>
+      {/* Heavy rounded motor base */}
+      <RoundedBox args={[w, baseH, d]} radius={0.024} smoothness={4} position={[0, baseH / 2, 0]} castShadow receiveShadow material={baseMat} />
+      {/* Front brushed metal fascia + central chrome speed dial & 2 toggle switches */}
+      <RoundedBox args={[w * 0.78, baseH * 0.62, 0.01]} radius={0.005} smoothness={2} position={[0, baseH * 0.5, d / 2 - 0.002]} material={chromeMat} />
+      <mesh position={[0, baseH * 0.5, d / 2 + 0.012]} rotation-x={Math.PI / 2} castShadow material={darkMat}>
+        <cylinderGeometry args={[0.024, 0.027, 0.02, 22]} />
+      </mesh>
+      <mesh position={[0, baseH * 0.5, d / 2 + 0.022]} rotation-x={Math.PI / 2} material={chromeMat}>
+        <cylinderGeometry args={[0.017, 0.017, 0.004, 20]} />
+      </mesh>
+      {[-0.052, 0.052].map((x, i) => (
+        <mesh key={i} position={[x, baseH * 0.5, d / 2 + 0.008]} rotation-x={Math.PI / 2} material={darkMat}>
+          <cylinderGeometry args={[0.007, 0.007, 0.014, 12]} />
+        </mesh>
+      ))}
+      {/* Rubber drive coupler & internal stainless blade hub */}
+      <mesh position={[0, baseH + 0.012, 0]} material={darkMat}>
+        <cylinderGeometry args={[jarRBot * 0.94, jarRBot * 1.02, 0.024, 24]} />
+      </mesh>
+      <mesh position={[0, baseH + 0.036, 0]} material={chromeMat}>
+        <cylinderGeometry args={[0.014, 0.02, 0.036, 14]} />
+      </mesh>
+      {/* Translucent flared glass blender pitcher */}
+      <mesh position={[0, baseH + 0.018 + jarH / 2, 0]} castShadow material={glassMaterial('#d8e6ee', 0.34)}>
+        <cylinderGeometry args={[jarRTop, jarRBot, jarH, 24]} />
+      </mesh>
+      {/* Sealed matte-black rubber lid + clear center measuring cap */}
+      <mesh position={[0, baseH + 0.018 + jarH + lidH * 0.35, 0]} castShadow material={darkMat}>
+        <cylinderGeometry args={[jarRTop * 1.03, jarRTop * 1.05, lidH * 0.65, 24]} />
+      </mesh>
+      <mesh position={[0, baseH + 0.018 + jarH + lidH * 0.85, 0]} material={glassMaterial('#e6eff4', 0.42)}>
+        <cylinderGeometry args={[0.026, 0.024, lidH * 0.55, 18]} />
+      </mesh>
+      {/* Curved pitcher handle */}
+      {handleGeo && <mesh geometry={handleGeo} castShadow material={darkMat} />}
+    </group>
+  );
+}
+
+/** Compact countertop instant hot-water dispenser with removable tinted rear tank, dark touch fascia, spout & glass tumbler. */
+function WaterDispenser({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const tankD = d * 0.38;
+  const mainD = d * 0.44;
+  const trayD = d * 0.24;
+  const tankZ = -d / 2 + tankD / 2;
+  const mainZ = tankZ + tankD / 2 + mainD / 2 - 0.01;
+  const trayZ = d / 2 - trayD / 2;
+  const headH = h * 0.3;
+  const trayH = 0.032;
+
+  const bodyMat = stdMaterial(color, 0.36, 0.04);
+  const darkMat = stdMaterial('#1c1f24', 0.16, 0.26);
+  const chromeMat = stdMaterial('#d7dbe0', 0.18, 0.78);
+
+  return (
+    <group>
+      {/* Removable translucent sky-tinted rear water tank + white flip top */}
+      <RoundedBox args={[w - 0.012, h * 0.92, tankD]} radius={0.016} smoothness={4} position={[0, h * 0.46, tankZ]} castShadow material={glassMaterial('#c5dfee', 0.44)} />
+      <RoundedBox args={[w - 0.008, 0.022, tankD + 0.004]} radius={0.008} smoothness={3} position={[0, h * 0.94, tankZ]} castShadow material={bodyMat} />
+      {/* Main white dispenser body + overhanging upper dispensing head */}
+      <RoundedBox args={[w, h, mainD]} radius={0.018} smoothness={4} position={[0, h / 2, mainZ]} castShadow receiveShadow material={bodyMat} />
+      <RoundedBox args={[w - 0.006, headH, trayD + 0.02]} radius={0.014} smoothness={4} position={[0, h - headH / 2, trayZ - 0.01]} castShadow material={bodyMat} />
+      {/* Glossy black front touch fascia mounted cleanly on front of overhanging head */}
+      <RoundedBox args={[w * 0.82, headH * 0.7, 0.008]} radius={0.003} smoothness={2} position={[0, h - headH / 2, d / 2 + 0.002]} material={darkMat} />
+      <mesh position={[-0.036, h - headH * 0.48, d / 2 + 0.007]} material={stdMaterial('#5bc4f5', 0.2, 0, { emissive: '#48b8f0', emissiveIntensity: 0.85 })}>
+        <sphereGeometry args={[0.0055, 10, 8]} />
+      </mesh>
+      <mesh position={[0.036, h - headH * 0.48, d / 2 + 0.007]} material={stdMaterial('#f07842', 0.2, 0, { emissive: '#e86830', emissiveIntensity: 0.85 })}>
+        <sphereGeometry args={[0.0055, 10, 8]} />
+      </mesh>
+      {/* Chrome dispensing nozzle beneath head */}
+      <mesh position={[0, h - headH - 0.014, trayZ + 0.01]} material={chromeMat}>
+        <cylinderGeometry args={[0.01, 0.008, 0.028, 16]} />
+      </mesh>
+      {/* Magnetic drip tray & brushed steel slotted grate */}
+      <RoundedBox args={[w - 0.01, trayH, trayD + 0.03]} radius={0.008} smoothness={3} position={[0, trayH / 2, trayZ - 0.005]} castShadow receiveShadow material={darkMat} />
+      <RoundedBox args={[w * 0.78, 0.006, trayD * 0.78]} radius={0.003} smoothness={2} position={[0, trayH + 0.002, trayZ + 0.004]} material={chromeMat} />
+      {/* Clean drinking glass sitting beneath spout */}
+      <mesh position={[0, trayH + 0.052, trayZ + 0.008]} castShadow material={glassMaterial('#e4f0f6', 0.36)}>
+        <cylinderGeometry args={[0.032, 0.025, 0.096, 20]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Minimalist floor-standing air purifier with lower 360° intake grille, front circular OLED display with emerald air-quality ring & top louvers. */
+function AirPurifier({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const intakeH = h * 0.34;
+  const bodyMat = stdMaterial(color, 0.4, 0.03);
+  const darkMat = stdMaterial('#1f2226', 0.38, 0.14);
+  const grilleMat = stdMaterial('#34383e', 0.55, 0.1);
+  const ringMat = stdMaterial('#42d487', 0.2, 0, { emissive: '#34c97a', emissiveIntensity: 0.75 });
+
+  return (
+    <group>
+      {/* Lower recessed 360° air intake grille band */}
+      <RoundedBox args={[w - 0.008, intakeH, d - 0.008]} radius={0.032} smoothness={4} position={[0, intakeH / 2 + 0.016, 0]} castShadow receiveShadow material={grilleMat} />
+      {/* Bottom white plinth foot & upper matte-white tower */}
+      <RoundedBox args={[w, 0.024, d]} radius={0.01} smoothness={3} position={[0, 0.012, 0]} castShadow receiveShadow material={bodyMat} />
+      <RoundedBox args={[w, h - intakeH - 0.012, d]} radius={0.036} smoothness={5} position={[0, intakeH + (h - intakeH) / 2, 0]} castShadow receiveShadow material={bodyMat} />
+      {/* Iconic front circular OLED screen + glowing green air-quality LED ring */}
+      <mesh position={[0, h * 0.74, d / 2 + 0.001]} rotation-x={Math.PI / 2} material={darkMat}>
+        <cylinderGeometry args={[0.044, 0.044, 0.004, 28]} />
+      </mesh>
+      <mesh position={[0, h * 0.74, d / 2 + 0.0035]} material={ringMat}>
+        <torusGeometry args={[0.034, 0.0036, 10, 28]} />
+      </mesh>
+      {/* Top recessed outlet grille with sleek horizontal louvers */}
+      <RoundedBox args={[w * 0.76, 0.012, d * 0.76]} radius={0.004} smoothness={3} position={[0, h - 0.002, 0]} material={grilleMat} />
+      {[-0.22, -0.11, 0, 0.11, 0.22].map((fz, i) => (
+        <mesh key={i} position={[0, h + 0.004, fz * d]} scale={[w * 0.7, 0.004, 0.008]} geometry={unitBox()} material={bodyMat} />
+      ))}
+    </group>
+  );
+}
+
+/** Minimalist cylindrical floor humidifier with brushed silver waist collar, translucent water-level window & recessed top mist disc. */
+function Humidifier({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const r = Math.min(w, d) / 2;
+  const bodyMat = stdMaterial(color, 0.36, 0.04);
+  const collarMat = stdMaterial('#cfd4da', 0.24, 0.72);
+  const darkMat = stdMaterial('#262a30', 0.3, 0.18);
+
+  return (
+    <group>
+      {/* Lower cylindrical tank body */}
+      <mesh position={[0, h * 0.32, 0]} castShadow receiveShadow material={bodyMat}>
+        <cylinderGeometry args={[r, r * 0.96, h * 0.64, 36]} />
+      </mesh>
+      {/* Brushed silver waist collar accent */}
+      <mesh position={[0, h * 0.65, 0]} castShadow material={collarMat}>
+        <cylinderGeometry args={[r * 1.005, r * 1.005, 0.016, 36]} />
+      </mesh>
+      {/* Upper tapered matte drum + softly beveled top rim */}
+      <mesh position={[0, h * 0.82, 0]} castShadow receiveShadow material={bodyMat}>
+        <cylinderGeometry args={[r * 0.96, r, h * 0.32, 36]} />
+      </mesh>
+      <mesh position={[0, h - 0.012, 0]} rotation-x={Math.PI / 2} material={bodyMat}>
+        <torusGeometry args={[r * 0.92, 0.012, 10, 32]} />
+      </mesh>
+      {/* Recessed dark top mist/evaporation louver disc */}
+      <mesh position={[0, h - 0.008, 0]} material={darkMat}>
+        <cylinderGeometry args={[r * 0.78, r * 0.78, 0.006, 28]} />
+      </mesh>
+      {/* Front vertical water-level sight window + subtle cyan indicator LED */}
+      <RoundedBox args={[0.014, h * 0.34, 0.006]} radius={0.003} smoothness={2} position={[0, h * 0.36, r - 0.001]} material={glassMaterial('#4a6e86', 0.55)} />
+      <mesh position={[0, h * 0.78, r - 0.001]} material={stdMaterial('#5fd0f5', 0.2, 0, { emissive: '#4ec4ee', emissiveIntensity: 0.8 })}>
+        <sphereGeometry args={[0.0045, 10, 8]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Dyson-inspired tall bladeless air-multiplier tower fan with weighted plinth, cylindrical intake motor & sculpted hollow oval loop. */
+function TowerFan({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  const baseR = Math.min(w, d) / 2;
+  const motorR = baseR * 0.62;
+  const motorH = h * 0.28;
+  const loopCenterY = motorH + (h - motorH) * 0.5;
+  const loopRx = w * 0.37;
+  const loopRy = (h - motorH) * 0.46;
+
+  // Sculpted hollow oval air-multiplier ring (elongated along Z for airfoil depth)
+  const loopGeo = useCachedGeometry(`tfan-loop|${dimKey}`, () => {
+    const pts: THREE.Vector3[] = [];
+    const n = 36;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a) * loopRx, loopCenterY + Math.sin(a) * loopRy, 0));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    const geo = new THREE.TubeGeometry(curve, 64, 0.022, 14, true);
+    geo.scale(1, 1, 2.35);
+    return geo;
+  });
+
+  const bodyMat = stdMaterial(color, 0.24, 0.56);
+  const darkMat = stdMaterial('#282b30', 0.42, 0.22);
+
+  return (
+    <group>
+      {/* Weighted circular floor base plinth */}
+      <mesh position={[0, 0.015, 0]} castShadow receiveShadow material={darkMat}>
+        <cylinderGeometry args={[baseR * 0.94, baseR, 0.03, 36]} />
+      </mesh>
+      {/* Cylindrical lower motor & perforated air-intake barrel */}
+      <mesh position={[0, 0.03 + motorH / 2, 0]} castShadow receiveShadow material={darkMat}>
+        <cylinderGeometry args={[motorR, motorR * 1.04, motorH, 32]} />
+      </mesh>
+      {/* Satin silver collar transition ring + front glowing blue speed indicator */}
+      <mesh position={[0, 0.03 + motorH, 0]} castShadow material={bodyMat}>
+        <cylinderGeometry args={[motorR * 0.95, motorR * 1.02, 0.03, 32]} />
+      </mesh>
+      <mesh position={[0, 0.03 + motorH * 0.8, motorR + 0.002]} material={stdMaterial('#58c4f8', 0.2, 0, { emissive: '#44b8f0', emissiveIntensity: 0.85 })}>
+        <sphereGeometry args={[0.005, 10, 8]} />
+      </mesh>
+      {/* Sculpted hollow oval bladeless amplifier loop */}
+      {loopGeo && <mesh geometry={loopGeo} castShadow receiveShadow material={bodyMat} />}
+    </group>
+  );
+}
+
+/** Retro Marshall-inspired tabletop Bluetooth speaker with rounded leatherette cabinet, woven grille, brass bezel & top brass control plate. */
+function SmartSpeaker({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const footH = 0.01;
+  const cabH = h - footH;
+  const bodyMat = stdMaterial(color, 0.68, 0.04);
+  const grilleMat = stdMaterial('#3d3832', 0.85, 0.06);
+  const brassMat = stdMaterial('#c9a85c', 0.24, 0.82);
+
+  return (
+    <group>
+      {/* 4 subtle rubber feet */}
+      {[-1, 1].map((sx) =>
+        [-1, 1].map((sz) => (
+          <mesh key={`${sx}${sz}`} position={[sx * (w / 2 - 0.03), footH / 2, sz * (d / 2 - 0.025)]} material={stdMaterial('#1a1b1d', 0.8)}>
+            <cylinderGeometry args={[0.012, 0.012, footH, 12]} />
+          </mesh>
+        )),
+      )}
+      {/* Rounded textured leatherette speaker cabinet */}
+      <RoundedBox args={[w, cabH, d]} radius={0.016} smoothness={4} position={[0, footH + cabH / 2, 0]} castShadow receiveShadow material={bodyMat} />
+      {/* Recessed woven acoustic front grille + brushed brass perimeter bezel */}
+      <RoundedBox args={[w - 0.034, cabH - 0.034, 0.008]} radius={0.005} smoothness={2} position={[0, footH + cabH / 2, d / 2 - 0.002]} material={grilleMat} />
+      {/* Thin brushed-brass bezel strips framing front grille + signature horizontal brass stripe */}
+      <mesh position={[0, footH + cabH - 0.015, d / 2 + 0.002]} scale={[w - 0.026, 0.005, 0.004]} geometry={unitBox()} material={brassMat} />
+      <mesh position={[0, footH + 0.015, d / 2 + 0.002]} scale={[w - 0.026, 0.005, 0.004]} geometry={unitBox()} material={brassMat} />
+      <mesh position={[-(w - 0.03) / 2, footH + cabH / 2, d / 2 + 0.002]} scale={[0.005, cabH - 0.026, 0.004]} geometry={unitBox()} material={brassMat} />
+      <mesh position={[(w - 0.03) / 2, footH + cabH / 2, d / 2 + 0.002]} scale={[0.005, cabH - 0.026, 0.004]} geometry={unitBox()} material={brassMat} />
+      {/* Center decorative signature badge bar */}
+      <RoundedBox args={[w * 0.28, 0.016, 0.005]} radius={0.003} smoothness={2} position={[0, footH + cabH * 0.56, d / 2 + 0.003]} material={brassMat} />
+      {/* Inset top brushed brass control plate + 3 knurled brass rotary knobs + toggle */}
+      <RoundedBox args={[w * 0.72, 0.004, d * 0.28]} radius={0.002} smoothness={2} position={[0, h + 0.001, -d * 0.14]} material={brassMat} />
+      {[-0.055, -0.005, 0.045].map((kx, i) => (
+        <mesh key={i} position={[kx, h + 0.012, -d * 0.14]} castShadow material={brassMat}>
+          <cylinderGeometry args={[0.012, 0.013, 0.02, 18]} />
+        </mesh>
+      ))}
+      <mesh position={[0.088, h + 0.01, -d * 0.14]} rotation-z={0.28} material={brassMat}>
+        <cylinderGeometry args={[0.0035, 0.0035, 0.016, 8]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Sleek compact all-in-one wireless desktop printer with flat scanner lid, rear upright paper stack & front printed output sheet. */
+function Printer({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const bodyH = h * 0.76;
+  const bodyD = d * 0.78;
+  const bodyZ = -d * 0.04;
+  const bodyMat = stdMaterial(color, 0.36, 0.04);
+  const darkMat = stdMaterial('#282b30', 0.44, 0.12);
+  const paperMat = stdMaterial('#faf9f6', 0.85);
+
+  return (
+    <group>
+      {/* Main rounded white printer body */}
+      <RoundedBox args={[w, bodyH, bodyD]} radius={0.014} smoothness={4} position={[0, bodyH / 2, bodyZ]} castShadow receiveShadow material={bodyMat} />
+      {/* Recessed dark middle band & hinged flat scanner lid on top */}
+      <RoundedBox args={[w * 0.94, 0.016, bodyD * 0.94]} radius={0.006} smoothness={2} position={[0, bodyH - 0.024, bodyZ]} material={darkMat} />
+      <RoundedBox args={[w - 0.006, 0.022, bodyD - 0.006]} radius={0.008} smoothness={3} position={[0, bodyH + 0.006, bodyZ]} castShadow receiveShadow material={bodyMat} />
+      {/* Rear angled paper input flap + crisp upright A4 paper stack */}
+      <RoundedBox args={[w * 0.56, h * 0.62, 0.01]} radius={0.003} smoothness={2} position={[0, bodyH * 0.96, bodyZ - bodyD / 2 + 0.02]} rotation={[-0.28, 0, 0]} castShadow material={darkMat} />
+      <RoundedBox args={[w * 0.48, h * 0.56, 0.012]} radius={0.002} smoothness={2} position={[0, bodyH * 0.94, bodyZ - bodyD / 2 + 0.032]} rotation={[-0.28, 0, 0]} castShadow material={paperMat} />
+      {/* Recessed front dark paper output slot + extended output tray + printed sheet */}
+      <mesh position={[0, bodyH * 0.36, bodyZ + bodyD / 2 + 0.001]} scale={[w * 0.62, bodyH * 0.38, 0.006]} geometry={unitBox()} material={darkMat} />
+      <RoundedBox args={[w * 0.58, 0.012, d * 0.24]} radius={0.004} smoothness={2} position={[0, 0.022, bodyZ + bodyD / 2 + d * 0.1]} castShadow receiveShadow material={darkMat} />
+      <mesh position={[0, 0.031, bodyZ + bodyD / 2 + d * 0.095]} scale={[w * 0.48, 0.002, d * 0.2]} geometry={unitBox()} material={paperMat} />
+      {/* Front-right angled mini OLED status panel + green power LED */}
+      <RoundedBox args={[w * 0.24, 0.032, 0.012]} radius={0.004} smoothness={2} position={[w * 0.33, bodyH * 0.72, bodyZ + bodyD / 2 + 0.003]} rotation={[-0.3, 0, 0]} material={darkMat} />
+      <mesh position={[w * 0.4, bodyH * 0.72, bodyZ + bodyD / 2 + 0.01]} material={stdMaterial('#46d686', 0.2, 0, { emissive: '#38cc78', emissiveIntensity: 0.85 })}>
+        <sphereGeometry args={[0.004, 8, 8]} />
+      </mesh>
+    </group>
+  );
+}

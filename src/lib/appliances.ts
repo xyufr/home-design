@@ -9,8 +9,11 @@ import { APPLIANCE_TYPES } from './applianceTypes';
  * need no download and carry no third-party licence.
  */
 export type ApplianceKind =
-  | 'tv' | 'tvWall' | 'monitor' | 'laptop' | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
-  | 'cooktop' | 'microwave' | 'hood' | 'ac' | 'acTower' | 'waterHeater' | 'radiator' | 'robot'
+  | 'tv' | 'tvWall' | 'monitor' | 'laptop' | 'printer' | 'smartSpeaker'
+  | 'fridge' | 'fridgeSxs' | 'washer' | 'dryer' | 'dishwasher' | 'oven'
+  | 'cooktop' | 'microwave' | 'hood'
+  | 'coffeeMachine' | 'electricKettle' | 'toaster' | 'riceCooker' | 'airFryer' | 'blender' | 'waterDispenser'
+  | 'ac' | 'acTower' | 'airPurifier' | 'humidifier' | 'towerFan' | 'waterHeater' | 'radiator' | 'robot'
   | FurnitureKind
   | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
@@ -136,8 +139,10 @@ const d = (w: number, dp: number, h: number): Dimensions => ({ width: w / 100, d
 export const APPLIANCES: ApplianceDef[] = [
   { id: 'monitor-27', kind: 'monitor', group: 'office', name: '显示器 27"', nameEn: 'Monitor 27"', nameFr: 'Écran 27"', type: 'Computer monitor on stand', dims: d(62, 20, 46), elevation: 0.75, color: BLACK },
   { id: 'laptop', kind: 'laptop', group: 'office', name: '笔记本电脑 (打开)', nameEn: 'Laptop (open)', nameFr: 'Ordinateur portable (ouvert)', type: 'Laptop, open, aluminium', dims: d(31, 22, 21), elevation: 0.75, color: '#c9cbce' },
+  { id: 'printer', kind: 'printer', group: 'office', name: '无线打印机', nameEn: 'Wireless printer', nameFr: 'Imprimante sans fil', type: 'Compact wireless desktop printer with paper tray', dims: d(43, 34, 18), elevation: 0.75, color: '#f0efeb' },
   { id: 'tv-55', kind: 'tv', group: 'living', name: '电视 55"', nameEn: 'TV 55"', nameFr: 'Téléviseur 55"', type: 'TV on stand', dims: d(123, 25, 77), elevation: 0.5, color: BLACK },
   { id: 'tv-wall-75', kind: 'tvWall', group: 'living', name: '壁挂电视 75"', nameEn: 'Wall-mounted TV 75"', nameFr: 'Téléviseur mural 75"', type: 'Wall-mounted TV', dims: d(168, 6, 96), elevation: 0.85, color: BLACK },
+  { id: 'smart-speaker', kind: 'smartSpeaker', group: 'living', name: '蓝牙音箱 (复古桌面)', nameEn: 'Bluetooth speaker', nameFr: 'Enceinte Bluetooth', type: 'Tabletop retro Bluetooth speaker with brass controls', dims: d(30, 18, 19), elevation: 0.52, color: '#2a2826' },
   { id: 'robot', kind: 'robot', group: 'living', name: '扫地机器人', nameEn: 'Robot vacuum', nameFr: 'Aspirateur robot', type: 'Robot vacuum', dims: d(35, 35, 10), elevation: 0, color: '#3a3d42' },
 
   { id: 'fridge', kind: 'fridge', group: 'kitchen', name: '冰箱 (上下门)', nameEn: 'Fridge (top/bottom doors)', nameFr: 'Réfrigérateur (congélateur en bas)', type: 'Fridge-freezer', dims: d(60, 66, 186), elevation: 0, color: WHITE },
@@ -147,6 +152,13 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'cooktop', kind: 'cooktop', group: 'kitchen', name: '电磁炉', nameEn: 'Induction hob', nameFr: 'Plaque à induction', type: 'Induction hob', dims: d(59, 52, 5), elevation: 0.9, color: BLACK },
   { id: 'microwave', kind: 'microwave', group: 'kitchen', name: '微波炉', nameEn: 'Microwave', nameFr: 'Micro-ondes', type: 'Microwave', dims: d(46, 36, 26), elevation: 0.9, color: STEEL },
   { id: 'hood', kind: 'hood', group: 'kitchen', name: '抽油烟机', nameEn: 'Extractor hood', nameFr: 'Hotte aspirante', type: 'Extractor hood', dims: d(90, 50, 70), elevation: 1.55, color: STEEL },
+  { id: 'coffee-machine', kind: 'coffeeMachine', group: 'kitchen', name: '意式咖啡机', nameEn: 'Espresso coffee machine', nameFr: 'Machine à expresso', type: 'Espresso coffee machine with portafilter, steam wand and cup', dims: d(30, 32, 38), elevation: 0.9, color: '#c8ccd0' },
+  { id: 'electric-kettle', kind: 'electricKettle', group: 'kitchen', name: '电热水壶 (手冲恒温)', nameEn: 'Electric kettle', nameFr: 'Bouilloire électrique', type: 'Gooseneck electric kettle on circular power base', dims: d(22, 16, 25), elevation: 0.9, color: '#ece9e2' },
+  { id: 'toaster', kind: 'toaster', group: 'kitchen', name: '烤面包机 (双槽)', nameEn: '2-slice toaster', nameFr: 'Grille-pain 2 tranches', type: 'Retro 2-slice countertop toaster with chrome trim', dims: d(28, 18, 20), elevation: 0.9, color: '#8da196' },
+  { id: 'rice-cooker', kind: 'riceCooker', group: 'kitchen', name: '智能电饭煲', nameEn: 'Smart rice cooker', nameFr: 'Cuiseur à riz intelligent', type: 'Minimalist smart rice cooker with top touch display', dims: d(28, 33, 23), elevation: 0.9, color: '#f1efe9' },
+  { id: 'air-fryer', kind: 'airFryer', group: 'kitchen', name: '空气炸锅', nameEn: 'Air fryer', nameFr: 'Friteuse sans huile', type: 'Countertop air fryer with pull-out basket and digital panel', dims: d(29, 34, 33), elevation: 0.9, color: '#2b2e33' },
+  { id: 'blender', kind: 'blender', group: 'kitchen', name: '破壁机 / 搅拌机', nameEn: 'Countertop blender', nameFr: 'Blender de comptoir', type: 'High-speed countertop blender with glass pitcher', dims: d(20, 22, 44), elevation: 0.9, color: '#35383d' },
+  { id: 'water-dispenser', kind: 'waterDispenser', group: 'kitchen', name: '台式即热净饮机', nameEn: 'Hot water dispenser', nameFr: 'Fontaine à eau instantanée', type: 'Countertop instant hot water dispenser with rear water tank', dims: d(22, 34, 36), elevation: 0.9, color: '#e9e7e1' },
 
   { id: 'washer', kind: 'washer', group: 'laundry', name: '滚筒洗衣机', nameEn: 'Front-load washer', nameFr: 'Lave-linge frontal', type: 'Washing machine', dims: d(60, 60, 85), elevation: 0, color: WHITE },
   { id: 'dryer', kind: 'dryer', group: 'laundry', name: '烘干机', nameEn: 'Tumble dryer', nameFr: 'Sèche-linge', type: 'Tumble dryer', dims: d(60, 64, 85), elevation: 0, color: WHITE },
@@ -154,6 +166,9 @@ export const APPLIANCES: ApplianceDef[] = [
 
   { id: 'ac', kind: 'ac', group: 'climate', name: '壁挂空调', nameEn: 'Wall AC unit', nameFr: 'Climatiseur mural', type: 'Wall AC unit', dims: d(85, 22, 29), elevation: 2.05, color: WHITE },
   { id: 'ac-tower', kind: 'acTower', group: 'climate', name: '立式空调', nameEn: 'Floor AC unit', nameFr: 'Climatiseur colonne', type: 'Floor AC unit', dims: d(50, 35, 180), elevation: 0, color: WHITE },
+  { id: 'air-purifier', kind: 'airPurifier', group: 'climate', name: '空气净化器', nameEn: 'Air purifier', nameFr: 'Purificateur d’air', type: 'Floor-standing air purifier with OLED ring display', dims: d(26, 26, 56), elevation: 0, color: '#f2f1ed' },
+  { id: 'humidifier', kind: 'humidifier', group: 'climate', name: '加湿器 (落地无雾)', nameEn: 'Floor humidifier', nameFr: 'Humidificateur d’air', type: 'Minimalist floor mist-free humidifier with silver collar', dims: d(24, 24, 46), elevation: 0, color: '#ecebe6' },
+  { id: 'tower-fan', kind: 'towerFan', group: 'climate', name: '无叶风扇 / 塔扇', nameEn: 'Bladeless tower fan', nameFr: 'Ventilateur tour sans pales', type: 'Tall bladeless air multiplier tower fan', dims: d(28, 28, 104), elevation: 0, color: '#dfe2e6' },
   { id: 'bar-counter', kind: 'barCounter', group: 'fTable', name: '吧台', nameEn: 'Bar counter', nameFr: 'Comptoir de bar', type: 'Bar counter / half wall', dims: d(150, 60, 95), elevation: 0, color: '#f1f0ec' },
   { id: 'wall-cabinet-glass', kind: 'wallCabinet', group: 'fStorage', name: '上柜 (磨砂玻璃门)', nameEn: 'Wall cabinet (frosted glass doors)', nameFr: 'Élément mural (portes en verre dépoli)', type: 'Wall cabinet, 2 frosted glass doors', dims: d(80, 35, 70), elevation: 1.45, color: '#d6d9dc', doors: 2 },
   { id: 'base-cabinet', kind: 'baseCabinet', group: 'fStorage', name: '底柜 (抽屉+门)', nameEn: 'Base cabinet (drawer + door)', nameFr: 'Élément bas (tiroir + porte)', type: 'Base cabinet with drawer and door', dims: d(60, 62, 90), elevation: 0, color: '#c68d4e', doors: 1 },

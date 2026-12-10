@@ -1596,6 +1596,114 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <rect className="ai-w-fill" x="71" y="53" width="4" height="4" rx="1" />
       </>
     ),
+    coffeeMachine: (
+      <>
+        {shadow(26)}
+        <rect className="ai-p" x="18" y="14" width="44" height="46" rx="4" />
+        <rect className="ai-o" x="26" y="34" width="28" height="20" rx="2" />
+        <circle className="ai-k" cx="40" cy="24" r="4.5" />
+        <path className="ai-k" d="M35 36h10M40 36l12 4" />
+        <rect className="ai-a-soft" x="34" y="44" width="12" height="10" rx="2" />
+      </>
+    ),
+    electricKettle: (
+      <>
+        {shadow(22)}
+        <rect className="ai-o" x="22" y="56" width="36" height="5" rx="2" />
+        <path className="ai-p" d="M26 22h26l3 34H23z" />
+        <path className="ai-k" d="M25 48c-8-2-10-16-12-22M53 28c7 0 8 18 2 22" />
+        <rect className="ai-o" x="34" y="16" width="10" height="5" rx="2" />
+      </>
+    ),
+    toaster: (
+      <>
+        {shadow(26)}
+        <rect className="ai-a-soft" x="22" y="18" width="14" height="12" rx="3" />
+        <rect className="ai-a-soft" x="44" y="18" width="14" height="12" rx="3" />
+        <rect className="ai-p" x="14" y="26" width="52" height="32" rx="7" />
+        <rect className="ai-o" x="14" y="53" width="52" height="6" rx="2" />
+        <circle className="ai-k" cx="56" cy="42" r="3" />
+      </>
+    ),
+    riceCooker: (
+      <>
+        {shadow(26)}
+        <rect className="ai-p" x="16" y="26" width="48" height="34" rx="10" />
+        <path className="ai-l" d="M18 36h44" />
+        <rect className="ai-k" x="30" y="29" width="20" height="5" rx="2" />
+        <circle className="ai-o" cx="40" cy="48" r="3.5" />
+      </>
+    ),
+    airFryer: (
+      <>
+        {shadow(24)}
+        <rect className="ai-p" x="20" y="14" width="40" height="48" rx="8" />
+        <path className="ai-l" d="M20 38h40" />
+        <rect className="ai-k" x="28" y="20" width="24" height="10" rx="2" />
+        <path className="ai-k" d="M40 43v14" />
+      </>
+    ),
+    blender: (
+      <>
+        {shadow(20)}
+        <rect className="ai-o" x="24" y="44" width="32" height="18" rx="4" />
+        <path className="ai-p" d="M24 14h32l-4 30H28z" />
+        <rect className="ai-k" x="23" y="10" width="34" height="5" rx="2" />
+        <circle className="ai-k" cx="40" cy="53" r="3.5" />
+      </>
+    ),
+    waterDispenser: (
+      <>
+        {shadow(24)}
+        <rect className="ai-p" x="22" y="12" width="36" height="50" rx="4" />
+        <rect className="ai-k" x="26" y="16" width="28" height="12" rx="2" />
+        <rect className="ai-o" x="26" y="34" width="28" height="22" rx="2" />
+        <rect className="ai-a-soft" x="35" y="44" width="10" height="11" rx="1.5" />
+      </>
+    ),
+    airPurifier: (
+      <>
+        {shadow(22)}
+        <rect className="ai-p" x="24" y="10" width="32" height="52" rx="5" />
+        <circle className="ai-k" cx="40" cy="24" r="6" />
+        <path className="ai-l" d="M28 40h24M28 46h24M28 52h24" />
+      </>
+    ),
+    humidifier: (
+      <>
+        {shadow(20)}
+        <rect className="ai-p" x="25" y="16" width="30" height="46" rx="6" />
+        <path className="ai-l" d="M25 28h30" />
+        <path className="ai-w" d="M35 12c-1-2 1-4 0-6M45 12c-1-2 1-4 0-6" />
+      </>
+    ),
+    towerFan: (
+      <>
+        {shadow(18)}
+        <ellipse className="ai-o" cx="40" cy="61" rx="14" ry="3.5" />
+        <rect className="ai-p" x="32" y="42" width="16" height="18" rx="3" />
+        <ellipse className="ai-k" cx="40" cy="25" rx="10" ry="18" />
+      </>
+    ),
+    smartSpeaker: (
+      <>
+        {shadow(26)}
+        <rect className="ai-p" x="14" y="24" width="52" height="34" rx="5" />
+        <rect className="ai-o" x="19" y="29" width="42" height="24" rx="2" />
+        <circle className="ai-k" cx="28" cy="21" r="2" />
+        <circle className="ai-k" cx="40" cy="21" r="2" />
+        <circle className="ai-k" cx="52" cy="21" r="2" />
+      </>
+    ),
+    printer: (
+      <>
+        {shadow(30)}
+        <path className="ai-o" d="M24 14h32v14H24z" />
+        <rect className="ai-p" x="12" y="28" width="56" height="24" rx="4" />
+        <rect className="ai-o" x="22" y="46" width="36" height="14" rx="1.5" />
+        <path className="ai-l" d="M26 52h28" />
+      </>
+    ),
   };
   return (
     <svg className="product-icon appliance-icon" viewBox="0 0 80 72" aria-hidden>
