@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html, PerspectiveCamera } from '@react-three/drei';
+import { Html, PerspectiveCamera, useProgress } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
 import { guidePose, useTour } from '../store/tourStore';
 import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPiece, type TourPlan, type TourStop } from '../lib/tourRoute';
@@ -33,6 +33,22 @@ const FOV_DEFAULT = 60;
 const FOV_WIDE = 70;
 /** where the guide stands, along the route, while greeting */
 const GREET_AT = 1.1;
+
+/**
+ * Hand the 3D view to 豆豆 once the flat's models and textures have loaded:
+ * started while they still suspend, the guide's speech bubble (a drei <Html>
+ * root) is torn down mid-render. Gives up waiting after 8 s.
+ */
+export function startTourWhenLoaded() {
+  const t0 = performance.now();
+  let quiet = 0;
+  const tick = () => {
+    quiet = useProgress.getState().active ? 0 : quiet + 1;
+    if (quiet >= 10 || performance.now() - t0 > 8000) useScene.getState().setViewMode('tour');
+    else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 
 /** greet → (walk → talk → present each piece)… → home (walk back to the start) → done */
 type Phase = 'greet' | 'walk' | 'talk' | 'present' | 'home' | 'done';

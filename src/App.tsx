@@ -7,8 +7,9 @@ import { LibraryPanel } from './components/LibraryPanel';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { Editor2D } from './components/Editor2D';
 import { Viewer3D } from './components/Viewer3D';
+import { startTourWhenLoaded } from './components/TourGuide';
 import { PerfMonitor } from './components/PerfMonitor';
-import { loadLastProject, rememberProject, saveProject } from './lib/projectIO';
+import { loadLastProject, parseSceneJson, rememberProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
 import { PanelRail, usePanelCollapsed } from './components/PanelToggle';
@@ -17,6 +18,14 @@ import { HTML_LANG, t as translateNow, useLang, useT } from './i18n';
 import { useTheme } from './lib/theme';
 
 // loaded on first use: it brings the WebGPU renderer and the path tracer
+/** the showcase flat /?demo opens: always the same project id, so repeat visits reuse one saved copy */
+const SHOWCASE_URL = '/demo/home.room.json';
+async function loadShowcase() {
+  const res = await fetch(SHOWCASE_URL);
+  if (!res.ok) throw new Error(`showcase ${res.status}`);
+  return { ...parseSceneJson(await res.text()), id: 'showcase-home', demo: true };
+}
+
 const RenderStudio = lazy(() => import('./render/RenderStudio'));
 
 const isTyping = (e: KeyboardEvent) => {
@@ -69,12 +78,18 @@ export default function App() {
     return () => window.removeEventListener('irp:toast', h);
   }, []);
 
-  // restore last project (or a demo room)
+  // restore last project (or a demo room); /?demo opens the showcase flat and starts 豆豆's tour
   useEffect(() => {
-    loadLastProject()
-      .then((s) => useScene.getState().loadScene(s ?? demoScene()))
-      .catch(() => useScene.getState().loadScene(demoScene()))
-      .finally(() => window.dispatchEvent(new Event('irp:fit')));
+    const showcase = new URLSearchParams(location.search).has('demo');
+    const open = showcase
+      ? loadShowcase().then((s) => {
+          const st = useScene.getState();
+          st.loadScene(s);
+          st.setLayout('3d');
+          startTourWhenLoaded();
+        })
+      : loadLastProject().then((s) => useScene.getState().loadScene(s ?? demoScene()));
+    open.catch(() => useScene.getState().loadScene(demoScene())).finally(() => window.dispatchEvent(new Event('irp:fit')));
   }, []);
 
   // the project open now is the one a reload brings back
