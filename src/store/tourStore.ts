@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import type { TourPlan } from '../lib/tourRoute';
 
+export type TourSpeed = 0.75 | 1 | 1.5 | 2;
+export type TourCameraMode = 'follow' | 'wide';
+
+const SPEEDS: readonly TourSpeed[] = [0.75, 1, 1.5, 2];
+
 /** Live state of the guided tour, shared between the 3D guide and its on-screen controls. */
 interface TourState {
   playing: boolean;
@@ -11,6 +16,12 @@ interface TourState {
   room: string;
   /** what the guide is saying, null when quiet */
   speech: string | null;
+  /** normalised route progress 0..1 */
+  progress: number;
+  /** furniture piece currently spotlighted by the guide, null when none */
+  pieceLabel: string | null;
+  /** whether speech synthesis is actively speaking right now */
+  speaking: boolean;
   /** no route could be planned (no walls) */
   empty: boolean;
   /** the planned route, for the 2D preview and the route editor */
@@ -18,24 +29,62 @@ interface TourState {
   /** 豆豆's voice is off (kept in localStorage) */
   muted: boolean;
   setMuted: (v: boolean) => void;
+  /** playback speed multiplier (0.75 / 1 / 1.5 / 2, kept in localStorage) */
+  speed: TourSpeed;
+  setSpeed: (v: TourSpeed) => void;
+  cycleSpeed: () => void;
+  /** camera framing mode: close follow vs wider room perspective */
+  cameraMode: TourCameraMode;
+  setCameraMode: (v: TourCameraMode) => void;
+  toggleCameraMode: () => void;
   /** the route editor panel is open */
   editing: boolean;
   setEditing: (v: boolean) => void;
-  /** bumped to ask the guide to restart / skip ahead */
+  /** the voice picker panel is open */
+  voiceOpen: boolean;
+  setVoiceOpen: (v: boolean) => void;
+  /** bumped to ask the guide to restart / skip ahead / go back / jump */
   restartSeq: number;
   skipSeq: number;
+  prevSeq: number;
+  jumpTo: { index: number; seq: number } | null;
   setPlaying: (v: boolean) => void;
   restart: () => void;
   skip: () => void;
-  report: (s: Partial<Pick<TourState, 'stop' | 'total' | 'room' | 'speech' | 'empty' | 'plan'>>) => void;
+  prev: () => void;
+  jumpToStop: (index: number) => void;
+  report: (
+    s: Partial<Pick<TourState, 'stop' | 'total' | 'room' | 'speech' | 'progress' | 'pieceLabel' | 'speaking' | 'empty' | 'plan'>>,
+  ) => void;
 }
 
 const MUTED_KEY = 'tour-voice-muted';
+const SPEED_KEY = 'tour-speed';
+const CAM_KEY = 'tour-cam-mode';
+
 function readMuted() {
   try {
     return localStorage.getItem(MUTED_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+function readSpeed(): TourSpeed {
+  try {
+    const v = Number(localStorage.getItem(SPEED_KEY));
+    if (SPEEDS.includes(v as TourSpeed)) return v as TourSpeed;
+  } catch {
+    /* ignore */
+  }
+  return 1;
+}
+
+function readCameraMode(): TourCameraMode {
+  try {
+    return localStorage.getItem(CAM_KEY) === 'wide' ? 'wide' : 'follow';
+  } catch {
+    return 'follow';
   }
 }
 
@@ -45,6 +94,9 @@ export const useTour = create<TourState>((set) => ({
   total: 0,
   room: '',
   speech: null,
+  progress: 0,
+  pieceLabel: null,
+  speaking: false,
   empty: false,
   plan: null,
   muted: readMuted(),
@@ -56,13 +108,58 @@ export const useTour = create<TourState>((set) => ({
     }
     set({ muted });
   },
+  speed: readSpeed(),
+  setSpeed: (speed) => {
+    try {
+      localStorage.setItem(SPEED_KEY, String(speed));
+    } catch {
+      /* ignore */
+    }
+    set({ speed });
+  },
+  cycleSpeed: () =>
+    set((s) => {
+      const idx = SPEEDS.indexOf(s.speed);
+      const next = SPEEDS[(idx + 1) % SPEEDS.length];
+      try {
+        localStorage.setItem(SPEED_KEY, String(next));
+      } catch {
+        /* ignore */
+      }
+      return { speed: next };
+    }),
+  cameraMode: readCameraMode(),
+  setCameraMode: (cameraMode) => {
+    try {
+      localStorage.setItem(CAM_KEY, cameraMode);
+    } catch {
+      /* ignore */
+    }
+    set({ cameraMode });
+  },
+  toggleCameraMode: () =>
+    set((s) => {
+      const next: TourCameraMode = s.cameraMode === 'follow' ? 'wide' : 'follow';
+      try {
+        localStorage.setItem(CAM_KEY, next);
+      } catch {
+        /* ignore */
+      }
+      return { cameraMode: next };
+    }),
   editing: false,
-  setEditing: (editing) => set({ editing }),
+  setEditing: (editing) => set((s) => ({ editing, voiceOpen: editing ? false : s.voiceOpen })),
+  voiceOpen: false,
+  setVoiceOpen: (voiceOpen) => set((s) => ({ voiceOpen, editing: voiceOpen ? false : s.editing })),
   restartSeq: 0,
   skipSeq: 0,
+  prevSeq: 0,
+  jumpTo: null,
   setPlaying: (playing) => set({ playing }),
   restart: () => set((s) => ({ restartSeq: s.restartSeq + 1, playing: true })),
   skip: () => set((s) => ({ skipSeq: s.skipSeq + 1, playing: true })),
+  prev: () => set((s) => ({ prevSeq: s.prevSeq + 1, playing: true })),
+  jumpToStop: (index) => set((s) => ({ jumpTo: { index, seq: (s.jumpTo?.seq ?? 0) + 1 }, playing: true })),
   report: (s) => set(s),
 }));
 

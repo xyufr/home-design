@@ -161,6 +161,9 @@ export function classifyItem(item: ItemInfo): Classification {
   if (has(type, /worktop|countertop|work top/)) return { choice: 'stone_granite', confidence: 'medium', reason: 'why.typeWorktop' };
   if (has(type, /sink|basin|wash-basin|toilet|bath/)) return { choice: 'ceramic_glazed', confidence: 'medium', reason: 'why.typeSanitary' };
   if (has(type, /mirror/)) return { choice: 'metal_chrome', confidence: 'medium', reason: 'why.typeMirror' };
+  if (has(type, /painting|wall art|artwork|canvas print|framed print|poster/)) {
+    return { choice: 'original', confidence: 'low', reason: 'why.unknown' };
+  }
   const plain = colourOnly(variant);
   if (plain && has(type, /cabinet|tv bench|tv unit|media|chest|drawer|wardrobe|bookcase|shelf|shelving|sideboard|dresser|nightstand|bedside|desk|table|door|front|storage|bench|console|hutch|bed\b|bunk|crib|cot|kitchen|island|trolley|cart|rack|stand|locker|frame|combination|vitrine|closet|pantry|credenza|display|unit/)) {
     return { choice: 'painted_matte', confidence: 'medium', reason: 'why.typePainted' };
@@ -250,6 +253,15 @@ export function classifySlot(item: ItemInfo, slot: SlotInfo, whole: Classificati
  */
 function applianceSlot(item: ItemInfo, slot: SlotInfo, whole: Classification, c: { h: number; s: number; v: number }): Classification {
   const kind = (item.kind ?? '').toLowerCase();
+  // Wall art & decorative prints/hangings keep their original artwork textures untouched
+  if (/pictureframe|galleryframes|wallclock|macrame|wallbaskets|wallplant/.test(kind)) {
+    return { choice: 'original', confidence: 'low', reason: 'why.unknown' };
+  }
+  // Wall mirror reflective face becomes smooth mirror chrome (not brushed stainless steel)
+  if (kind === 'wallmirror') {
+    if (slot.metalness >= 0.25 && slot.roughness < 0.15) return { choice: 'metal_chrome', confidence: 'high', reason: 'why.typeMirror' };
+    return { choice: 'original', confidence: 'low', reason: 'why.unknown' };
+  }
   if (slot.metalness >= 0.3) return { choice: slot.roughness < 0.35 ? 'steel_stainless' : 'metal_powder', confidence: 'medium', reason: 'why.metalPart' };
   if (slot.topSlab && /cabinet|barcounter|vanity|bathtub/.test(kind)) return { choice: 'stone_granite', confidence: 'medium', reason: 'why.top' };
   const brown = c.h >= 15 && c.h <= 50 && c.s > 0.25 && c.v > 0.2 && c.v < 0.9;

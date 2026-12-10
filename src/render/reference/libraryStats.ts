@@ -30,9 +30,12 @@ export function libraryStats(): Promise<Map<string, LibraryStats>> {
           const mask = new Uint8Array(c.width * c.height).fill(255);
           // scans are evenly lit: neutral illuminant, key 0.3 (gain 1)
           const f = extractFeatures({ data, width: c.width, height: c.height }, mask, { illuminant: [1, 1, 1], key: 0.3 });
-          if (!f) continue;
-          out.set(m.id, { id: m.id, lab: f.lab, fineContrast: f.fineContrast, coarseContrast: f.coarseContrast, directionality: f.directionality, roughness: f.roughness });
-          added = true;
+          if (f) {
+            out.set(m.id, { id: m.id, lab: f.lab, fineContrast: f.fineContrast, coarseContrast: f.coarseContrast, directionality: f.directionality, roughness: f.roughness });
+            added = true;
+          }
+          // Yield to the event loop between materials so UI clicks (e.g. Back) are never blocked
+          await new Promise((r) => setTimeout(r, 0));
         } catch (e) {
           console.warn('library stats', m.id, e);
         }

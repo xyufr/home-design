@@ -165,6 +165,19 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
   /** Photo Reference Studio */
   const reference = useReference((s) => s.state);
   const [refOpen, setRefOpen] = useState(initialRefOpen);
+  const refOpenRef = useRef(refOpen);
+  refOpenRef.current = refOpen;
+  /** remember where Photo Reference was opened from so 返回 returns to the previous step */
+  const refOriginRef = useRef<'editor' | 'studio'>(initialRefOpen ? 'editor' : 'studio');
+  const pendingModeRef = useRef<RenderMode | null>(null);
+  const openRefFromStudio = () => {
+    refOriginRef.current = 'studio';
+    setRefOpen(true);
+  };
+  const closeRef = () => {
+    if (refOriginRef.current === 'editor') onClose();
+    else setRefOpen(false);
+  };
   // the panel is never narrower than its tab row, so the tabs always fit on one line (in any language)
   const tabsRef = useRef<HTMLDivElement>(null);
   const [tabsWidth, setTabsWidth] = useState(0);
@@ -312,50 +325,6 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     let engine: RenderEngine | null = null;
     let alive = true;
     const lost = lostRef.current;
-    (async () => {
-      let dev = await detectDevice();
-      // a tier lighter after a GPU timeout: on this visit, or on one in the last days
-      if (lost === 1 || (lost === 0 && gpuLostRecently())) dev = stepDown(dev);
-      // lost twice: WebGL 2 keeps the studio going on this GPU, without path tracing
-      if (lost >= 2 && dev.webgpu) dev = { ...dev, webgpu: false, reduced: true, limits: { ...dev.limits, pathTracing: false } };
-      if (!alive) return;
-      setDevice(dev);
-      engine = new RenderEngine(canvasRef.current!, dev, setStatus, setStats);
-      engine.onDeviceLost = (message) => {
-        if (!alive) return;
-        lostRef.current++;
-        noteGpuLost();
-        const again = lostRef.current >= 2;
-        const doing = [doingText(statusRef.current.stage), aiRunning() ? t('studio.doing.ai') : ''].filter(Boolean).join(t('studio.doingJoin'));
-        // the driver's own words are for the console; the visitor gets what happened and what was done
-        console.warn('Render Studio: GPU device lost', { doing, message });
-        setError(
-          t('studio.gpuLost', { doing: doing ? t('studio.gpuLostDoing', { doing }) : '' }) +
-            (again ? t('studio.gpuLostWebgl') : t('studio.gpuLostRestart')),
-        );
-        setReady(false);
-        setSettings((x) => ({ ...x, mode: 'realtime' }));
-        settingsRef.current = { ...settingsRef.current, mode: 'realtime' };
-        setGeneration((g) => g + 1);
-      };
-      engineRef.current = engine;
-      // for checking from the browser console while developing
-      if (import.meta.env.DEV) (window as unknown as { __studio: RenderEngine }).__studio = engine;
-      await engine.init();
-      if (!alive) return;
-      engine.onCameraSettled = updateCutaway;
-      engine.onMaterials = setReport;
-      // the project's saved settings; the heavy modes start once the room is in
-      const start = settingsRef.current;
-      await engine.update({ ...start, mode: 'realtime' });
-      await loadRoom();
-      applyView('current', 0);
-      setReady(true);
-      if (start.mode !== 'realtime') {
-        if (start.mode === 'photo' && !dev.limits.pathTracing) setSettings((x) => ({ ...x, mode: 'enhanced' }));
-        await engine.update({ mode: start.mode === 'photo' && !dev.limits.pathTracing ? 'enhanced' : start.mode });
-      }
-    })().catch((e) => setError(t('studio.initFailed', { msg: (e as Error).message })));
     // once: a restarted engine keeps the reference undo history
     if (!lost) useReference.getState().load();
     const libReady = loadLibrary().then(
@@ -385,16 +354,66 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
         else if (a.lightApplied) setLightRef.current(a.lightApplied.before);
       }
     });
-    const firstSync = setInterval(() => {
-      if (!engineRef.current || !alive) return;
-      clearInterval(firstSync);
-      syncReference(useReference.getState().state);
-    }, 200);
+    (async () => {
+      // When entering Photo Reference directly from the editor, let it paint and become clickable first
+      if (refOpenRef.current) await new Promise((r) => setTimeout(r, 40));
+      if (!alive) return;
+      let dev = await detectDevice();
+      // a tier lighter after a GPU timeout: on this visit, or on one in the last days
+      if (lost === 1 || (lost === 0 && gpuLostRecently())) dev = stepDown(dev);
+      // lost twice: WebGL 2 keeps the studio going on this GPU, without path tracing
+      if (lost >= 2 && dev.webgpu) dev = { ...dev, webgpu: false, reduced: true, limits: { ...dev.limits, pathTracing: false } };
+      if (!alive || !canvasRef.current) return;
+      setDevice(dev);
+      engine = new RenderEngine(canvasRef.current, dev, setStatus, setStats);
+      engine.onDeviceLost = (message) => {
+        if (!alive) return;
+        lostRef.current++;
+        noteGpuLost();
+        const again = lostRef.current >= 2;
+        const doing = [doingText(statusRef.current.stage), aiRunning() ? t('studio.doing.ai') : ''].filter(Boolean).join(t('studio.doingJoin'));
+        // the driver's own words are for the console; the visitor gets what happened and what was done
+        console.warn('Render Studio: GPU device lost', { doing, message });
+        setError(
+          t('studio.gpuLost', { doing: doing ? t('studio.gpuLostDoing', { doing }) : '' }) +
+            (again ? t('studio.gpuLostWebgl') : t('studio.gpuLostRestart')),
+        );
+        setReady(false);
+        setSettings((x) => ({ ...x, mode: 'realtime' }));
+        settingsRef.current = { ...settingsRef.current, mode: 'realtime' };
+        setGeneration((g) => g + 1);
+      };
+      engineRef.current = engine;
+      // for checking from the browser console while developing
+      if (import.meta.env.DEV) (window as unknown as { __studio: RenderEngine }).__studio = engine;
+      await engine.init();
+      if (!alive) return;
+      engine.onCameraSettled = updateCutaway;
+      engine.onMaterials = setReport;
+      // the project's saved settings; the heavy modes start once the room is in
+      const start = settingsRef.current;
+      await engine.update({ ...start, mode: 'realtime' });
+      if (!alive) return;
+      await loadRoom();
+      if (!alive) return;
+      applyView('current', 0);
+      setReady(true);
+      const refState = useReference.getState().state;
+      if (refState.enabled && refState.bindings.some((b) => b.enabled)) {
+        syncReference(refState);
+      }
+      if (start.mode !== 'realtime') {
+        const targetMode: RenderMode = start.mode === 'photo' && !dev.limits.pathTracing ? 'enhanced' : start.mode;
+        if (start.mode === 'photo' && !dev.limits.pathTracing) setSettings((x) => ({ ...x, mode: 'enhanced' }));
+        // Defer heavy path-tracer / enhanced pipeline startup while Photo Reference covers the screen
+        if (refOpenRef.current) pendingModeRef.current = targetMode;
+        else await engine.update({ mode: targetMode });
+      }
+    })().catch((e) => alive && setError(t('studio.initFailed', { msg: (e as Error).message })));
     return () => {
       alive = false;
       unsub();
       clearTimeout(refTimer);
-      clearInterval(firstSync);
       abortRef.current?.abort();
       try {
         engine?.dispose();
@@ -405,6 +424,14 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [generation]);
+
+  // If Photo Reference deferred entering Enhanced / Photorealistic mode, start it when returning to Render Studio
+  useEffect(() => {
+    if (refOpen || !ready || !pendingModeRef.current) return;
+    const targetMode = pendingModeRef.current;
+    pendingModeRef.current = null;
+    engineRef.current?.update({ mode: targetMode }).catch((e) => setError((e as Error).message));
+  }, [refOpen, ready]);
 
   // keep the canvas 16:9 inside the available area
   useEffect(() => {
@@ -1036,7 +1063,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
                     {t('studio.refSummary', { photos: reference.photos.length, bindings: reference.bindings.filter((b) => b.enabled).length })}{reference.lightApplied ? t('studio.refLightApplied') : ''}
                     {settings.material.mode === 'original' && reference.bindings.length > 0 ? t('studio.refHiddenOriginal') : ''}
                   </div>
-                  <button className="primary" disabled={!ready} onClick={() => setRefOpen(true)} title={t('studio.openRefTitle')}>{t('studio.openRef')}</button>
+                  <button className="primary" disabled={!ready} onClick={openRefFromStudio} title={t('studio.openRefTitle')}>{t('studio.openRef')}</button>
                   <label className="check">
                     <input type="checkbox" checked={reference.enabled} disabled={!reference.bindings.length} onChange={(e) => useReference.getState().change((s) => ({ ...s, enabled: e.target.checked }))} />{t('studio.refEnhance')}
                   </label>
@@ -1253,7 +1280,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
                 getLight={(): LightPatch => pickLight(settingsRef.current as unknown as Record<string, unknown>)}
                 materialMode={settings.material.mode}
                 onMaterialMode={(mode) => setMaterial({ mode })}
-                onOpenReference={() => setRefOpen(true)}
+                onOpenReference={openRefFromStudio}
                 onError={setError}
                 report={report}
               />
@@ -1293,13 +1320,24 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
         </aside>
       </div>
       {refOpen && (
-        <Suspense fallback={<div className="refstudio studio-loading">{t('studio.loadingRef')}</div>}>
+        <Suspense
+          fallback={
+            <div className="refstudio">
+              <header className="refstudio-bar">
+                <strong>{t('ref.title')}</strong>
+                <div className="spacer" />
+                <button onClick={closeRef}>{t('ref.back')}</button>
+              </header>
+              <div className="studio-loading" style={{ flex: 1 }}>{t('studio.loadingRef')}</div>
+            </div>
+          }
+        >
           <PhotoReferenceStudio
             engine={ready ? engineRef.current : null}
             report={report}
             samples={settings.samples}
             getLight={(): LightPatch => pickLight(settingsRef.current as unknown as Record<string, unknown>)}
-            onClose={() => setRefOpen(false)}
+            onClose={closeRef}
             onCompare={() => void compareReference()}
             onAiResult={showAiResult}
             onError={setError}

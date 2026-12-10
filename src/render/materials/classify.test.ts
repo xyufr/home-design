@@ -79,4 +79,17 @@ describe('material classification', () => {
     expect(classifyItem(house('Wardrobe, white, 2 doors', 'wardrobe')).choice).toBe('painted_matte');
     expect(classifyItem(house('Fridge-freezer', 'fridge')).reason).toBe('why.appliance');
   });
+
+  it('keeps wall paintings original and classifies wall mirrors as smooth mirror chrome', () => {
+    const painting: ItemInfo = { name: '画框 (油画布)', type: 'Wall art, stretched canvas print, garden painting', source: 'appliance', kind: 'pictureFrame' };
+    // Even if the painting's mean pixel colour is warm olive/ochre (brown heuristic), it must never be baked as oak wood
+    expect(classifySlot(painting, slot({ color: [0.35, 0.25, 0.12], roughness: 0.8 })).choice).toBe('original');
+
+    const wallMirror: ItemInfo = { name: '墙面镜 (无框拼接)', type: 'Frameless wall mirror, 2 stacked tiles', source: 'appliance', kind: 'wallMirror' };
+    expect(classifySlot(wallMirror, slot({ metalness: 0.3, roughness: 0.06, color: [0.8, 0.85, 0.88] })).choice).toBe('metal_chrome');
+    expect(classifySlot(wallMirror, slot({ metalness: 0, roughness: 0.7, color: [0.2, 0.2, 0.2] })).choice).toBe('original');
+
+    const customArt = item('Poster', 'Wall art, framed print', 'black');
+    expect(classifyItem(customArt).choice).toBe('original');
+  });
 });

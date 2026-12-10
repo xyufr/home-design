@@ -113,7 +113,7 @@ export function spokenText(text: string, lang: Lang) {
 
 const SPEECH_LANG: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US', fr: 'fr-FR' };
 
-export function speak(text: string, lang: Lang) {
+export function speak(text: string, lang: Lang, rateScale = 1) {
   if (!synth) return;
   const wasBusy = synth.speaking || synth.pending;
   synth.cancel();
@@ -125,7 +125,8 @@ export function speak(text: string, lang: Lang) {
     u.lang = v.lang;
   }
   u.pitch = pitchFor(v);
-  u.rate = lang === 'zh' ? 0.95 : 1.0;
+  const baseRate = lang === 'zh' ? 0.95 : 1.0;
+  u.rate = Math.max(0.75, Math.min(1.85, baseRate * rateScale));
   u.onend = u.onerror = () => {
     if (current === u) current = null;
   };

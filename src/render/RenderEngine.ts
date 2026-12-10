@@ -325,6 +325,7 @@ export class RenderEngine {
   private enhanceRun: Promise<void> | null = null;
   private enhanceAbort: AbortController | null = null;
   private contentGen = 0;
+  private disposed = false;
   private hdris = new Map<string, Promise<THREE.Texture>>();
   private loadedHdri = new Map<string, THREE.Texture>();
   private hdriSun = new Map<string, boolean>();
@@ -386,6 +387,7 @@ export class RenderEngine {
       this.onDeviceLost?.([info.message, info.reason].filter(Boolean).join(' · '));
     };
     await this.renderer.init();
+    if (this.disposed) return;
     initKtx2Support(this.renderer);
     this.enhancer.setRenderer(this.renderer);
     this.attachPassInspector();
@@ -565,23 +567,29 @@ export class RenderEngine {
     this.content.add(room);
     this.wallHeight = wallHeight;
     this.mask = mask && !mask.fallback ? mask : null;
+    await new Promise((r) => setTimeout(r, 0));
+    if (this.disposed || gen !== this.contentGen) return;
     await this.upgradeFloor();
-    if (gen !== this.contentGen) return;
+    if (this.disposed || gen !== this.contentGen) return;
+    await new Promise((r) => setTimeout(r, 0));
+    if (this.disposed || gen !== this.contentGen) return;
     await this.enhance(false);
-    if (gen !== this.contentGen) return;
+    if (this.disposed || gen !== this.contentGen) return;
     this.buildCeiling();
     this.placeRoomLights(lights, wallHeight);
     this.buildWindowPortals(room);
     this.fitSunAndGround();
     applyCutaway(room, this.walls.cut, this.settings.cutaway);
+    await new Promise((r) => setTimeout(r, 0));
+    if (this.disposed || gen !== this.contentGen) return;
     this.rebuildBatches();
     this.measureScene(downscaled);
     this.pathScene = false;
     if (this.settings.environment !== 'sky') await this.loadEnvironment(this.settings.environment).catch(() => undefined);
-    if (gen !== this.contentGen) return;
+    if (this.disposed || gen !== this.contentGen) return;
     this.applyLighting(true);
     if (this.settings.mode === 'photo') await this.startPath();
-    if (gen !== this.contentGen) return;
+    if (this.disposed || gen !== this.contentGen) return;
     this.dirty = true;
   }
 
@@ -1576,6 +1584,9 @@ export class RenderEngine {
       : this.device.limits.shadowMapSize;
     if (this.sun.shadow.mapSize.width !== targetShadowSize || this.sun.shadow.mapSize.height !== targetShadowSize) {
       this.sun.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      this.pipeline = null;
       this.lastShadowSize = targetShadowSize;
       this.markShadowsDirty();
     }
@@ -1673,8 +1684,10 @@ export class RenderEngine {
     const s = this.settings;
     const realtime = s.mode === 'realtime';
     const rot = new THREE.Euler(0, THREE.MathUtils.degToRad(s.envRotation), 0);
-    this.scene.environment = realtime ? null : this.sky;
-    this.scene.environmentIntensity = s.envIntensity;
+    // Keep a gentle neutral environment in realtime mode too so mirrors, chrome,
+    // and brushed metals catch soft reflections instead of rendering pitch black.
+    this.scene.environment = this.sky;
+    this.scene.environmentIntensity = realtime ? Math.min(0.55, Math.max(0.35, s.envIntensity * 0.48)) : s.envIntensity;
     this.scene.environmentRotation.copy(rot);
     this.scene.background = realtime ? EDITOR_BACKGROUND : s.showBackground && this.sky ? this.sky : NO_BACKGROUND;
     this.scene.backgroundIntensity = s.envIntensity;
@@ -2671,6 +2684,8 @@ export class RenderEngine {
   }
 
   dispose() {
+    this.disposed = true;
+    this.contentGen++;
     this.unregisterPerf?.();
     this.unregisterPerf = null;
     clearTimeout(this.skyTimer);

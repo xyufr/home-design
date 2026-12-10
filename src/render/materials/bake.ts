@@ -308,7 +308,16 @@ export class Baker {
     return t;
   }
 
+  isLost(): boolean {
+    try {
+      return this.renderer.getContext().isContextLost();
+    } catch {
+      return true;
+    }
+  }
+
   async bake(src: BakeSource, o: BakeOptions): Promise<BakeResult> {
+    if (this.isLost()) throw new Error('WebGL bake context lost');
     const t0 = performance.now();
     const size = Math.min(o.size, this.maxSize);
     const temp: THREE.Texture[] = [];
@@ -402,6 +411,7 @@ export class Baker {
         this.copyMat.uniforms.uSrc.value = rt[src2].texture;
         this.quad.material = this.copyMat;
         this.renderer.render(this.quadScene, this.camera);
+        if (this.isLost()) throw new Error('WebGL bake context lost');
         // the canvas' top row is v = 0, as glTF textures (flipY false) expect
         out.push(await createImageBitmap(this.canvas));
       }

@@ -270,8 +270,6 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       if (!s) return;
       setSource({ url: URL.createObjectURL(s.png), meta: s.meta, id: s.id ? await blobPixels(s.id) : null });
     });
-    // warm the library statistics while the user selects a region
-    void libraryStats().catch(() => undefined);
     return () => abortRef.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

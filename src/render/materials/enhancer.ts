@@ -359,6 +359,10 @@ export class MaterialEnhancer {
           await withReference(built.material);
         } catch (e) {
           if ((e as Error).name === 'AbortError') throw e;
+          if (this.baker?.isLost()) {
+            this.baker.dispose();
+            this.baker = null;
+          }
           console.warn('material enhancement failed', meta.name, e);
           report.errors.push(`${meta.name}：${(e as Error).message}`);
           rep.strategy = 'original';
@@ -661,6 +665,9 @@ export class MaterialEnhancer {
         out.aoMapIntensity = m.aoMapIntensity;
         out.roughness = 1;
         out.metalness = 1;
+        out.emissive.copy(m.emissive);
+        out.emissiveMap = m.emissiveMap;
+        out.emissiveIntensity = m.emissiveIntensity;
         out.transparent = m.transparent;
         out.opacity = m.opacity;
         out.alphaTest = m.alphaTest;
@@ -680,6 +687,9 @@ export class MaterialEnhancer {
     if (!textured) return 'tiled';
     const hasUv = meshes.every((x) => !!x.geometry.getAttribute('uv'));
     if (!hasUv) return 'tiled';
+    // Baker operates in glTF UV space (flipY = false); flipY = true textures (CanvasTextures) stay in params so they are never inverted or corrupted
+    const flipped = [m.map, m.normalMap, m.roughnessMap, m.metalnessMap].some((t) => t && t.flipY);
+    if (flipped) return 'params';
     const transform = [m.map, m.normalMap, m.roughnessMap].some((t) => t && (t.offset.x || t.offset.y || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation));
     if (transform || (m.transparent && m.opacity < 1) || m.alphaTest > 0) return 'params';
     if (!atlasLayout(meshes)) return 'params';

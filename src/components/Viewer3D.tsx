@@ -694,10 +694,11 @@ function RoomHighlight3D() {
 
 /** a lock badge flat on the floor in the middle of every locked room (never hidden by what stands there) */
 function LockedRooms3D() {
+  const editingView = useScene((s) => s.viewMode !== 'tour' && s.viewMode !== 'walk');
   const walls = useScene((s) => s.scene.walls);
   const meta = useScene((s) => s.scene.rooms);
   const rooms = useMemo(() => (meta?.some((m) => m.locked) ? sceneRooms({ walls, rooms: meta })?.rooms.filter((r) => r.locked) ?? [] : []), [walls, meta]);
-  if (!rooms.length) return null;
+  if (!editingView || !rooms.length) return null;
   const tex = lockTexture();
   return (
     <>
