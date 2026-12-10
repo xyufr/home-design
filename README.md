@@ -4,7 +4,7 @@
 
 A browser-only 3D interior planner: upload a floor plan, calibrate its scale, draw walls, doors and windows, and furnish the room from the planner's own furniture range. The 2D plan and 3D view edit the same Scene JSON live.
 
-No backend, no Blender, no paid AI APIs. The UI is in English by default and can be switched to 简体中文 (see [Language](#language)).
+No backend, no Blender, no paid AI APIs. The UI is in English by default and can be switched to 简体中文 or Français (see [Language](#language)).
 
 ```bash
 npm install          # also copies the Draco decoder to public/draco
@@ -19,21 +19,27 @@ React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Thr
 
 ## Furniture
 
-The **Furniture** tab is the planner's own range: 32 original pieces, plus the built-in cabinets, bathroom fixtures, plants and wall decor, drawn from simple shapes at real sizes (`src/lib/appliances.ts` for the list, `src/components/FurnitureModels.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card has a front-view icon in the same style as the appliances (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
+The **Furniture** tab is the planner's own range: 132 original pieces in 11 sub-tabs, including built-in cabinets, bathroom fixtures, plants and wall decor. They are drawn from procedural shapes at real sizes with PBR materials (`src/lib/appliances.ts` for the list, `src/lib/furnitureGeometry.ts` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card shows a 512×512 WebP studio thumbnail rendered from the piece's own 3D model, and each piece has a front-view icon (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
 
 | Sub-tab | Pieces |
 |---|---|
-| Sofas | 3-seat and 2-seat sofa, corner sofa-bed with storage chaise, armchair, footstool |
-| Beds | double 160×200, single 90×200 (both with mattress, duvet and pillows), daybed with 3 drawers, bedside table |
-| Dining | dining table for 4, round dining table, coffee table, round side table, bar counter, gateleg table |
-| Desks & chairs | desk with drawers, trestle work desk, electric standing desk, dining chair, swivel office chair, bar stool, folding bar chair, bench |
-| Storage | 2- and 3-door wardrobes, open wardrobe with 2 hanging rails, chest of drawers, sideboard, TV bench, bookcase (with books), wall and base cabinets, wall shelving, built-in sliding wardrobe, 4-door cabinet, hall tree |
-| Bath | bathtub, vanity, shower, toilet |
-| Decor | floor lamp, floor mirror, rectangular rug, round rug |
-| Plants | potted plants (bonsai, monstera, snake plant, fiddle-leaf fig, areca palm), hanging wall planter |
-| Wall decor | picture frame, gallery frames, wall mirror, wall clock, wall lamp, decor shelf, macramé, rattan wall baskets |
+| Sofas (16) | 3-seat and 2-seat sofa, click-clack sofa bed, corner sofa-bed, U-shaped sectional, armchair, hanging egg chair, recliner, rocking chair, footstool, storage ottoman, pouffe, lounge chair, beanbag, chaise longue, upholstered bench |
+| Beds (15) | double, king, four-poster, single, storage bed with side drawers, tatami platform, bunk bed, loft bed, crib, playpen, changing table, daybed, bedside table, dressing table, vanity stool |
+| Desks & chairs (16) | desk, corner desk, study desk with hutch, trestle desk, standing desk, dining chair, upholstered dining chair, high chair, office chair, gaming chair, bar stool, folding bar chair, round stool, folding chair, two-step stool, bench |
+| Storage (30) | wardrobes (2/3-door, open, built-in sliding), garment rack, chest of drawers, sideboard, TV bench, TV wall unit, bookcases (open, cube, ladder, corner), wall and base cabinets, wall shelving, hall tree, shoe cabinet, open shoe rack, drying rack, ironing board, laundry hamper, toy storage, kitchen island, display cabinet, rolling cart, file cabinet, bar cabinet, coat rack |
+| Dining (15) | dining tables (4-seat, extendable, oval, round, bistro), coffee tables (rectangular, round marble, nesting), tea table with tea tray, dining banquette, side tables, console table, bar counter, gateleg table |
+| Bath (4) | bathtub, vanity, shower, toilet |
+| Decor (9) | floor, arc, table and pendant lamps, floor mirror, room divider, fireplace mantel, rectangular and round rugs |
+| Plants (7) | bonsai, monstera, snake plant, fiddle-leaf fig, areca palm, ladder plant stand, wall planter |
+| Wall decor (8) | picture frame, gallery frames, wall mirror, wall clock, wall lamp, decor shelf, macramé, rattan wall baskets |
+| Entertainment (7) | mahjong table, upright piano, pool table, rocking horse, treadmill, kids play tent, exercise bike |
+| Pets (5) | cat tree, pet bed, dog crate, litter box cabinet, raised pet feeder |
+
+Names and descriptions are shown in the UI language (English, 简体中文 or Français). The Chinese and French descriptions live in `src/lib/applianceTypes.ts`; a test fails if a piece has none.
 
 Every piece can be resized; models follow the new size (a wider sofa gets more seats, a taller chest more drawers). Wardrobes and the sideboard have a door count, the bookcase a shelf count. Rugs lie under furniture without counting as a collision.
+
+To add a piece: add it to `APPLIANCES` and the kind lists in `src/lib/appliances.ts`, write its builder in `src/lib/furnitureGeometry.ts` and its icon in `ApplianceIcon`, add its Chinese and French description to `src/lib/applianceTypes.ts`, then render its thumbnail with `npm run dev` and `http://localhost:5173/?generate-thumbnails=ids:<id>` (the page saves the WebP to `public/thumbnails/furniture/`).
 
 - Projects saved when the planner still used the IKEA catalogue open with each IKEA piece replaced by the closest piece of the range (`migrateLegacyFurniture`), at the same place, size and angle; the browser cache those downloads used is cleared on start.
 - To test the GLB pipeline, use `public/models/test-chair.glb`, generated by `scripts/gen-test-model.mjs` (CC0), or your own GLB via **Import your own GLB model**.
@@ -56,9 +62,9 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Drag endpoints; connected corners move together.
    - Edit length, thickness and height.
    - Delete.
-4. Doors and windows: click a wall to place one, drag it along the wall, edit its size and sill, flip door swing, or delete it.
+4. Doors and windows: click a wall to place one, drag it along the wall, edit its size and sill, flip door swing, or delete it. Ticking **Door closed** shuts the door in 3D and makes it block walk mode; doors are open by default.
 5. 3D room built from wall coordinates (default storey height 2.5 m), with openings cut out. In orbit views, walls between the camera and the room drop to a low "dollhouse" height.
-6. Furniture library in six sub-tabs (sofas, beds, dining, desks & chairs, storage, decor), with search by name or type in any UI language.
+6. Furniture library in 11 sub-tabs (see [Furniture](#furniture)), with search by name or description in any UI language.
 7. Furniture:
    - Drag in 2D or 3D, or drag from the library onto the plan.
    - Rotate with a handle (15° steps, Shift for 1°) or the R key.
@@ -66,7 +72,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Wall snapping puts the item's back against the wall, facing into the room.
    - SAT collision against other furniture and walls highlights in red, or blocks the move when that setting is on.
 8. 2D and 3D sync live through a single Zustand store, with undo/redo (Ctrl+Z / Ctrl+Shift+Z).
-9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m).
+9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m), which stops at walls, closed doors and furniture.
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
 11. Properties panel: real size, and the door or shelf count where a piece has one.
 
@@ -74,12 +80,12 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 
 ## Language
 
-**Settings ▾ → Language** switches the UI between English (the default) and 简体中文. The choice is saved with the other preferences in the browser (`irp-prefs` in localStorage); the browser's language is not used. `<html lang>` follows it (`en` / `zh-CN`).
+**Settings ▾ → Language** switches the UI between English (the default), 简体中文 and Français. The choice is saved with the other preferences in the browser (`irp-prefs` in localStorage); the browser's language is not used. `<html lang>` follows it (`en` / `zh-CN` / `fr`).
 
-- Strings live in `src/i18n/messages/`, one file per area. Each file exports `en` and `zh`; `zh` is typed `Record<keyof typeof en, string>`, so a key missing from either language fails the type check, and `src/i18n/i18n.test.ts` also checks that both have the same keys and `{placeholders}`.
-- To add a string: add the key to `en` and `zh` in the right file, then use `const t = useT()` in a component (it re-renders on a switch) or `t('key', { name })` elsewhere. `pick(en, zh)` chooses between two inline strings, for data that carries its own English text.
-- Scenes store no translated text. Built-in items (appliances, wall decor…) keep their Chinese `name` in the scene and have a `nameEn`; `itemName()` shows the name in the UI language until the user renames the item. Saved explanations (material classification, photo guesses) are stored as keys and turned into text when shown.
-- Product types (English text used for search and materials), user-entered names and code comments are not translated. Exported READMEs (Blender bundle, ComfyUI workflow) follow the UI language.
+- Strings live in `src/i18n/messages/`, one file per area. Each file exports `en`, `zh` and `fr`; `zh` and `fr` are typed `Record<keyof typeof en, string>`, so a key missing from any language fails the type check, and `src/i18n/i18n.test.ts` also checks that all three have the same keys and `{placeholders}`.
+- To add a string: add the key to `en`, `zh` and `fr` in the right file, then use `const t = useT()` in a component (it re-renders on a switch) or `t('key', { name })` elsewhere. `pick(en, zh, fr)` chooses between inline strings, for data that carries its own text (French falls back to English when not given).
+- Scenes store no translated text. Built-in items (appliances, wall decor…) keep their Chinese `name` in the scene and have a `nameEn` and `nameFr`; `itemName()` shows the name in the UI language until the user renames the item. Saved explanations (material classification, photo guesses) are stored as keys and turned into text when shown.
+- Product types are stored in English (used for search and materials); built-in pieces show them translated from `src/lib/applianceTypes.ts` while the stored type is unchanged. User-entered names and code comments are not translated. Exported READMEs (Blender bundle, ComfyUI workflow) follow the UI language.
 
 ## Render Studio
 
@@ -280,5 +286,5 @@ The site keeps nothing about its visitors. Projects, photos, settings and the Go
 ## Known limitations
 
 - The Draco decode path (for compressed GLBs) is wired and its decoder is served from `/draco/`. It has not been checked end-to-end with a Draco file in this repo, because the CC0 test chair is uncompressed.
-- Walk mode has no wall collision yet. Pointer lock needs a top-level browser tab, not an embedded preview.
+- Walk mode's pointer lock needs a top-level browser tab, not an embedded preview.
 - Walls are joined by extending each segment by half its thickness, which is fine for right angles. Mitred joints are planned for phase 2.
