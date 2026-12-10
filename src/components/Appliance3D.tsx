@@ -656,6 +656,14 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         </group>
       );
     }
+    case 'bathMirrorRound':
+      return <RoundLedMirror w={w} d={d} h={h} color={color} />;
+    case 'bathMirrorLed':
+      return <LedBandMirror w={w} d={d} h={h} color={color} />;
+    case 'bathMirrorArch':
+      return <ArchMirror w={w} d={d} h={h} color={color} />;
+    case 'mirrorCabinet':
+      return <MirrorCabinet w={w} d={d} h={h} color={color} />;
     case 'monstera':
       return <Monstera w={w} d={d} h={h} color={color} />;
     case 'snakePlant':
@@ -1104,6 +1112,180 @@ function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y:
       {/* polished bevel: merged into 1 draw call */}
       {rimGeo && <mesh geometry={rimGeo} material={rim} />}
       <Box s={[w * 0.8, h * 0.8, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
+    </group>
+  );
+}
+
+/** flat shape geometry with UVs stretched 0..1 over its bounding box, so the mirror texture covers it once */
+function shapeFace(shape: THREE.Shape, segs = 48): THREE.BufferGeometry {
+  const g = new THREE.ShapeGeometry(shape, segs);
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  const sx = bb.max.x - bb.min.x || 1, sy = bb.max.y - bb.min.y || 1;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - bb.min.x) / sx, (pos.getY(i) - bb.min.y) / sy);
+  uv.needsUpdate = true;
+  return g;
+}
+
+function archShape(w: number, h: number) {
+  const r = w / 2;
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, -h / 2);
+  s.lineTo(w / 2, -h / 2);
+  s.lineTo(w / 2, h / 2 - r);
+  s.absarc(0, h / 2 - r, r, 0, Math.PI, false);
+  s.lineTo(-w / 2, -h / 2);
+  return s;
+}
+
+let ledHaloTex: THREE.CanvasTexture | null = null;
+let ledHaloMat: THREE.MeshBasicMaterial | null = null;
+/** cool white glow ring cast on the wall by a backlit mirror: clear in the middle, brightest just past the mirror's edge */
+function ledHaloMaterial(): THREE.MeshBasicMaterial {
+  if (ledHaloMat) return ledHaloMat;
+  if (!ledHaloTex) {
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(255,250,240,0)');
+    grad.addColorStop(0.72, 'rgba(255,250,240,0)');
+    grad.addColorStop(0.78, 'rgba(255,248,235,0.5)');
+    grad.addColorStop(0.88, 'rgba(255,245,230,0.12)');
+    grad.addColorStop(1, 'rgba(255,245,230,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    ledHaloTex = new THREE.CanvasTexture(c);
+    ledHaloTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  ledHaloMat = new THREE.MeshBasicMaterial({ map: ledHaloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  return ledHaloMat;
+}
+
+/**
+ * Round frameless bathroom mirror, backlit: a glass disc held off the wall by
+ * a dark mounting plate, its silvered face, and a soft white glow ring on the
+ * wall round its edge (view-only, like the wall lamp's light pool).
+ */
+function RoundLedMirror({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const r = Math.min(w, h) / 2;
+  const glassT = Math.min(0.006, d / 2);
+  const cy = h / 2;
+  const faceGeo = useCachedGeometry(`bm-round-face|${qmm(r)}`, () => {
+    const s = new THREE.Shape();
+    s.absarc(0, 0, r - 0.006, 0, Math.PI * 2, false);
+    return shapeFace(s, 64);
+  });
+  const edge = stdMaterial('#b9d0c6', 0.15, 0.1);
+  const haloS = r * 2 * 1.3;
+  return (
+    <group>
+      {/* glass disc */}
+      <mesh position={[0, cy, d / 2 - glassT / 2]} rotation-x={Math.PI / 2} scale={[r, glassT, r]} geometry={unitCylinder(64)} castShadow receiveShadow material={edge} />
+      {faceGeo && <mesh position={[0, cy, d / 2 + 0.0006]} geometry={faceGeo} material={getMirrorFaceMaterial(color)} />}
+      {/* mounting plate with the LED strip round its rim */}
+      <mesh position={[0, cy, -glassT / 2]} rotation-x={Math.PI / 2} scale={[r * 0.82, d - glassT, r * 0.82]} geometry={unitCylinder(48)} material={stdMaterial('#3b3f42', 0.7)} />
+      <mesh position={[0, cy, -d / 2 + 0.002]} scale={[haloS, haloS, 1]} geometry={unitPlane()} renderOrder={1} userData={NO_EXPORT} raycast={noRaycast} material={ledHaloMaterial()} />
+    </group>
+  );
+}
+
+/**
+ * Rectangular anti-fog mirror with rounded corners: a frosted LED band set in
+ * a little from the edge glows white, a small touch switch in the lower
+ * right corner. Off the wall on a dark mounting frame.
+ */
+function LedBandMirror({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const glassT = Math.min(0.006, d / 2);
+  const rad = Math.min(0.03, w * 0.06, h * 0.06);
+  const inset = Math.min(0.04, w * 0.07, h * 0.07);
+  const band = Math.min(0.012, inset * 0.45);
+  const key = `${qmm(w)}|${qmm(h)}`;
+  const faceGeo = useCachedGeometry(`bm-led-face|${key}`, () => shapeFace(roundedRect(w - 0.004, h - 0.004, rad), 12));
+  const bandGeo = useCachedGeometry(`bm-led-band|${key}`, () => {
+    const ow = w - inset * 2, oh = h - inset * 2;
+    const s = roundedRect(ow, oh, rad * 0.7);
+    s.holes.push(roundedRect(ow - band * 2, oh - band * 2, Math.max(0.002, rad * 0.7 - band)));
+    return new THREE.ShapeGeometry(s, 12);
+  });
+  const bodyGeo = useCachedGeometry(`bm-led-body|${key}|${qmm(glassT)}`, () => {
+    const g = new THREE.ExtrudeGeometry(roundedRect(w, h, rad), { depth: glassT, bevelEnabled: false, curveSegments: 12 });
+    g.translate(0, 0, -glassT / 2);
+    return g;
+  });
+  const lit = stdMaterial('#fffdf7', 0.5, 0, { emissive: '#fff6e6', emissiveIntensity: 0.9 });
+  return (
+    <group position={[0, h / 2, 0]}>
+      {bodyGeo && <mesh position={[0, 0, d / 2 - glassT / 2]} geometry={bodyGeo} castShadow receiveShadow material={stdMaterial('#b9d0c6', 0.15, 0.1)} />}
+      {faceGeo && <mesh position={[0, 0, d / 2 + 0.0006]} geometry={faceGeo} material={getMirrorFaceMaterial(color)} />}
+      {bandGeo && <mesh position={[0, 0, d / 2 + 0.0012]} geometry={bandGeo} material={lit} />}
+      {/* touch switch */}
+      <mesh position={[w / 2 - inset - 0.03, -h / 2 + inset + 0.03, d / 2 + 0.0014]} scale={[0.007, 0.007, 1]} geometry={unitCircle(20)} material={lit} />
+      <Box s={[w * 0.86, h * 0.86, d - glassT]} p={[0, 0, -glassT / 2]} c="#3b3f42" rough={0.7} />
+    </group>
+  );
+}
+
+/** Arched mirror in a slim black metal frame, standing off the wall on a dark backing. */
+function ArchMirror({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const f = Math.min(0.016, w * 0.05);
+  const frameD = Math.min(0.022, d);
+  const key = `${qmm(w)}|${qmm(h)}|${qmm(frameD)}`;
+  const frameGeo = useCachedGeometry(`bm-arch-frame|${key}`, () => {
+    const s = archShape(w, h);
+    s.holes.push(archShape(w - f * 2, h - f * 2));
+    const g = new THREE.ExtrudeGeometry(s, { depth: frameD, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.0015, bevelSegments: 2, curveSegments: 40 });
+    g.translate(0, 0, -frameD / 2);
+    return g;
+  });
+  const faceGeo = useCachedGeometry(`bm-arch-face|${key}`, () => shapeFace(archShape(w - f * 2 + 0.004, h - f * 2 + 0.004), 40));
+  return (
+    <group position={[0, h / 2, 0]}>
+      {frameGeo && <mesh position={[0, 0, d / 2 - frameD / 2]} geometry={frameGeo} castShadow receiveShadow material={stdMaterial(color, 0.38, 0.6)} />}
+      {faceGeo && <mesh position={[0, 0, d / 2 - 0.006]} geometry={faceGeo} material={getMirrorFaceMaterial('#ffffff')} />}
+      <Box s={[w * 0.7, h * 0.6, d - frameD]} p={[0, -h * 0.1, -frameD / 2]} c="#3b3f42" rough={0.7} />
+    </group>
+  );
+}
+
+/**
+ * Wall-hung mirror cabinet: a painted box, two mirrored doors over the upper
+ * part with a hairline gap between them, and an open shelf below with a
+ * glowing light strip under the doors.
+ */
+function MirrorCabinet({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const t = 0.016;
+  const shelfH = Math.min(0.12, h * 0.17);
+  const doorH = h - shelfH - 0.004;
+  const doorW = (w - 0.006) / 2;
+  const doorT = 0.018;
+  const front = d / 2;
+  const body = stdMaterial(color, 0.5);
+  const parts: BoxPart[] = [
+    { p: [0, h - t / 2, -doorT / 2], s: [w, t, d - doorT] },
+    { p: [0, t / 2, 0], s: [w, t, d] },
+    { p: [-w / 2 + t / 2, h / 2, -doorT / 2], s: [t, h, d - doorT] },
+    { p: [w / 2 - t / 2, h / 2, -doorT / 2], s: [t, h, d - doorT] },
+    { p: [0, h / 2, -d / 2 + 0.004], s: [w, h, 0.008] },
+    { p: [0, shelfH, -doorT / 2], s: [w - t * 2, t, d - doorT] },
+  ];
+  return (
+    <group>
+      <MergedBoxes cacheKey={`mirror-cab|${qmm(w)}|${qmm(d)}|${qmm(h)}`} parts={parts} material={body} />
+      {/* back of the open shelf, a shade darker */}
+      <Box s={[w - t * 2, shelfH - t, 0.004]} p={[0, (shelfH + t) / 2, -d / 2 + 0.01]} c="#d8d6d0" rough={0.6} />
+      {/* light strip under the doors */}
+      <mesh position={[0, shelfH - t / 2 - 0.0006, front - doorT - 0.03]} rotation-x={Math.PI / 2} scale={[w - t * 3, 0.012, 1]} geometry={unitPlane()} material={basicMaterial('#fff6e6')} />
+      {[-1, 1].map((sx) => (
+        <group key={sx} position={[(sx * (doorW + 0.006)) / 2, shelfH + 0.004, front - doorT / 2]}>
+          <Box s={[doorW, doorH, doorT]} p={[0, doorH / 2, 0]} c={color} rough={0.45} />
+          <mesh position={[0, doorH / 2, doorT / 2 + 0.0006]} scale={[doorW - 0.008, doorH - 0.008, 1]} geometry={unitPlane()} material={getMirrorFaceMaterial('#ffffff')} />
+        </group>
+      ))}
     </group>
   );
 }

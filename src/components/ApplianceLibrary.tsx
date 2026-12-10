@@ -1469,6 +1469,41 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         {glare('M30 60l14-18M36 62l12-15')}
       </>
     ),
+    bathMirrorRound: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <circle className="ai-la" cx="42" cy="36" r="29" />
+        <circle className="ai-g" cx="42" cy="36" r="24" />
+        {glare('M30 44l18-20M36 48l14-16')}
+      </>
+    ),
+    bathMirrorLed: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <rect className="ai-g" x="14" y="12" width="56" height="44" rx="3" />
+        <rect className="ai-la" x="18" y="16" width="48" height="36" rx="2" />
+        {glare('M24 46l20-24M32 48l16-19')}
+        <circle className="ai-l" cx="62" cy="50" r="1.5" />
+      </>
+    ),
+    bathMirrorArch: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <path className="ai-k" d="M26 68V22a14 14 0 0 1 28 0v46z" />
+        <path className="ai-g" d="M29 65V22a11 11 0 0 1 22 0v43z" />
+        {glare('M32 50l14-18M36 56l12-15')}
+      </>
+    ),
+    mirrorCabinet: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <rect className="ai-o" x="12" y="10" width="60" height="50" rx="1" />
+        <rect className="ai-g" x="15" y="13" width="26" height="38" />
+        <rect className="ai-g" x="43" y="13" width="26" height="38" />
+        <path className="ai-p" d="M15 55h54" />
+        {glare('M18 42l14-18M48 42l14-18')}
+      </>
+    ),
     wallPlant: (
       <>
         <path className="ai-fd" d="M6 4v64" />

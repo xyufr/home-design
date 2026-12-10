@@ -36,6 +36,10 @@ export const STUDIO_BG = '#f4f3ef';
 const WALL_MOUNTED_KINDS = new Set<ApplianceKind>([
   'pictureFrame',
   'wallMirror',
+  'bathMirrorRound',
+  'bathMirrorLed',
+  'bathMirrorArch',
+  'mirrorCabinet',
   'wallClock',
   'galleryFrames',
   'macrame',

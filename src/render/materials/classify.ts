@@ -260,7 +260,7 @@ function applianceSlot(item: ItemInfo, slot: SlotInfo, whole: Classification, c:
     return { choice: 'original', confidence: 'low', reason: 'why.unknown' };
   }
   // Wall mirror reflective face becomes smooth mirror chrome (not brushed stainless steel)
-  if (kind === 'wallmirror') {
+  if (/wallmirror|bathmirror|mirrorcabinet/.test(kind)) {
     if (slot.metalness >= 0.25 && slot.roughness < 0.15) return { choice: 'metal_chrome', confidence: 'high', reason: 'why.typeMirror' };
     return { choice: 'original', confidence: 'low', reason: 'why.unknown' };
   }

@@ -16,7 +16,7 @@ export type ApplianceKind =
   | 'kitchenSink' | 'kitchenSinkDouble' | 'kitchenFaucet' | 'soapDispenser' | 'dishRack'
   | 'ac' | 'acTower' | 'airPurifier' | 'humidifier' | 'towerFan' | 'waterHeater' | 'radiator' | 'robot'
   | FurnitureKind
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'bathMirrorRound' | 'bathMirrorLed' | 'bathMirrorArch' | 'mirrorCabinet' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
 /**
  * The house furniture range (家具 tab): original designs drawn from simple
@@ -211,6 +211,10 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'wall-baskets', kind: 'wallBaskets', group: 'wallDecor', name: '藤编挂盘 (三件套)', nameEn: 'Rattan wall baskets (set of 3)', nameFr: 'Paniers muraux en rotin (lot de 3)', type: 'Wall decor, 3 round woven rattan baskets', dims: d(90, 5, 60), elevation: 1.3, color: '#c79d63' },
   { id: 'shower', kind: 'shower', group: 'fBath', name: '淋浴 (玻璃隔断)', nameEn: 'Shower (glass enclosure)', nameFr: 'Douche (paroi en verre)', type: 'Corner shower: tray, glass screens, rain head', dims: d(90, 90, 200), elevation: 0, color: '#f4f3ef' },
   { id: 'toilet', kind: 'toilet', group: 'fBath', name: '马桶 (连体水箱)', nameEn: 'Toilet (close-coupled)', nameFr: 'WC (réservoir attenant)', type: 'Close-coupled toilet with cistern', dims: d(37, 66, 80), elevation: 0, color: '#f3f1ec' },
+  { id: 'bath-mirror-round', kind: 'bathMirrorRound', group: 'fBath', name: '圆形浴室镜 (LED 背光)', nameEn: 'Round bathroom mirror (LED backlit)', nameFr: 'Miroir de salle de bain rond (rétroéclairé LED)', type: 'Round frameless bathroom mirror with LED backlight halo', dims: d(60, 3.5, 60), elevation: 1.1, color: '#ffffff' },
+  { id: 'bath-mirror-led', kind: 'bathMirrorLed', group: 'fBath', name: '方形防雾镜 (LED 灯带)', nameEn: 'LED anti-fog bathroom mirror', nameFr: 'Miroir anti-buée à bandeau LED', type: 'Rectangular bathroom mirror with frosted LED light band and touch switch', dims: d(80, 3.5, 60), elevation: 1.1, color: '#ffffff' },
+  { id: 'bath-mirror-arch', kind: 'bathMirrorArch', group: 'fBath', name: '拱形浴室镜 (黑色细框)', nameEn: 'Arched bathroom mirror (black frame)', nameFr: 'Miroir arche (cadre noir)', type: 'Arched bathroom mirror with slim black metal frame', dims: d(50, 3, 90), elevation: 1, color: '#2a2a2c' },
+  { id: 'mirror-cabinet', kind: 'mirrorCabinet', group: 'fBath', name: '浴室镜柜 (双门)', nameEn: 'Bathroom mirror cabinet (2 doors)', nameFr: 'Armoire de toilette miroir (2 portes)', type: 'Wall-hung bathroom mirror cabinet with 2 mirrored doors and open bottom shelf', dims: d(70, 15, 70), elevation: 1.1, color: '#f4f4f2' },
   // ── house furniture range (家具 tab) ──
   { id: 'sofa-3', kind: 'sofa', group: 'fSofa', name: '三人沙发', nameEn: '3-seat sofa', nameFr: 'Canapé 3 places', type: '3-seat sofa, linen fabric, oak legs', dims: d(214, 92, 82), elevation: 0, color: LINEN },
   { id: 'sofa-2', kind: 'sofa', group: 'fSofa', name: '双人沙发', nameEn: '2-seat sofa', nameFr: 'Canapé 2 places', type: '2-seat sofa, woven fabric, oak legs', dims: d(166, 90, 82), elevation: 0, color: SLATE },
