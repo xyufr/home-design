@@ -41,6 +41,7 @@ const WALL_MOUNTED_KINDS = new Set<ApplianceKind>([
   'bathMirrorArch',
   'mirrorCabinet',
   'showerRail',
+  'wallSpot',
   'wallClock',
   'galleryFrames',
   'macrame',

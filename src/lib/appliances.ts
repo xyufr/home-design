@@ -16,7 +16,7 @@ export type ApplianceKind =
   | 'kitchenSink' | 'kitchenSinkDouble' | 'kitchenFaucet' | 'soapDispenser' | 'dishRack'
   | 'ac' | 'acTower' | 'airPurifier' | 'humidifier' | 'towerFan' | 'waterHeater' | 'radiator' | 'robot'
   | FurnitureKind
-  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'bathMirrorRound' | 'bathMirrorLed' | 'bathMirrorArch' | 'mirrorCabinet' | 'showerRail' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
+  | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'bathMirrorRound' | 'bathMirrorLed' | 'bathMirrorArch' | 'mirrorCabinet' | 'showerRail' | 'wallSpot' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets';
 
 /**
  * The house furniture range (家具 tab): original designs drawn from simple
@@ -205,6 +205,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'wall-mirror', kind: 'wallMirror', group: 'wallDecor', name: '墙面镜 (无框拼接)', nameEn: 'Wall mirror (frameless, tiled)', nameFr: 'Miroir mural (sans cadre, en carreaux)', type: 'Frameless wall mirror, 2 stacked tiles', dims: d(50, 2.5, 100), elevation: 0.75, color: '#ffffff' },
   { id: 'wall-clock', kind: 'wallClock', group: 'wallDecor', name: '挂钟 (圆形)', nameEn: 'Wall clock (round)', nameFr: 'Horloge murale (ronde)', type: 'Round wall clock', dims: d(30, 4.5, 30), elevation: 1.75, color: '#2b2d30' },
   { id: 'wall-lamp', kind: 'wallLamp', group: 'wallDecor', name: '壁灯 (布艺灯罩)', nameEn: 'Wall lamp (fabric shade)', nameFr: 'Applique murale (abat-jour en tissu)', type: 'Wall lamp, brass arm, fabric shade', dims: d(22, 25, 30), elevation: 1.5, color: '#efe4cf' },
+  { id: 'wall-spot-3', kind: 'wallSpot', group: 'wallDecor', name: '壁挂射灯 (三头可调)', nameEn: 'Wall spotlight (3 heads)', nameFr: 'Applique 3 spots orientables', type: 'Wall spotlight: round white wall plate with 3 adjustable spot heads, GU10 bulbs', dims: d(50, 18, 50), elevation: 1.8, color: '#f3f2ee' },
   { id: 'gallery-frames', kind: 'galleryFrames', group: 'wallDecor', name: '照片墙 (三联相框)', nameEn: 'Gallery wall (3 frames)', nameFr: 'Mur de cadres (3 cadres)', type: 'Wall art, set of 3 framed prints', dims: d(120, 3, 50), elevation: 1.3, color: '#1f1f21' },
   { id: 'decor-shelf', kind: 'decorShelf', group: 'wallDecor', name: '装饰搁板 (带摆件)', nameEn: 'Decor shelf (with ornaments)', nameFr: 'Étagère déco (avec objets)', type: 'Floating wall shelf with books, vase and plant', dims: d(80, 20, 32), elevation: 1.4, color: '#b98a5a' },
   { id: 'macrame', kind: 'macrame', group: 'wallDecor', name: '编织挂毯 (流苏)', nameEn: 'Macrame wall hanging', nameFr: 'Tenture murale en macramé', type: 'Macrame wall hanging on a wooden rod', dims: d(50, 3, 80), elevation: 1.2, color: '#a97c50' },

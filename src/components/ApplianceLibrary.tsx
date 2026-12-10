@@ -1494,6 +1494,16 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         {glare('M32 50l14-18M36 56l12-15')}
       </>
     ),
+    wallSpot: (
+      <>
+        <path className="ai-fd" d="M6 4v64" />
+        <circle className="ai-o" cx="40" cy="38" r="18" />
+        <rect className="ai-o" x="33" y="6" width="14" height="18" rx="2" />
+        <rect className="ai-o" x="10" y="46" width="14" height="18" rx="2" transform="rotate(-60 17 55)" />
+        <rect className="ai-o" x="56" y="46" width="14" height="18" rx="2" transform="rotate(60 63 55)" />
+        <ellipse className="ai-a-soft" cx="40" cy="8" rx="6" ry="2.5" />
+      </>
+    ),
     showerRail: (
       <>
         <path className="ai-fd" d="M6 4v64" />

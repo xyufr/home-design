@@ -664,6 +664,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <ArchMirror w={w} d={d} h={h} color={color} />;
     case 'mirrorCabinet':
       return <MirrorCabinet w={w} d={d} h={h} color={color} />;
+    case 'wallSpot':
+      return <WallSpot w={w} d={d} h={h} color={color} />;
     case 'showerRail':
       return <ShowerRail w={w} d={d} h={h} color={color} />;
     case 'monstera':
@@ -1286,6 +1288,56 @@ function MirrorCabinet({ w, d, h, color }: { w: number; d: number; h: number; co
         <group key={sx} position={[(sx * (doorW + 0.006)) / 2, shelfH + 0.004, front - doorT / 2]}>
           <Box s={[doorW, doorH, doorT]} p={[0, doorH / 2, 0]} c={color} rough={0.45} />
           <mesh position={[0, doorH / 2, doorT / 2 + 0.0006]} scale={[doorW - 0.008, doorH - 0.008, 1]} geometry={unitPlane()} material={getMirrorFaceMaterial('#ffffff')} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Wall spotlight with three heads: a round white plate on the wall (back at
+ * -d/2) with a shallow dome, and three spot heads round it on chrome swivel
+ * knuckles, one pointing up and two down to the left and right, each a white
+ * cylinder angled out from the wall with a GU10 bulb whose lens glows warm
+ * white.
+ */
+function WallSpot({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const R = Math.min(w, h) * 0.3;
+  const back = -d / 2;
+  const cy = h / 2;
+  const domeD = Math.min(0.04, d * 0.25);
+  const headR = Math.min(0.03, R * 0.22);
+  const headL = Math.min(0.075, d * 0.42);
+  const tilt = (55 * Math.PI) / 180; // heads turned out from straight ahead
+  const paint = stdMaterial(color, 0.3, 0.05);
+  const chrome = stdMaterial('#dfe3e6', 0.15, 0.8);
+  const glass = stdMaterial('#e8eef0', 0.08, 0.2, { transparent: true, opacity: 0.55 });
+  const lens = basicMaterial('#fff4dc');
+  const heads = [Math.PI / 2, Math.PI / 2 + (2 * Math.PI) / 3, Math.PI / 2 - (2 * Math.PI) / 3].map((a) => {
+    const radial = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
+    const dir = radial.clone().multiplyScalar(Math.sin(tilt)).add(new THREE.Vector3(0, 0, Math.cos(tilt))).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+    const knuckle = radial.clone().multiplyScalar(R * 0.62).add(new THREE.Vector3(0, cy, back + domeD * 0.85));
+    return { knuckle, q, key: a };
+  });
+  return (
+    <group>
+      {/* wall plate: flat back, shallow dome in front */}
+      <mesh position={[0, cy, back + 0.003]} rotation-x={Math.PI / 2} scale={[R, 0.006, R]} geometry={unitCylinder(48)} material={paint} />
+      <mesh position={[0, cy, back + 0.006]} rotation-x={Math.PI / 2} scale={[R, domeD, R]} castShadow material={paint}>
+        <sphereGeometry args={[1, 48, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      </mesh>
+      {heads.map(({ knuckle, q, key }) => (
+        <group key={key} position={knuckle} quaternion={q}>
+          {/* swivel knuckle and short stem */}
+          <mesh scale={[0.011, 0.011, 0.011]} geometry={unitSphere(14, 10)} material={chrome} />
+          <mesh position={[0, -0.014, 0]} scale={[0.006, 0.022, 0.006]} geometry={unitCylinder(12)} material={chrome} />
+          {/* spot housing */}
+          <mesh position={[0, -0.024 - headL / 2, 0]} scale={[headR, headL, headR]} geometry={unitCylinder(28)} castShadow material={paint} />
+          {/* GU10 bulb: chrome reflector inside a glass cup, glowing lens */}
+          <mesh position={[0, -0.024 - headL - 0.009, 0]} scale={[headR * 0.84, 0.018, headR * 0.84]} geometry={unitCylinder(28)} material={chrome} />
+          <mesh position={[0, -0.024 - headL - 0.011, 0]} scale={[headR * 0.92, 0.022, headR * 0.92]} geometry={unitCylinder(28)} material={glass} />
+          <mesh position={[0, -0.024 - headL - 0.0225, 0]} rotation-x={Math.PI / 2} scale={[headR * 0.78, headR * 0.78, 1]} geometry={unitCircle(28)} material={lens} />
         </group>
       ))}
     </group>
