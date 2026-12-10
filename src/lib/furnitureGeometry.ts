@@ -1437,6 +1437,38 @@ function buildTvBench(w: number, d: number, h: number, color: string): Furniture
   };
 }
 
+/** Minimal TV bench: thick top slab on four chunky square legs, one open shelf fixed between the legs. */
+function buildTvBenchShelf(w: number, d: number, h: number, color: string): FurnitureMeshBundle {
+  const preset = woodPresetForHex(color, 'oak');
+  const tile = woodTileMeters(preset);
+  const topT = Math.min(0.05, h * 0.12);
+  const leg = Math.min(0.05, w * 0.08, d * 0.22);
+  const inset = 0.012; // legs sit a little in from the top's edges
+  const shelfT = 0.018;
+  const shelfY = h * 0.4;
+  const legH = h - topT;
+  const lx = w / 2 - inset - leg / 2;
+  const lz = d / 2 - inset - leg / 2;
+
+  const parts: THREE.BufferGeometry[] = [
+    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.004, tile, tone: 0.97 }), [0, h - topT / 2, 0]),
+    // shelf spans between the legs, a touch shallower than the top
+    transformGeo(createBeveledSlab({ w: lx * 2 - leg, h: shelfT, d: d - inset * 2 - 0.006, bevel: 0.002, tile }), [0, shelfY, 0]),
+  ];
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      parts.push(transformGeo(createBeveledSlab({ w: leg, h: legH, d: leg, bevel: 0.003, tile, aoBottom: 0.2 }), [sx * lx, legH / 2, sz * lz]));
+    }
+  }
+  const painted = isPaintedChalk(color);
+  return {
+    layers: [
+      { slot: 'body', geometry: mergeAndDispose(parts), role: painted ? { kind: 'mainPainted', roughness: 0.5 } : { kind: 'mainWood', preset } },
+    ],
+    shadows: [{ x: 0, z: 0, w: w + 0.18, d: d + 0.16, opacity: 0.42 }],
+  };
+}
+
 const BOOK_PALETTE = ['#8f4338', '#355070', '#c8a454', '#4a6b52', '#ded8cb', '#685978'];
 
 function buildBookcase(w: number, d: number, h: number, shelves: number, color: string): FurnitureMeshBundle {
@@ -7111,6 +7143,8 @@ export function buildFurnitureBundle(opts: {
       return buildSideboard(w, d, h, doors, color);
     case 'tvBench':
       return buildTvBench(w, d, h, color);
+    case 'tvBenchShelf':
+      return buildTvBenchShelf(w, d, h, color);
     case 'bookcase':
       return buildBookcase(w, d, h, shelves, color);
     case 'bookcaseCube':

@@ -120,6 +120,7 @@ export const APPLIANCE_TYPES: Record<string, [zh: string, fr: string]> = {
   drawers: ['五斗柜，白蜡木', 'Commode, frêne'],
   sideboard: ['带门餐边柜，胡桃木', 'Buffet à portes, noyer'],
   'tv-bench': ['电视柜，带抽屉和开放层架，橡木', 'Meuble TV avec tiroirs et niche ouverte, chêne'],
+  'tv-bench-shelf': ['简约电视低柜，粗方腿，下层开放搁板，哑光白', 'Meuble TV bas épuré, pieds carrés épais, tablette inférieure ouverte, blanc mat'],
   bookcase: ['书柜，开放式层架', 'Bibliothèque, étagères ouvertes'],
   'bookcase-cube': ['格子置物架，带 2 个收纳篮，哑光白', 'Étagère à cases avec 2 paniers, blanc mat'],
   'ladder-shelf': ['A 字形斜靠梯形书架，5 层，实木橡木', 'Étagère échelle en A, 5 tablettes, chêne massif'],

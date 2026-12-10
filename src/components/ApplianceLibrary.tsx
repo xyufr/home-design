@@ -1071,6 +1071,15 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-k" d="M9 59v5M71 59v5" />
       </>
     ),
+    tvBenchShelf: (
+      <>
+        {shadow(36)}
+        <rect className="ai-o" x="4" y="30" width="72" height="7" rx="1" />
+        <rect className="ai-o" x="7" y="37" width="7" height="27" />
+        <rect className="ai-o" x="66" y="37" width="7" height="27" />
+        <rect className="ai-p" x="14" y="50" width="52" height="4" />
+      </>
+    ),
     bookcase: (
       <>
         {shadow(26)}

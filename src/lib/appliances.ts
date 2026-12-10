@@ -34,7 +34,8 @@ export type FurnitureKind =
   | 'dogCrate' | 'litterCabinet' | 'petFeeder' | 'storageOttoman' | 'cornerShelf' | 'playTent'
   | 'tvWallUnit' | 'marbleCoffeeTable' | 'ironingBoard' | 'rockingHorse' | 'poolTable' | 'playpen'
   | 'modularSofa' | 'swivelChair' | 'trundleBed' | 'kidsTableSet' | 'barCart' | 'recordCabinet'
-  | 'pantryCabinet' | 'entryBenchRack' | 'glassCoffeeTable' | 'easelStand' | 'deskLamp' | 'aquariumStand';
+  | 'pantryCabinet' | 'entryBenchRack' | 'glassCoffeeTable' | 'easelStand' | 'deskLamp' | 'aquariumStand'
+  | 'tvBenchShelf';
 
 const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
   'sofa', 'cornerSofa', 'sofaU', 'armchair', 'recliner', 'rockingChair', 'ottoman', 'pouffeRound', 'loungeChair', 'beanbag', 'chaiseLounge', 'benchUpholstered', 'daybed', 'bedHigh', 'bed', 'upholsteredBed', 'canopyBed', 'bunkBed', 'loftBed', 'crib', 'changingTable', 'bedside', 'dressingTable', 'vanityStool',
@@ -48,6 +49,7 @@ const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
   'tvWallUnit', 'marbleCoffeeTable', 'ironingBoard', 'rockingHorse', 'poolTable', 'playpen',
   'modularSofa', 'swivelChair', 'trundleBed', 'kidsTableSet', 'barCart', 'recordCabinet',
   'pantryCabinet', 'entryBenchRack', 'glassCoffeeTable', 'easelStand', 'deskLamp', 'aquariumStand',
+  'tvBenchShelf',
 ]);
 
 /** the line-art icon (components/ProductIcon) each piece of furniture is shown with */
@@ -64,6 +66,7 @@ export const FURNITURE_ICONS: Record<FurnitureKind, IconKind> = {
   tvWallUnit: 'tvbench', marbleCoffeeTable: 'roundTable', ironingBoard: 'generic', rockingHorse: 'generic', poolTable: 'table', playpen: 'bed',
   modularSofa: 'sofa', swivelChair: 'armchair', trundleBed: 'bed', kidsTableSet: 'table', barCart: 'cabinet', recordCabinet: 'cabinet',
   pantryCabinet: 'cabinet', entryBenchRack: 'bench', glassCoffeeTable: 'table', easelStand: 'generic', deskLamp: 'lamp', aquariumStand: 'cabinet',
+  tvBenchShelf: 'tvbench',
 };
 
 export const isFurnitureKind = (kind: string): kind is FurnitureKind => FURNITURE_KINDS.has(kind);
@@ -289,6 +292,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'pantry-cabinet', kind: 'pantryCabinet', group: 'fStorage', name: '高身餐具储物柜 (上玻璃下实门)', nameEn: 'Tall pantry hutch cabinet', nameFr: 'Vaisselier haut (verre et portes)', type: 'Tall kitchen pantry hutch with glass upper doors, china dishes and lower cabinet', dims: d(90, 42, 195), elevation: 0, color: CHALK },
   { id: 'entry-bench-rack', kind: 'entryBenchRack', group: 'fStorage', name: '入户换鞋长凳 (带藤编抽屉)', nameEn: 'Entryway shoe bench (baskets)', nameFr: 'Banc d’entrée (3 paniers)', type: 'Entryway shoe bench with padded seat cushion and 3 woven rattan baskets', dims: d(105, 36, 48), elevation: 0, color: OAK },
   { id: 'tv-bench', kind: 'tvBench', group: 'fStorage', name: '电视柜 (低柜)', nameEn: 'TV bench (low)', nameFr: 'Meuble TV (bas)', type: 'TV bench with drawers and open shelf, oak', dims: d(180, 40, 48), elevation: 0, color: OAK },
+  { id: 'tv-bench-shelf', kind: 'tvBenchShelf', group: 'fStorage', name: '电视低柜 (方腿开放层板)', nameEn: 'TV bench (open shelf)', nameFr: 'Meuble TV (étagère ouverte)', type: 'Low TV bench with thick square legs and one open lower shelf, matte white', dims: d(90, 26, 45), elevation: 0, color: CHALK },
   { id: 'tv-wall-unit', kind: 'tvWallUnit', group: 'fStorage', name: '电视墙组合柜', nameEn: 'TV wall unit', nameFr: 'Meuble TV mural combiné', type: 'TV wall unit, low drawer cabinet, 2 glass-door towers and a bridge shelf, oak', dims: d(260, 42, 200), elevation: 0, color: '#d8bf98' },
   { id: 'ironing-board', kind: 'ironingBoard', group: 'fStorage', name: '熨衣板 (带熨斗)', nameEn: 'Ironing board (with iron)', nameFr: 'Table à repasser (avec fer)', type: 'Ironing board, padded cotton cover, steel legs, iron on its rest', dims: d(130, 38, 90), elevation: 0, color: STEEL },
   { id: 'bookcase', kind: 'bookcase', group: 'fStorage', name: '书架 (开放式)', nameEn: 'Bookcase (open)', nameFr: 'Bibliothèque (ouverte)', type: 'Bookcase, open shelves', dims: d(80, 30, 200), elevation: 0, color: CHALK, shelves: 5 },
