@@ -80,6 +80,9 @@ const TALL_NARROW_KINDS = new Set<ApplianceKind>([
   'towerFan',
   'airPurifier',
   'blender',
+  'pantryCabinet',
+  'easelStand',
+  'aquariumStand',
 ]);
 
 /** Optimal 3/4 studio camera preset tailored to an appliance/furniture item's shape. */

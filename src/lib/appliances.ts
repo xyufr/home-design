@@ -31,7 +31,9 @@ export type FurnitureKind =
   | 'teaTable' | 'hangingChair' | 'storageBed' | 'banquette' | 'shoeRack' | 'dryingRack'
   | 'sofaBed' | 'tatami' | 'foldingChair' | 'stepStool' | 'plantStand' | 'petBed'
   | 'dogCrate' | 'litterCabinet' | 'petFeeder' | 'storageOttoman' | 'cornerShelf' | 'playTent'
-  | 'tvWallUnit' | 'marbleCoffeeTable' | 'ironingBoard' | 'rockingHorse' | 'poolTable' | 'playpen';
+  | 'tvWallUnit' | 'marbleCoffeeTable' | 'ironingBoard' | 'rockingHorse' | 'poolTable' | 'playpen'
+  | 'modularSofa' | 'swivelChair' | 'trundleBed' | 'kidsTableSet' | 'barCart' | 'recordCabinet'
+  | 'pantryCabinet' | 'entryBenchRack' | 'glassCoffeeTable' | 'easelStand' | 'deskLamp' | 'aquariumStand';
 
 const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
   'sofa', 'cornerSofa', 'sofaU', 'armchair', 'recliner', 'rockingChair', 'ottoman', 'pouffeRound', 'loungeChair', 'beanbag', 'chaiseLounge', 'benchUpholstered', 'daybed', 'bedHigh', 'bed', 'upholsteredBed', 'canopyBed', 'bunkBed', 'loftBed', 'crib', 'changingTable', 'bedside', 'dressingTable', 'vanityStool',
@@ -43,6 +45,8 @@ const FURNITURE_KINDS: ReadonlySet<string> = new Set<FurnitureKind>([
   'sofaBed', 'tatami', 'foldingChair', 'stepStool', 'plantStand', 'petBed',
   'dogCrate', 'litterCabinet', 'petFeeder', 'storageOttoman', 'cornerShelf', 'playTent',
   'tvWallUnit', 'marbleCoffeeTable', 'ironingBoard', 'rockingHorse', 'poolTable', 'playpen',
+  'modularSofa', 'swivelChair', 'trundleBed', 'kidsTableSet', 'barCart', 'recordCabinet',
+  'pantryCabinet', 'entryBenchRack', 'glassCoffeeTable', 'easelStand', 'deskLamp', 'aquariumStand',
 ]);
 
 /** the line-art icon (components/ProductIcon) each piece of furniture is shown with */
@@ -57,6 +61,8 @@ export const FURNITURE_ICONS: Record<FurnitureKind, IconKind> = {
   sofaBed: 'sofa', tatami: 'bed', foldingChair: 'chair', stepStool: 'stool', plantStand: 'shelf', petBed: 'ottoman',
   dogCrate: 'cabinet', litterCabinet: 'cabinet', petFeeder: 'generic', storageOttoman: 'ottoman', cornerShelf: 'shelf', playTent: 'generic',
   tvWallUnit: 'tvbench', marbleCoffeeTable: 'roundTable', ironingBoard: 'generic', rockingHorse: 'generic', poolTable: 'table', playpen: 'bed',
+  modularSofa: 'sofa', swivelChair: 'armchair', trundleBed: 'bed', kidsTableSet: 'table', barCart: 'cabinet', recordCabinet: 'cabinet',
+  pantryCabinet: 'cabinet', entryBenchRack: 'bench', glassCoffeeTable: 'table', easelStand: 'generic', deskLamp: 'lamp', aquariumStand: 'cabinet',
 };
 
 export const isFurnitureKind = (kind: string): kind is FurnitureKind => FURNITURE_KINDS.has(kind);
@@ -202,7 +208,9 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'sofa-bed', kind: 'sofaBed', group: 'fSofa', name: '折叠沙发床 (可平躺)', nameEn: 'Click-clack sofa bed', nameFr: 'Banquette clic-clac', type: 'Click-clack sofa bed, tufted fabric mattress, steel legs', dims: d(195, 92, 85), elevation: 0, color: SLATE },
   { id: 'corner-sofa', kind: 'cornerSofa', group: 'fSofa', name: '转角沙发床 (储物贵妃位)', nameEn: 'Corner sofa-bed (storage chaise)', nameFr: 'Canapé d’angle convertible (méridienne coffre)', type: 'Corner sofa-bed, fabric, storage chaise, left or right', dims: d(240, 151, 85), elevation: 0, color: '#7f938f' },
   { id: 'sofa-u', kind: 'sofaU', group: 'fSofa', name: 'U 型转角大沙发 (双贵妃位)', nameEn: 'U-shaped sectional sofa', nameFr: 'Canapé panoramique en U', type: 'U-shaped sectional sofa with double chaise, linen fabric', dims: d(310, 156, 84), elevation: 0, color: '#9fa6a0' },
+  { id: 'modular-sofa', kind: 'modularSofa', group: 'fSofa', name: '豆腐块模块沙发 (三人无扶手)', nameEn: 'Modular cloud sofa (3-seat)', nameFr: 'Canapé modulaire sans accoudoirs', type: 'Low-slung channel-tufted modular 3-seat cloud sofa, bouclé fabric', dims: d(225, 98, 74), elevation: 0, color: '#dcd4c8' },
   { id: 'armchair', kind: 'armchair', group: 'fSofa', name: '扶手椅', nameEn: 'Armchair', nameFr: 'Fauteuil', type: 'Armchair, fabric, oak legs', dims: d(84, 82, 84), elevation: 0, color: SAGE },
+  { id: 'swivel-chair', kind: 'swivelChair', group: 'fSofa', name: '旋转单人沙发 (圆底软包)', nameEn: 'Swivel barrel armchair', nameFr: 'Fauteuil tonneau pivotant', type: 'Curved barrel swivel accent chair with brass plinth, bouclé fabric', dims: d(78, 78, 76), elevation: 0, color: '#c9a88c' },
   { id: 'hanging-chair', kind: 'hangingChair', group: 'fSofa', name: '吊椅 (蛋形藤编)', nameEn: 'Hanging egg chair', nameFr: 'Fauteuil suspendu (œuf)', type: 'Hanging egg chair on a steel stand, woven rattan shell, bouclé cushions', dims: d(105, 105, 195), elevation: 0, color: '#c8a274' },
   { id: 'recliner', kind: 'recliner', group: 'fSofa', name: '单人功能沙发 (电动躺椅)', nameEn: 'Recliner armchair', nameFr: 'Fauteuil relax', type: 'Plush recliner armchair, upholstered fabric, high headrest', dims: d(92, 94, 100), elevation: 0, color: '#786e65' },
   { id: 'rocking-chair', kind: 'rockingChair', group: 'fSofa', name: '实木摇椅 (休闲软垫)', nameEn: 'Rocking chair', nameFr: 'Fauteuil à bascule', type: 'Rocking chair, solid oak runners, linen cushions', dims: d(68, 88, 96), elevation: 0, color: '#c8b498' },
@@ -219,6 +227,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'bed-king-soft', kind: 'upholsteredBed', group: 'fBed', name: '软包双人床 180×200', nameEn: 'King bed 180x200 (upholstered)', nameFr: 'Lit king 180×200 (rembourré)', type: 'Upholstered bed frame, tufted linen headboard and mattress', dims: d(192, 216, 108), elevation: 0, color: '#c8bfb0' },
   { id: 'canopy-bed', kind: 'canopyBed', group: 'fBed', name: '四柱架子床 180×200', nameEn: 'Four-poster canopy bed', nameFr: 'Lit à baldaquin 180×200', type: 'Modern four-poster canopy bed frame with headboard and mattress', dims: d(190, 212, 210), elevation: 0, color: '#2a2c30' },
   { id: 'bed-single', kind: 'bed', group: 'fBed', name: '单人床 90×200', nameEn: 'Single bed 90x200', nameFr: 'Lit simple 90×200', type: 'Bed frame with headboard and mattress', dims: d(98, 208, 88), elevation: 0, color: CHALK },
+  { id: 'trundle-bed', kind: 'trundleBed', group: 'fBed', name: '子母抽拉床 90×200 (带下铺)', nameEn: 'Trundle guest bed 90x200', nameFr: 'Lit gigogne 90×200', type: 'Single trundle bed with pull-out rolling guest bed and 2 mattresses, ash', dims: d(142, 208, 88), elevation: 0, color: ASH },
   { id: 'storage-bed', kind: 'storageBed', group: 'fBed', name: '箱体储物床 150×200 (侧抽屉)', nameEn: 'Storage bed 150x200 (side drawers)', nameFr: 'Lit coffre 150x200 (tiroirs latéraux)', type: 'Upholstered storage bed with 4 side drawers, padded headboard and mattress', dims: d(156, 213, 105), elevation: 0, color: '#bdb3a4' },
   { id: 'bunk-bed', kind: 'bunkBed', group: 'fBed', name: '上下铺高低床 90×200', nameEn: 'Bunk bed 90x200', nameFr: 'Lit superposé 90×200', type: 'Bunk bed with ladder, guardrails and 2 mattresses, oak', dims: d(102, 208, 172), elevation: 0, color: ASH },
   { id: 'loft-bed', kind: 'loftBed', group: 'fBed', name: '高架床 (上床下桌)', nameEn: 'Loft bed (with desk)', nameFr: 'Lit mezzanine (avec bureau)', type: 'Loft bed frame with study desk underneath, ladder and mattress', dims: d(208, 104, 192), elevation: 0, color: CHALK },
@@ -237,6 +246,8 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'bistro-table', kind: 'bistroTable', group: 'fTable', name: '阳台圆桌 (小咖啡桌)', nameEn: 'Bistro coffee table', nameFr: 'Table bistrot (balcon)', type: 'Round bistro cafe table, marble top, pedestal base', dims: d(70, 70, 73), elevation: 0, color: '#efeae0' },
   { id: 'coffee-table', kind: 'coffeeTable', group: 'fTable', name: '茶几', nameEn: 'Coffee table', nameFr: 'Table basse', type: 'Coffee table with shelf, walnut', dims: d(110, 60, 42), elevation: 0, color: WALNUT },
   { id: 'marble-coffee-table', kind: 'marbleCoffeeTable', group: 'fTable', name: '圆形大理石茶几', nameEn: 'Round marble coffee table', nameFr: 'Table basse ronde en marbre', type: 'Round coffee table, honed marble top, fluted oak drum base', dims: d(90, 90, 38), elevation: 0, color: OAK },
+  { id: 'glass-coffee-table', kind: 'glassCoffeeTable', group: 'fTable', name: '玻璃茶几 (胡桃木交叉腿)', nameEn: 'Glass coffee table (walnut)', nameFr: 'Table basse en verre (noyer)', type: 'Tempered glass coffee table on sculptural interlocking walnut legs', dims: d(120, 65, 40), elevation: 0, color: WALNUT },
+  { id: 'bar-cart', kind: 'barCart', group: 'fTable', name: '轻奢酒水餐车 (黄铜玻璃)', nameEn: 'Brass & glass bar cart', nameFr: 'Chariot de bar en laiton', type: 'Two-tier rolling brass bar cart with glass shelves, handle and bottle', dims: d(76, 42, 82), elevation: 0, color: '#cbb072' },
   { id: 'tea-table', kind: 'teaTable', group: 'fTable', name: '茶桌 (带茶盘)', nameEn: 'Tea table (with tea tray)', nameFr: 'Table à thé (avec plateau)', type: 'Chinese tea table with inset tea tray, tea set and 3 drawers, walnut', dims: d(160, 80, 66), elevation: 0, color: WALNUT },
   { id: 'banquette', kind: 'banquette', group: 'fTable', name: '餐厅卡座 (储物)', nameEn: 'Dining banquette (storage)', nameFr: 'Banquette de salle à manger (coffre)', type: 'Dining banquette with storage seat, oak slatted base, upholstered cushions', dims: d(140, 56, 90), elevation: 0, color: SAGE },
   { id: 'nesting-tables', kind: 'nestingTables', group: 'fTable', name: '圆形组合茶几 (双层)', nameEn: 'Nesting coffee tables (set of 2)', nameFr: 'Tables basses gigognes (lot de 2)', type: 'Nesting round coffee tables, walnut and oak', dims: d(94, 74, 44), elevation: 0, color: WALNUT },
@@ -253,6 +264,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'dining-chair', kind: 'diningChair', group: 'fChair', name: '餐椅 (实木)', nameEn: 'Dining chair (solid wood)', nameFr: 'Chaise (bois massif)', type: 'Chair, solid oak, slatted back', dims: d(45, 52, 86), elevation: 0, color: OAK },
   { id: 'dining-chair-upholstered', kind: 'diningChairUpholstered', group: 'fChair', name: '软包餐椅 (弧形靠背)', nameEn: 'Upholstered dining chair', nameFr: 'Chaise rembourrée (dossier courbé)', type: 'Upholstered dining chair, curved fabric back, oak legs', dims: d(52, 54, 80), elevation: 0, color: '#b9a996' },
   { id: 'high-chair', kind: 'highChair', group: 'fChair', name: '儿童餐椅 (实木带餐盘)', nameEn: 'Baby high chair (with tray)', nameFr: 'Chaise haute bébé', type: 'Baby high chair with feeding tray, footrest and oak legs', dims: d(52, 56, 84), elevation: 0, color: '#e7decb' },
+  { id: 'kids-table-set', kind: 'kidsTableSet', group: 'fChair', name: '儿童画画桌椅套装 (一桌两椅)', nameEn: 'Kids activity table & 2 chairs', nameFr: 'Table enfant et 2 chaises', type: 'Kids play and drawing table with 2 matching wooden chairs, birch', dims: d(78, 72, 54), elevation: 0, color: '#eadec9' },
   { id: 'office-chair', kind: 'officeChair', group: 'fChair', name: '办公椅 (转椅)', nameEn: 'Office chair (swivel)', nameFr: 'Chaise de bureau (pivotante)', type: 'Swivel office chair, mesh back', dims: d(62, 62, 104), elevation: 0, color: CHARCOAL },
   { id: 'gaming-chair', kind: 'gamingChair', group: 'fChair', name: '电竞椅 / 高背人体工学椅', nameEn: 'Ergonomic gaming chair', nameFr: 'Fauteuil gaming ergonomique', type: 'High-back ergonomic gaming chair with headrest and lumbar pillow', dims: d(68, 68, 126), elevation: 0, color: '#2f333a' },
   { id: 'bar-stool', kind: 'barStool', group: 'fChair', name: '吧台凳', nameEn: 'Bar stool', nameFr: 'Tabouret de bar', type: 'Bar stool, wooden seat, metal legs', dims: d(40, 40, 75), elevation: 0, color: OAK },
@@ -268,6 +280,9 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'wardrobe-3', kind: 'wardrobe', group: 'fStorage', name: '衣柜 (三门)', nameEn: 'Wardrobe (3 doors)', nameFr: 'Armoire (3 portes)', type: 'Wardrobe, 3 doors', dims: d(150, 60, 220), elevation: 0, color: CHALK, doors: 3 },
   { id: 'drawers', kind: 'drawers', group: 'fStorage', name: '五斗柜', nameEn: 'Chest of 5 drawers', nameFr: 'Commode 5 tiroirs', type: 'Chest of drawers, ash', dims: d(80, 45, 110), elevation: 0, color: ASH },
   { id: 'sideboard', kind: 'sideboard', group: 'fStorage', name: '餐边柜', nameEn: 'Sideboard', nameFr: 'Buffet', type: 'Sideboard with doors, walnut', dims: d(160, 45, 78), elevation: 0, color: WALNUT, doors: 3 },
+  { id: 'record-cabinet', kind: 'recordCabinet', group: 'fStorage', name: '黑胶唱片柜 / 音响边柜', nameEn: 'Vinyl record console', nameFr: 'Meuble vinyles et platine', type: 'Mid-century walnut vinyl record cabinet with turntable and LP dividers', dims: d(110, 42, 76), elevation: 0, color: WALNUT },
+  { id: 'pantry-cabinet', kind: 'pantryCabinet', group: 'fStorage', name: '高身餐具储物柜 (上玻璃下实门)', nameEn: 'Tall pantry hutch cabinet', nameFr: 'Vaisselier haut (verre et portes)', type: 'Tall kitchen pantry hutch with glass upper doors, china dishes and lower cabinet', dims: d(90, 42, 195), elevation: 0, color: CHALK },
+  { id: 'entry-bench-rack', kind: 'entryBenchRack', group: 'fStorage', name: '入户换鞋长凳 (带藤编抽屉)', nameEn: 'Entryway shoe bench (baskets)', nameFr: 'Banc d’entrée (3 paniers)', type: 'Entryway shoe bench with padded seat cushion and 3 woven rattan baskets', dims: d(105, 36, 48), elevation: 0, color: OAK },
   { id: 'tv-bench', kind: 'tvBench', group: 'fStorage', name: '电视柜 (低柜)', nameEn: 'TV bench (low)', nameFr: 'Meuble TV (bas)', type: 'TV bench with drawers and open shelf, oak', dims: d(180, 40, 48), elevation: 0, color: OAK },
   { id: 'tv-wall-unit', kind: 'tvWallUnit', group: 'fStorage', name: '电视墙组合柜', nameEn: 'TV wall unit', nameFr: 'Meuble TV mural combiné', type: 'TV wall unit, low drawer cabinet, 2 glass-door towers and a bridge shelf, oak', dims: d(260, 42, 200), elevation: 0, color: '#d8bf98' },
   { id: 'ironing-board', kind: 'ironingBoard', group: 'fStorage', name: '熨衣板 (带熨斗)', nameEn: 'Ironing board (with iron)', nameFr: 'Table à repasser (avec fer)', type: 'Ironing board, padded cotton cover, steel legs, iron on its rest', dims: d(130, 38, 90), elevation: 0, color: STEEL },
@@ -290,6 +305,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'floor-lamp', kind: 'floorLamp', group: 'fDecor', name: '落地灯 (布艺灯罩)', nameEn: 'Floor lamp (fabric shade)', nameFr: 'Lampadaire (abat-jour en tissu)', type: 'Floor lamp, fabric shade, metal stand', dims: d(40, 40, 158), elevation: 0, color: '#f1e8d8' },
   { id: 'arc-lamp', kind: 'arcLamp', group: 'fDecor', name: '弧形钓鱼落地灯', nameEn: 'Arc floor lamp', nameFr: 'Lampadaire arc', type: 'Arc floor lamp, marble base, curved metal stem, fabric shade', dims: d(118, 36, 192), elevation: 0, color: '#f2eadc' },
   { id: 'table-lamp', kind: 'tableLamp', group: 'fDecor', name: '床头台灯 (陶瓷底座)', nameEn: 'Table lamp (ceramic)', nameFr: 'Lampe de table (céramique)', type: 'Table lamp, ribbed ceramic base, linen shade', dims: d(28, 28, 44), elevation: 0.52, color: '#efe6d6' },
+  { id: 'desk-lamp', kind: 'deskLamp', group: 'fDecor', name: '护眼折叠台灯 (长臂金属)', nameEn: 'Architect desk lamp', nameFr: 'Lampe de bureau articulée', type: 'Articulated swing-arm architect desk lamp, matte metal and brass', dims: d(18, 44, 52), elevation: 0.75, color: '#2b2e33' },
   { id: 'pendant-lamp', kind: 'pendantLamp', group: 'fDecor', name: '吊灯 (极简穹顶)', nameEn: 'Pendant lamp (dome)', nameFr: 'Suspension lumineuse (dôme)', type: 'Pendant ceiling lamp, matte dome shade, brass collar', dims: d(42, 42, 110), elevation: 1.5, color: '#e8e2d5' },
   { id: 'floor-mirror', kind: 'floorMirror', group: 'fDecor', name: '落地镜 (实木框)', nameEn: 'Floor mirror (wooden frame)', nameFr: 'Miroir sur pied (cadre en bois)', type: 'Standing floor mirror, oak frame', dims: d(55, 40, 170), elevation: 0, color: OAK },
   { id: 'room-divider', kind: 'roomDivider', group: 'fDecor', name: '折叠屏风隔断 (四扇木格栅)', nameEn: 'Folding room divider (4-panel)', nameFr: 'Paravent pliable (4 panneaux)', type: 'Folding 4-panel slatted oak and linen room divider screen', dims: d(168, 32, 178), elevation: 0, color: OAK },
@@ -297,11 +313,13 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'upright-piano', kind: 'uprightPiano', group: 'fFun', name: '立式钢琴 (带琴凳)', nameEn: 'Upright piano (with bench)', nameFr: 'Piano droit (avec banquette)', type: 'Upright acoustic piano with bench, satin black and brass pedals', dims: d(148, 62, 118), elevation: 0, color: BLACK },
   { id: 'pool-table', kind: 'poolTable', group: 'fFun', name: '台球桌', nameEn: 'Pool table', nameFr: 'Billard', type: 'Pool table, walnut frame, green cloth, 6 pockets, balls and cue', dims: d(254, 142, 80), elevation: 0, color: WALNUT },
   { id: 'rocking-horse', kind: 'rockingHorse', group: 'fFun', name: '木马摇摇马', nameEn: 'Rocking horse', nameFr: 'Cheval à bascule', type: 'Wooden rocking horse with saddle and handle', dims: d(88, 34, 66), elevation: 0, color: ASH },
+  { id: 'easel-stand', kind: 'easelStand', group: 'fFun', name: '实木落地画架 (带画布)', nameEn: 'Wooden art easel (with canvas)', nameFr: 'Chevalet de peintre en bois', type: 'Solid oak tripod studio easel with stretched painting canvas', dims: d(62, 68, 165), elevation: 0, color: OAK },
   { id: 'cat-tree', kind: 'catTree', group: 'fPet', name: '猫爬架 (剑麻猫窝)', nameEn: 'Cat tree tower', nameFr: 'Arbre à chat', type: 'Multi-level cat tree tower with condo house, sisal posts and top bed', dims: d(60, 52, 148), elevation: 0, color: '#d4c8b4' },
   { id: 'pet-bed', kind: 'petBed', group: 'fPet', name: '宠物窝 (圆形)', nameEn: 'Round pet bed', nameFr: 'Panier rond pour animal', type: 'Round plush pet bed with bolster rim and soft cushion', dims: d(70, 70, 22), elevation: 0, color: '#b9a48c' },
   { id: 'dog-crate', kind: 'dogCrate', group: 'fPet', name: '木质狗笼 (可当边几)', nameEn: 'Wooden dog crate', nameFr: 'Cage pour chien en bois', type: 'Wooden dog crate end table, slatted sides, barred front door, cushion', dims: d(92, 62, 70), elevation: 0, color: OAK },
   { id: 'litter-cabinet', kind: 'litterCabinet', group: 'fPet', name: '猫砂盆柜 (侧开洞)', nameEn: 'Litter box cabinet', nameFr: 'Meuble à litière', type: 'Litter box cabinet, 2 doors, side cat entrance, brass legs', dims: d(90, 50, 68), elevation: 0, color: CHALK },
   { id: 'pet-feeder', kind: 'petFeeder', group: 'fPet', name: '宠物喂食台 (双碗)', nameEn: 'Raised pet feeder (2 bowls)', nameFr: 'Gamelle surélevée (2 bols)', type: 'Raised pet feeding station, wooden stand, 2 stainless steel bowls', dims: d(46, 24, 15), elevation: 0, color: OAK },
+  { id: 'aquarium-stand', kind: 'aquariumStand', group: 'fPet', name: '生态鱼缸柜 (带底柜与造景)', nameEn: 'Aquarium tank on cabinet', nameFr: 'Aquarium sur meuble', type: 'Rimless glass aquarium with aquatic plants, light bar and storage cabinet', dims: d(90, 42, 132), elevation: 0, color: '#2a2d32' },
   { id: 'treadmill', kind: 'treadmill', group: 'fFun', name: '家用折叠跑步机', nameEn: 'Folding treadmill', nameFr: 'Tapis de course pliable', type: 'Home folding treadmill with console display and handrails', dims: d(76, 156, 126), elevation: 0, color: '#2a2d32' },
   { id: 'play-tent', kind: 'playTent', group: 'fFun', name: '儿童游戏帐篷', nameEn: 'Kids play tent', nameFr: 'Tipi pour enfant', type: 'Kids play tent, canvas teepee on 5 wooden poles, floor mat', dims: d(120, 120, 165), elevation: 0, color: '#ece4d4' },
   { id: 'exercise-bike', kind: 'exerciseBike', group: 'fFun', name: '家用动感单车 / 健身车', nameEn: 'Indoor exercise bike', nameFr: 'Vélo d’appartement', type: 'Indoor spin exercise bike with flywheel, adjustable saddle and handlebars', dims: d(54, 110, 116), elevation: 0, color: '#292c31' },

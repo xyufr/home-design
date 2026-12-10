@@ -1704,6 +1704,107 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-l" d="M26 52h28" />
       </>
     ),
+    modularSofa: (
+      <>
+        {shadow(36)}
+        <rect className="ai-p" x="8" y="22" width="21" height="34" rx="6" />
+        <rect className="ai-p" x="29.5" y="22" width="21" height="34" rx="6" />
+        <rect className="ai-p" x="51" y="22" width="21" height="34" rx="6" />
+        <path className="ai-l" d="M10 38h60M10 47h60" />
+      </>
+    ),
+    swivelChair: (
+      <>
+        {shadow(22)}
+        <path className="ai-p" d="M16 32c0-14 48-14 48 0v18c0 6-48 6-48 0z" />
+        <ellipse className="ai-o" cx="40" cy="44" rx="20" ry="7" />
+        <ellipse className="ai-k" cx="40" cy="60" rx="14" ry="3.5" />
+      </>
+    ),
+    trundleBed: (
+      <>
+        {shadow(36)}
+        <rect className="ai-p" x="10" y="18" width="60" height="24" rx="3" />
+        <rect className="ai-o" x="12" y="44" width="56" height="14" rx="2" />
+        <path className="ai-l" d="M16 34h48M22 52h36" />
+      </>
+    ),
+    kidsTableSet: (
+      <>
+        {shadow(30)}
+        <rect className="ai-p" x="20" y="30" width="40" height="6" rx="2" />
+        <path className="ai-k" d="M24 36v24M56 36v24" />
+        <rect className="ai-o" x="8" y="34" width="12" height="12" rx="2" />
+        <rect className="ai-o" x="60" y="34" width="12" height="12" rx="2" />
+        <path className="ai-k" d="M10 46v14M18 46v14M62 46v14M70 46v14" />
+      </>
+    ),
+    barCart: (
+      <>
+        {shadow(28)}
+        <path className="ai-k" d="M16 18h48v38H16z" />
+        <path className="ai-l" d="M16 36h48" />
+        <circle className="ai-k" cx="22" cy="60" r="3" />
+        <circle className="ai-k" cx="58" cy="60" r="3" />
+      </>
+    ),
+    recordCabinet: (
+      <>
+        {shadow(32)}
+        <rect className="ai-o" x="24" y="16" width="24" height="7" rx="1.5" />
+        <rect className="ai-p" x="12" y="24" width="56" height="28" rx="2" />
+        <path className="ai-l" d="M24 24v28M36 24v28M48 24v28M16 52l-2 10M64 52l2 10" />
+      </>
+    ),
+    pantryCabinet: (
+      <>
+        {shadow(26)}
+        <rect className="ai-p" x="18" y="8" width="44" height="54" rx="2" />
+        <rect className="ai-g" x="22" y="12" width="16" height="22" rx="1" />
+        <rect className="ai-g" x="42" y="12" width="16" height="22" rx="1" />
+        <path className="ai-l" d="M18 38h44M40 38v24" />
+      </>
+    ),
+    entryBenchRack: (
+      <>
+        {shadow(32)}
+        <rect className="ai-p" x="10" y="28" width="60" height="8" rx="3" />
+        <rect className="ai-o" x="14" y="38" width="16" height="18" rx="2" />
+        <rect className="ai-o" x="32" y="38" width="16" height="18" rx="2" />
+        <rect className="ai-o" x="50" y="38" width="16" height="18" rx="2" />
+      </>
+    ),
+    glassCoffeeTable: (
+      <>
+        {shadow(34)}
+        <rect className="ai-g" x="8" y="32" width="64" height="5" rx="1.5" />
+        <path className="ai-k" d="M22 37l16 24M58 37L42 61M22 61l36-24" />
+      </>
+    ),
+    easelStand: (
+      <>
+        {shadow(24)}
+        <path className="ai-k" d="M40 8L20 62M40 8l20 54M40 16v42" />
+        <rect className="ai-p" x="24" y="18" width="32" height="26" rx="1.5" />
+      </>
+    ),
+    deskLamp: (
+      <>
+        {shadow(18)}
+        <ellipse className="ai-o" cx="26" cy="60" rx="12" ry="3.5" />
+        <path className="ai-k" d="M26 58L18 34l24-16 12 8" />
+        <path className="ai-p" d="M46 24l14 6-6 10-12-8z" />
+      </>
+    ),
+    aquariumStand: (
+      <>
+        {shadow(30)}
+        <rect className="ai-g" x="14" y="14" width="52" height="22" rx="1.5" />
+        <path className="ai-l" d="M18 30q11-4 22 0t22 0" />
+        <rect className="ai-p" x="14" y="36" width="52" height="26" rx="1.5" />
+        <path className="ai-l" d="M40 36v26" />
+      </>
+    ),
   };
   return (
     <svg className="product-icon appliance-icon" viewBox="0 0 80 72" aria-hidden>
