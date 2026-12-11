@@ -800,7 +800,7 @@ html[data-theme="dark"] {
 .refstudio-bar strong { font-size: 14px; }
 .refstudio-bar .spacer { flex: 1; }
 .refstudio-body { flex: 1; display: flex; min-height: 0; }
-.refstudio-photos { width: 200px; overflow-y: auto; background: var(--s-panel2); border-right: 1px solid var(--s-line); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.refstudio-photos { width: 200px; flex-shrink: 0; overflow-y: auto; background: var(--s-panel2); border-right: 1px solid var(--s-line); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .refstudio-photos h3 { color: var(--s-muted); margin: 0; }
 .refstudio-thumb { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 6px; border: 1px solid var(--s-line); cursor: pointer; font-size: 11.5px; }
 .refstudio-thumb.active { border-color: var(--s-accent); background: var(--s-accent-soft); }
@@ -1476,11 +1476,21 @@ html[data-theme="gold"] button.primary, html[data-theme="gold"] .btn.primary { b
 /* the AI tabs are still beta */
 .tab-beta { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 9px; font-weight: 700; line-height: 14px; letter-spacing: .02em; text-transform: uppercase; vertical-align: 1px; color: #fff; background: linear-gradient(135deg, #7b5cff, #c04cf0); }
 /* drag the panel's left edge to resize it; double-click restores the default */
-.studio-resize { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 5; touch-action: none; }
-.studio-resize::after { content: ''; position: absolute; left: 2px; top: 50%; width: 3px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--s-line); opacity: 0; transition: opacity .15s, background .15s; }
-.studio-panel:hover .studio-resize::after { opacity: 1; }
-.studio-resize:hover::after, body.resizing-x .studio-resize::after { background: var(--s-accent); opacity: 1; }
-body.resizing-x, body.resizing-x * { cursor: ew-resize !important; user-select: none !important; }
+.studio-resize { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 5; touch-action: none; }
+.studio-resize.left { left: 0; }
+.studio-resize.right { right: 0; }
+/* like the editor's panel edges: a full-height accent line on hover or while dragging */
+.studio-resize::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .12s; }
+.studio-resize.left::after { left: 0; }
+.studio-resize.right::after { right: 0; }
+.studio-resize:hover::after, .studio-resize:focus-visible::after, body.resizing-x .studio-resize:active::after { background: var(--s-accent); }
+.studio-resize:focus-visible { outline: none; }
+/* a zero-width slot after a scrolling panel; its handle straddles the panel's edge */
+.studio-resize-after { position: relative; width: 0; flex-shrink: 0; z-index: 5; }
+.studio-resize-after .studio-resize.right { right: auto; left: -4px; }
+.studio-resize-after .studio-resize.right::after { right: auto; left: 3px; }
+body.resizing-x canvas, body.resizing-x iframe { pointer-events: none; }
+body.resizing-x, body.resizing-x * { cursor: col-resize !important; user-select: none !important; }
 .ai-panel textarea, .ai-panel input[type=password] { font: inherit; font-size: 12px; background: var(--s-control); color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 6px; padding: 5px 6px; resize: vertical; width: 100%; box-sizing: border-box; }
 .ai-panel .small, .ai-gallery .small { font-size: 11.5px; }
 .ai-panel p { margin: 0; }

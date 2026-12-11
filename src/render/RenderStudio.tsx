@@ -9,6 +9,7 @@ import { useRuntime } from '../store/runtimeStore';
 import { usePrefs } from '../store/prefsStore';
 import { PerfMonitor } from '../components/PerfMonitor';
 import { CollapseButton, PanelRail, usePanelCollapsed } from '../components/PanelToggle';
+import { StudioPanelResizer, useStoredWidth } from '../components/PanelResizer';
 import { LoadingScreen, LoadingSpinner } from '../components/LoadingIndicator';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
 import { aiRunning } from './reference/segment';
@@ -203,40 +204,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     };
   }, [lang]);
   // the side panel's width, set by dragging its left edge (null: the default for the tab)
-  const [panelWidth, setPanelWidth] = useState<number | null>(() => {
-    const w = Number(localStorage.getItem(PANEL_WIDTH_KEY));
-    return w > 0 ? clampPanelWidth(w) : null;
-  });
-  const savePanelWidth = (w: number | null) => {
-    setPanelWidth(w);
-    try {
-      if (w) localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(w)));
-      else localStorage.removeItem(PANEL_WIDTH_KEY);
-    } catch {
-      /* storage unavailable: the width lasts this session */
-    }
-  };
-  const startPanelResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const panel = e.currentTarget.parentElement!;
-    const x0 = e.clientX;
-    const w0 = panel.getBoundingClientRect().width;
-    let w = w0;
-    const move = (ev: PointerEvent) => {
-      w = clampPanelWidth(w0 + (x0 - ev.clientX));
-      setPanelWidth(w);
-    };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      document.body.classList.remove('resizing-x');
-      savePanelWidth(w);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    document.body.classList.add('resizing-x');
-  };
+  const [panelWidth, setPanelWidth, storePanelWidth] = useStoredWidth(PANEL_WIDTH_KEY, clampPanelWidth);
   const [panelCollapsed, setPanelCollapsed] = usePanelCollapsed('studio');
   const [panelTab, setPanelTab] = useState<StudioTab>(() => (initialAiOpen ? 'ai' : (STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view')));
   /** AI Render: camera mode and its room (-1 = the whole home, dollhouse only) */
@@ -991,14 +959,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
 
         {panelCollapsed && <PanelRail side="studio" label={t('panel.studioShort')} onExpand={() => setPanelCollapsed(false)} />}
         <aside hidden={panelCollapsed} className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'} style={{ width: panelWidth ?? undefined, minWidth: tabsWidth || undefined }}>
-          <div
-            className="studio-resize"
-            role="separator"
-            aria-orientation="vertical"
-            title={t('studio.resizePanel')}
-            onPointerDown={startPanelResize}
-            onDoubleClick={() => savePanelWidth(null)}
-          />
+          <StudioPanelResizer edge="left" clampW={clampPanelWidth} onChange={setPanelWidth} onCommit={storePanelWidth} />
           <div className="studio-panel-head">
             <CollapseButton side="studio" onClick={() => setPanelCollapsed(true)} />
           </div>

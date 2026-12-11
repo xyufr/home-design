@@ -4,6 +4,7 @@ import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useSc
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
 import { CollapseButton, PanelRail, usePanelCollapsed } from '../../components/PanelToggle';
+import { StudioPanelResizer, useStoredWidth } from '../../components/PanelResizer';
 import { LoadingScreen, LoadingSpinner } from '../../components/LoadingIndicator';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
 import { EditableDims, EditableElevation } from '../../components/EditableDims';
@@ -125,6 +126,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const perfOpen = useRuntime((s) => s.perfOpen);
   const [photosCollapsed, setPhotosCollapsed] = usePanelCollapsed('refPhotos');
   const [settingsCollapsed, setSettingsCollapsed] = usePanelCollapsed('refSettings');
+  const [photosWidth, setPhotosWidth, storePhotosWidth] = useStoredWidth('refstudio-photos-width', clampPhotosWidth);
+  const [settingsWidth, setSettingsWidth, storeSettingsWidth] = useStoredWidth('refstudio-panel-width', clampSettingsWidth);
   const [view, setView] = useState<{ kind: 'photo'; id: string } | { kind: 'source' } | null>(null);
   /** a binding whose scene target is being picked anew in the 3D view, and the view to go back to */
   const [retarget, setRetarget] = useState<{ id: string; returnView: { kind: 'photo'; id: string } | { kind: 'source' } | null } | null>(null);
@@ -1669,7 +1672,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
 
       <div className="refstudio-body">
         {photosCollapsed && <PanelRail side="refPhotos" label={tr('ref.photos')} onExpand={() => setPhotosCollapsed(false)} />}
-        <aside className="refstudio-photos" hidden={photosCollapsed}>
+        <aside className="refstudio-photos" hidden={photosCollapsed} style={{ width: photosWidth ?? undefined }}>
           <div className="refstudio-photos-head">
             <h3>{tr('ref.photos')}</h3>
             <CollapseButton side="refPhotos" onClick={() => setPhotosCollapsed(true)} />
@@ -1701,6 +1704,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
             </div>
           )}
         </aside>
+        {!photosCollapsed && <StudioPanelResizer after edge="right" clampW={clampPhotosWidth} onChange={setPhotosWidth} onCommit={storePhotosWidth} />}
 
         <main className="refstudio-canvas">
           {view?.kind === 'photo' && (
@@ -1884,7 +1888,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
         </main>
 
         {settingsCollapsed && <PanelRail side="refSettings" label={tr('panel.studioShort')} onExpand={() => setSettingsCollapsed(false)} />}
-        <aside className="studio-panel refstudio-panel" hidden={settingsCollapsed}>
+        <aside className="studio-panel refstudio-panel" hidden={settingsCollapsed} style={{ width: settingsWidth ?? undefined }}>
+          <StudioPanelResizer edge="left" clampW={clampSettingsWidth} onChange={setSettingsWidth} onCommit={storeSettingsWidth} />
           <div className="studio-panel-head">
             <CollapseButton side="refSettings" onClick={() => setSettingsCollapsed(true)} />
           </div>
@@ -2441,6 +2446,10 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
 }
 
 /** made or changed by hand (region, material or target): a new recognition run keeps it, and it tells the photo's room */
+// widths the two side panels can be dragged to; the middle keeps room for the photo
+const clampPhotosWidth = (w: number) => Math.round(Math.max(160, Math.min(w, Math.max(220, window.innerWidth * 0.35))));
+const clampSettingsWidth = (w: number) => Math.round(Math.max(280, Math.min(w, Math.max(340, window.innerWidth * 0.6))));
+
 const handMade = (b: Binding) => b.source !== 'ai' || !!b.manual || !!b.targetManual;
 
 /** the search word for a region type's pieces (matched against the pieces' Chinese names) */
