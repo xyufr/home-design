@@ -2,9 +2,10 @@ import { create } from 'zustand';
 import type { TourPlan } from '../lib/tourRoute';
 
 export type TourSpeed = 0.75 | 1 | 1.2 | 1.5 | 2;
-export type TourCameraMode = 'follow' | 'wide';
+export type TourCameraMode = 'cinematic' | 'follow' | 'wide';
 
 const SPEEDS: readonly TourSpeed[] = [0.75, 1, 1.2, 1.5, 2];
+const CAM_MODES: readonly TourCameraMode[] = ['cinematic', 'follow', 'wide'];
 
 /** Live state of the guided tour, shared between the 3D guide and its on-screen controls. */
 interface TourState {
@@ -33,10 +34,14 @@ interface TourState {
   speed: TourSpeed;
   setSpeed: (v: TourSpeed) => void;
   cycleSpeed: () => void;
-  /** camera framing mode: close follow vs wider room perspective */
+  /** camera framing mode: cinematic architectural framing, close follow, or wider room view */
   cameraMode: TourCameraMode;
   setCameraMode: (v: TourCameraMode) => void;
   toggleCameraMode: () => void;
+  /** fullscreen immersive guided tour mode hiding toolbars & side panels */
+  immersive: boolean;
+  setImmersive: (v: boolean) => void;
+  toggleImmersive: () => void;
   /** the route editor panel is open */
   editing: boolean;
   setEditing: (v: boolean) => void;
@@ -82,10 +87,12 @@ function readSpeed(): TourSpeed {
 
 function readCameraMode(): TourCameraMode {
   try {
-    return localStorage.getItem(CAM_KEY) === 'wide' ? 'wide' : 'follow';
+    const v = localStorage.getItem(CAM_KEY);
+    if (v === 'follow' || v === 'wide' || v === 'cinematic') return v;
   } catch {
-    return 'follow';
+    /* ignore */
   }
+  return 'cinematic';
 }
 
 export const useTour = create<TourState>((set) => ({
@@ -139,7 +146,8 @@ export const useTour = create<TourState>((set) => ({
   },
   toggleCameraMode: () =>
     set((s) => {
-      const next: TourCameraMode = s.cameraMode === 'follow' ? 'wide' : 'follow';
+      const idx = CAM_MODES.indexOf(s.cameraMode);
+      const next = CAM_MODES[(idx + 1) % CAM_MODES.length];
       try {
         localStorage.setItem(CAM_KEY, next);
       } catch {
@@ -147,6 +155,9 @@ export const useTour = create<TourState>((set) => ({
       }
       return { cameraMode: next };
     }),
+  immersive: false,
+  setImmersive: (immersive) => set({ immersive }),
+  toggleImmersive: () => set((s) => ({ immersive: !s.immersive })),
   editing: false,
   setEditing: (editing) => set((s) => ({ editing, voiceOpen: editing ? false : s.voiceOpen })),
   voiceOpen: false,

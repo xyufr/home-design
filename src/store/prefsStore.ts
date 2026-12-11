@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { RenderQualityPref } from '../lib/renderQuality';
 
 export type FrontWalls = 'transparent' | 'lowered' | 'solid';
 /** UI language: English (default), Simplified Chinese or French */
@@ -24,6 +25,9 @@ interface PrefsState {
   allWallsOpacity: number;
   setAllWallsOpacity: (v: number) => void;
   setShowDimensions: (v: boolean) => void;
+  /** Adaptive 3D viewport rendering quality (auto detects desktop/mobile + adapts to FPS) */
+  renderQuality: RenderQualityPref;
+  setRenderQuality: (v: RenderQualityPref) => void;
 }
 
 export const usePrefs = create<PrefsState>()(
@@ -41,6 +45,8 @@ export const usePrefs = create<PrefsState>()(
       allWallsOpacity: 1,
       setAllWallsOpacity: (v) => set({ allWallsOpacity: Math.min(1, Math.max(0.05, v)) }),
       setShowDimensions: (showDimensions) => set({ showDimensions }),
+      renderQuality: 'auto',
+      setRenderQuality: (renderQuality) => set({ renderQuality }),
     }),
     { name: 'irp-prefs' },
   ),

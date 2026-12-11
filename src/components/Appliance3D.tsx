@@ -7,7 +7,8 @@ import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import { paintingTexture } from '../lib/paintingTexture';
 import { mirrorTexture } from '../lib/mirrorTexture';
 import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTextures';
-import { basicMaterial, glassMaterial, stdMaterial } from '../lib/sharedMaterials';
+import { basicMaterial, brushedMetalMaterial, doorSatinMaterial, frostedGlassMaterial, glassMaterial, stdMaterial, tvGlassMaterial } from '../lib/sharedMaterials';
+import { cabinetWoodMaterial, countertopStoneMaterial } from '../lib/furnitureMaterials';
 import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
 import { isFurnitureKind, type ApplianceKind } from '../lib/appliances';
@@ -92,31 +93,39 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     case 'tvWall': {
       const legs = kind === 'tv' ? Math.min(0.08, h * 0.12) : 0;
       const ph = h - legs;
-      const pd = Math.min(0.05, d);
+      const pd = Math.min(0.045, d);
+      const bezelMat = brushedMetalMaterial('#202328', 0.28, 0.72);
       return (
         <group>
-          <Box s={[w, ph, pd]} p={[0, legs + ph / 2, 0]} c={BLACK} rough={0.4} />
-          <mesh position={[0, legs + ph / 2, pd / 2 + 0.002]} material={stdMaterial('#0e1116', 0.08, 0.4)}>
-            <planeGeometry args={[w - 0.02, ph - 0.02]} />
+          {/* slim anodized TV chassis & metallic trim */}
+          <mesh position={[0, legs + ph / 2, 0]} scale={[w, ph, pd]} geometry={unitBox()} castShadow receiveShadow material={bezelMat} />
+          {/* deep OLED anti-reflective glass panel catching room HDRI reflections */}
+          <mesh position={[0, legs + ph / 2, pd / 2 + 0.002]} material={tvGlassMaterial('#090c11')}>
+            <planeGeometry args={[w - 0.018, ph - 0.022]} />
           </mesh>
+          {/* subtle bottom brushed aluminum chin accent */}
+          <mesh position={[0, legs + 0.006, pd / 2 + 0.0025]} scale={[w - 0.006, 0.01, 0.003]} geometry={unitBox()} material={brushedMetalMaterial('#585d66', 0.24, 0.85)} />
           {kind === 'tv' &&
-            [-1, 1].map((s) => <Box key={s} s={[0.05, legs, d * 0.9]} p={[s * w * 0.38, legs / 2, 0]} c={BLACK} rough={0.4} />)}
+            [-1, 1].map((s) => (
+              <mesh key={s} position={[s * w * 0.36, legs / 2, 0]} scale={[0.036, legs, d * 0.88]} geometry={unitBox()} castShadow material={bezelMat} />
+            ))}
         </group>
       );
     }
     case 'monitor': {
       // a flat panel on a neck and a foot plate; the height includes the stand
-      const panelT = 0.025;
+      const panelT = 0.022;
       const ph = Math.min(h - 0.08, w * 0.6);
       const baseD = Math.min(d, 0.2);
       const neckZ = -baseD * 0.25;
+      const standMat = brushedMetalMaterial(STEEL, 0.26, 0.84);
       return (
         <group>
-          <Box s={[Math.min(w * 0.38, 0.26), 0.012, baseD]} p={[0, 0.006, 0]} c={STEEL} rough={0.35} metal={0.5} />
-          <Box s={[0.045, h - ph * 0.55, 0.025]} p={[0, (h - ph * 0.55) / 2, neckZ]} c={STEEL} rough={0.35} metal={0.5} />
-          <Box s={[w, ph, panelT]} p={[0, h - ph / 2, neckZ + 0.025]} c={color} rough={0.4} />
-          <mesh position={[0, h - ph / 2 + 0.004, neckZ + 0.025 + panelT / 2 + 0.001]} material={stdMaterial('#0e1116', 0.08, 0.4)}>
-            <planeGeometry args={[w - 0.016, ph - 0.03]} />
+          <mesh position={[0, 0.006, 0]} scale={[Math.min(w * 0.38, 0.26), 0.012, baseD]} geometry={unitBox()} castShadow receiveShadow material={standMat} />
+          <mesh position={[0, (h - ph * 0.55) / 2, neckZ]} scale={[0.045, h - ph * 0.55, 0.025]} geometry={unitBox()} castShadow material={standMat} />
+          <Box s={[w, ph, panelT]} p={[0, h - ph / 2, neckZ + 0.025]} c={color} rough={0.32} metal={0.25} />
+          <mesh position={[0, h - ph / 2 + 0.004, neckZ + 0.025 + panelT / 2 + 0.001]} material={tvGlassMaterial('#0b0f16')}>
+            <planeGeometry args={[w - 0.016, ph - 0.028]} />
           </mesh>
         </group>
       );
@@ -126,14 +135,15 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const baseT = 0.016;
       const tilt = 0.26;
       const lid = Math.max(0.05, (h - baseT) / Math.cos(tilt));
+      const aluMat = brushedMetalMaterial(color, 0.26, 0.85);
       return (
         <group>
-          <Box s={[w, baseT, d]} p={[0, baseT / 2, 0]} c={color} rough={0.35} metal={0.55} />
+          <mesh position={[0, baseT / 2, 0]} scale={[w, baseT, d]} geometry={unitBox()} castShadow receiveShadow material={aluMat} />
           <Box s={[w * 0.86, 0.001, d * 0.46]} p={[0, baseT + 0.0005, -d * 0.12]} c="#2b2d31" rough={0.6} />
-          <Box s={[w * 0.32, 0.001, d * 0.26]} p={[0, baseT + 0.0005, d * 0.3]} c="#b4b7bb" rough={0.3} metal={0.4} />
+          <Box s={[w * 0.32, 0.001, d * 0.26]} p={[0, baseT + 0.0005, d * 0.3]} c="#b4b7bb" rough={0.28} metal={0.5} />
           <group position={[0, baseT, -d / 2 + 0.004]} rotation={[-tilt, 0, 0]}>
-            <Box s={[w, lid, 0.007]} p={[0, lid / 2, 0]} c={color} rough={0.35} metal={0.55} />
-            <mesh position={[0, lid / 2 + 0.005, 0.0036]} material={stdMaterial('#10141a', 0.1, 0.3)}>
+            <mesh position={[0, lid / 2, 0]} scale={[w, lid, 0.007]} geometry={unitBox()} castShadow material={aluMat} />
+            <mesh position={[0, lid / 2 + 0.005, 0.0036]} material={tvGlassMaterial('#0d1118')}>
               <planeGeometry args={[w - 0.02, lid - 0.03]} />
             </mesh>
           </group>
@@ -151,9 +161,9 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       ];
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} />
+          <mesh position={[0, h / 2, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(color, 0.32)} />
           <Panel s={[w, 0.006]} p={[0, split]} front={front} c={SEAM} />
-          <MergedBoxes cacheKey={`frdg-hdl|${dimKey}`} parts={handles} material={stdMaterial(HANDLE, 0.3, 0.6)} />
+          <MergedBoxes cacheKey={`frdg-hdl|${dimKey}`} parts={handles} material={brushedMetalMaterial(HANDLE, 0.22, 0.88)} />
         </group>
       );
     }
@@ -214,7 +224,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     case 'cooktop':
       return (
         <group>
-          <Box s={[w, h, d]} p={[0, h / 2, 0]} c={BLACK} rough={0.12} />
+          <mesh position={[0, h / 2, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={tvGlassMaterial('#121418')} />
           <Hob w={w} d={d} y={h} />
         </group>
       );
@@ -228,11 +238,12 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       );
     case 'hood': {
       const canopy = Math.min(0.12, h * 0.3);
+      const hoodMat = brushedMetalMaterial(color, 0.26, 0.85);
       return (
         <group>
-          <Box s={[w, canopy, d]} p={[0, canopy / 2, 0]} c={color} rough={0.3} metal={0.6} />
-          <Box s={[w * 0.32, h - canopy, d * 0.5]} p={[0, canopy + (h - canopy) / 2, -d * 0.25]} c={color} rough={0.3} metal={0.6} />
-          <mesh position={[0, -0.001, 0]} rotation-x={Math.PI / 2} material={stdMaterial('#6b7076', 0.6, 0.4)}>
+          <mesh position={[0, canopy / 2, 0]} scale={[w, canopy, d]} geometry={unitBox()} castShadow receiveShadow material={hoodMat} />
+          <mesh position={[0, canopy + (h - canopy) / 2, -d * 0.25]} scale={[w * 0.32, h - canopy, d * 0.5]} geometry={unitBox()} castShadow receiveShadow material={hoodMat} />
+          <mesh position={[0, -0.001, 0]} rotation-x={Math.PI / 2} material={brushedMetalMaterial('#6b7076', 0.45, 0.65)}>
             <planeGeometry args={[w * 0.85, d * 0.8]} />
           </mesh>
         </group>
@@ -315,10 +326,11 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const plinth = Math.min(0.08, bh * 0.15);
       return (
         <group>
-          <Box s={[bw, bh, bd]} p={[0, bh / 2, 0]} c={color} rough={0.7} />
-          <Box s={[bw + 0.006, plinth, bd + 0.012]} p={[0, plinth / 2, 0]} c="#f6f5f1" rough={0.6} />
-          <Box s={[0.012, bh, bd]} p={[-bw / 2 - 0.006, bh / 2, 0]} c="#c79a5e" rough={0.6} />
-          <Box s={[w, top, d]} p={[0, h - top / 2, 0]} c="#2a2b2e" rough={0.35} />
+          <mesh position={[0, bh / 2, 0]} scale={[bw, bh, bd]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(color, 0.46)} />
+          <mesh position={[0, plinth / 2, 0]} scale={[bw + 0.006, plinth, bd + 0.012]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial('#f6f5f1', 0.42)} />
+          <mesh position={[-bw / 2 - 0.006, bh / 2, 0]} scale={[0.012, bh, bd]} geometry={unitBox()} castShadow receiveShadow material={cabinetWoodMaterial('#c79a5e', 'oak')} />
+          {/* honed dark granite / quartz countertop */}
+          <mesh position={[0, h - top / 2, 0]} scale={[w, top, d]} geometry={unitBox()} castShadow receiveShadow material={countertopStoneMaterial('#2c2e32')} />
         </group>
       );
     }
@@ -359,16 +371,16 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       }
       return (
         <group>
-          <MergedBoxes cacheKey={`wcab-carc|${dimKey}`} parts={carcassParts} material={stdMaterial(carcass, 0.8)} />
-          <MergedBoxes cacheKey={`wcab-frm|${dimKey}`} parts={frameParts} material={stdMaterial(ALU, 0.45, 0.15)} />
+          <MergedBoxes cacheKey={`wcab-carc|${dimKey}`} parts={carcassParts} material={doorSatinMaterial(carcass, 0.55)} />
+          <MergedBoxes cacheKey={`wcab-frm|${dimKey}`} parts={frameParts} material={brushedMetalMaterial(ALU, 0.32, 0.65)} />
           <MergedBoxes
             cacheKey={`wcab-gls|${dimKey}`}
             parts={glassParts}
-            material={stdMaterial('#e6ecef', 0.9, 0, { transparent: true, opacity: 0.72, depthWrite: false })}
+            material={frostedGlassMaterial('#e8eef2', 0.64)}
             castShadow={false}
             receiveShadow={false}
           />
-          <MergedBoxes cacheKey={`wcab-hdl|${dimKey}`} parts={handleParts} material={stdMaterial(HANDLE, 0.35, 0.25)} />
+          <MergedBoxes cacheKey={`wcab-hdl|${dimKey}`} parts={handleParts} material={brushedMetalMaterial(HANDLE, 0.24, 0.85)} />
         </group>
       );
     }
@@ -407,11 +419,12 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       }
       return (
         <group>
-          <Box s={[w - 0.01, plinth, cd - 0.05]} p={[0, plinth / 2, cz - 0.025]} c="#2b2b2c" rough={0.8} />
-          <Box s={[w, bodyH, cd]} p={[0, plinth + bodyH / 2, cz]} c="#ecebe7" rough={0.8} />
-          <MergedBoxes cacheKey={`bcab-frt|${dimKey}`} parts={frontParts} material={stdMaterial(color, 0.55)} />
-          <MergedBoxes cacheKey={`bcab-hdl|${dimKey}`} parts={handleParts} material={stdMaterial(HANDLE, 0.35, 0.25)} />
-          <Box s={[w, top, d]} p={[0, h - top / 2, 0]} c="#232425" rough={0.35} />
+          <Box s={[w - 0.01, plinth, cd - 0.05]} p={[0, plinth / 2, cz - 0.025]} c="#242527" rough={0.82} />
+          <mesh position={[0, plinth + bodyH / 2, cz]} scale={[w, bodyH, cd]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial('#ecebe7', 0.55)} />
+          <MergedBoxes cacheKey={`bcab-frt|${dimKey}`} parts={frontParts} material={cabinetWoodMaterial(color, 'oak')} />
+          <MergedBoxes cacheKey={`bcab-hdl|${dimKey}`} parts={handleParts} material={brushedMetalMaterial(HANDLE, 0.24, 0.86)} />
+          {/* honed dark granite / quartz countertop */}
+          <mesh position={[0, h - top / 2, 0]} scale={[w, top, d]} geometry={unitBox()} castShadow receiveShadow material={countertopStoneMaterial('#27292d')} />
         </group>
       );
     }
@@ -3000,9 +3013,9 @@ function KitchenSink({ w, d, h, color, bowls }: { w: number; d: number; h: numbe
     return mergeAndDispose(parts);
   });
 
-  const steelMat = stdMaterial(color, 0.3, 0.62);
-  const floorMat = stdMaterial('#9da2a6', 0.38, 0.6);
-  const chromeMat = stdMaterial('#e3e6e9', 0.16, 0.8);
+  const steelMat = brushedMetalMaterial(color, 0.24, 0.88);
+  const floorMat = brushedMetalMaterial('#a4a9ae', 0.32, 0.84);
+  const chromeMat = brushedMetalMaterial('#eaedf0', 0.12, 0.94);
   const darkMat = stdMaterial('#2a2d31', 0.5, 0.3);
 
   return (
@@ -3043,7 +3056,7 @@ function KitchenFaucet({ w, d, h, color }: { w: number; d: number; h: number; co
     return new THREE.TubeGeometry(curve, 48, r * 0.82, 16, false);
   });
 
-  const chromeMat = stdMaterial(color, 0.16, 0.78);
+  const chromeMat = brushedMetalMaterial(color, 0.12, 0.94);
   const darkMat = stdMaterial('#2a2d31', 0.45, 0.2);
   const headY = h * 0.74 - headLen / 2 + 0.004;
 

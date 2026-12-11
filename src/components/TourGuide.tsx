@@ -24,28 +24,91 @@ const SPEED = 0.52;
 /** the guide is modelled ~1.28 m tall and drawn at this scale (~0.83 m) */
 const GUIDE_SCALE = 0.65;
 /** how far behind the guide the camera stands, at most / at least */
+const FOLLOW_CINEMATIC = 2.15;
 const FOLLOW_DEFAULT = 1.9;
 const FOLLOW_WIDE = 2.45;
-const FOLLOW_MIN = 0.7;
+const FOLLOW_MIN = 0.78;
+const CAM_HEIGHT_CINEMATIC = 1.38;
 const CAM_HEIGHT_DEFAULT = 1.32;
-const CAM_HEIGHT_WIDE = 1.52;
+const CAM_HEIGHT_WIDE = 1.5;
+const FOV_CINEMATIC = 54;
 const FOV_DEFAULT = 60;
-const FOV_WIDE = 70;
+const FOV_WIDE = 68;
 /** where the guide stands, along the route, while greeting */
 const GREET_AT = 1.1;
+
+/** Critically damped 2nd-order spring for cinema-gimbal smooth camera position & look-at transitions. */
+function dampVec3(
+  current: THREE.Vector3,
+  target: THREE.Vector3,
+  velocity: THREE.Vector3,
+  omega: number,
+  dt: number,
+) {
+  const f = 1 + 2 * dt * omega;
+  const oo = omega * omega;
+  const hoo = dt * oo;
+  const hhoo = dt * hoo;
+  const detInv = 1 / (f + hhoo);
+  const cx = f * current.x + dt * velocity.x + hhoo * target.x;
+  const cy = f * current.y + dt * velocity.y + hhoo * target.y;
+  const cz = f * current.z + dt * velocity.z + hhoo * target.z;
+  const vx = velocity.x + hoo * (target.x - current.x);
+  const vy = velocity.y + hoo * (target.y - current.y);
+  const vz = velocity.z + hoo * (target.z - current.z);
+  current.set(cx * detInv, cy * detInv, cz * detInv);
+  velocity.set(vx * detInv, vy * detInv, vz * detInv);
+}
+
+/**
+ * Checks volumetric lens clearance around camera position `q` looking toward `p`
+ * so the near-plane never clips into a nearby fridge, cabinet, or doorway jamb.
+ * Returns a clearance score in [0, 1] (0 = clipped/blocked, 1 = wide open).
+ */
+function lensClearance(plan: TourPlan, p: { x: number; y: number }, q: { x: number; y: number }): number {
+  if (!plan.viewFree(p, q)) return 0;
+  const dx = p.x - q.x;
+  const dy = p.y - q.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.35) return 0;
+  const fx = dx / len;
+  const fy = dy / len;
+  const rx = -fy;
+  const ry = fx;
+  // Tight lateral & rear safety probes around the camera lens (0.34 m clearance)
+  const sideR = 0.34;
+  const leftPt = { x: q.x - rx * sideR, y: q.y - ry * sideR };
+  const rightPt = { x: q.x + rx * sideR, y: q.y + ry * sideR };
+  const backPt = { x: q.x - fx * 0.24, y: q.y - fy * 0.24 };
+  const tightLeft = plan.viewFree(q, leftPt) && plan.viewFree(p, leftPt);
+  const tightRight = plan.viewFree(q, rightPt) && plan.viewFree(p, rightPt);
+  const tightBack = plan.viewFree(q, backPt);
+  if (!tightLeft && !tightRight) return 0.08;
+  let score = 0.35;
+  if (tightLeft) score += 0.22;
+  if (tightRight) score += 0.22;
+  if (tightBack) score += 0.11;
+  // Bonus for wider architectural breathing room (0.55 m either side)
+  const wideR = 0.55;
+  if (plan.viewFree(q, { x: q.x - rx * wideR, y: q.y - ry * wideR })) score += 0.05;
+  if (plan.viewFree(q, { x: q.x + rx * wideR, y: q.y + ry * wideR })) score += 0.05;
+  return score;
+}
 
 /**
  * Hand the 3D view to 豆豆 once the flat's models and textures have loaded:
  * started while they still suspend, the guide's speech bubble (a drei <Html>
  * root) is torn down mid-render. Gives up waiting after 8 s.
  */
-export function startTourWhenLoaded() {
+export function startTourWhenLoaded(immersive = false) {
   const t0 = performance.now();
   let quiet = 0;
   const tick = () => {
     quiet = useProgress.getState().active ? 0 : quiet + 1;
-    if (quiet >= 10 || performance.now() - t0 > 8000) useScene.getState().setViewMode('tour');
-    else requestAnimationFrame(tick);
+    if (quiet >= 10 || performance.now() - t0 > 8000) {
+      if (immersive) useTour.getState().setImmersive(true);
+      useScene.getState().setViewMode('tour');
+    } else requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }
@@ -88,26 +151,29 @@ const talkTime = (text: string, speed = 1) => {
 };
 
 /**
- * Where the camera stands: behind the guide along `back`, or, when a wall or
- * furniture is in the way, the nearest direction to it with a clear view.
+ * Where the camera stands: behind the guide along `back`, preferring open
+ * volumetric lens clearance (so fridges/doorframes never clip into frame).
  */
 function cameraSpot(plan: TourPlan, p: { x: number; y: number }, back: { x: number; y: number }, followDist: number) {
   const base = Math.atan2(back.y, back.x);
   let best: { x: number; y: number } | null = null;
-  let bestD = 0;
-  for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+  let bestScore = -Infinity;
+  for (const turn of [0, 0.3, -0.3, 0.62, -0.62, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8, 2.3, -2.3, Math.PI]) {
     const a = base + turn;
-    for (let d = followDist; d >= FOLLOW_MIN - 1e-6; d -= 0.35) {
+    for (let d = followDist; d >= FOLLOW_MIN - 1e-6; d -= 0.28) {
       const q = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
-      if (!plan.viewFree(p, q)) continue;
-      // straight behind wins unless a turn gives a much longer view
-      if (bestD === 0 || d > bestD + 0.4) {
+      const clr = lensClearance(plan, p, q);
+      if (clr <= 0) continue;
+      const distFit = Math.min(d, followDist) / followDist;
+      const turnPen = Math.abs(turn) * 0.22;
+      const score = clr * 2.4 + distFit * 1.15 - turnPen;
+      if (score > bestScore) {
+        bestScore = score;
         best = q;
-        bestD = d;
       }
-      break;
+      if (clr >= 0.88 && d >= followDist - 0.15) break;
     }
-    if (bestD >= followDist - 1e-6) break;
+    if (bestScore >= 3.35) break;
   }
   return best;
 }
@@ -142,18 +208,19 @@ function framePiece(plan: TourPlan, guide: { x: number; y: number }, piece: Tour
   };
   let best: { x: number; y: number } | null = null;
   let bestScore = -Infinity;
-  for (const turn of [0.3, -0.3, 0.15, -0.15, 0.5, -0.5, 0, 0.75, -0.75, 1.05, -1.05]) {
+  for (const turn of [0.34, -0.34, 0.18, -0.18, 0.54, -0.54, 0, 0.78, -0.78, 1.05, -1.05]) {
     const a = base + turn;
-    for (let d = Math.max(need, minD) + 0.4; d >= minD - 1e-6; d -= 0.2) {
+    for (let d = Math.max(need, minD) + 0.45; d >= minD - 1e-6; d -= 0.2) {
       const q = { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d };
       if (!sees(q)) continue;
+      const clr = lensClearance(plan, guide, q);
       // how much of the piece's width fits in the picture (1 = all of it)
       const dc = Math.hypot(c.x - q.x, c.y - q.y);
       const fit = Math.min(1, half / (angleTo(q, c) + Math.asin(Math.min(1, radius / dc))));
       // the guide (about 0.3 m wide) must be in the picture too
       const dg = Math.hypot(guide.x - q.x, guide.y - q.y);
       const guideIn = angleTo(q, guide) + Math.atan(0.3 / dg) < half;
-      const score = fit * 3 + (guideIn ? 2 : 0) - Math.abs(Math.abs(turn) - 0.3) * 0.6 - Math.max(0, d - need) * 0.3;
+      const score = fit * 3 + (guideIn ? 2 : 0) + clr * 1.9 - Math.abs(Math.abs(turn) - 0.34) * 0.6 - Math.max(0, d - need) * 0.3;
       if (score > bestScore) {
         bestScore = score;
         best = q;
@@ -201,6 +268,8 @@ export function TourMode() {
   const spotlightOuterRef = useRef<THREE.Mesh>(null);
   const spotlightInnerRef = useRef<THREE.Mesh>(null);
   const look = useRef(new THREE.Vector3());
+  const camVel = useRef(new THREE.Vector3());
+  const lookVel = useRef(new THREE.Vector3());
   const framed = useRef<{ key: string; spot: { x: number; y: number } | null }>({ key: '', spot: null });
   const st = useRef({ s: 0, phase: 'greet' as Phase, timer: 0, hold: 0, next: 0, piece: 0, yaw: 0, snap: true, back: { x: 0, y: -1 } });
   const reportedRef = useRef({ progress: -1, speaking: false });
@@ -401,12 +470,13 @@ export function TourMode() {
     const g = guide.current;
     const now = clock.elapsedTime;
     const isWide = tour.cameraMode === 'wide';
-    const followDist = isWide ? FOLLOW_WIDE : FOLLOW_DEFAULT;
-    const camHeight = isWide ? CAM_HEIGHT_WIDE : CAM_HEIGHT_DEFAULT;
-    const targetFov = isWide ? FOV_WIDE : FOV_DEFAULT;
+    const isCinematic = tour.cameraMode === 'cinematic';
+    const followDist = isWide ? FOLLOW_WIDE : isCinematic ? FOLLOW_CINEMATIC : FOLLOW_DEFAULT;
+    const camHeight = isWide ? CAM_HEIGHT_WIDE : isCinematic ? CAM_HEIGHT_CINEMATIC : CAM_HEIGHT_DEFAULT;
+    const targetFov = isWide ? FOV_WIDE : isCinematic ? FOV_CINEMATIC : FOV_DEFAULT;
 
-    if (Math.abs(cam.fov - targetFov) > 0.05) {
-      cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(cam.fov - targetFov) > 0.04) {
+      cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-dt * 4.5));
       cam.updateProjectionMatrix();
     }
 
@@ -575,10 +645,13 @@ export function TourMode() {
     }
     const frame = framed.current.spot;
     if (shown && frame) {
-      const close = Math.max(0, 1.8 - Math.hypot(frame.x - p.x, frame.y - p.y)) * 0.5;
-      _camGoal.set(frame.x, camHeight + 0.1 + Math.min(0.7, Math.max(0, shown.height - 1) * 0.4 + close), frame.y);
-      _lookGoal.set(shown.point.x, Math.min(Math.max(shown.height * 0.45, 0.35), 1.1), shown.point.y);
-      _lookGoal.lerp(_glance.set(p.x, 0.6, p.y), 0.22);
+      const close = Math.max(0, 1.8 - Math.hypot(frame.x - p.x, frame.y - p.y)) * 0.38;
+      const goalY = isCinematic
+        ? Math.min(1.62, camHeight + Math.max(0, shown.height - 1.1) * 0.32 + close * 0.45)
+        : camHeight + 0.1 + Math.min(0.7, Math.max(0, shown.height - 1) * 0.4 + close);
+      _camGoal.set(frame.x, goalY, frame.y);
+      _lookGoal.set(shown.point.x, Math.min(Math.max(shown.height * 0.5, 0.48), 1.12), shown.point.y);
+      _lookGoal.lerp(_glance.set(p.x, isCinematic ? 0.72 : 0.62, p.y), isCinematic ? 0.26 : 0.22);
     } else {
       if (moving) c.back = { x: -dir.x, y: -dir.y };
       else if (!c.snap) {
@@ -595,17 +668,19 @@ export function TourMode() {
         const ex = q.x - p.x,
           ey = q.y - p.y;
         const dist = Math.hypot(ex, ey);
-        if (dist < 0.5) return;
+        if (dist < 0.55) return;
+        const clr = lensClearance(plan, p, q);
+        if (clr <= 0) return;
         const backness = (ex * c.back.x + ey * c.back.y) / dist;
         const jump = prevX === null ? 0 : Math.hypot(q.x - prevX, q.y - prevZ);
-        const score = Math.min(dist, followDist) + 0.8 * backness - 0.25 * jump;
+        const score = Math.min(dist, followDist) + 0.75 * backness + clr * 2.1 - 0.22 * jump;
         if (score > bestScore) {
           bestScore = score;
           behind = q;
         }
       };
       if (moving) {
-        for (let d = Math.min(followDist + 0.4, c.s); d >= 0.6; d -= 0.3) {
+        for (let d = Math.min(followDist + 0.4, c.s); d >= 0.65; d -= 0.3) {
           const q = pointAt(plan, c.s - d).p;
           if (plan.viewFree(p, q)) consider(q);
         }
@@ -617,24 +692,53 @@ export function TourMode() {
       else if (c.snap) _camGoal.set(p.x + c.back.x * FOLLOW_MIN, 0, p.y + c.back.y * FOLLOW_MIN);
       else _camGoal.set(cam.position.x, 0, cam.position.z);
       const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
-      _camGoal.y = camHeight + Math.min(0.6, Math.max(0, 1.8 - near) * 0.55);
-      const ahead = moving ? 0.8 : 0;
-      _lookGoal.set(p.x + dir.x * ahead, moving ? 0.62 : 0.72, p.y + dir.y * ahead);
+      // Keep camera near architectural eye level (gentle elevation lift only in very tight nooks)
+      _camGoal.y = camHeight + Math.min(isCinematic ? 0.32 : 0.55, Math.max(0, 1.7 - near) * (isCinematic ? 0.32 : 0.52));
+      const ahead = moving ? (isCinematic ? 1.05 : 0.8) : 0;
+      const lookY = isCinematic ? (moving ? 0.84 : 0.92) : moving ? 0.64 : 0.74;
+      _lookGoal.set(p.x + dir.x * ahead, lookY, p.y + dir.y * ahead);
       const sight = shown ?? eye.current.sight;
-      if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.2) * 0.55, sight.point.y), shown ? 0.55 : 0.35);
+      if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.25) * 0.58, sight.point.y), shown ? 0.55 : 0.32);
     }
+
+    // Gentle subtle Steadicam breathing sway in Cinematic mode while Doudou talks
+    if (isCinematic && !moving && tour.playing && !peek.current.dragging) {
+      const swayX = Math.sin(now * 0.55) * 0.028;
+      const swayY = Math.cos(now * 0.42) * 0.012;
+      _camGoal.x += swayX;
+      _camGoal.y += swayY;
+    }
+
     if (c.snap) {
-      cam.position.copy(_camGoal);
+      // Gentle subtle glide-in on arrival rather than an abrupt jump cut
+      const dx = _camGoal.x - p.x;
+      const dz = _camGoal.z - p.y;
+      const d = Math.hypot(dx, dz);
+      if (isCinematic && d > 0.9) {
+        const pull = { x: _camGoal.x + (dx / d) * 0.22, y: _camGoal.z + (dz / d) * 0.22 };
+        if (plan.viewFree(p, pull)) {
+          cam.position.set(pull.x, _camGoal.y + 0.04, pull.y);
+        } else {
+          cam.position.copy(_camGoal);
+        }
+      } else {
+        cam.position.copy(_camGoal);
+      }
       look.current.copy(_lookGoal);
+      camVel.current.set(0, 0, 0);
+      lookVel.current.set(0, 0, 0);
       c.snap = false;
     } else {
-      const k = 1 - Math.exp(-dt * 3.4);
-      cam.position.lerp(_camGoal, k);
-      look.current.lerp(_lookGoal, k);
-      // gliding across a corner put a wall between camera and guide: cut straight to the clear spot
+      const posOmega = moving ? 4.4 : 3.2;
+      const lookOmega = moving ? 5.2 : 3.8;
+      dampVec3(cam.position, _camGoal, camVel.current, posOmega, dt);
+      dampVec3(look.current, _lookGoal, lookVel.current, lookOmega, dt);
+      // gliding across a corner put a wall between camera and guide: recover cleanly to the clear spot
       if (!plan.viewFree(p, { x: cam.position.x, y: cam.position.z })) {
         cam.position.copy(_camGoal);
         look.current.copy(_lookGoal);
+        camVel.current.set(0, 0, 0);
+        lookVel.current.set(0, 0, 0);
       }
     }
 
@@ -671,7 +775,7 @@ export function TourMode() {
   return (
     <>
       {/* near 0.15: the camera never comes that close to anything, and the depth precision this buys stops flush surfaces (frames on a wall, rugs) flickering */}
-      <PerspectiveCamera ref={camRef} makeDefault fov={FOV_DEFAULT} near={0.15} far={80} position={[0, CAM_HEIGHT_DEFAULT, 0]} />
+      <PerspectiveCamera ref={camRef} makeDefault fov={FOV_CINEMATIC} near={0.15} far={80} position={[0, CAM_HEIGHT_CINEMATIC, 0]} />
       {/* golden pulsing floor spotlight under the furniture piece currently being introduced */}
       <group ref={spotlightRef} visible={false} userData={NO_EXPORT}>
         <mesh ref={spotlightOuterRef} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={3} userData={NO_EXPORT}>
@@ -733,7 +837,7 @@ const BAG_HEX = '#a9673a';
 const BAG_FLAP_HEX = '#c6824d';
 const GOLD_HEX = '#f2c14e';
 
-/** soft feathered radial shadow texture (cached once) */
+/** soft feathered radial ambient contact shadow texture (cached once) */
 let guideShadowTex: THREE.CanvasTexture | null = null;
 function getGuideShadowTexture(): THREE.CanvasTexture {
   if (guideShadowTex) return guideShadowTex;
@@ -741,15 +845,35 @@ function getGuideShadowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(n / 2, n / 2, n * 0.06, n / 2, n / 2, n * 0.48);
-  grad.addColorStop(0, 'rgba(20, 16, 10, 0.38)');
-  grad.addColorStop(0.5, 'rgba(20, 16, 10, 0.17)');
-  grad.addColorStop(1, 'rgba(20, 16, 10, 0)');
+  const grad = g.createRadialGradient(n / 2, n / 2, n * 0.04, n / 2, n / 2, n * 0.49);
+  grad.addColorStop(0, 'rgba(18, 14, 9, 0.50)');
+  grad.addColorStop(0.35, 'rgba(18, 14, 9, 0.30)');
+  grad.addColorStop(0.68, 'rgba(18, 14, 9, 0.11)');
+  grad.addColorStop(1, 'rgba(18, 14, 9, 0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, n, n);
   guideShadowTex = new THREE.CanvasTexture(c);
   guideShadowTex.needsUpdate = true;
   return guideShadowTex;
+}
+
+/** crisp tight foot-contact occlusion oval texture for Doudou's sneakers */
+let guideFootShadowTex: THREE.CanvasTexture | null = null;
+function getGuideFootShadowTexture(): THREE.CanvasTexture {
+  if (guideFootShadowTex) return guideFootShadowTex;
+  const n = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(n / 2, n / 2, n * 0.05, n / 2, n / 2, n * 0.48);
+  grad.addColorStop(0, 'rgba(12, 9, 6, 0.62)');
+  grad.addColorStop(0.55, 'rgba(12, 9, 6, 0.28)');
+  grad.addColorStop(1, 'rgba(12, 9, 6, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, n, n);
+  guideFootShadowTex = new THREE.CanvasTexture(c);
+  guideFootShadowTex.needsUpdate = true;
+  return guideFootShadowTex;
 }
 
 /**
@@ -902,6 +1026,8 @@ function createShortsGeometry(): THREE.LatheGeometry {
 function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
   const root = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
+  const footShadowL = useRef<THREE.Mesh>(null);
+  const footShadowR = useRef<THREE.Mesh>(null);
   const bob = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
   const eyeL = useRef<THREE.Group>(null);
@@ -924,6 +1050,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
   const shortsGeo = useMemo(() => createShortsGeometry(), []);
   const pennantGeo = useMemo(() => createPennantGeometry(), []);
   const shadowTex = useMemo(() => getGuideShadowTexture(), []);
+  const footShadowTex = useMemo(() => getGuideFootShadowTexture(), []);
   const torsoTex = useMemo(() => getGuideTorsoTexture(), []);
   const flagTex = useMemo(() => getGuideFlagTexture(), []);
 
@@ -970,8 +1097,26 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
       ease(bob.current, 'z', walking ? Math.sin(phase.current) * 0.045 : 0, 9);
     }
     if (shadow.current) {
-      const s = 1 - bounce * 2.2;
-      shadow.current.scale.set(s, s, 1);
+      const s = 1 - bounce * 2.0;
+      shadow.current.scale.set(s * 1.06, s * 0.94, 1);
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0.55, 0.95 - bounce * 4.5);
+    }
+    // Dynamic per-foot contact occlusion tracking sneaker stride & ground contact
+    const strideL = walking ? Math.sin(phase.current) : 0;
+    const strideR = -strideL;
+    if (footShadowL.current) {
+      const liftL = walking ? Math.max(0, strideL) : 0;
+      footShadowL.current.position.set(0.088, 0.013, 0.025 + strideL * 0.12);
+      const sc = 1 - liftL * 0.25;
+      footShadowL.current.scale.set(sc, sc * 1.25, 1);
+      (footShadowL.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0.28, 0.92 - liftL * 0.55 - bounce * 3.5);
+    }
+    if (footShadowR.current) {
+      const liftR = walking ? Math.max(0, strideR) : 0;
+      footShadowR.current.position.set(-0.088, 0.013, 0.025 + strideR * 0.12);
+      const sc = 1 - liftR * 0.25;
+      footShadowR.current.scale.set(sc, sc * 1.25, 1);
+      (footShadowR.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0.28, 0.92 - liftR * 0.55 - bounce * 3.5);
     }
 
     // head tilt & gaze
@@ -1026,10 +1171,18 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
 
   return (
     <group ref={root}>
-      {/* feathered radial contact shadow */}
-      <mesh ref={shadow} rotation-x={-Math.PI / 2} position={[0, 0.012, 0]} renderOrder={2}>
-        <planeGeometry args={[0.72, 0.72]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
+      {/* dual-layer Pixar grounding contact shadow: soft ambient body occlusion + tight per-foot contact shadows */}
+      <mesh ref={shadow} rotation-x={-Math.PI / 2} position={[0, 0.011, -0.01]} renderOrder={2}>
+        <planeGeometry args={[0.82, 0.78]} />
+        <meshBasicMaterial map={shadowTex} transparent opacity={0.92} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+      </mesh>
+      <mesh ref={footShadowL} rotation-x={-Math.PI / 2} position={[0.088, 0.013, 0.025]} renderOrder={3}>
+        <planeGeometry args={[0.20, 0.24]} />
+        <meshBasicMaterial map={footShadowTex} transparent opacity={0.9} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
+      </mesh>
+      <mesh ref={footShadowR} rotation-x={-Math.PI / 2} position={[-0.088, 0.013, 0.025]} renderOrder={3}>
+        <planeGeometry args={[0.20, 0.24]} />
+        <meshBasicMaterial map={footShadowTex} transparent opacity={0.9} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
       </mesh>
 
       <group ref={bob}>
@@ -1325,7 +1478,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
   );
 }
 
-/** Tour controls over the 3D view: progress bar, clickable stops, prev/play/next, speed, camera angle, voice & route. */
+/** Tour controls over the 3D view: progress bar, clickable stops, prev/play/next, speed, camera angle, fullscreen immersive mode, voice & route. */
 export function TourOverlay() {
   const t = useT();
   const {
@@ -1343,6 +1496,7 @@ export function TourOverlay() {
     muted,
     speed,
     cameraMode,
+    immersive,
     setPlaying,
     restart,
     skip,
@@ -1353,10 +1507,65 @@ export function TourOverlay() {
     setMuted,
     cycleSpeed,
     toggleCameraMode,
+    setImmersive,
   } = useTour();
   // speech is blocked until the visitor first clicks or presses a key
   const [soundLocked, setSoundLocked] = useState(voiceLocked);
+  const [hudDimmed, setHudDimmed] = useState(false);
+  const enteredNativeFs = useRef(false);
   useEffect(() => onVoiceUnlock(() => setSoundLocked(false)), []);
+
+  const toggleFullscreen = () => {
+    const next = !useTour.getState().immersive;
+    setImmersive(next);
+    if (next) {
+      enteredNativeFs.current = false;
+      const req = document.documentElement.requestFullscreen?.();
+      if (req && typeof req.then === 'function') {
+        req.then(() => {
+          enteredNativeFs.current = true;
+        }).catch(() => {});
+      }
+    } else {
+      enteredNativeFs.current = false;
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+    }
+  };
+
+  // Keep immersive mode synced if user exits native browser fullscreen via Esc
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement && enteredNativeFs.current) {
+        enteredNativeFs.current = false;
+        useTour.getState().setImmersive(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Auto-dim the floating HUD after 4s of pointer idle during immersive playback
+  useEffect(() => {
+    if (!immersive || !playing || editing || voiceOpen) {
+      setHudDimmed(false);
+      return;
+    }
+    let timer = window.setTimeout(() => setHudDimmed(true), 4200);
+    const wake = () => {
+      setHudDimmed(false);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setHudDimmed(true), 4200);
+    };
+    window.addEventListener('pointermove', wake, { passive: true });
+    window.addEventListener('pointerdown', wake, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', wake);
+      window.removeEventListener('pointerdown', wake);
+    };
+  }, [immersive, playing, editing, voiceOpen]);
 
   // keyboard shortcuts for smooth tour playback (capture phase so editor nudge/rotate shortcuts never interfere)
   useEffect(() => {
@@ -1388,11 +1597,22 @@ export function TourOverlay() {
         e.preventDefault();
         e.stopPropagation();
         s.restart();
-      } else if ((e.code === 'Escape' || e.key === 'Escape') && (s.editing || s.voiceOpen)) {
+      } else if (e.code === 'KeyF' || key === 'f') {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = !s.immersive;
+        s.setImmersive(next);
+        if (next) void document.documentElement.requestFullscreen?.().catch(() => {});
+        else if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+      } else if ((e.code === 'Escape' || e.key === 'Escape') && (s.editing || s.voiceOpen || s.immersive)) {
         e.preventDefault();
         e.stopPropagation();
         if (s.editing) s.setEditing(false);
-        if (s.voiceOpen) s.setVoiceOpen(false);
+        else if (s.voiceOpen) s.setVoiceOpen(false);
+        else if (s.immersive) {
+          s.setImmersive(false);
+          if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+        }
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -1403,11 +1623,31 @@ export function TourOverlay() {
   const done = stop >= total;
   const showUnmute = soundLocked && !muted && voiceSupported;
   const stops = plan?.stops ?? [];
-  const camLabel = cameraMode === 'wide' ? t('tour.camWide') : t('tour.camFollow');
+  const camLabel =
+    cameraMode === 'cinematic' ? t('tour.camCinematic') : cameraMode === 'wide' ? t('tour.camWide') : t('tour.camFollow');
 
   return (
     <>
-      <div className="tour-hud" onPointerDown={(e) => e.stopPropagation()}>
+      {immersive && (
+        <div className={`tour-immersive-top${hudDimmed ? ' dimmed' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+          <div className="tour-immersive-badge">
+            <span className="tour-piece-dot" aria-hidden />
+            <span>{done ? t('tour.finished') : room || t('tour.stop', { n: stop + 1, total })}</span>
+            {!done && total > 0 && <small>{`${stop + 1} / ${total}`}</small>}
+          </div>
+          <button
+            type="button"
+            className="tour-immersive-exit"
+            onClick={toggleFullscreen}
+            title={t('tour.exitFullscreen')}
+            aria-label={t('tour.exitFullscreen')}
+          >
+            <span aria-hidden>✕</span>
+            <span>{t('tour.exitFullscreen')}</span>
+          </button>
+        </div>
+      )}
+      <div className={`tour-hud${immersive && hudDimmed ? ' dimmed' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
         {showUnmute && (
           // any click unlocks speech (see onVoiceUnlock); this one just says so
           <button type="button" className="tour-unmute">
@@ -1481,7 +1721,7 @@ export function TourOverlay() {
           </button>
           <button
             type="button"
-            className={`tour-chip${cameraMode === 'wide' ? ' active' : ''}`}
+            className={`tour-chip${cameraMode !== 'follow' ? ' active' : ''}`}
             onClick={toggleCameraMode}
             title={t('tour.camToggle', { mode: camLabel })}
             aria-label={t('tour.camToggle', { mode: camLabel })}
@@ -1506,6 +1746,15 @@ export function TourOverlay() {
           )}
           <button type="button" className={editing ? 'active' : ''} onClick={() => setEditing(!editing)} title={t('tour.route')}>
             {t('tour.route')}
+          </button>
+          <button
+            type="button"
+            className={`tour-chip${immersive ? ' active' : ''}`}
+            onClick={toggleFullscreen}
+            title={immersive ? t('tour.exitFullscreen') : t('tour.fullscreen')}
+            aria-label={immersive ? t('tour.exitFullscreen') : t('tour.fullscreen')}
+          >
+            {immersive ? '⤡' : '⛶'}
           </button>
         </div>
       </div>

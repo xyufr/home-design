@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useScene } from './store/sceneStore';
 import { useRuntime } from './store/runtimeStore';
+import { useTour } from './store/tourStore';
 import { Toolbar, TOOL_KEYS } from './components/Toolbar';
 import { LoadingScreen } from './components/LoadingIndicator';
 import { LibraryPanel } from './components/LibraryPanel';
@@ -43,6 +44,8 @@ let lastNudge = { key: '', t: 0 };
 
 export default function App() {
   const layout = useScene((s) => s.layout);
+  const viewMode = useScene((s) => s.viewMode);
+  const tourImmersive = useTour((s) => s.immersive);
   const [split, setSplit] = useState(savedSplitRatio);
   // the /?demo showcase opens on the 3D view alone, both side panels folded away
   const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left', SHOWCASE || undefined);
@@ -53,6 +56,7 @@ export default function App() {
   const studioOpenRef = useRuntime((s) => s.studioOpenRef);
   const studioOpenAi = useRuntime((s) => s.studioOpenAi);
   const perfOpen = useRuntime((s) => s.perfOpen);
+  const immersiveTour = viewMode === 'tour' && tourImmersive && !studioOpen;
   const t = useT();
   const lang = useLang();
   useEffect(() => {
@@ -82,14 +86,26 @@ export default function App() {
     return () => window.removeEventListener('irp:toast', h);
   }, []);
 
-  // restore last project (or a demo room); /?demo opens the showcase flat and starts 豆豆's tour
+  // Exit immersive fullscreen cleanly only when transitioning away from guided tour mode
+  const prevViewMode = useRef(viewMode);
+  useEffect(() => {
+    if (prevViewMode.current === 'tour' && viewMode !== 'tour' && tourImmersive) {
+      useTour.getState().setImmersive(false);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+    }
+    prevViewMode.current = viewMode;
+  }, [viewMode, tourImmersive]);
+
+  // restore last project (or a demo room); /?demo opens the showcase flat and starts 豆豆's immersive tour
   useEffect(() => {
     const open = SHOWCASE
       ? loadShowcase().then((s) => {
           const st = useScene.getState();
           st.loadScene(s);
           st.setLayout('3d');
-          startTourWhenLoaded();
+          startTourWhenLoaded(true);
         })
       : loadLastProject().then((s) => useScene.getState().loadScene(s ?? demoScene()));
     open.catch(() => useScene.getState().loadScene(demoScene())).finally(() => window.dispatchEvent(new Event('irp:fit')));
@@ -173,34 +189,34 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app">
-      <Toolbar onSaved={notify} />
+    <div className={`app${immersiveTour ? ' immersive-tour' : ''}`}>
+      {!immersiveTour && <Toolbar onSaved={notify} />}
       <main
-        className={`workspace layout-${layout}${leftCollapsed ? ' left-collapsed' : ''}${rightCollapsed ? ' right-collapsed' : ''}`}
-        style={{ ...(!leftCollapsed && leftW ? { '--left-w': `${leftW}px` } : {}), ...(!rightCollapsed && rightW ? { '--right-w': `${rightW}px` } : {}) } as CSSProperties}
+        className={`workspace layout-${immersiveTour ? '3d' : layout}${leftCollapsed || immersiveTour ? ' left-collapsed' : ''}${rightCollapsed || immersiveTour ? ' right-collapsed' : ''}`}
+        style={{ ...(!leftCollapsed && !immersiveTour && leftW ? { '--left-w': `${leftW}px` } : {}), ...(!rightCollapsed && !immersiveTour && rightW ? { '--right-w': `${rightW}px` } : {}) } as CSSProperties}
       >
-        {leftCollapsed && <PanelRail side="left" label={t('panel.library')} onExpand={expandLeft} />}
-        <LibraryPanel collapsed={leftCollapsed} onCollapse={collapseLeft} />
+        {!immersiveTour && leftCollapsed && <PanelRail side="left" label={t('panel.library')} onExpand={expandLeft} />}
+        {!immersiveTour && <LibraryPanel collapsed={leftCollapsed} onCollapse={collapseLeft} />}
         <section className="editors">
-          {layout !== '3d' && (
+          {!immersiveTour && layout !== '3d' && (
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
               <span className="pane-label">{t('app.pane2d')}</span>
               <Editor2D />
             </div>
           )}
-          {layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
-          {layout !== '2d' && (
+          {!immersiveTour && layout === 'split' && <SplitDivider ratio={split} onChange={setSplit} />}
+          {(immersiveTour || layout !== '2d') && (
             <div className="pane pane-3d">
-              <span className="pane-label">3D</span>
+              {!immersiveTour && <span className="pane-label">3D</span>}
               <Viewer3D />
             </div>
           )}
           {perfOpen && !studioOpen && <PerfMonitor />}
         </section>
-        <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />
-        {rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}
-        {!leftCollapsed && <PanelResizer side="left" width={leftW} onChange={setLeftW} />}
-        {!rightCollapsed && <PanelResizer side="right" width={rightW} onChange={setRightW} />}
+        {!immersiveTour && <PropertiesPanel collapsed={rightCollapsed} onCollapse={collapseRight} />}
+        {!immersiveTour && rightCollapsed && <PanelRail side="right" label={t('panel.properties')} onExpand={expandRight} />}
+        {!immersiveTour && !leftCollapsed && <PanelResizer side="left" width={leftW} onChange={setLeftW} />}
+        {!immersiveTour && !rightCollapsed && <PanelResizer side="right" width={rightW} onChange={setRightW} />}
       </main>
       {studioOpen && (
         <Suspense

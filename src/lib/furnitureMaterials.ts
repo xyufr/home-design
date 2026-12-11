@@ -372,6 +372,7 @@ function paintRemappedRoughness(canvas: HTMLCanvasElement, bitmap: ImageBitmap, 
 const loadPromises = new Map<string, Promise<void>>();
 const fabricSets = new Map<FabricPreset, PbrMapSet>();
 const woodSets = new Map<WoodPreset, PbrMapSet>();
+let stoneSet: PbrMapSet | null = null;
 
 function createFallbackMaps(size: number, roughSize: number): {
   aCanvas: HTMLCanvasElement;
@@ -513,6 +514,111 @@ function getWoodMaps(preset: WoodPreset): PbrMapSet | null {
   return set;
 }
 
+/** Paints a crisp procedural honed granite / quartz countertop placeholder synchronously. */
+function paintProceduralStone(
+  albedoCanvas: HTMLCanvasElement,
+  normalCanvas: HTMLCanvasElement,
+  roughCanvas: HTMLCanvasElement,
+) {
+  const ctxA = albedoCanvas.getContext('2d');
+  const ctxN = normalCanvas.getContext('2d');
+  const ctxR = roughCanvas.getContext('2d');
+  if (!ctxA || !ctxN || !ctxR) return;
+
+  const size = albedoCanvas.width;
+  const imgA = ctxA.createImageData(size, size);
+  const imgN = ctxN.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const fine = hash2(x, y) - 0.5;
+      const fleck = hash2(Math.floor(x / 3), Math.floor(y / 3)) - 0.5;
+      const vein = Math.sin((x * 0.04 + y * 0.025 + Math.sin(y * 0.05) * 2.4)) * 0.5 + 0.5;
+      const lum = Math.max(0.76, Math.min(1.0, 0.93 + fine * 0.06 + fleck * 0.09 + (vein - 0.5) * 0.05));
+      const v = Math.round(lum * 255);
+      imgA.data[i] = v;
+      imgA.data[i + 1] = v;
+      imgA.data[i + 2] = v;
+      imgA.data[i + 3] = 255;
+
+      imgN.data[i] = Math.round((0.5 + fleck * 0.14) * 255);
+      imgN.data[i + 1] = Math.round((0.5 + fine * 0.14) * 255);
+      imgN.data[i + 2] = 252;
+      imgN.data[i + 3] = 255;
+
+      const rv = Math.round((0.24 + (0.5 - fleck) * 0.12) * 255);
+      imgR.data[i] = rv;
+      imgR.data[i + 1] = rv;
+      imgR.data[i + 2] = rv;
+      imgR.data[i + 3] = 255;
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  ctxN.putImageData(imgN, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+}
+
+function getStoneMaps(): PbrMapSet | null {
+  if (!hasCanvas2D) return null;
+  if (stoneSet) return stoneSet;
+
+  const { aCanvas, nCanvas, rCanvas, set } = createFallbackMaps(WOOD_SIZE, WOOD_SIZE);
+  paintProceduralStone(aCanvas, nCanvas, rCanvas);
+  set.map.needsUpdate = true;
+  set.normalMap.needsUpdate = true;
+  set.roughnessMap.needsUpdate = true;
+
+  textureCache.peekOrCreate('furn-tex|stone-granite|map', () => set.map);
+  textureCache.peekOrCreate('furn-tex|stone-granite|normal', () => set.normalMap);
+  textureCache.peekOrCreate('furn-tex|stone-granite|rough', () => set.roughnessMap);
+  stoneSet = set;
+
+  const p = (async () => {
+    const base = '/materials/stone_granite';
+    const [bColor, bNormal, bRough] = await Promise.all([
+      fetchImageBlob(`${base}/color.jpg`),
+      fetchImageBlob(`${base}/normal.jpg`),
+      fetchImageBlob(`${base}/roughness.jpg`),
+    ]);
+    let changed = false;
+    if (bColor) {
+      const bmp = await decodeBitmap(bColor, WOOD_SIZE);
+      if (bmp) {
+        paintNormalizedFabricAlbedo(aCanvas, bmp, 0.34);
+        bmp.close();
+        set.map.needsUpdate = true;
+        changed = true;
+      }
+    }
+    if (bNormal) {
+      const bmp = await decodeBitmap(bNormal, WOOD_SIZE);
+      if (bmp) {
+        const ctx = nCanvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(bmp, 0, 0, WOOD_SIZE, WOOD_SIZE);
+          set.normalMap.needsUpdate = true;
+          changed = true;
+        }
+        bmp.close();
+      }
+    }
+    if (bRough) {
+      const bmp = await decodeBitmap(bRough, WOOD_SIZE);
+      if (bmp) {
+        paintRemappedRoughness(rCanvas, bmp, [0.16, 0.34]);
+        bmp.close();
+        set.roughnessMap.needsUpdate = true;
+        changed = true;
+      }
+    }
+    if (changed) notifyLoaded();
+  })();
+  loadPromises.set('stone-granite', p);
+  return set;
+}
+
 /** Ensures all requested PBR texture sets have finished decoding from public/materials/. */
 export async function preloadFurnitureMaterials(
   presets: readonly FabricPreset[] = ['linen', 'melange', 'wool', 'boucle'],
@@ -520,20 +626,26 @@ export async function preloadFurnitureMaterials(
 ): Promise<void> {
   for (const p of presets) getFabricMaps(p);
   for (const w of woods) getWoodMaps(w);
+  getStoneMaps();
   await Promise.all([...loadPromises.values()]);
 }
 
-/** Shared PBR fabric MeshStandardMaterial (cached by colour + preset). */
-export function sofaFabricMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshStandardMaterial {
+/** Shared PBR fabric MeshPhysicalMaterial with realistic textile grazing sheen (cached by colour + preset). */
+export function sofaFabricMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshPhysicalMaterial {
   const key = `furn-fabric|${preset}|${color.toLowerCase()}`;
   return materialCache.peekOrCreate(key, () => {
     const cfg = FABRIC_CONFIG[preset];
     const maps = getFabricMaps(preset);
-    const mat = new THREE.MeshStandardMaterial({
+    const sheenCol = new THREE.Color(color).lerp(new THREE.Color('#fff9f0'), 0.45);
+    const mat = new THREE.MeshPhysicalMaterial({
       name: `sofa_fabric_${preset}`,
       color,
       roughness: maps ? 1.0 : 0.92,
       metalness: 0.0,
+      sheen: 0.72,
+      sheenRoughness: 0.62,
+      sheenColor: sheenCol,
+      envMapIntensity: 0.78,
       vertexColors: true,
       ...(maps
         ? {
@@ -545,21 +657,24 @@ export function sofaFabricMaterial(color: string, preset: FabricPreset = 'linen'
         : {}),
     });
     return mat;
-  }) as THREE.MeshStandardMaterial;
+  }) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared PBR piping / welt seam material (subtle tone-on-tone deeper shade). */
-export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshStandardMaterial {
+export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshPhysicalMaterial {
   const c = new THREE.Color(color).multiplyScalar(0.87);
   const hex = `#${c.getHexString()}`;
   const key = `furn-piping|${preset}|${hex}`;
   return materialCache.peekOrCreate(key, () => {
     const maps = getFabricMaps(preset);
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       name: `sofa_piping_${preset}`,
       color: hex,
       roughness: maps ? 1.0 : 0.94,
       metalness: 0.0,
+      sheen: 0.55,
+      sheenRoughness: 0.68,
+      envMapIntensity: 0.72,
       vertexColors: true,
       ...(maps
         ? {
@@ -570,11 +685,11 @@ export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'
           }
         : {}),
     });
-  }) as THREE.MeshStandardMaterial;
+  }) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared PBR accent throw-pillow material (harmonious lighter woven shade). */
-export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshStandardMaterial {
+export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshPhysicalMaterial {
   const base = new THREE.Color(color);
   const hsl = { h: 0, s: 0, l: 0 };
   base.getHSL(hsl);
@@ -590,11 +705,15 @@ export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'
   return materialCache.peekOrCreate(key, () => {
     const maps = getFabricMaps(preset);
     const cfg = FABRIC_CONFIG[preset];
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       name: `sofa_accent_${preset}`,
       color: hex,
       roughness: maps ? 1.0 : 0.92,
       metalness: 0.0,
+      sheen: 0.75,
+      sheenRoughness: 0.58,
+      sheenColor: new THREE.Color(hex).lerp(new THREE.Color('#fffaf2'), 0.5),
+      envMapIntensity: 0.8,
       vertexColors: true,
       ...(maps
         ? {
@@ -605,20 +724,23 @@ export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'
           }
         : {}),
     });
-  }) as THREE.MeshStandardMaterial;
+  }) as THREE.MeshPhysicalMaterial;
 }
 
-/** Shared PBR solid wood material (oak, walnut, ash) with lazy-loaded grain, normal & roughness maps. */
-export function furnitureWoodMaterial(color: string, preset: WoodPreset = 'oak'): THREE.MeshStandardMaterial {
+/** Shared PBR solid wood material (oak, walnut, ash) with satin oiled-wood clearcoat & lazy-loaded grain maps. */
+export function furnitureWoodMaterial(color: string, preset: WoodPreset = 'oak'): THREE.MeshPhysicalMaterial {
   const key = `furn-wood|${preset}|${color.toLowerCase()}`;
   return materialCache.peekOrCreate(key, () => {
     const cfg = WOOD_CONFIG[preset];
     const maps = getWoodMaps(preset);
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       name: `furniture_wood_${preset}`,
       color,
-      roughness: maps ? 1.0 : 0.52,
+      roughness: maps ? 1.0 : 0.5,
       metalness: 0.0,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.36,
+      envMapIntensity: 0.95,
       vertexColors: true,
       ...(maps
         ? {
@@ -629,75 +751,175 @@ export function furnitureWoodMaterial(color: string, preset: WoodPreset = 'oak')
           }
         : {}),
     });
-  }) as THREE.MeshStandardMaterial;
+  }) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared PBR solid oak wood material for sofa & armchair legs. */
-export function sofaOakMaterial(color = '#b58654'): THREE.MeshStandardMaterial {
+export function sofaOakMaterial(color = '#b58654'): THREE.MeshPhysicalMaterial {
   return furnitureWoodMaterial(color, 'oak');
 }
 
 /** Shared PBR matte/eggshell lacquer material for painted furniture & cabinetry. */
-export function furniturePaintedMaterial(color: string, roughness = 0.48): THREE.MeshStandardMaterial {
+export function furniturePaintedMaterial(color: string, roughness = 0.44): THREE.MeshPhysicalMaterial {
   const r = Math.round(roughness * 100);
   const key = `furn-painted|${color.toLowerCase()}|${r}`;
   return materialCache.peekOrCreate(key, () =>
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       name: 'furniture_painted_matte',
       color,
       roughness,
       metalness: 0.02,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.3,
+      envMapIntensity: 0.9,
       vertexColors: true,
     }),
-  ) as THREE.MeshStandardMaterial;
+  ) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared PBR metal material for legs, frames, rails, and cabinet hardware. */
 export function furnitureMetalMaterial(
   color: string,
   finish: 'powder' | 'brushed' | 'brass' = 'powder',
-): THREE.MeshStandardMaterial {
+): THREE.MeshPhysicalMaterial {
   const key = `furn-metal|${finish}|${color.toLowerCase()}`;
   return materialCache.peekOrCreate(key, () => {
-    const roughness = finish === 'powder' ? 0.42 : finish === 'brass' ? 0.28 : 0.3;
-    const metalness = finish === 'powder' ? 0.22 : finish === 'brass' ? 0.84 : 0.78;
-    return new THREE.MeshStandardMaterial({
+    const roughness = finish === 'powder' ? 0.4 : finish === 'brass' ? 0.24 : 0.26;
+    const metalness = finish === 'powder' ? 0.25 : finish === 'brass' ? 0.88 : 0.84;
+    return new THREE.MeshPhysicalMaterial({
       name: `furniture_metal_${finish}`,
       color,
       roughness,
       metalness,
+      clearcoat: finish === 'powder' ? 0.2 : 0.1,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: finish === 'powder' ? 0.95 : 1.35,
       vertexColors: true,
     });
-  }) as THREE.MeshStandardMaterial;
+  }) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared PBR glazed ceramic material for basins, tubs, toilets & vases. */
-export function furnitureCeramicMaterial(color = '#f6f5f2'): THREE.MeshStandardMaterial {
+export function furnitureCeramicMaterial(color = '#f6f5f2'): THREE.MeshPhysicalMaterial {
   const key = `furn-ceramic|${color.toLowerCase()}`;
   return materialCache.peekOrCreate(key, () =>
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       name: 'furniture_ceramic',
       color,
-      roughness: 0.16,
-      metalness: 0.04,
+      roughness: 0.14,
+      metalness: 0.02,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.2,
       vertexColors: true,
     }),
-  ) as THREE.MeshStandardMaterial;
+  ) as THREE.MeshPhysicalMaterial;
+}
+
+/** Shared honed stone / quartz countertop PBR material for kitchen base cabinets & bar counters. */
+export function countertopStoneMaterial(color = '#2b2d30'): THREE.MeshPhysicalMaterial {
+  const key = `furn-countertop|${color.toLowerCase()}`;
+  return materialCache.peekOrCreate(key, () => {
+    const maps = getStoneMaps();
+    return new THREE.MeshPhysicalMaterial({
+      name: 'kitchen_countertop_stone',
+      color,
+      roughness: maps ? 1.0 : 0.26,
+      metalness: 0.02,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.14,
+      reflectivity: 0.82,
+      envMapIntensity: 1.25,
+      ...(maps
+        ? {
+            map: maps.map,
+            normalMap: maps.normalMap,
+            normalScale: new THREE.Vector2(0.28, 0.28),
+            roughnessMap: maps.roughnessMap,
+          }
+        : {}),
+    });
+  }) as THREE.MeshPhysicalMaterial;
+}
+
+/** Shared PBR wood material for appliance / cabinetry meshes without vertex-color AO attributes. */
+export function cabinetWoodMaterial(color: string, preset: WoodPreset = 'oak'): THREE.MeshPhysicalMaterial {
+  const key = `cab-wood|${preset}|${color.toLowerCase()}`;
+  return materialCache.peekOrCreate(key, () => {
+    const cfg = WOOD_CONFIG[preset];
+    const maps = getWoodMaps(preset);
+    return new THREE.MeshPhysicalMaterial({
+      name: `cabinet_wood_${preset}`,
+      color,
+      roughness: maps ? 1.0 : 0.48,
+      metalness: 0.0,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.32,
+      envMapIntensity: 0.95,
+      ...(maps
+        ? {
+            map: maps.map,
+            normalMap: maps.normalMap,
+            normalScale: new THREE.Vector2(cfg.normalScale * 0.85, cfg.normalScale * 0.85),
+            roughnessMap: maps.roughnessMap,
+          }
+        : {}),
+    });
+  }) as THREE.MeshPhysicalMaterial;
+}
+
+/**
+ * Shared architectural window curtain PBR material (woven linen drapes or
+ * backlit translucent sheer voile) with fabric grazing sheen & warm daylight transmission.
+ */
+export function curtainFabricMaterial(color = '#f0ebe2', sheer = false): THREE.MeshPhysicalMaterial {
+  const key = `arch-curtain|${sheer ? 'sheer' : 'drape'}|${color.toLowerCase()}`;
+  return materialCache.peekOrCreate(key, () => {
+    const maps = getFabricMaps('linen');
+    return new THREE.MeshPhysicalMaterial({
+      name: sheer ? 'curtain_sheer_voile' : 'curtain_linen_drape',
+      color,
+      roughness: maps ? 1.0 : 0.92,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      sheen: sheer ? 0.65 : 0.88,
+      sheenRoughness: sheer ? 0.65 : 0.54,
+      sheenColor: new THREE.Color('#fffaf0'),
+      // Warm backlit daylight transmission / subsurface glow through linen & voile
+      emissive: new THREE.Color(sheer ? '#fff8eb' : '#fff0d8'),
+      emissiveIntensity: sheer ? 0.28 : 0.07,
+      envMapIntensity: 0.72,
+      transparent: sheer,
+      opacity: sheer ? 0.28 : 1.0,
+      depthWrite: !sheer,
+      ...(maps
+        ? {
+            map: maps.map,
+            normalMap: maps.normalMap,
+            normalScale: new THREE.Vector2(sheer ? 0.32 : 0.68, sheer ? 0.32 : 0.68),
+            roughnessMap: maps.roughnessMap,
+          }
+        : {}),
+    });
+  }) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared warm glowing lampshade fabric material. */
-export function furnitureLampShadeMaterial(color: string): THREE.MeshStandardMaterial {
+export function furnitureLampShadeMaterial(color: string): THREE.MeshPhysicalMaterial {
   const key = `furn-shade|${color.toLowerCase()}`;
   return materialCache.peekOrCreate(key, () => {
     const maps = getFabricMaps('linen');
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       name: 'furniture_lamp_shade',
       color,
       roughness: maps ? 1.0 : 0.9,
       metalness: 0,
+      sheen: 0.6,
+      sheenRoughness: 0.65,
       side: THREE.DoubleSide,
       emissive: '#ffd59c',
-      emissiveIntensity: 0.38,
+      emissiveIntensity: 0.42,
       vertexColors: true,
       ...(maps
         ? {
@@ -708,20 +930,23 @@ export function furnitureLampShadeMaterial(color: string): THREE.MeshStandardMat
           }
         : {}),
     });
-  }) as THREE.MeshStandardMaterial;
+  }) as THREE.MeshPhysicalMaterial;
 }
 
 /** Shared reflective mirror glass material. */
-export function furnitureMirrorMaterial(): THREE.MeshStandardMaterial {
+export function furnitureMirrorMaterial(): THREE.MeshPhysicalMaterial {
   return materialCache.peekOrCreate('furn-mirror-glass', () =>
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       name: 'furniture_mirror_glass',
-      color: '#dce4ea',
-      roughness: 0.08,
-      metalness: 0.88,
+      color: '#e6edf2',
+      roughness: 0.04,
+      metalness: 0.94,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.65,
       vertexColors: true,
     }),
-  ) as THREE.MeshStandardMaterial;
+  ) as THREE.MeshPhysicalMaterial;
 }
 
 /** Real-world wood UV tile size in metres. */
@@ -784,17 +1009,17 @@ function getContactShadowTexture(): THREE.CanvasTexture | null {
   const ctx = c.getContext('2d');
   if (!ctx) return null;
 
-  // Soft multi-layered rounded-rectangle contact AO shadow (stronger in core, smooth outer penumbra)
+  // Soft multi-layered rounded-rectangle contact AO shadow (stronger core grounding, smooth outer penumbra)
   ctx.clearRect(0, 0, N, N);
   const layers: { pad: number; rad: number; blur: number; alpha: number }[] = [
-    { pad: 24, rad: 22, blur: 18, alpha: 0.24 },
-    { pad: 28, rad: 18, blur: 10, alpha: 0.26 },
-    { pad: 34, rad: 14, blur: 5, alpha: 0.22 },
+    { pad: 17, rad: 24, blur: 18, alpha: 0.25 },
+    { pad: 24, rad: 18, blur: 10, alpha: 0.34 },
+    { pad: 31, rad: 14, blur: 4, alpha: 0.38 },
   ];
   for (const l of layers) {
     ctx.save();
     ctx.filter = `blur(${l.blur}px)`;
-    ctx.fillStyle = `rgba(22, 19, 15, ${l.alpha})`;
+    ctx.fillStyle = `rgba(18, 14, 10, ${l.alpha})`;
     ctx.beginPath();
     ctx.roundRect(l.pad, l.pad, N - l.pad * 2, N - l.pad * 2, l.rad);
     ctx.fill();

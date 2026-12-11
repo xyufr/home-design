@@ -263,7 +263,7 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
 }
 
 function SettingsMenu() {
-  const { showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang, theme, setTheme } = usePrefs();
+  const { showDimensions, setShowDimensions, frontWalls, setFrontWalls, frontWallOpacity, setFrontWallOpacity, setLang, theme, setTheme, renderQuality, setRenderQuality } = usePrefs();
   const perfOpen = useRuntime((s) => s.perfOpen);
   const lang = useLang();
   const t = useT();
@@ -282,6 +282,14 @@ function SettingsMenu() {
         <div className="seg" role="group" aria-label={t('settings.theme')}>
           {(['light', 'dark', 'gold', 'system'] as const).map((v) => (
             <button key={v} className={(theme ?? 'light') === v ? 'active' : ''} onClick={() => setTheme(v)}>{t(`settings.theme.${v}`)}</button>
+          ))}
+        </div>
+      </div>
+      <div className="menu-field">
+        <span>{t('settings.quality')}</span>
+        <div className="seg" role="group" aria-label={t('settings.quality')}>
+          {(['auto', 'high', 'medium', 'low'] as const).map((q) => (
+            <button key={q} className={(renderQuality ?? 'auto') === q ? 'active' : ''} onClick={() => setRenderQuality(q)}>{t(`settings.quality.${q}`)}</button>
           ))}
         </div>
       </div>

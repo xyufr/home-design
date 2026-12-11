@@ -211,7 +211,39 @@ body.split-dragging .pane { pointer-events: none; }
 .tour-hud {
   position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5;
   display: flex; flex-direction: column; align-items: center; gap: 7px; max-width: calc(100% - 24px);
+  transition: opacity .35s ease, transform .35s ease;
 }
+.tour-hud.dimmed { opacity: .28; }
+.tour-hud.dimmed:hover, .tour-hud.dimmed:focus-within { opacity: 1; }
+
+/* fullscreen immersive guided tour mode */
+.app.immersive-tour { background: #14171c; }
+.app.immersive-tour .workspace { grid-template-columns: minmax(0, 1fr); }
+.app.immersive-tour .editors { gap: 0; background: transparent; }
+.app.immersive-tour .tour-hud { bottom: 22px; }
+.tour-immersive-top {
+  position: absolute; top: 16px; left: 18px; right: 18px; z-index: 6;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  pointer-events: none; transition: opacity .35s ease;
+}
+.tour-immersive-top.dimmed { opacity: .35; }
+.tour-immersive-top:hover { opacity: 1; }
+.tour-immersive-badge {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 8px;
+  background: rgba(18, 22, 30, .62); color: #fffaf2; padding: 7px 14px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: .02em;
+  border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+}
+.tour-immersive-badge small { font-weight: 500; opacity: .76; font-variant-numeric: tabular-nums; }
+.tour-immersive-exit {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(18, 22, 30, .68); color: #fff; padding: 7px 14px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(12px); box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+  cursor: pointer; transition: background .15s ease, transform .15s ease;
+}
+.tour-immersive-exit:hover { background: rgba(30, 36, 48, .88); transform: translateY(-1px); }
 .tour-piece-tag {
   display: inline-flex; align-items: center; gap: 7px;
   background: rgba(20, 25, 35, .82); color: #fff8eb; padding: 5px 12px; border-radius: 999px;

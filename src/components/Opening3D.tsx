@@ -8,8 +8,10 @@ import { startPlaneDrag } from '../lib/planeDrag';
 import type { Opening, Wall } from '../types/scene';
 import { projectOnSegment, wallLength } from '../lib/geometry';
 import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/openingStyles';
-import { basicMaterial, glassMaterial, stdMaterial } from '../lib/sharedMaterials';
-import { mergeBoxes, unitBox, type BoxPart } from '../lib/sharedGeometries';
+import { basicMaterial, brushedMetalMaterial, doorSatinMaterial, glassMaterial } from '../lib/sharedMaterials';
+import { curtainFabricMaterial, onFurnitureTexturesLoaded } from '../lib/furnitureMaterials';
+import { buildCurtainPanelGeometry } from '../lib/curtainGeometry';
+import { mergeBoxes, unitBox, unitCylinder, unitSphere, type BoxPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
 
 /*
@@ -21,17 +23,17 @@ import { qmm, useCachedGeometry } from '../lib/resourceCache';
 const CASING = 0.06; // frame width, m
 const LEAF_T = 0.04; // door leaf thickness, m
 const OPEN = (75 * Math.PI) / 180; // how far hinged leaves stand open
-const COLORS = { frame: '#f4f2ee', leaf: '#fbfaf7', glass: '#bcd6ea', handle: '#3a3d42', sel: '#0058a3' };
+const COLORS = { frame: '#f3f1ec', leaf: '#f8f6f2', glass: '#cfe0ec', handle: '#4b4e54', sel: '#0058a3' };
 
 const noRaycast = () => null;
 
 function Glass({ w, h, ghost }: { w: number; h: number; ghost?: boolean }) {
-  return <mesh geometry={unitBox()} scale={[w, h, 0.01]} material={glassMaterial(COLORS.glass, ghost ? 0.25 : 0.35)} />;
+  return <mesh geometry={unitBox()} scale={[w, h, 0.01]} material={glassMaterial(COLORS.glass, ghost ? 0.22 : 0.3)} />;
 }
 
 /** box with its min-x edge at x0, centred in y on yc (wall-local) */
 function Bar({ x0, w, yc, h, d, color }: { x0: number; w: number; yc: number; h: number; d: number; color: string }) {
-  return <mesh position={[x0 + w / 2, yc, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(color, 0.44)} />;
+  return <mesh position={[x0 + w / 2, yc, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(color, 0.38)} />;
 }
 
 /** a door leaf extending along +x from its hinge at x=0, bottom at y=0 */
@@ -62,12 +64,22 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
     return mergeBoxes(parts);
   });
 
+  const handleMat = brushedMetalMaterial('#c4beb4', 0.24, 0.88);
   const handle = (
-    <mesh position={[w - 0.07, 1.0, 0]} scale={[0.028, 0.12, LEAF_T + 0.05]} geometry={unitBox()} castShadow material={stdMaterial(COLORS.handle, 0.28, 0.78)} />
+    <group position={[w - 0.075, 1.0, 0]}>
+      {/* circular rose plates on both faces */}
+      {[-1, 1].map((sz) => (
+        <group key={sz} position={[0, 0, sz * (LEAF_T / 2 + 0.004)]}>
+          <mesh rotation-x={Math.PI / 2} scale={[0.024, 0.008, 0.024]} geometry={unitCylinder(16)} material={handleMat} />
+          <mesh position={[0, 0, sz * 0.02]} rotation-x={Math.PI / 2} scale={[0.008, 0.036, 0.008]} geometry={unitCylinder(12)} material={handleMat} />
+          <mesh position={[-0.048, 0, sz * 0.036]} rotation-z={Math.PI / 2} scale={[0.0085, 0.11, 0.0085]} geometry={unitCylinder(12)} castShadow material={handleMat} />
+        </group>
+      ))}
+    </group>
   );
   if (kind === 'solid' || kind === 'panel') {
     const pw = w - 2 * stile;
-    const panelMat = stdMaterial(color, 0.52);
+    const panelMat = doorSatinMaterial(color, 0.42);
     return (
       <group>
         <Bar x0={0} w={w} yc={h / 2} h={h} d={LEAF_T} color={color} />
@@ -84,7 +96,7 @@ function Leaf({ w, h, kind, color }: { w: number; h: number; kind: 'solid' | 'gl
   }
   return (
     <group>
-      {glazedFrameGeo && <mesh geometry={glazedFrameGeo} castShadow receiveShadow material={stdMaterial(color, 0.44)} />}
+      {glazedFrameGeo && <mesh geometry={glazedFrameGeo} castShadow receiveShadow material={doorSatinMaterial(color, 0.38)} />}
       <group position={[w / 2, gy, 0]}>
         <Glass w={gw} h={gh} />
       </group>
@@ -121,8 +133,8 @@ function SlidingDoorBody({ inner, h, t, color, shut }: { inner: number; h: numbe
   );
   return (
     <group position={[-inner / 2, 0, 0]}>
-      {frameGeo && <mesh geometry={frameGeo} castShadow material={stdMaterial(color, 0.6)} />}
-      {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.35)} />}
+      {frameGeo && <mesh geometry={frameGeo} castShadow material={doorSatinMaterial(color, 0.42)} />}
+      {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.3)} />}
     </group>
   );
 }
@@ -210,13 +222,152 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   );
   return (
     <group position={[0, o.sill + o.height / 2, 0]}>
-      {sashGeo && <mesh geometry={sashGeo} castShadow receiveShadow material={stdMaterial(color, 0.44)} />}
-      {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.35)} />}
+      {sashGeo && <mesh geometry={sashGeo} castShadow receiveShadow material={doorSatinMaterial(color, 0.36)} />}
+      {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.28)} />}
       {/* sill board, proud of both wall faces */}
-      <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(COLORS.frame, 0.42)} />
+      <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(COLORS.frame, 0.34)} />
     </group>
   );
 }
+
+/**
+ * Dual-layer architectural curtains mounted on the interior face of a window:
+ * brushed metal rod + finials + translucent backlit sheer voile + sculpted
+ * S-fold linen side drapery panels with woven PBR maps & fold-valley AO.
+ */
+const WindowCurtains = memo(function WindowCurtains({
+  o,
+  t,
+  inwardZ,
+  segX = 20,
+}: {
+  o: Opening;
+  t: number;
+  inwardZ: 1 | -1;
+  segX?: number;
+}) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => onFurnitureTexturesLoaded(invalidate), [invalidate]);
+
+  const topY = o.sill + o.height + 0.065;
+  // Tailored above sill when sill >= 0.45m so curtains never clip counters/desks; floor-length on tall windows
+  const bottomY = o.sill >= 0.45 ? o.sill + 0.015 : 0.035;
+  const dropH = Math.max(0.35, topY - bottomY);
+  const rodW = o.width + 0.04;
+  const panelW = Math.min(0.28, Math.max(0.16, o.width * 0.23));
+  const sheerW = Math.max(0.2, o.width - 0.04);
+  const panelX = o.width * 0.5 + 0.01 - panelW * 0.5;
+
+  const leftGeo = useCachedGeometry(`curt-l|${qmm(panelW)}|${qmm(dropH)}|${segX}`, () =>
+    buildCurtainPanelGeometry({
+      width: panelW,
+      height: dropH,
+      segX,
+      segY: 10,
+      pleats: Math.max(3, Math.round(panelW / 0.072)),
+      depth: 0.042,
+      hemFlare: 0.014,
+      phase: 0.35,
+      foldAo: 0.3,
+    }),
+  );
+  const rightGeo = useCachedGeometry(`curt-r|${qmm(panelW)}|${qmm(dropH)}|${segX}`, () =>
+    buildCurtainPanelGeometry({
+      width: panelW,
+      height: dropH,
+      segX,
+      segY: 10,
+      pleats: Math.max(3, Math.round(panelW / 0.072)),
+      depth: 0.042,
+      hemFlare: 0.014,
+      phase: Math.PI + 0.35,
+      foldAo: 0.3,
+    }),
+  );
+  const sheerGeo = useCachedGeometry(`curt-s|${qmm(sheerW)}|${qmm(dropH)}|${segX}`, () =>
+    buildCurtainPanelGeometry({
+      width: sheerW,
+      height: dropH - 0.01,
+      segX: Math.max(12, Math.round(segX * 1.15)),
+      segY: 8,
+      pleats: Math.max(6, Math.round(sheerW / 0.12)),
+      depth: 0.018,
+      hemFlare: 0.004,
+      phase: 0.9,
+      foldAo: 0.09,
+    }),
+  );
+
+  const drapeMat = curtainFabricMaterial('#ede6da', false);
+  const sheerMat = curtainFabricMaterial('#fcf9f2', true);
+  const rodMat = brushedMetalMaterial('#4a4640', 0.3, 0.85);
+  const wallFaceZ = t / 2;
+
+  return (
+    // scale-z flips everything cleanly to the interior side (+1 or -1)
+    <group scale={[1, 1, inwardZ]} userData={{ perfKind: 'decor' }}>
+      {/* curtain rod + finials + brackets */}
+      <mesh
+        position={[0, topY + 0.012, wallFaceZ + 0.068]}
+        rotation-z={Math.PI / 2}
+        scale={[0.009, rodW, 0.009]}
+        geometry={unitCylinder(14)}
+        castShadow
+        material={rodMat}
+        raycast={noRaycast}
+      />
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <mesh
+            position={[sx * (rodW / 2 + 0.012), topY + 0.012, wallFaceZ + 0.068]}
+            scale={[0.015, 0.015, 0.015]}
+            geometry={unitSphere(12, 10)}
+            material={rodMat}
+            raycast={noRaycast}
+          />
+          <mesh
+            position={[sx * (o.width * 0.46), topY + 0.012, wallFaceZ + 0.034]}
+            scale={[0.01, 0.012, 0.068]}
+            geometry={unitBox()}
+            material={rodMat}
+            raycast={noRaycast}
+          />
+        </group>
+      ))}
+      {/* backlit translucent sheer inner voile */}
+      {sheerGeo && (
+        <mesh
+          position={[0, topY, wallFaceZ + 0.026]}
+          geometry={sheerGeo}
+          material={sheerMat}
+          renderOrder={2}
+          raycast={noRaycast}
+        />
+      )}
+      {/* left & right sculpted pleated linen drape panels */}
+      {leftGeo && (
+        <mesh
+          position={[-panelX, topY, wallFaceZ + 0.048]}
+          geometry={leftGeo}
+          castShadow
+          receiveShadow
+          material={drapeMat}
+          raycast={noRaycast}
+        />
+      )}
+      {rightGeo && (
+        <mesh
+          position={[panelX, topY, wallFaceZ + 0.048]}
+          geometry={rightGeo}
+          castShadow
+          receiveShadow
+          material={drapeMat}
+          raycast={noRaycast}
+        />
+      )}
+    </group>
+  );
+});
 
 /** casing round the opening, merged into a single cached draw call through the full wall thickness */
 function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
@@ -233,7 +384,7 @@ function Casing({ o, t, color }: { o: Opening; t: number; color: string }) {
     if (o.type === 'window') parts.push({ p: [0, bottom + CASING / 2, 0], s: [o.width, CASING, d] });
     return mergeBoxes(parts);
   });
-  return geo ? <mesh geometry={geo} castShadow receiveShadow material={stdMaterial(color, 0.45)} /> : null;
+  return geo ? <mesh geometry={geo} castShadow receiveShadow material={doorSatinMaterial(color, 0.4)} /> : null;
 }
 
 /** Standalone presentational door / window mesh used by the studio Thumbnail Renderer. */
@@ -250,7 +401,22 @@ export function OpeningPreviewMesh({ opening: o, wallThickness = 0.15 }: { openi
  * One door / window. In the select tool it can be dragged along its wall;
  * `ghost` draws a translucent preview (palette drag) that ignores the pointer.
  */
-export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, ghost }: { opening: Opening; wall: Wall; selected: boolean; ghost?: boolean }) {
+export const Opening3D = memo(function Opening3D({
+  opening: o,
+  wall,
+  selected,
+  ghost,
+  inwardZ = 0,
+  curtainSegments = 20,
+}: {
+  opening: Opening;
+  wall: Wall;
+  selected: boolean;
+  ghost?: boolean;
+  /** Wall-local Z side facing indoors (+1 or -1); 0 disables interior curtains */
+  inwardZ?: -1 | 0 | 1;
+  curtainSegments?: number;
+}) {
   const touring = useScene((s) => s.viewMode === 'tour') && !ghost;
   const gl = useThree((s) => s.gl);
   const getThree = useThree((s) => s.get);
@@ -309,7 +475,14 @@ export const Opening3D = memo(function Opening3D({ opening: o, wall, selected, g
     >
       <Casing o={o} t={t} color={frame} />
       {/* the guided tour walks through doorways: no door leaves for the guide to pass through */}
-      {o.type === 'door' ? !touring && <DoorBody o={o} t={t} color={leaf} /> : <WindowBody o={o} t={t} color={leaf} />}
+      {o.type === 'door' ? (
+        !touring && <DoorBody o={o} t={t} color={leaf} />
+      ) : (
+        <>
+          <WindowBody o={o} t={t} color={leaf} />
+          {!ghost && inwardZ !== 0 && <WindowCurtains o={o} t={t} inwardZ={inwardZ} segX={curtainSegments} />}
+        </>
+      )}
       {(selected || ghost) && (
         <mesh
           position={[0, o.sill + o.height / 2, 0]}
