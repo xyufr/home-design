@@ -78,6 +78,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + arrow keys, eye height 1.6 m), which stops at walls, closed doors and furniture. A [guided tour](#guided-tour) walks through every room with Bean.
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
 11. Properties panel: real size, and the door count, shelf count or door opening side where a piece has one.
+12. Side panels fold away with the pushpin at their top right, leaving a thin rail that opens them again; the editor's library and properties panel, Render Studio's settings panel and Photo Reference Studio's photo list and settings panel all have one. Each panel's state is remembered in the browser.
 
 Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` calibrate, `R` rotate, `Del` delete, `Esc` cancel.
 
@@ -115,7 +116,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 **Render** (between **Walk** and **Settings**) opens Render Studio (`src/render/`), loaded as its own chunk on first use. It renders a copy of the 3D view with its own `WebGPURenderer` (WebGL 2 fallback); the editor canvas stops drawing while it is open. Models keep their geometry, size, position and materials. Selection boxes, gizmos, the ground grid, the floor plan image and other editor objects are left out.
 
 - **Modes**:
-  - **Real-time**: the editor's own lighting.
+  - **Real-time**: the 3D view's own look: the same hemisphere fill (warmer indoors), sun, dim environment and ACES Filmic at exposure 1, so it matches the editor and the guided tour.
   - **Enhanced**: HDRI sky, sun with soft shadow maps, GTAO ambient occlusion. AO switches itself off if frames stay under 20 FPS for 3 s.
   - **Photorealistic**: [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) 0.0.30 with three-mesh-bvh, on WebGPU (Chrome, Edge, Safari 26+).
     - **Light:** global illumination; glass reflection and refraction (windows become transmissive glass). The sun is a distant disc-shaped area light, and each room gets a round ceiling downlight; both are sampled directly with multiple importance sampling, and **Shadow softness** sets the sun's size.
@@ -125,7 +126,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
     - **Compare before / after denoising:** a draggable split between the raw samples and the denoised image.
     - **Sample resets:** counts every restart of the image and its reason, so accidental restarts show up.
 - **Tone**:
-  - Tone mapping: ACES Filmic (default), AgX or Neutral.
+  - Tone mapping in Enhanced and Photorealistic: AgX (default), ACES Filmic or Neutral. Real-time always uses ACES Filmic.
   - Photorealistic:
     - Auto exposure meters the image's log-average luminance; each preset has its own target, so night stays dark. **Exposure compensation** adds EV on top.
     - White balance (2500–10000 K) and tint. These are applied in the display pass, so changing them keeps the finished image.
@@ -196,7 +197,7 @@ Use real interior photos to tune the materials and natural light of the 3D scene
 2. Set the view to **Single room** and pick the room to render, such as the living room or the open kitchen.
 3. In the **Photo Reference Studio** section of the right-hand panel, click **Open Photo Reference Studio**.
 
-The studio's right-hand panel has three tabs at the bottom: **Materials & light** (region binding, the binding list, enhancement, natural light), **AI recognition** (AI segmentation, automatic binding / lighting / adding furniture, in the photo but not in the scene) and **Export** (control maps, ComfyUI). Each step below says which tab it is in.
+The studio's right-hand panel has four tabs at the bottom: **Materials** (region binding, the binding list, enhancement), **Light** (natural light), **AI recognition** (AI segmentation, automatic binding / lighting / adding furniture, in the photo but not in the scene) and **Export** (control maps, ComfyUI). Each step below says which tab it is in.
 
 **2. Upload reference photos**
 
@@ -209,7 +210,7 @@ The studio's right-hand panel has three tabs at the bottom: **Materials & light*
    - **Rectangle** / **Polygon** / **Brush**: box or paint by hand.
    - **Magic wand**: one click selects an area of similar colour; good for floors and walls.
    - **Smart cut-out**: box an object and its outline is cut out for you. The first use loads OpenCV.
-2. In the **Materials & light** tab, set:
+2. In the **Materials** tab, set:
    - **Region type**: sofa, floor, walls, cabinets…
    - **Bind to**: which item in the scene, or the floor or walls.
    - **Part**: the main body, the top, or one material slot.
@@ -227,13 +228,13 @@ Or switch to the **AI recognition** tab at the bottom right and click **Recognis
 - Clicking **Recognise again** replaces the bindings AI made automatically for this photo last time (one undo step); bindings from hand-drawn regions or with materials you changed are kept. Hall trees, footstools and step stools do not count as chairs.
 - A chair standing in front of a counter / bar counter in the photo is taken as a **Bar stool** (when no counter is recognised, CLIP looks at the chair and its surroundings to decide between bar stool, dining chair, office chair and armchair; the first use downloads the CLIP model). It binds only to the scene's bar stools, never to a desk or dining chair; if the scene has no bar stool, **In the photo, not in the scene** suggests one.
 
-**4. Tune the result** (**Materials & light** tab)
+**4. Tune the result** (**Materials** tab)
 
 - **Strength** and each channel (colour, roughness, normal…) can be set separately.
 - Each binding has an **Enabled** and a **Transfer colour** switch. Turn off **Transfer colour** to use only the photo's texture, not its colour.
 - Click **Original vs enhanced** and drag the divider to compare before and after.
 
-**5. Natural light** (**Materials & light** tab)
+**5. Natural light** (**Light** tab)
 
 1. Click **Estimate lighting** to work out the sun direction, colour temperature, exposure and shadow softness from the photo. If the estimate is off, use **Pick light source** to click the window or patch of light yourself.
 2. Click **Apply to render**: the sun points at the nearest window and the neutral overcast environment light is used.
