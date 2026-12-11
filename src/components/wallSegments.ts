@@ -1,6 +1,9 @@
 import type { Opening, Wall } from '../types/scene';
 import { wallLength } from '../lib/geometry';
 
+/** Width of each door jamb and its head casing, in metres. */
+export const OPENING_CASING = 0.06;
+
 interface Segment {
   from: number;
   to: number;

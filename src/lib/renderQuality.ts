@@ -2,9 +2,8 @@
  * Adaptive real-time rendering quality profile for desktop and mobile devices.
  *
  * Resolves concrete WebGL viewport parameters (DPR cap, shadow map resolution,
- * soft shadow blur radius, floor PBR texture resolution, curtain mesh density,
- * and indoor bounce lights) from hardware heuristics + optional user override,
- * and supports safe runtime step-down if sustained FPS drops below threshold.
+ * soft shadow blur radius, floor PBR texture resolution and curtain mesh density)
+ * from hardware heuristics + optional user override, and supports safe runtime step-down if sustained FPS drops below threshold.
  */
 
 export type RenderQualityPref = 'auto' | 'high' | 'medium' | 'low';
@@ -22,8 +21,6 @@ export interface RenderQualityConfig {
   floorPbrSize: 1024 | 2048;
   /** Horizontal wave subdivisions per curtain panel */
   curtainSegments: number;
-  /** Enable per-room indirect GI fill lights */
-  interiorBounceLights: boolean;
   /** Enable real equirectangular HDRI environment loading */
   hdriEnvironment: boolean;
   /** Enable floor/wall contact shadows & AO strips */
@@ -40,7 +37,6 @@ export const QUALITY_CONFIGS: Record<ResolvedQualityTier, RenderQualityConfig> =
     shadowRadius: 3.5,
     floorPbrSize: 2048,
     curtainSegments: 24,
-    interiorBounceLights: true,
     hdriEnvironment: true,
     contactShadows: true,
     anisotropy: 16,
@@ -52,7 +48,6 @@ export const QUALITY_CONFIGS: Record<ResolvedQualityTier, RenderQualityConfig> =
     shadowRadius: 2.5,
     floorPbrSize: 1024,
     curtainSegments: 18,
-    interiorBounceLights: true,
     hdriEnvironment: true,
     contactShadows: true,
     anisotropy: 8,
@@ -64,7 +59,6 @@ export const QUALITY_CONFIGS: Record<ResolvedQualityTier, RenderQualityConfig> =
     shadowRadius: 1.5,
     floorPbrSize: 1024,
     curtainSegments: 12,
-    interiorBounceLights: false,
     hdriEnvironment: true,
     contactShadows: true,
     anisotropy: 4,

@@ -548,7 +548,7 @@ function paintProceduralStone(
       imgN.data[i + 2] = 252;
       imgN.data[i + 3] = 255;
 
-      const rv = Math.round((0.24 + (0.5 - fleck) * 0.12) * 255);
+      const rv = Math.round((0.46 + (0.5 - fleck) * 0.14) * 255);
       imgR.data[i] = rv;
       imgR.data[i + 1] = rv;
       imgR.data[i + 2] = rv;
@@ -607,7 +607,7 @@ function getStoneMaps(): PbrMapSet | null {
     if (bRough) {
       const bmp = await decodeBitmap(bRough, WOOD_SIZE);
       if (bmp) {
-        paintRemappedRoughness(rCanvas, bmp, [0.16, 0.34]);
+        paintRemappedRoughness(rCanvas, bmp, [0.46, 0.60]);
         bmp.close();
         set.roughnessMap.needsUpdate = true;
         changed = true;
@@ -636,15 +636,14 @@ export function sofaFabricMaterial(color: string, preset: FabricPreset = 'linen'
   return materialCache.peekOrCreate(key, () => {
     const cfg = FABRIC_CONFIG[preset];
     const maps = getFabricMaps(preset);
-    const sheenCol = new THREE.Color(color).lerp(new THREE.Color('#fff9f0'), 0.45);
     const mat = new THREE.MeshPhysicalMaterial({
       name: `sofa_fabric_${preset}`,
       color,
       roughness: maps ? 1.0 : 0.92,
       metalness: 0.0,
-      sheen: 0.72,
+      sheen: 0.22,
       sheenRoughness: 0.62,
-      sheenColor: sheenCol,
+      sheenColor: new THREE.Color(color),
       envMapIntensity: 0.78,
       vertexColors: true,
       ...(maps
@@ -672,7 +671,8 @@ export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'
       color: hex,
       roughness: maps ? 1.0 : 0.94,
       metalness: 0.0,
-      sheen: 0.55,
+      sheen: 0.18,
+      sheenColor: new THREE.Color(hex),
       sheenRoughness: 0.68,
       envMapIntensity: 0.72,
       vertexColors: true,
@@ -710,9 +710,9 @@ export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'
       color: hex,
       roughness: maps ? 1.0 : 0.92,
       metalness: 0.0,
-      sheen: 0.75,
+      sheen: 0.22,
       sheenRoughness: 0.58,
-      sheenColor: new THREE.Color(hex).lerp(new THREE.Color('#fffaf2'), 0.5),
+      sheenColor: new THREE.Color(hex),
       envMapIntensity: 0.8,
       vertexColors: true,
       ...(maps
@@ -824,12 +824,9 @@ export function countertopStoneMaterial(color = '#2b2d30'): THREE.MeshPhysicalMa
     return new THREE.MeshPhysicalMaterial({
       name: 'kitchen_countertop_stone',
       color,
-      roughness: maps ? 1.0 : 0.26,
-      metalness: 0.02,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.14,
-      reflectivity: 0.82,
-      envMapIntensity: 1.25,
+      roughness: maps ? 1.0 : 0.53,
+      metalness: 0,
+      ior: 1.5,
       ...(maps
         ? {
             map: maps.map,
@@ -870,7 +867,7 @@ export function cabinetWoodMaterial(color: string, preset: WoodPreset = 'oak'): 
 
 /**
  * Shared architectural window curtain PBR material (woven linen drapes or
- * backlit translucent sheer voile) with fabric grazing sheen & warm daylight transmission.
+ * translucent sheer voile) with fabric grazing sheen.
  */
 export function curtainFabricMaterial(color = '#f0ebe2', sheer = false): THREE.MeshPhysicalMaterial {
   const key = `arch-curtain|${sheer ? 'sheer' : 'drape'}|${color.toLowerCase()}`;
@@ -883,12 +880,9 @@ export function curtainFabricMaterial(color = '#f0ebe2', sheer = false): THREE.M
       metalness: 0.0,
       side: THREE.DoubleSide,
       vertexColors: true,
-      sheen: sheer ? 0.65 : 0.88,
+      sheen: sheer ? 0.24 : 0.18,
       sheenRoughness: sheer ? 0.65 : 0.54,
       sheenColor: new THREE.Color('#fffaf0'),
-      // Warm backlit daylight transmission / subsurface glow through linen & voile
-      emissive: new THREE.Color(sheer ? '#fff8eb' : '#fff0d8'),
-      emissiveIntensity: sheer ? 0.28 : 0.07,
       envMapIntensity: 0.72,
       transparent: sheer,
       opacity: sheer ? 0.28 : 1.0,

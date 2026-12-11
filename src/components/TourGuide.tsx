@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, PerspectiveCamera, useProgress } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
+import { cameraSpace, CinematicCamera } from '../lib/cinematicCamera';
 import { guidePose, useTour } from '../store/tourStore';
 import { pickSight, planTour, pointAt, tourSights, type Sight, type TourPiece, type TourPlan, type TourStop } from '../lib/tourRoute';
 import { frFurnitureType, zhFurnitureType } from '../lib/furnitureTypes';
@@ -24,11 +25,9 @@ const SPEED = 0.52;
 /** the guide is modelled ~1.28 m tall and drawn at this scale (~0.83 m) */
 const GUIDE_SCALE = 0.65;
 /** how far behind the guide the camera stands, at most / at least */
-const FOLLOW_CINEMATIC = 2.15;
 const FOLLOW_DEFAULT = 1.9;
 const FOLLOW_WIDE = 2.45;
 const FOLLOW_MIN = 0.78;
-const CAM_HEIGHT_CINEMATIC = 1.38;
 const CAM_HEIGHT_DEFAULT = 1.32;
 const CAM_HEIGHT_WIDE = 1.5;
 const FOV_CINEMATIC = 54;
@@ -258,6 +257,11 @@ export function TourMode() {
     [walls, openings, furniture, rooms, settings.wallHeight, settings.walkEntry, settings.tourStops],
   );
 
+  const cinematic = useMemo(
+    () => new CinematicCamera(cameraSpace({ walls, openings, furniture, rooms, settings })),
+    [walls, openings, furniture, rooms, settings.wallHeight],
+  );
+  const previousCameraMode = useRef(useTour.getState().cameraMode);
   const camRef = useRef<THREE.PerspectiveCamera>(null);
   const guide = useRef<GuideHandle>({ walking: false, waving: false, lookYaw: 0, lookDown: 0, pointing: false, talking: false, speed: 1 });
   const sights = useMemo(() => tourSights(furniture), [furniture]);
@@ -471,11 +475,11 @@ export function TourMode() {
     const now = clock.elapsedTime;
     const isWide = tour.cameraMode === 'wide';
     const isCinematic = tour.cameraMode === 'cinematic';
-    const followDist = isWide ? FOLLOW_WIDE : isCinematic ? FOLLOW_CINEMATIC : FOLLOW_DEFAULT;
-    const camHeight = isWide ? CAM_HEIGHT_WIDE : isCinematic ? CAM_HEIGHT_CINEMATIC : CAM_HEIGHT_DEFAULT;
-    const targetFov = isWide ? FOV_WIDE : isCinematic ? FOV_CINEMATIC : FOV_DEFAULT;
+    const followDist = isWide ? FOLLOW_WIDE : FOLLOW_DEFAULT;
+    const camHeight = isWide ? CAM_HEIGHT_WIDE : CAM_HEIGHT_DEFAULT;
+    const targetFov = isWide ? FOV_WIDE : FOV_DEFAULT;
 
-    if (Math.abs(cam.fov - targetFov) > 0.04) {
+    if (!isCinematic && Math.abs(cam.fov - targetFov) > 0.04) {
       cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-dt * 4.5));
       cam.updateProjectionMatrix();
     }
@@ -637,110 +641,105 @@ export function TourMode() {
       g.lookDown = 0;
     }
 
-    // camera: behind the guide with a clear view, or framed to show a piece
-    const frameKey = shown ? `${c.next}:${c.piece}:${tour.cameraMode}` : '';
-    if (frameKey !== framed.current.key) {
-      const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(targetFov / 2)) * cam.aspect);
-      framed.current = { key: frameKey, spot: shown ? framePiece(plan, p, shown, hfov) : null };
-    }
-    const frame = framed.current.spot;
-    if (shown && frame) {
-      const close = Math.max(0, 1.8 - Math.hypot(frame.x - p.x, frame.y - p.y)) * 0.38;
-      const goalY = isCinematic
-        ? Math.min(1.62, camHeight + Math.max(0, shown.height - 1.1) * 0.32 + close * 0.45)
-        : camHeight + 0.1 + Math.min(0.7, Math.max(0, shown.height - 1) * 0.4 + close);
-      _camGoal.set(frame.x, goalY, frame.y);
-      _lookGoal.set(shown.point.x, Math.min(Math.max(shown.height * 0.5, 0.48), 1.12), shown.point.y);
-      _lookGoal.lerp(_glance.set(p.x, isCinematic ? 0.72 : 0.62, p.y), isCinematic ? 0.26 : 0.22);
-    } else {
-      if (moving) c.back = { x: -dir.x, y: -dir.y };
-      else if (!c.snap) {
-        const dx = cam.position.x - p.x,
-          dz = cam.position.z - p.y;
-        const l = Math.hypot(dx, dz);
-        if (l > 0.1) c.back = { x: dx / l, y: dz / l };
-      }
-      const prevX = c.snap ? null : _camGoal.x,
-        prevZ = _camGoal.z;
-      let behind: { x: number; y: number } | null = null;
-      let bestScore = -Infinity;
-      const consider = (q: { x: number; y: number }) => {
-        const ex = q.x - p.x,
-          ey = q.y - p.y;
-        const dist = Math.hypot(ex, ey);
-        if (dist < 0.55) return;
-        const clr = lensClearance(plan, p, q);
-        if (clr <= 0) return;
-        const backness = (ex * c.back.x + ey * c.back.y) / dist;
-        const jump = prevX === null ? 0 : Math.hypot(q.x - prevX, q.y - prevZ);
-        const score = Math.min(dist, followDist) + 0.75 * backness + clr * 2.1 - 0.22 * jump;
-        if (score > bestScore) {
-          bestScore = score;
-          behind = q;
-        }
-      };
-      if (moving) {
-        for (let d = Math.min(followDist + 0.4, c.s); d >= 0.65; d -= 0.3) {
-          const q = pointAt(plan, c.s - d).p;
-          if (plan.viewFree(p, q)) consider(q);
-        }
-      }
-      const spot = cameraSpot(plan, p, c.back, followDist);
-      if (spot) consider(spot);
-      const chosen = behind as { x: number; y: number } | null;
-      if (chosen) _camGoal.set(chosen.x, 0, chosen.y);
-      else if (c.snap) _camGoal.set(p.x + c.back.x * FOLLOW_MIN, 0, p.y + c.back.y * FOLLOW_MIN);
-      else _camGoal.set(cam.position.x, 0, cam.position.z);
-      const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
-      // Keep camera near architectural eye level (gentle elevation lift only in very tight nooks)
-      _camGoal.y = camHeight + Math.min(isCinematic ? 0.32 : 0.55, Math.max(0, 1.7 - near) * (isCinematic ? 0.32 : 0.52));
-      const ahead = moving ? (isCinematic ? 1.05 : 0.8) : 0;
-      const lookY = isCinematic ? (moving ? 0.84 : 0.92) : moving ? 0.64 : 0.74;
-      _lookGoal.set(p.x + dir.x * ahead, lookY, p.y + dir.y * ahead);
-      const sight = shown ?? eye.current.sight;
-      if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.25) * 0.58, sight.point.y), shown ? 0.55 : 0.32);
-    }
-
-    // Gentle subtle Steadicam breathing sway in Cinematic mode while Doudou talks
-    if (isCinematic && !moving && tour.playing && !peek.current.dragging) {
-      const swayX = Math.sin(now * 0.55) * 0.028;
-      const swayY = Math.cos(now * 0.42) * 0.012;
-      _camGoal.x += swayX;
-      _camGoal.y += swayY;
-    }
-
-    if (c.snap) {
-      // Gentle subtle glide-in on arrival rather than an abrupt jump cut
-      const dx = _camGoal.x - p.x;
-      const dz = _camGoal.z - p.y;
-      const d = Math.hypot(dx, dz);
-      if (isCinematic && d > 0.9) {
-        const pull = { x: _camGoal.x + (dx / d) * 0.22, y: _camGoal.z + (dz / d) * 0.22 };
-        if (plan.viewFree(p, pull)) {
-          cam.position.set(pull.x, _camGoal.y + 0.04, pull.y);
-        } else {
-          cam.position.copy(_camGoal);
-        }
-      } else {
-        cam.position.copy(_camGoal);
-      }
-      look.current.copy(_lookGoal);
-      camVel.current.set(0, 0, 0);
-      lookVel.current.set(0, 0, 0);
+    if (isCinematic) {
+      const room = c.phase === 'talk' || shown ? plan.stops[c.next] : undefined;
+      const end = c.phase === 'walk' ? plan.stops[c.next].s : plan.length;
+      cinematic.update(cam, look.current, {
+        p, back: { x: -dir.x, y: -dir.y }, room, piece: shown, aspect: cam.aspect,
+        ahead: moving ? pointAt(plan, Math.min(end, c.s + 0.35)).p : undefined,
+        nextTurn: moving ? pointAt(plan, Math.min(end, c.s + 0.85)).p : undefined,
+        trail: moving ? pointAt(plan, c.s - 1.65).p : undefined,
+      }, `${c.phase}:${c.next}:${c.piece}`, c.snap || previousCameraMode.current !== 'cinematic', dt);
       c.snap = false;
     } else {
-      const posOmega = moving ? 4.4 : 3.2;
-      const lookOmega = moving ? 5.2 : 3.8;
-      dampVec3(cam.position, _camGoal, camVel.current, posOmega, dt);
-      dampVec3(look.current, _lookGoal, lookVel.current, lookOmega, dt);
-      // gliding across a corner put a wall between camera and guide: recover cleanly to the clear spot
-      if (!plan.viewFree(p, { x: cam.position.x, y: cam.position.z })) {
+      if (previousCameraMode.current === 'cinematic') {
+        camVel.current.set(0, 0, 0);
+        lookVel.current.set(0, 0, 0);
+        _camGoal.copy(cam.position);
+      }
+      // camera: behind the guide with a clear view, or framed to show a piece
+      const frameKey = shown ? `${c.next}:${c.piece}:${tour.cameraMode}` : '';
+      if (frameKey !== framed.current.key) {
+        const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(targetFov / 2)) * cam.aspect);
+        framed.current = { key: frameKey, spot: shown ? framePiece(plan, p, shown, hfov) : null };
+      }
+      const frame = framed.current.spot;
+      if (shown && frame) {
+        const close = Math.max(0, 1.8 - Math.hypot(frame.x - p.x, frame.y - p.y)) * 0.38;
+        const goalY = camHeight + 0.1 + Math.min(0.7, Math.max(0, shown.height - 1) * 0.4 + close);
+        _camGoal.set(frame.x, goalY, frame.y);
+        _lookGoal.set(shown.point.x, Math.min(Math.max(shown.height * 0.5, 0.48), 1.12), shown.point.y);
+        _lookGoal.lerp(_glance.set(p.x, 0.62, p.y), 0.22);
+      } else {
+        if (moving) c.back = { x: -dir.x, y: -dir.y };
+        else if (!c.snap) {
+          const dx = cam.position.x - p.x,
+            dz = cam.position.z - p.y;
+          const l = Math.hypot(dx, dz);
+          if (l > 0.1) c.back = { x: dx / l, y: dz / l };
+        }
+        const prevX = c.snap ? null : _camGoal.x,
+          prevZ = _camGoal.z;
+        let behind: { x: number; y: number } | null = null;
+        let bestScore = -Infinity;
+        const consider = (q: { x: number; y: number }) => {
+          const ex = q.x - p.x,
+            ey = q.y - p.y;
+          const dist = Math.hypot(ex, ey);
+          if (dist < 0.55) return;
+          const clr = lensClearance(plan, p, q);
+          if (clr <= 0) return;
+          const backness = (ex * c.back.x + ey * c.back.y) / dist;
+          const jump = prevX === null ? 0 : Math.hypot(q.x - prevX, q.y - prevZ);
+          const score = Math.min(dist, followDist) + 0.75 * backness + clr * 2.1 - 0.22 * jump;
+          if (score > bestScore) {
+            bestScore = score;
+            behind = q;
+          }
+        };
+        if (moving) {
+          for (let d = Math.min(followDist + 0.4, c.s); d >= 0.65; d -= 0.3) {
+            const q = pointAt(plan, c.s - d).p;
+            if (plan.viewFree(p, q)) consider(q);
+          }
+        }
+        const spot = cameraSpot(plan, p, c.back, followDist);
+        if (spot) consider(spot);
+        const chosen = behind as { x: number; y: number } | null;
+        if (chosen) _camGoal.set(chosen.x, 0, chosen.y);
+        else if (c.snap) _camGoal.set(p.x + c.back.x * FOLLOW_MIN, 0, p.y + c.back.y * FOLLOW_MIN);
+        else _camGoal.set(cam.position.x, 0, cam.position.z);
+        const near = Math.hypot(_camGoal.x - p.x, _camGoal.z - p.y);
+        // Keep camera near architectural eye level (gentle elevation lift only in very tight nooks)
+        _camGoal.y = camHeight + Math.min(0.55, Math.max(0, 1.7 - near) * 0.52);
+        const ahead = moving ? 0.8 : 0;
+        const lookY = moving ? 0.64 : 0.74;
+        _lookGoal.set(p.x + dir.x * ahead, lookY, p.y + dir.y * ahead);
+        const sight = shown ?? eye.current.sight;
+        if (sight) _lookGoal.lerp(_glance.set(sight.point.x, Math.min(sight.height, 1.25) * 0.58, sight.point.y), shown ? 0.55 : 0.32);
+      }
+
+      if (c.snap) {
         cam.position.copy(_camGoal);
         look.current.copy(_lookGoal);
         camVel.current.set(0, 0, 0);
         lookVel.current.set(0, 0, 0);
+        c.snap = false;
+      } else {
+        const posOmega = moving ? 4.4 : 3.2;
+        const lookOmega = moving ? 5.2 : 3.8;
+        dampVec3(cam.position, _camGoal, camVel.current, posOmega, dt);
+        dampVec3(look.current, _lookGoal, lookVel.current, lookOmega, dt);
+        // gliding across a corner put a wall between camera and guide: recover cleanly to the clear spot
+        if (!plan.viewFree(p, { x: cam.position.x, y: cam.position.z })) {
+          cam.position.copy(_camGoal);
+          look.current.copy(_lookGoal);
+          camVel.current.set(0, 0, 0);
+          lookVel.current.set(0, 0, 0);
+        }
       }
     }
+    previousCameraMode.current = tour.cameraMode;
 
     // spring drag-to-peek back smoothly while playing (hold while paused so the user can inspect freely)
     if (!peek.current.dragging && tour.playing && performance.now() > peek.current.holdUntil) {
@@ -775,7 +774,7 @@ export function TourMode() {
   return (
     <>
       {/* near 0.15: the camera never comes that close to anything, and the depth precision this buys stops flush surfaces (frames on a wall, rugs) flickering */}
-      <PerspectiveCamera ref={camRef} makeDefault fov={FOV_CINEMATIC} near={0.15} far={80} position={[0, CAM_HEIGHT_CINEMATIC, 0]} />
+      <PerspectiveCamera ref={camRef} makeDefault fov={FOV_CINEMATIC} near={0.15} far={80} position={[0, CAM_HEIGHT_DEFAULT, 0]} />
       {/* golden pulsing floor spotlight under the furniture piece currently being introduced */}
       <group ref={spotlightRef} visible={false} userData={NO_EXPORT}>
         <mesh ref={spotlightOuterRef} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={3} userData={NO_EXPORT}>
@@ -853,6 +852,7 @@ function getGuideShadowTexture(): THREE.CanvasTexture {
   g.fillStyle = grad;
   g.fillRect(0, 0, n, n);
   guideShadowTex = new THREE.CanvasTexture(c);
+  guideShadowTex.colorSpace = THREE.SRGBColorSpace;
   guideShadowTex.needsUpdate = true;
   return guideShadowTex;
 }
@@ -872,6 +872,7 @@ function getGuideFootShadowTexture(): THREE.CanvasTexture {
   g.fillStyle = grad;
   g.fillRect(0, 0, n, n);
   guideFootShadowTex = new THREE.CanvasTexture(c);
+  guideFootShadowTex.colorSpace = THREE.SRGBColorSpace;
   guideFootShadowTex.needsUpdate = true;
   return guideFootShadowTex;
 }

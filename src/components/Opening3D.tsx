@@ -1,3 +1,4 @@
+import { OPENING_CASING as CASING } from './wallSegments';
 import { NO_EXPORT } from '../lib/exportGlb';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -20,7 +21,6 @@ import { qmm, useCachedGeometry } from '../lib/resourceCache';
  * when swing = 1, matching the 2D symbol).
  */
 
-const CASING = 0.06; // frame width, m
 const LEAF_T = 0.04; // door leaf thickness, m
 const OPEN = (75 * Math.PI) / 180; // how far hinged leaves stand open
 const COLORS = { frame: '#f3f1ec', leaf: '#f8f6f2', glass: '#cfe0ec', handle: '#4b4e54', sel: '#0058a3' };
@@ -474,9 +474,9 @@ export const Opening3D = memo(function Opening3D({
       userData={ghost ? NO_EXPORT : { openingId: o.id }}
     >
       <Casing o={o} t={t} color={frame} />
-      {/* the guided tour walks through doorways: no door leaves for the guide to pass through */}
+      {/* Open doorways admit the guide. Closed doors remain solid in the tour. */}
       {o.type === 'door' ? (
-        !touring && <DoorBody o={o} t={t} color={leaf} />
+        (!touring || o.closed) && <DoorBody o={o} t={t} color={leaf} />
       ) : (
         <>
           <WindowBody o={o} t={t} color={leaf} />

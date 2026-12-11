@@ -108,8 +108,9 @@ const DECOR_NO_EXPORT = { ...NO_EXPORT, perfKind: 'helpers' };
 const CANVAS_GL = {
   antialias: true,
   powerPreference: 'high-performance' as const,
-  toneMapping: THREE.AgXToneMapping,
-  toneMappingExposure: 1.08,
+  toneMapping: THREE.ACESFilmicToneMapping,
+  toneMappingExposure: 1,
+  outputColorSpace: THREE.SRGBColorSpace,
 };
 const HIDDEN_HTML_STYLE: React.CSSProperties = { visibility: 'hidden', pointerEvents: 'none' };
 
@@ -135,21 +136,15 @@ function fetchCachedHdri(): Promise<ArrayBuffer | null> {
 }
 
 /**
- * Architectural HDRI image-based lighting + AgX tone mapping.
+ * Diffuse fill and reflections use one environment at a time.
  * Renders immediately with a fast procedural RoomEnvironment PMREM on frame 0,
  * then seamlessly upgrades to the bundled CC0 daylight overcast HDRI (cached in
  * IndexedDB) for photorealistic reflections on oak floors, glass, TVs & stone.
  */
-function SceneEnvironment({ hdriEnabled, insideView }: { hdriEnabled: boolean; insideView: boolean }) {
+function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
-
-  useEffect(() => {
-    gl.toneMapping = THREE.AgXToneMapping;
-    gl.toneMappingExposure = insideView ? 1.03 : 1.0;
-    invalidate();
-  }, [gl, insideView, invalidate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,16 +154,20 @@ function SceneEnvironment({ hdriEnabled, insideView }: { hdriEnabled: boolean; i
     const env = new RoomEnvironment();
     const prevShadows = gl.shadowMap.enabled;
     gl.shadowMap.enabled = false;
-    const fallbackRt = pmrem.fromScene(env, 0.04);
-    gl.shadowMap.enabled = prevShadows;
-    env.dispose();
+    let fallbackRt: THREE.WebGLRenderTarget;
+    try {
+      fallbackRt = pmrem.fromScene(env, 0.04);
+    } finally {
+      gl.shadowMap.enabled = prevShadows;
+      env.dispose();
+    }
 
     const prevEnv = scene.environment;
     const prevIntensity = scene.environmentIntensity;
     const prevRotY = scene.environmentRotation.y;
 
     scene.environment = fallbackRt.texture;
-    scene.environmentIntensity = insideView ? 0.52 : 0.42;
+    scene.environmentIntensity = 0.23;
     scene.environmentRotation.y = Math.PI * 0.35;
     invalidate();
 
@@ -186,6 +185,7 @@ function SceneEnvironment({ hdriEnabled, insideView }: { hdriEnabled: boolean; i
             THREE.RGBAFormat,
             parsed.type,
           );
+          tex.flipY = parsed.flipY ?? true;
           tex.mapping = THREE.EquirectangularReflectionMapping;
           tex.colorSpace = THREE.LinearSRGBColorSpace;
           tex.magFilter = THREE.LinearFilter;
@@ -195,17 +195,13 @@ function SceneEnvironment({ hdriEnabled, insideView }: { hdriEnabled: boolean; i
 
           const shadowsBefore = gl.shadowMap.enabled;
           gl.shadowMap.enabled = false;
-          const nextRt = pmrem.fromEquirectangular(tex);
-          gl.shadowMap.enabled = shadowsBefore;
-          tex.dispose();
-          if (cancelled) {
-            nextRt.dispose();
-            return;
+          try {
+            hdriRt = pmrem.fromEquirectangular(tex);
+          } finally {
+            gl.shadowMap.enabled = shadowsBefore;
+            tex.dispose();
           }
-          hdriRt = nextRt;
           scene.environment = hdriRt.texture;
-          scene.environmentIntensity = insideView ? 0.78 : 0.65;
-          scene.environmentRotation.y = Math.PI * 0.35;
           invalidate();
         } catch {
           /* keep procedural RoomEnvironment fallback */
@@ -222,7 +218,7 @@ function SceneEnvironment({ hdriEnabled, insideView }: { hdriEnabled: boolean; i
       hdriRt?.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene, hdriEnabled, insideView, invalidate]);
+  }, [gl, scene, hdriEnabled, invalidate]);
 
   return null;
 }
@@ -327,41 +323,6 @@ const InteriorCeiling = memo(function InteriorCeiling({ mask }: { mask: FloorMas
           <mesh position={[0, -0.003, 0]} scale={[0.085, 0.004, 0.085]} geometry={unitCylinder(20)} material={glowMat} raycast={noRaycast} />
         </group>
       ))}
-    </group>
-  );
-});
-
-/** Per-room soft indirect GI bounce fill lights (non-shadow-casting, lightweight radiosity approximation). */
-const InteriorBounceLights = memo(function InteriorBounceLights({ enabled, insideView }: { enabled: boolean; insideView: boolean }) {
-  const walls = useScene((s) => s.scene.walls);
-  const roomsMeta = useScene((s) => s.scene.rooms);
-  const wallHeight = useScene((s) => s.scene.settings.wallHeight);
-  const rooms = useMemo(() => {
-    if (!enabled) return [];
-    const map = sceneRooms({ walls, rooms: roomsMeta });
-    if (!map) return [];
-    // Limit to the 6 largest enclosed rooms to keep shader light uniform count compact
-    return [...map.rooms].sort((a, b) => b.area - a.area).slice(0, 6);
-  }, [enabled, walls, roomsMeta]);
-
-  if (!enabled || !rooms.length) return null;
-  return (
-    <group userData={DECOR_NO_EXPORT}>
-      {rooms.map((r) => {
-        const dist = Math.max(5.5, Math.min(10, Math.sqrt(r.area) * 2.1));
-        const baseIntensity = Math.min(0.95, 0.42 + Math.sqrt(r.area) * 0.11);
-        const intensity = insideView ? baseIntensity : baseIntensity * 0.38;
-        return (
-          <pointLight
-            key={r.index}
-            position={[r.centre.x, Math.max(1.8, wallHeight - 0.32), r.centre.y]}
-            color="#ffeed8"
-            intensity={intensity}
-            distance={dist}
-            decay={2}
-          />
-        );
-      })}
     </group>
   );
 });
@@ -522,14 +483,9 @@ export const Viewer3D = memo(function Viewer3D() {
         }}
       >
         <ThemeBackground theme={theme} />
-        <SceneEnvironment hdriEnabled={quality.hdriEnvironment} insideView={insideView} />
-        {/* Warm oak floor bounce + soft daylight sky hemisphere GI */}
-        <hemisphereLight args={['#f2f6ff', '#c9ae8a', insideView ? 0.42 : 0.64]} />
+        <SceneEnvironment hdriEnabled={quality.hdriEnvironment} />
+        <hemisphereLight args={[insideView ? '#fff2dc' : '#fbfcff', '#cfc6b8', insideView ? 0.59 : 0.48]} />
         <ShadowRig shadowMapSize={quality.shadowMapSize} shadowRadius={quality.shadowRadius} />
-        {/* Cool architectural sky cross-fill */}
-        <directionalLight position={[-8, 6.5, -7]} intensity={0.34} color="#dceaf9" />
-        <ambientLight intensity={insideView ? 0.05 : 0.1} />
-        <InteriorBounceLights enabled={quality.interiorBounceLights} insideView={insideView} />
         <AdaptiveQualityMonitor active={qualityPref === 'auto' && viewMode === 'tour'} tier={quality.tier} onStepDown={setRuntimeStepDown} />
         <ThreeBridge target={three} />
         <SceneContent ghost={ghost} quality={quality} insideView={insideView} />
@@ -739,8 +695,8 @@ function ShadowRig({ shadowMapSize, shadowRadius }: { shadowMapSize: number; sha
       <directionalLight
         ref={lightRef}
         position={[cx + 6, 9, cz - 5.5]}
-        intensity={2.35}
-        color="#fff0d6"
+        intensity={1.65}
+        color="#fffaf2"
         castShadow
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
         shadow-radius={shadowRadius}
