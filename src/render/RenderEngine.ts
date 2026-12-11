@@ -237,6 +237,17 @@ const EDITOR_LOOK = {
   sunDirection: new THREE.Vector3(6, 9, -5.5).normalize(),
   envIntensity: 0.23,
 } as const;
+/**
+ * The lighting presets and sliders are tuned for the path tracer, where walls
+ * and ceilings shadow the sky. The Enhanced (raster) mode has no such
+ * occlusion beyond a little AO, so the same sky would light every surface of
+ * the room as if it stood outdoors and wash the picture out. It scales the
+ * environment and the sun down by these factors and uses ACES Filmic like the
+ * realtime mode; measured on the demo flat, that gives the 3D view's
+ * brightness and contrast.
+ */
+const RASTER_ENV_SCALE = 0.3;
+const RASTER_SUN_SCALE = 0.8;
 const NO_BACKGROUND = new THREE.Color('#d9dde2');
 const AWAY = -1000;
 const _upAxis = new THREE.Vector3(0, 1, 0);
@@ -1577,9 +1588,9 @@ export class RenderEngine {
     this.dirty = true;
   }
 
-  /** the realtime mode keeps the editor's ACES Filmic; the other modes use the chosen curve */
+  /** the raster modes keep the editor's ACES Filmic; path tracing uses the chosen curve */
   private applyToneMapping() {
-    this.renderer.toneMapping = this.settings.mode === 'realtime' ? THREE.ACESFilmicToneMapping : TONE_MAPPING[this.settings.toneMapping];
+    this.renderer.toneMapping = this.settings.mode === 'photo' ? TONE_MAPPING[this.settings.toneMapping] : THREE.ACESFilmicToneMapping;
   }
 
   /** realtime mode: the editor's hemisphere fill, warmer and stronger with the camera indoors */
@@ -1655,7 +1666,7 @@ export class RenderEngine {
     this.sun.visible = s.sun && !photo;
     const realtime = s.mode === 'realtime';
     this.sun.color.set(realtime ? EDITOR_LOOK.sunColor : s.sunColor);
-    this.sun.intensity = realtime ? EDITOR_LOOK.sunIntensity : s.sunIntensity;
+    this.sun.intensity = realtime ? EDITOR_LOOK.sunIntensity : s.sunIntensity * RASTER_SUN_SCALE;
     this.sun.position.copy(center).addScaledVector(realtime ? EDITOR_LOOK.sunDirection : sunDir, box.getSize(new THREE.Vector3()).length() + 5);
     this.sun.target.position.copy(center);
     this.sun.updateMatrixWorld();
@@ -1712,11 +1723,12 @@ export class RenderEngine {
   private applyEnvironment(trace = true) {
     const s = this.settings;
     const realtime = s.mode === 'realtime';
+    const photo = s.mode === 'photo';
     const rot = new THREE.Euler(0, THREE.MathUtils.degToRad(s.envRotation), 0);
     // realtime keeps the editor's dim environment: enough for mirrors, chrome and
     // brushed metal to catch soft reflections without washing the room out
     this.scene.environment = this.sky;
-    this.scene.environmentIntensity = realtime ? EDITOR_LOOK.envIntensity : s.envIntensity;
+    this.scene.environmentIntensity = realtime ? EDITOR_LOOK.envIntensity : photo ? s.envIntensity : s.envIntensity * RASTER_ENV_SCALE;
     this.scene.environmentRotation.copy(rot);
     this.scene.background = realtime ? EDITOR_BACKGROUND : s.showBackground && this.sky ? this.sky : NO_BACKGROUND;
     this.scene.backgroundIntensity = s.envIntensity;

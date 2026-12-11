@@ -852,7 +852,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
   return (
     <div className={theme === 'dark' ? 'studio dark' : 'studio'}>
       <header className="studio-bar">
-        <strong>Render Studio</strong>
+        <strong>{t('studio.title')}</strong>
         <div className="seg">
           {MODES.map((m) => (
             <button
@@ -1116,8 +1116,8 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
 
                 <section>
                   <h3>{t('studio.tone')}</h3>
-                  {/* realtime always uses the editor's ACES Filmic, like the 3D view */}
-                  {settings.mode !== 'realtime' && (
+                  {/* Real-time and Enhanced always use the editor's ACES Filmic, like the 3D view */}
+                  {settings.mode === 'photo' && (
                     <label className="studio-field">
                       <span>{t('studio.toneMapping')}</span>
                       <select value={settings.toneMapping} onChange={(e) => set({ toneMapping: e.target.value as ToneMappingKind })}>

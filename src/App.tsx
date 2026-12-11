@@ -223,7 +223,7 @@ export default function App() {
           fallback={
             <LoadingScreen
               className={`studio${theme === 'dark' ? ' dark' : ''}`}
-              title={studioOpenRef ? t('ref.title') : 'Render Studio'}
+              title={studioOpenRef ? t('ref.title') : t('studio.title')}
               message={studioOpenRef ? t('studio.loadingRef') : t('app.loadingStudio')}
               onBack={closeStudio}
               backLabel={studioOpenRef ? t('ref.back') : t('studio.close')}
