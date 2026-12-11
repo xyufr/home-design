@@ -3337,9 +3337,9 @@ function starPath(path: THREE.Path, r: number, inner: number) {
 function ChristmasTree({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
   const rMax = (Math.min(w, d) / 2) * 0.96;
   const skirtR = rMax * 0.42;
-  const skirtH = Math.min(0.2, h * 0.085);
+  const skirtH = Math.min(0.42, h * 0.17);
   const starR = Math.min(rMax * 0.3, h * 0.075);
-  const y0 = skirtH * 0.75;
+  const y0 = skirtH + 0.12;
   const yTop = h - starR * 1.75;
   const span = yTop - y0;
   /** the tree's outline: its radius at height y */
@@ -3466,12 +3466,12 @@ function ChristmasTree({ w, d, h, color }: { w: number; d: number; h: number; co
     <group>
       {/* knitted tree skirt */}
       <mesh position={[0, skirtH / 2, 0]} scale={[skirtR, skirtH, skirtR]} geometry={unitCylinder(40)} castShadow receiveShadow material={skirt} />
-      {[0.25, 0.5, 0.75].map((t) => (
+      {[0.15, 0.3, 0.45, 0.6, 0.75, 0.9].map((t) => (
         <mesh key={t} position={[0, skirtH * t, 0]} rotation-x={Math.PI / 2} material={stdMaterial('#c98f8b', 1)}>
           <torusGeometry args={[skirtR, 0.006, 4, 48]} />
         </mesh>
       ))}
-      <mesh position={[0, skirtH + 0.04, 0]} scale={[0.035, 0.1, 0.035]} geometry={unitCylinder(10)} material={stdMaterial('#4a3424', 0.9)} />
+      <mesh position={[0, skirtH + 0.08, 0]} scale={[0.04, 0.18, 0.04]} geometry={unitCylinder(10)} material={stdMaterial('#4a3424', 0.9)} />
       {tierGeo && <mesh geometry={tierGeo} castShadow receiveShadow material={needles} />}
       {darkGeo && <mesh geometry={darkGeo} castShadow material={needles} />}
       {lightGeo && <mesh geometry={lightGeo} castShadow material={needlesLight} />}
