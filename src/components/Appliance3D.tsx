@@ -83,7 +83,7 @@ function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
  * downloaded assets). Local frame as for furniture: origin at the bottom
  * centre of the footprint, front facing +z.
  */
-export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4, chaise = 'right', hinge = 'right' }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number; chaise?: 'left' | 'right'; hinge?: 'left' | 'right' }) {
+export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors = 1, shelves = 4, chaise = 'right', hinge = 'right', picture = 0 }: { kind: ApplianceKind; dims: Dimensions; color: string; doors?: number; shelves?: number; chaise?: 'left' | 'right'; hinge?: 'left' | 'right'; /** which painting a canvas print shows (see paintingTexture) */ picture?: number }) {
   const { width: w, depth: d, height: h } = dims;
   const front = d / 2 + 0.003;
   if (isFurnitureKind(kind)) return <FurnitureModel kind={kind} dims={dims} color={color} doors={doors} shelves={shelves} chaise={chaise} />;
@@ -654,7 +654,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       );
     }
     case 'pictureFrame':
-      return <Painting w={w} d={d} h={h} color={color} />;
+      return <Painting w={w} d={d} h={h} color={color} picture={picture} />;
     case 'wallMirror': {
       // frameless mirror tiles stacked flush with a hairline gap, each held
       // off the wall by a dark mounting pad (see MirrorTile)
@@ -707,6 +707,14 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <WallClock w={w} d={d} h={h} color={color} />;
     case 'toilet':
       return <Toilet w={w} d={d} h={h} color={color} />;
+    case 'pedalBin':
+      return <PedalBin w={w} d={d} h={h} color={color} />;
+    case 'sortingBin':
+      return <SortingBin w={w} d={d} h={h} color={color} />;
+    case 'bathroomBin':
+      return <BathroomBin w={w} d={d} h={h} color={color} />;
+    case 'wastebasket':
+      return <Wastebasket w={w} d={d} h={h} color={color} />;
     case 'vanity':
       return <Vanity w={w} d={d} h={h} color={color} />;
     case 'bathtub':
@@ -1017,24 +1025,26 @@ function Birch({ s, p }: { s: [number, number, number]; p: [number, number, numb
   );
 }
 
-let paintingMat: THREE.MeshStandardMaterial | null = null;
-function getPaintingMaterial() {
-  if (!paintingMat) {
-    const map = paintingTexture();
-    paintingMat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.1 });
+const paintingMats = new Map<number, THREE.MeshStandardMaterial>();
+function getPaintingMaterial(picture: number) {
+  let mat = paintingMats.get(picture);
+  if (!mat) {
+    const map = paintingTexture(picture);
+    mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.1 });
+    paintingMats.set(picture, mat);
   }
-  return paintingMat;
+  return mat;
 }
 
 /**
  * Gallery-wrapped canvas print: a stretcher box hung flat on the wall (back
  * at -d/2), the painting on its front face and the item colour on its edges.
  */
-function Painting({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+function Painting({ w, d, h, color, picture }: { w: number; d: number; h: number; color: string; picture: number }) {
   return (
     <group>
       <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.85} />
-      <mesh position={[0, h / 2, d / 2 + 0.001]} scale={[w, h, 1]} geometry={unitPlane()} receiveShadow material={getPaintingMaterial()} />
+      <mesh position={[0, h / 2, d / 2 + 0.001]} scale={[w, h, 1]} geometry={unitPlane()} receiveShadow material={getPaintingMaterial(picture)} />
     </group>
   );
 }
@@ -3157,6 +3167,145 @@ function DishRack({ w, d, h, color }: { w: number; d: number; h: number; color: 
       ))}
       {/* upturned mug */}
       <mesh position={[cupX, railY[0] + 0.045, d * 0.2]} scale={[0.038, 0.09, 0.038]} geometry={unitCylinder(24)} castShadow material={mugMat} />
+    </group>
+  );
+}
+
+/**
+ * Round pedal bin: a brushed steel drum on a black plastic foot ring, a
+ * shallow domed lid hinged at the back and a foot pedal sticking out in front.
+ * The drum sits at the back of the footprint; the pedal fills the rest.
+ */
+function PedalBin({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const r = Math.min(w, d) / 2;
+  const cz = -d / 2 + r;
+  const steel = brushedMetalMaterial(color, 0.3, 0.85);
+  const black = stdMaterial('#1f2124', 0.55, 0.05);
+  const footH = Math.min(0.03, h * 0.06);
+  const lidH = Math.min(0.045, h * 0.08);
+  const bodyH = h - footH - lidH;
+  const pedalL = Math.max(0.02, d - r * 2 + 0.03);
+  return (
+    <group>
+      <mesh position={[0, footH / 2, cz]} scale={[r * 0.97, footH, r * 0.97]} geometry={unitCylinder(40)} castShadow receiveShadow material={black} />
+      <mesh position={[0, footH + bodyH / 2, cz]} castShadow receiveShadow material={steel}>
+        <cylinderGeometry args={[r, r * 0.97, bodyH, 48]} />
+      </mesh>
+      {/* rolled rim and black lid seal */}
+      <mesh position={[0, footH + bodyH, cz]} rotation-x={Math.PI / 2} material={steel}>
+        <torusGeometry args={[r * 0.995, 0.004, 8, 48]} />
+      </mesh>
+      <mesh position={[0, footH + bodyH + 0.003, cz]} scale={[r * 0.99, 0.006, r * 0.99]} geometry={unitCylinder(40)} material={black} />
+      {/* domed lid: a flattened half sphere */}
+      <mesh position={[0, footH + bodyH + 0.006, cz]} scale={[r * 0.985, lidH - 0.006, r * 0.985]} castShadow material={steel}>
+        <sphereGeometry args={[1, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      </mesh>
+      {/* hinge block at the back */}
+      <mesh position={[0, footH + bodyH - 0.01, cz - r + 0.006]} scale={[r * 0.5, 0.03, 0.02]} geometry={unitBox()} castShadow material={black} />
+      {/* foot pedal */}
+      <mesh position={[0, footH * 0.75, cz + r - 0.03 + pedalL / 2]} rotation-x={-0.12} scale={[r * 0.8, 0.012, pedalL]} geometry={unitBox()} castShadow material={steel} />
+      <mesh position={[0, footH * 0.75 + 0.007, cz + r - 0.03 + pedalL / 2 + 0.004]} rotation-x={-0.12} scale={[r * 0.72, 0.003, pedalL * 0.8]} geometry={unitBox()} material={black} />
+    </group>
+  );
+}
+
+/**
+ * Twin recycling bin: one rectangular body with a seam down the middle, two
+ * lids with finger pulls and a coloured sorting label on each front half
+ * (grey for general waste, green for recyclables).
+ */
+function SortingBin({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const lidH = Math.min(0.035, h * 0.07);
+  const bodyH = h - lidH;
+  const body = stdMaterial(color, 0.4, 0.05);
+  const dark = stdMaterial('#3a3d42', 0.5, 0.05);
+  const half = w / 2;
+  const lidCols = ['#6b7078', '#4f8a5b'];
+  return (
+    <group>
+      <RoundedBox args={[w, bodyH, d]} radius={Math.min(0.02, d * 0.1)} smoothness={3} position={[0, bodyH / 2, 0]} castShadow receiveShadow material={body} />
+      {/* toe recess at the foot */}
+      <mesh position={[0, 0.012, d / 2 - 0.004]} scale={[w * 0.92, 0.024, 0.012]} geometry={unitBox()} material={dark} />
+      {/* centre seam between the two bins */}
+      <mesh position={[0, bodyH / 2, d / 2 + 0.0005]} scale={[0.004, bodyH * 0.9, 0.002]} geometry={unitBox()} material={dark} />
+      {[-1, 1].map((side, i) => {
+        const x = (side * half) / 2;
+        const lw = half - 0.012;
+        return (
+          <group key={side}>
+            <RoundedBox args={[lw, lidH, d - 0.01]} radius={Math.min(0.012, lidH * 0.4)} smoothness={3} position={[x, bodyH + lidH / 2, 0]} castShadow material={stdMaterial(lidCols[i], 0.42, 0.05)} />
+            {/* finger pull on the lid front */}
+            <mesh position={[x, bodyH + lidH * 0.5, d / 2 - 0.004]} scale={[lw * 0.45, lidH * 0.35, 0.012]} geometry={unitBox()} material={dark} />
+            {/* sorting label */}
+            <mesh position={[x, bodyH * 0.72, d / 2 + 0.001]} scale={[lw * 0.42, lw * 0.42, 1]} geometry={unitPlane()} material={stdMaterial(lidCols[i], 0.6)} />
+            <mesh position={[x, bodyH * 0.72, d / 2 + 0.0015]} scale={[lw * 0.24, lw * 0.24, 1]} geometry={unitPlane()} material={stdMaterial('#f6f6f3', 0.6)} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** slim bathroom bin: a softly rounded body, a push-to-open lid of the same footprint and a chrome button on top */
+function BathroomBin({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const lidH = Math.min(0.03, h * 0.1);
+  const bodyH = h - lidH;
+  const body = stdMaterial(color, 0.32, 0.02);
+  const chrome = brushedMetalMaterial('#d9dde0', 0.18, 0.9);
+  // one corner radius for body and lid, so their outlines meet
+  const rad = Math.min(w, d, lidH) * 0.49;
+  const gap = 0.003;
+  return (
+    <group>
+      <RoundedBox args={[w, bodyH - gap, d]} radius={rad} smoothness={4} position={[0, (bodyH - gap) / 2, 0]} castShadow receiveShadow material={body} />
+      {/* the dark seam where the lid sits on the body */}
+      <RoundedBox args={[w - 0.006, gap * 2, d - 0.006]} radius={Math.min(rad, gap * 0.99)} smoothness={2} position={[0, bodyH - gap, 0]} material={stdMaterial('#8d9094', 0.5)} />
+      <RoundedBox args={[w, lidH, d]} radius={rad} smoothness={4} position={[0, bodyH + lidH / 2, 0]} castShadow material={body} />
+      <mesh position={[0, h + 0.002, d * 0.2]} scale={[Math.min(w, d) * 0.14, 0.004, Math.min(w, d) * 0.14]} geometry={unitCylinder(24)} material={chrome} />
+    </group>
+  );
+}
+
+/** open wastepaper basket: tapered black wire mesh between two rims, with a crumpled paper ball inside */
+function Wastebasket({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const rTop = Math.min(w, d) / 2;
+  const rBot = rTop * 0.78;
+  const dimKey = `${qmm(rTop)}|${qmm(h)}`;
+  const wire = stdMaterial(color, 0.45, 0.6, { side: THREE.DoubleSide });
+  const n = 40;
+  const tilt = Math.atan2(rTop - rBot, h);
+  const len = Math.hypot(rTop - rBot, h);
+  const rods: TransformedPart[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rm = (rTop + rBot) / 2;
+    // each rod leans outwards along its own radius
+    rods.push({ p: [Math.sin(a) * rm, h / 2, Math.cos(a) * rm], s: [0.0016, len, 0.0016], rot: [tilt * Math.cos(a), 0, -tilt * Math.sin(a)] });
+  }
+  // horizontal hoops: open bands, so the basket stays see-through
+  const rings = [1, 2, 3, 4, 5, 6, 7].map((k) => k / 8);
+  return (
+    <group>
+      <MergedCylinders cacheKey={`wbask-rods|${dimKey}`} parts={rods} segments={4} material={wire} castShadow />
+      {rings.map((t) => (
+        <mesh key={t} position={[0, h * t, 0]} rotation-x={Math.PI / 2} material={wire}>
+          <torusGeometry args={[rBot + (rTop - rBot) * t, 0.0012, 4, 40]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.004, 0]} scale={[rBot, 0.008, rBot]} geometry={unitCylinder(36)} castShadow receiveShadow material={stdMaterial(color, 0.5, 0.5)} />
+      <mesh position={[0, h, 0]} rotation-x={Math.PI / 2} castShadow material={stdMaterial(color, 0.4, 0.6)}>
+        <torusGeometry args={[rTop, 0.005, 8, 48]} />
+      </mesh>
+      <mesh position={[0, 0.012, 0]} rotation-x={Math.PI / 2} material={stdMaterial(color, 0.4, 0.6)}>
+        <torusGeometry args={[rBot, 0.005, 8, 40]} />
+      </mesh>
+      {/* crumpled paper balls */}
+      <mesh position={[rBot * 0.25, 0.05, -rBot * 0.15]} rotation={[0.4, 0.8, 0.2]} castShadow material={stdMaterial('#f4f2ec', 0.95)}>
+        <icosahedronGeometry args={[0.042, 1]} />
+      </mesh>
+      <mesh position={[-rBot * 0.3, 0.04, rBot * 0.2]} rotation={[1.1, 0.3, 0.6]} castShadow material={stdMaterial('#eae6da', 0.95)}>
+        <icosahedronGeometry args={[0.034, 1]} />
+      </mesh>
     </group>
   );
 }

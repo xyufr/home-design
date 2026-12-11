@@ -23,6 +23,7 @@ import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
 import { DEFAULT_FLOOR, floorDef, floorDetailMaps, floorTexture } from '../lib/floorMaterials';
 import { contactShadowMaterial, wallPlasterNormalMap } from '../lib/furnitureMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
+import { assignPictures, PAINTING_COUNT } from '../lib/paintingTexture';
 import { Appliance3D } from './Appliance3D';
 import { applianceDef, cabinetDoors, isFurnitureGroup, isFurnitureKind, shelfCount } from '../lib/appliances';
 import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
@@ -1515,6 +1516,16 @@ const SelectionOutline = memo(function SelectionOutline({
   );
 });
 
+/** the painting a canvas print shows: frames in the room are dealt different paintings in a stable, random-looking order */
+let pictureCache: { furniture: FurnitureItem[]; map: Map<string, number> } | null = null;
+function pictureFor(furniture: FurnitureItem[], id: string): number {
+  if (pictureCache?.furniture !== furniture) {
+    const ids = furniture.filter((f) => f.source === 'appliance' && applianceDef(f.catalogId)?.kind === 'pictureFrame').map((f) => f.id);
+    pictureCache = { furniture, map: assignPictures(ids, PAINTING_COUNT) };
+  }
+  return pictureCache.map.get(id) ?? 0;
+}
+
 const Furniture3D = memo(function Furniture3D({
   item,
   selected,
@@ -1585,6 +1596,7 @@ const Furniture3D = memo(function Furniture3D({
   }, [url, initialCached, item.id, gl, invalidate]);
 
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
+  const picture = useScene((s) => (appliance?.kind === 'pictureFrame' ? pictureFor(s.scene.furniture, item.id) : 0));
   const perfKind = appliance?.group === 'plants' || appliance?.group === 'wallDecor' ? 'decor' : appliance && !isFurnitureGroup(appliance) ? 'appliances' : 'furniture';
   const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
   // a frame or clock hung flush on a wall is drawn a little off it, or the two surfaces flicker
@@ -1661,7 +1673,7 @@ const Furniture3D = memo(function Furniture3D({
       onClick={(e) => e.stopPropagation()}
     >
       {appliance ? (
-        <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} chaise={item.chaise} hinge={item.hinge} />
+        <Appliance3D kind={appliance.kind} dims={item.dims} color={item.color ?? appliance.color} doors={cabinetDoors(appliance, item.doors) ?? undefined} shelves={shelfCount(appliance, item.shelves) ?? undefined} chaise={item.chaise} hinge={item.hinge} picture={picture} />
       ) : model ? (
         <group scale={modelScale}>
           <primitive object={model} />

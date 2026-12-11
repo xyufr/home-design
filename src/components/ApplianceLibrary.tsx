@@ -1642,6 +1642,43 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <path className="ai-g" d="M28 18h24a12 3 0 0 1-24 0z" />
       </>
     ),
+    pedalBin: (
+      <>
+        {shadow(18)}
+        <path className="ai-p" d="M27 22h26l-1 41H28z" />
+        <path className="ai-o" d="M26 22c0-6 6-9 14-9s14 3 14 9z" />
+        <path className="ai-l" d="M28 58h24" />
+        <rect className="ai-a" x="34" y="62" width="14" height="3" rx="1" />
+        {glare('M33 28v28')}
+      </>
+    ),
+    sortingBin: (
+      <>
+        {shadow(28)}
+        <rect className="ai-p" x="14" y="22" width="52" height="42" rx="3" />
+        <rect className="ai-o" x="14" y="16" width="25" height="7" rx="2" />
+        <rect className="ai-a" x="41" y="16" width="25" height="7" rx="2" />
+        <path className="ai-l" d="M40 23v40" />
+        <rect className="ai-o" x="21" y="32" width="11" height="11" rx="1" />
+        <rect className="ai-a" x="48" y="32" width="11" height="11" rx="1" />
+      </>
+    ),
+    bathroomBin: (
+      <>
+        {shadow(14)}
+        <rect className="ai-p" x="28" y="24" width="24" height="40" rx="7" />
+        <rect className="ai-o" x="27" y="19" width="26" height="7" rx="3.5" />
+        <rect className="ai-a" x="37" y="16" width="6" height="3" rx="1.5" />
+      </>
+    ),
+    wastebasket: (
+      <>
+        {shadow(16)}
+        <path className="ai-o" d="M24 20h32l-4 44H28z" />
+        <path className="ai-l" d="M30 20l2 44M35 20l1 44M40 20v44M45 20l-1 44M50 20l-2 44M25 30h30M26 42h28M27 54h26" />
+        <circle className="ai-w-fill" cx="40" cy="17" r="5" />
+      </>
+    ),
     toilet: (
       <>
         {shadow(18)}
