@@ -1,16 +1,19 @@
-# DIY Room Planner (phase 1)
+# DIY Room Planner
 
 **English** · [简体中文](README.zh-CN.md)
 
 A browser-only 3D interior planner: upload a floor plan, calibrate its scale, draw walls, doors and windows, and furnish the room from the planner's own furniture range. The 2D plan and 3D view edit the same Scene JSON live.
 
-No backend, no Blender, no paid AI APIs. The UI is in English by default and can be switched to 简体中文 or Français (see [Language](#language)).
+Everything runs in the browser: no account, no server-side storage, and the optional AI features use the visitor's own Google API key. The UI is in English by default and can be switched to 简体中文 or Français (see [Language](#language)).
+
+Open `/?demo` for a furnished showcase flat that starts the [guided tour](#guided-tour) straight away.
 
 ```bash
-npm install          # also copies the Draco decoder to public/draco
+npm install          # also copies the Draco and Basis decoders to public/
 npm run dev
-npm test             # geometry, furniture and JSON round-trip tests
+npm test             # geometry, furniture, tour and JSON round-trip tests
 npm run build
+npm run deploy       # fetch PBR materials, build, and deploy the Cloudflare Worker
 ```
 
 ## Stack
@@ -19,30 +22,29 @@ React 19 + TypeScript + Vite · Konva / react-konva (2D) · Three.js + React Thr
 
 ## Furniture
 
-The **Furniture** tab is the planner's own range: 163 original pieces in 12 sub-tabs, including built-in cabinets, bathroom fixtures, kitchen appliances and fittings, plants and wall decor. They are drawn from procedural shapes at real sizes with PBR materials (`src/lib/appliances.ts` for the list, `src/lib/furnitureGeometry.ts` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card shows a 512×512 WebP studio thumbnail rendered from the piece's own 3D model, and each piece has a front-view icon (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
+The **Furniture** tab is the planner's own range: 174 original pieces in 12 sub-tabs, including built-in cabinets, bathroom fixtures, kitchen appliances and fittings, bins, plants and wall decor. The **Appliances** tab holds 16 more (TVs, office, laundry and climate). All are drawn from procedural shapes at real sizes with PBR materials (`src/lib/appliances.ts` for the list, `src/lib/furnitureGeometry.ts` and `src/components/Appliance3D.tsx` for the 3D models). Nothing is downloaded and no third-party asset or licence is involved. Each card shows a 512×512 WebP studio thumbnail rendered from the piece's own 3D model, and each piece has a front-view icon (`ApplianceIcon` in `src/components/ApplianceLibrary.tsx`).
 
 | Sub-tab | Pieces |
 |---|---|
-| Sofas (16) | 3-seat and 2-seat sofa, click-clack sofa bed, corner sofa-bed, U-shaped sectional, armchair, hanging egg chair, recliner, rocking chair, footstool, storage ottoman, pouffe, lounge chair, beanbag, chaise longue, upholstered bench |
-| Beds (15) | double, king, four-poster, single, storage bed with side drawers, tatami platform, bunk bed, loft bed, crib, playpen, changing table, daybed, bedside table, dressing table, vanity stool |
-| Desks & chairs (16) | desk, corner desk, study desk with hutch, trestle desk, standing desk, dining chair, upholstered dining chair, high chair, office chair, gaming chair, bar stool, folding bar chair, round stool, folding chair, two-step stool, bench |
-| Storage (30) | wardrobes (2/3-door, open, built-in sliding), garment rack, chest of drawers, sideboard, TV bench, TV wall unit, bookcases (open, cube, ladder, corner), wall and base cabinets, wall shelving, hall tree, shoe cabinet, open shoe rack, drying rack, ironing board, laundry hamper, toy storage, kitchen island, display cabinet, rolling cart, file cabinet, bar cabinet, coat rack |
-| Dining (15) | dining tables (4-seat, extendable, oval, round, bistro), coffee tables (rectangular, round marble, nesting), tea table with tea tray, dining banquette, side tables, console table, bar counter, gateleg table |
-| Bath (4) | bathtub, vanity, shower, toilet |
-| Decor (9) | floor, arc, table and pendant lamps, floor mirror, room divider, fireplace mantel, rectangular and round rugs |
+| Sofas (18) | 3-seat and 2-seat sofa, click-clack sofa bed, corner sofa-bed, U-shaped sectional, modular cloud sofa, armchair, swivel barrel armchair, hanging egg chair, recliner, rocking chair, footstool, storage ottoman, knit pouffe, lounge chair, beanbag, chaise longue, upholstered bench |
+| Beds (16) | double, king, four-poster, single, trundle guest bed, storage bed with side drawers, tatami platform, bunk bed, loft bed, crib, playpen, changing table, daybed, bedside table, dressing table, vanity stool |
+| Desks & chairs (17) | desk, corner desk, study desk with hutch, trestle desk, standing desk, dining chair, upholstered dining chair, high chair, kids table with 2 chairs, office chair, gaming chair, bar stool, folding bar chair, round stool, folding chair, two-step stool, bench |
+| Storage (34) | wardrobes (2/3-door, open, built-in sliding), garment rack, chest of drawers, sideboard, record console, pantry hutch, 4-door cabinet, TV benches (low, open shelf), TV wall unit, bookcases (open, cube, ladder, corner), wall and base cabinets, wall shelving, hall tree, entryway shoe bench, shoe cabinet, open shoe rack, drying rack, ironing board, laundry hamper, toy storage, kitchen island, display cabinet, rolling cart, file cabinet, bar cabinet, coat rack |
+| Kitchen (21) | fridge (top/bottom and side-by-side), dishwasher, oven, induction hob, microwave, extractor hood, espresso machine, kettle, toaster, rice cooker, air fryer, blender, hot water dispenser, single and double bowl sinks, pull-down faucet, soap dispenser, dish rack, stainless steel pedal bin, twin recycling bin |
+| Dining (17) | dining tables (4-seat, extendable, oval, round, bistro), coffee tables (rectangular, round marble, glass), nesting tables, tea table with tea tray, bar cart, dining banquette, side tables (round, C-shaped), console table, bar counter, gateleg table |
+| Bath (10) | bathtub, vanity, shower, shower slide rail, toilet, push-top bathroom bin, round LED mirror, LED anti-fog mirror, arched mirror, mirror cabinet |
+| Decor (11) | floor, arc, table, desk and pendant lamps, mesh wastebasket, floor mirror, room divider, fireplace mantel, rectangular and round rugs |
 | Plants (7) | bonsai, monstera, snake plant, fiddle-leaf fig, areca palm, ladder plant stand, wall planter |
-| Wall decor (8) | picture frame, gallery frames, wall mirror, wall clock, wall lamp, decor shelf, macramé, rattan wall baskets |
-| Entertainment (7) | mahjong table, upright piano, pool table, rocking horse, treadmill, kids play tent, exercise bike |
-| Pets (5) | cat tree, pet bed, dog crate, litter box cabinet, raised pet feeder |
-| Kitchen (19) | fridge (top/bottom and side-by-side), dishwasher, oven, induction hob, microwave, extractor hood, espresso machine, kettle, toaster, rice cooker, air fryer, blender, hot water dispenser, single and double bowl sinks, pull-down faucet, soap dispenser, dish rack |
+| Wall decor (9) | picture frame, gallery frames, wall mirror, wall clock, wall lamp, 3-head wall spotlight, decor shelf, macramé, rattan wall baskets |
+| Entertainment (8) | upright piano, pool table, rocking horse, art easel, treadmill, kids play tent, exercise bike, mahjong table |
+| Pets (6) | cat tree, pet bed, dog crate, litter box cabinet, raised pet feeder, aquarium on cabinet |
 
 Names and descriptions are shown in the UI language (English, 简体中文 or Français). The Chinese and French descriptions live in `src/lib/applianceTypes.ts`; a test fails if a piece has none.
 
-Every piece can be resized; models follow the new size (a wider sofa gets more seats, a taller chest more drawers). Wardrobes and the sideboard have a door count, the bookcase a shelf count. Rugs lie under furniture without counting as a collision.
+Every piece can be resized; models follow the new size (a wider sofa gets more seats, a taller chest more drawers). Wardrobes and the sideboard have a door count, the bookcase a shelf count, and the fridge opens left or right. Rugs lie under furniture without counting as a collision. Picture frames each show one of seven original paintings (`src/lib/paintingTexture.ts`), dealt to the frames in a room in a stable order, so no two repeat until there are more than seven.
 
-To add a piece: add it to `APPLIANCES` and the kind lists in `src/lib/appliances.ts`, write its builder in `src/lib/furnitureGeometry.ts` and its icon in `ApplianceIcon`, add its Chinese and French description to `src/lib/applianceTypes.ts`, then render its thumbnail with `npm run dev` and `http://localhost:5173/?generate-thumbnails=ids:<id>` (the page saves the WebP to `public/thumbnails/furniture/`).
+To add a piece: add it to `APPLIANCES` and the kind lists in `src/lib/appliances.ts`, write its builder in `src/lib/furnitureGeometry.ts` (furniture) or `src/components/Appliance3D.tsx` (fixtures, appliances, bins and decor) and its icon in `ApplianceIcon`, add its Chinese and French description to `src/lib/applianceTypes.ts`, then render its thumbnail with `npm run dev` and `http://localhost:5173/?generate-thumbnails=ids:<id>` (the page saves the WebP to `public/thumbnails/furniture/`).
 
-- Projects saved when the planner still used the IKEA catalogue open with each IKEA piece replaced by the closest piece of the range (`migrateLegacyFurniture`), at the same place, size and angle; the browser cache those downloads used is cleared on start.
 - To test the GLB pipeline, use `public/models/test-chair.glb`, generated by `scripts/gen-test-model.mjs` (CC0), or your own GLB via **Import your own GLB model**.
 
 ## Scene JSON
@@ -54,7 +56,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 - **Rotation:** furniture `rotation` is clockwise on the plan in radians. In three.js it becomes `rotation.y = -rotation`.
 - **Front:** a furniture item's front faces local +y on the plan (+z in 3D); origin at the bottom centre of the footprint.
 
-## Features (phase 1)
+## Features
 
 1. Upload a PNG/JPG floor plan as the 2D background, with opacity and visibility controls.
 2. **Calibrate** tool: click two points and enter the real distance; the image rescales around the first point.
@@ -64,8 +66,8 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Edit length, thickness and height.
    - Delete.
 4. Doors and windows: click a wall to place one, drag it along the wall, edit its size and sill, flip door swing, or delete it. Ticking **Door closed** shuts the door in 3D and makes it block walk mode; doors are open by default.
-5. 3D room built from wall coordinates (default storey height 2.5 m), with openings cut out. In orbit views, walls between the camera and the room drop to a low "dollhouse" height.
-6. Furniture library in 11 sub-tabs (see [Furniture](#furniture)), with search by name or description in any UI language.
+5. 3D room built from wall coordinates (default storey height 2.5 m), with openings cut out and curtains on the windows. In orbit views, walls between the camera and the room drop to a low "dollhouse" height. See [3D view](#3d-view) for lighting and quality.
+6. Furniture library in 12 sub-tabs plus an Appliances tab (see [Furniture](#furniture)), with search by name or description in any UI language.
 7. Furniture:
    - Drag in 2D or 3D, or drag from the library onto the plan.
    - Rotate with a handle (15° steps, Shift for 1°) or the R key.
@@ -75,20 +77,29 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 8. 2D and 3D sync live through a single Zustand store, with undo/redo (Ctrl+Z / Ctrl+Shift+Z).
 9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m), which stops at walls, closed doors and furniture. A [guided tour](#guided-tour) walks through every room with Bean.
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
-11. Properties panel: real size, and the door or shelf count where a piece has one.
+11. Properties panel: real size, and the door count, shelf count or door opening side where a piece has one.
 
 Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` calibrate, `R` rotate, `Del` delete, `Esc` cancel.
+
+## 3D view
+
+- **Lighting:** an overcast HDRI environment (a procedural room environment is shown until it loads), a sun with soft shadows and ACES Filmic tone mapping. Furniture uses PBR materials (wood, stone, fabric, metal).
+- **Curtains:** every window gets a rod, a sheer voile and pleated linen side panels (`src/lib/curtainGeometry.ts`). They stop above the sill of a high window and reach the floor on a tall one.
+- **Contact shadows:** soft shadows under furniture standing on the floor, so pieces do not look like they float.
+- **Quality:** **Settings → 3D rendering quality** offers Auto (the default), High, Medium and Low (`src/lib/renderQuality.ts`). Each level sets the pixel ratio, shadow map size, floor texture size, curtain detail, HDRI and contact shadows. Auto picks a level from the device (mobile or desktop, cores, memory) and steps down one level if the frame rate stays under 26 FPS for 3.5 s during a tour or in walk mode.
 
 ## Guided tour
 
 **Guided tour** in the toolbar starts a walk-through led by Bean (豆豆 in Chinese, Haricot in French), a small cartoon guide in a cottage-roof hat (`src/components/TourGuide.tsx`).
 
-- **Route:** Bean starts at the walk entrance and visits every room, nearest first, on a path that keeps clear of walls and furniture (`src/lib/tourRoute.ts`). Very small rooms (under 3 m²) are passed, not toured. Door leaves are hidden during the tour.
+- **Route:** Bean starts at the walk entrance and visits every room, nearest first, on a path that keeps clear of walls and furniture (`src/lib/tourRoute.ts`), then walks back to the entrance and says goodbye. Very small rooms (under 3 m²) are passed, not toured. Door leaves are hidden during the tour.
 - **What Bean says:** a greeting, then each room's name and area, then its largest pieces (up to 4) one by one, with their type and size. On the way Bean glances at furniture it passes. The camera turns to show each piece whole.
-- **Voice:** the browser's own speech synthesis (Web Speech API, `src/lib/guideVoice.ts`), so no server or key is needed. The best voice for the UI language is picked automatically, or chosen and previewed in the **Voice** menu; Bean can be muted. Speech bubbles show the same text.
-- **Controls:** pause / continue (Space), previous / next stop (← / →), jump to a room, start again, speed 0.75× / 1× / 1.5× / 2×, and a **Follow** or **Wide** camera. Drag the view to look around.
+- **Voice:** the browser's own speech synthesis (Web Speech API, `src/lib/guideVoice.ts`), so no server or key is needed. The best voice for the UI language is picked automatically, or chosen and previewed in the **Voice** menu; Bean can be muted. Speech bubbles show the same text. Browsers only allow speech after the page has been tapped, so a tour that starts on its own shows **Tap anywhere to hear Bean** until then, and Bean reads the current line after the tap.
+- **Camera:** **Cinematic** (the default: framed shots that keep each piece and Bean in view, `src/lib/cinematicCamera.ts`), **Follow** or **Wide**. **Fullscreen** (F) hides the editor for an immersive tour.
+- **Controls:** pause / continue (Space), previous / next stop (← / →), jump to a room, start again, speed 0.75× / 1× / 1.2× / 1.5× / 2×. Drag the view to look around.
 - **Your own route:** the **Route** panel reorders, removes or adds stops. In the 2D plan (select tool) a numbered stop can be dragged, the dashed line dragged to bend the route, and a pass-through point double-clicked to remove it. A custom route is saved with the project; **Reset route** goes back to the automatic one (Ctrl+Z undoes it).
 - Bean is also drawn in the 2D plan during the tour, facing where it walks.
+- **Showcase:** `/?demo` opens a furnished flat (`public/demo/home.room.json`) in the 3D view with both side panels folded, and starts the tour once models and textures have loaded. The folded panels apply to that visit only.
 
 ## Language
 
@@ -285,11 +296,14 @@ AI is only called by *AI Analyze Room* and *Refine*. Orbiting, walking, moving f
 
 **API.** The analysis goes through the same Worker relay with the user's own key, on `/api/ai-vision`, with the model in `VISION_MODEL` (default `gemini-3.8-flash`, which has a free tier on the Gemini API; Google may use free-tier requests to improve its products). In mock mode (`AI_RENDER_MOCK=1`) the panel lays out a sample analysis from the scene, so the whole flow can be tried without any API call.
 
-## Phase 2 hooks
+## Extension points
 
 - `src/services/recognition/`: the `FloorplanRecognizer` interface. Recognizers return walls and openings in image pixels, and `applyRecognition()` converts them with the calibration.
-  - `opencv.ts`: client-side OpenCV.js pipeline (planned).
-- The SPA itself (`dist/`) can be deployed to Cloudflare Pages as-is.
+  - `opencv.ts`: a stub for a client-side OpenCV.js pipeline; floor plans are not recognised automatically yet.
+
+## Deploy
+
+`npm run deploy` downloads the CC0 PBR materials (`scripts/fetch-materials.mjs`), builds the app and deploys it with Wrangler as the Cloudflare Worker `diyhome` (`wrangler.jsonc`), which serves `dist/` and relays the AI requests (`site/worker.ts`).
 
 ## No user data on the server
 
@@ -299,4 +313,4 @@ The site keeps nothing about its visitors. Projects, photos, settings and the Go
 
 - The Draco decode path (for compressed GLBs) is wired and its decoder is served from `/draco/`. It has not been checked end-to-end with a Draco file in this repo, because the CC0 test chair is uncompressed.
 - Walk mode's pointer lock needs a top-level browser tab, not an embedded preview.
-- Walls are joined by extending each segment by half its thickness, which is fine for right angles. Mitred joints are planned for phase 2.
+- Walls are joined by extending each segment by half its thickness, which is fine for right angles. Mitred joints are not implemented.
