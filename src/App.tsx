@@ -148,7 +148,7 @@ export default function App() {
       const st = useScene.getState();
       const mod = e.metaKey || e.ctrlKey;
       if (st.viewMode === 'walk' && document.pointerLockElement) return;
-      // in walk mode WASD / arrows move the camera, they must not switch tools
+      // in walk mode the arrows move the camera; W A S D do nothing there rather than switch tools
       if (st.viewMode === 'walk' && st.layout !== '2d' && !mod && /^(Key[WASD]|Arrow\w+)$/.test(e.code)) return;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();

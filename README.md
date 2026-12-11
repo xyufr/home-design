@@ -75,7 +75,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
    - Wall snapping puts the item's back against the wall, facing into the room.
    - SAT collision against other furniture and walls highlights in red, or blocks the move when that setting is on.
 8. 2D and 3D sync live through a single Zustand store, with undo/redo (Ctrl+Z / Ctrl+Shift+Z).
-9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + WASD, eye height 1.6 m), which stops at walls, closed doors and furniture. A [guided tour](#guided-tour) walks through every room with Bean.
+9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + arrow keys, eye height 1.6 m), which stops at walls, closed doors and furniture. A [guided tour](#guided-tour) walks through every room with Bean.
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
 11. Properties panel: real size, and the door count, shelf count or door opening side where a piece has one.
 

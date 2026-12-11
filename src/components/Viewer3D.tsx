@@ -2258,7 +2258,7 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.('input, select, textarea')) return;
       keys.current[e.code] = true;
-      if (/^(Key[WASD]|Arrow\w+)$/.test(e.code)) invalidate();
+      if (/^Arrow\w+$/.test(e.code)) invalidate();
     };
     const up = (e: KeyboardEvent) => (keys.current[e.code] = false);
     const clear = () => (keys.current = {});
@@ -2325,10 +2325,11 @@ function WalkControls({ onLockChange }: { onLockChange: (v: boolean) => void }) 
     const cam = camRef.current;
     if (!cam) return;
     const k = keys.current;
-    const w = !!(k.KeyW || k.ArrowUp);
-    const s = !!(k.KeyS || k.ArrowDown);
-    const d = !!(k.KeyD || k.ArrowRight);
-    const a = !!(k.KeyA || k.ArrowLeft);
+    // the arrow keys walk: up / down forward and back, left / right sideways
+    const w = !!k.ArrowUp;
+    const s = !!k.ArrowDown;
+    const d = !!k.ArrowRight;
+    const a = !!k.ArrowLeft;
     if (!w && !s && !d && !a) return;
     const dt = Math.min(rawDt, 0.05); // avoid huge jumps after a frame hitch
     const speed = k.ShiftLeft || k.ShiftRight ? 3 : 1.4;
