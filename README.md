@@ -78,7 +78,7 @@ The 2D and 3D editors share one Scene JSON (`src/types/scene.ts`). Coordinates:
 9. Camera modes: top (orthographic), isometric, perspective (orbit), and first-person walk (pointer lock + arrow keys, eye height 1.6 m), which stops at walls, closed doors and furniture. A [guided tour](#guided-tour) walks through every room with Bean.
 10. Projects autosave to IndexedDB (Ctrl+S saves too). The project menu lists, opens and deletes saved projects, and imports/exports `.room.json`.
 11. Properties panel: real size, and the door count, shelf count or door opening side where a piece has one.
-12. Side panels fold away with the pushpin at their top right, leaving a thin rail that opens them again; the editor's library and properties panel, Render Studio's settings panel and Photo Reference Studio's photo list and settings panel all have one. Each panel's state is remembered in the browser.
+12. Side panels fold away with the pushpin at their top right, leaving a thin rail that opens them again; the editor's library and properties panel, Render Studio's settings panel and Photo Reference Studio's photo list and settings panel all have one. Drag a panel's inner edge to change its width (arrow keys work too when the edge has focus), double-click the edge for the default width. Each panel's folded state and width are remembered in the browser.
 
 Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` calibrate, `R` rotate, `Del` delete, `Esc` cancel.
 
