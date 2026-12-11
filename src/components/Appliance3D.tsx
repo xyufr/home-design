@@ -2145,10 +2145,16 @@ function GalleryFrames({ w, d, h, color }: { w: number; d: number; h: number; co
   ];
   const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
   const frameParts: BoxPart[] = [];
-  const backParts: BoxPart[] = [];
+  const matFaces: TransformedPart[] = [];
   for (const s of specs) {
-    const bar = Math.min(0.02, s.fw * 0.08);
-    backParts.push({ p: [s.x, h / 2, -d * 0.2], s: [s.fw, s.fh, d * 0.6] });
+    const bar = Math.min(0.02, s.fw * 0.08, s.fh * 0.45);
+    // Both faces sit under the inner lip. The rails enclose the edges, so omit those hidden faces.
+    const inset = bar - Math.min(0.001, bar / 4);
+    const size: [number, number, number] = [s.fw - 2 * inset, s.fh - 2 * inset, 1];
+    matFaces.push(
+      { p: [s.x, h / 2, d * 0.1], s: size },
+      { p: [s.x, h / 2, -d * 0.45], s: size, rot: [0, Math.PI, 0] },
+    );
     frameParts.push(
       { p: [s.x, h / 2 + s.fh / 2 - bar / 2, 0], s: [s.fw, bar, d] },
       { p: [s.x, h / 2 - (s.fh / 2 - bar / 2), 0], s: [s.fw, bar, d] },
@@ -2156,14 +2162,15 @@ function GalleryFrames({ w, d, h, color }: { w: number; d: number; h: number; co
       { p: [s.x - (s.fw / 2 - bar / 2), h / 2, 0], s: [bar, s.fh - bar * 2, d] },
     );
   }
+  const matGeo = useCachedGeometry(`gal-mat|${dimKey}`, () => mergeTemplateParts(unitPlane(), matFaces));
   const z = d / 2;
   return (
     <group>
-      <MergedBoxes cacheKey={`gal-back|${dimKey}`} parts={backParts} material={stdMaterial('#f6f4ef', 0.9)} />
+      {matGeo && <mesh geometry={matGeo} castShadow receiveShadow material={stdMaterial('#f6f4ef', 0.9)} />}
       <MergedBoxes cacheKey={`gal-frm|${dimKey}`} parts={frameParts} material={stdMaterial(color, 0.5, 0.1)} receiveShadow={false} />
       {specs.map((s) => {
-        const bar = Math.min(0.02, s.fw * 0.08);
-        const mat = Math.min(0.05, s.fw * 0.14);
+        const bar = Math.min(0.02, s.fw * 0.08, s.fh * 0.45);
+        const mat = Math.min(0.05, s.fw * 0.14, (s.fh - 2 * bar) * 0.45);
         return (
           <mesh
             key={s.print}
