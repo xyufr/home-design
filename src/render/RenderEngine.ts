@@ -220,6 +220,23 @@ export interface RoomLight {
 }
 
 const EDITOR_BACKGROUND = new THREE.Color('#eef1f4');
+/**
+ * The 3D view's own lights (components/Viewer3D), which the realtime mode
+ * copies so it looks like the editor and the guided tour: a sky / ground
+ * hemisphere fill (warmer and a little stronger indoors), the sun, and a dim
+ * environment for reflections, under ACES Filmic at exposure 1.
+ */
+const EDITOR_LOOK = {
+  hemiSky: '#fbfcff',
+  hemiSkyIndoors: '#fff2dc',
+  hemiGround: '#cfc6b8',
+  hemiIntensity: 0.48,
+  hemiIntensityIndoors: 0.59,
+  sunColor: '#fffaf2',
+  sunIntensity: 1.65,
+  sunDirection: new THREE.Vector3(6, 9, -5.5).normalize(),
+  envIntensity: 0.23,
+} as const;
 const NO_BACKGROUND = new THREE.Color('#d9dde2');
 const AWAY = -1000;
 const _upAxis = new THREE.Vector3(0, 1, 0);
@@ -261,6 +278,7 @@ export class RenderEngine {
   private walls: { cut: Set<string> } = { cut: new Set() };
   private sun = new THREE.DirectionalLight('#fff4e5', 3);
   private editorLights = new THREE.Group();
+  private editorHemi = new THREE.HemisphereLight(EDITOR_LOOK.hemiSky, EDITOR_LOOK.hemiGround, EDITOR_LOOK.hemiIntensity);
   private roomLights = new THREE.Group();
   private ground: THREE.Mesh;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -359,9 +377,7 @@ export class RenderEngine {
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.02;
     // the editor's lights, for the realtime mode
-    const hemi = new THREE.HemisphereLight('#ffffff', '#c9c2b5', 0.9);
-    const amb = new THREE.AmbientLight('#ffffff', 0.25);
-    this.editorLights.add(hemi, amb);
+    this.editorLights.add(this.editorHemi);
     (this.sunDisc as unknown as { isCircular: boolean }).isCircular = true;
     (this.sunDisc as unknown as { visibleToCameraRays: boolean }).visibleToCameraRays = false;
     this.sunDisc.visible = false;
@@ -391,7 +407,7 @@ export class RenderEngine {
     initKtx2Support(this.renderer);
     this.enhancer.setRenderer(this.renderer);
     this.attachPassInspector();
-    this.renderer.toneMapping = TONE_MAPPING[this.settings.toneMapping];
+    this.applyToneMapping();
     this.renderer.shadowMap.enabled = true;
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
@@ -879,6 +895,7 @@ export class RenderEngine {
     const c = this.settings.ceiling;
     const p = this.camera.position;
     const indoors = !!this.mask && p.y < this.wallHeight - 0.05 && overFloor(this.mask, p.x, p.z);
+    this.updateEditorHemi(indoors);
     const show = c === 'show' || (c === 'auto' && indoors);
     if (show === this.ceilingShown && !force) return false;
     this.ceilingShown = show;
@@ -1503,7 +1520,7 @@ export class RenderEngine {
     const prev = this.settings;
     const s = (this.settings = { ...prev, ...patch });
     const changed = (...keys: (keyof StudioSettings)[]) => keys.some((k) => prev[k] !== s[k]);
-    if (changed('toneMapping')) this.renderer.toneMapping = TONE_MAPPING[s.toneMapping];
+    if (changed('toneMapping', 'mode')) this.applyToneMapping();
     this.applyExposure();
     if (changed('whiteBalance', 'tint', 'toneMapping', 'exposure', 'exposureComp', 'autoExposure')) this.presentDirty = true;
     if (changed('mode')) this.applyMode();
@@ -1558,6 +1575,17 @@ export class RenderEngine {
       else this.setStatus({ stage: 'idle', samples: 0, target: 0, progress: null });
     }
     this.dirty = true;
+  }
+
+  /** the realtime mode keeps the editor's ACES Filmic; the other modes use the chosen curve */
+  private applyToneMapping() {
+    this.renderer.toneMapping = this.settings.mode === 'realtime' ? THREE.ACESFilmicToneMapping : TONE_MAPPING[this.settings.toneMapping];
+  }
+
+  /** realtime mode: the editor's hemisphere fill, warmer and stronger with the camera indoors */
+  private updateEditorHemi(indoors: boolean) {
+    this.editorHemi.color.set(indoors ? EDITOR_LOOK.hemiSkyIndoors : EDITOR_LOOK.hemiSky);
+    this.editorHemi.intensity = indoors ? EDITOR_LOOK.hemiIntensityIndoors : EDITOR_LOOK.hemiIntensity;
   }
 
   /** manual exposure in the raster modes; metered (auto) or manual when path tracing */
@@ -1625,9 +1653,10 @@ export class RenderEngine {
     // disc-shaped area light: soft shadows whose softness is the disc's size, and the
     // tracer samples it directly (MIS with the BSDF) instead of finding it in the sky
     this.sun.visible = s.sun && !photo;
-    this.sun.color.set(s.sunColor);
-    this.sun.intensity = s.mode === 'realtime' ? 1.6 : s.sunIntensity;
-    this.sun.position.copy(center).addScaledVector(s.mode === 'realtime' ? new THREE.Vector3(6, 10, 4).normalize() : sunDir, box.getSize(new THREE.Vector3()).length() + 5);
+    const realtime = s.mode === 'realtime';
+    this.sun.color.set(realtime ? EDITOR_LOOK.sunColor : s.sunColor);
+    this.sun.intensity = realtime ? EDITOR_LOOK.sunIntensity : s.sunIntensity;
+    this.sun.position.copy(center).addScaledVector(realtime ? EDITOR_LOOK.sunDirection : sunDir, box.getSize(new THREE.Vector3()).length() + 5);
     this.sun.target.position.copy(center);
     this.sun.updateMatrixWorld();
     this.sun.target.updateMatrixWorld();
@@ -1684,10 +1713,10 @@ export class RenderEngine {
     const s = this.settings;
     const realtime = s.mode === 'realtime';
     const rot = new THREE.Euler(0, THREE.MathUtils.degToRad(s.envRotation), 0);
-    // Keep a gentle neutral environment in realtime mode too so mirrors, chrome,
-    // and brushed metals catch soft reflections instead of rendering pitch black.
+    // realtime keeps the editor's dim environment: enough for mirrors, chrome and
+    // brushed metal to catch soft reflections without washing the room out
     this.scene.environment = this.sky;
-    this.scene.environmentIntensity = realtime ? Math.min(0.55, Math.max(0.35, s.envIntensity * 0.48)) : s.envIntensity;
+    this.scene.environmentIntensity = realtime ? EDITOR_LOOK.envIntensity : s.envIntensity;
     this.scene.environmentRotation.copy(rot);
     this.scene.background = realtime ? EDITOR_BACKGROUND : s.showBackground && this.sky ? this.sky : NO_BACKGROUND;
     this.scene.backgroundIntensity = s.envIntensity;

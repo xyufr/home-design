@@ -1149,12 +1149,15 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
 
                 <section>
                   <h3>{t('studio.tone')}</h3>
-                  <label className="studio-field">
-                    <span>{t('studio.toneMapping')}</span>
-                    <select value={settings.toneMapping} onChange={(e) => set({ toneMapping: e.target.value as ToneMappingKind })}>
-                      {TONE.map((tm) => <option key={tm.id} value={tm.id}>{tm.label}</option>)}
-                    </select>
-                  </label>
+                  {/* realtime always uses the editor's ACES Filmic, like the 3D view */}
+                  {settings.mode !== 'realtime' && (
+                    <label className="studio-field">
+                      <span>{t('studio.toneMapping')}</span>
+                      <select value={settings.toneMapping} onChange={(e) => set({ toneMapping: e.target.value as ToneMappingKind })}>
+                        {TONE.map((tm) => <option key={tm.id} value={tm.id}>{tm.label}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {photo && (
                     <label className="check" title={t('studio.autoExposureTitle')}>
                       <input type="checkbox" checked={settings.autoExposure} onChange={(e) => set({ autoExposure: e.target.checked })} />{t('studio.autoExposure')} <span className="muted mono">×{stats.exposure.toFixed(2)}</span>
