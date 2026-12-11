@@ -6,7 +6,7 @@ import { BIRCH_TILE, birchTexture } from '../lib/birchTexture';
 import { MOSAIC_TILE, mosaicTexture } from '../lib/mosaicTexture';
 import { paintingTexture } from '../lib/paintingTexture';
 import { mirrorTexture } from '../lib/mirrorTexture';
-import { galleryPrint, macrameTexture, rattanTexture } from '../lib/decorTextures';
+import { galleryPrint, macrameTexture, rattanTexture, wickerTexture } from '../lib/decorTextures';
 import { basicMaterial, brushedMetalMaterial, doorSatinMaterial, frostedGlassMaterial, glassMaterial, stdMaterial, tvGlassMaterial } from '../lib/sharedMaterials';
 import { cabinetWoodMaterial, countertopStoneMaterial } from '../lib/furnitureMaterials';
 import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
@@ -715,6 +715,12 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return <BathroomBin w={w} d={d} h={h} color={color} />;
     case 'wastebasket':
       return <Wastebasket w={w} d={d} h={h} color={color} />;
+    case 'christmasTree':
+      return <ChristmasTree w={w} d={d} h={h} color={color} />;
+    case 'capsuleCoffee':
+      return <CapsuleCoffeeMachine w={w} d={d} h={h} color={color} />;
+    case 'wickerDrawers':
+      return <WickerDrawers w={w} d={d} h={h} color={color} />;
     case 'vanity':
       return <Vanity w={w} d={d} h={h} color={color} />;
     case 'bathtub':
@@ -3306,6 +3312,303 @@ function Wastebasket({ w, d, h, color }: { w: number; d: number; h: number; colo
       <mesh position={[-rBot * 0.3, 0.04, rBot * 0.2]} rotation={[1.1, 0.3, 0.6]} castShadow material={stdMaterial('#eae6da', 0.95)}>
         <icosahedronGeometry args={[0.034, 1]} />
       </mesh>
+    </group>
+  );
+}
+
+/** points of a five-pointed star, `inner` the ratio of the inner radius */
+function starPath(path: THREE.Path, r: number, inner: number) {
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * inner : r;
+    const x = Math.cos(a) * rr;
+    const y = Math.sin(a) * rr;
+    if (i === 0) path.moveTo(x, y);
+    else path.lineTo(x, y);
+  }
+  path.closePath();
+}
+
+/**
+ * A decorated artificial Christmas tree: tiers of needle tufts, red and white
+ * tinsel spiralling round it, red, gold and silver baubles, warm fairy lights,
+ * a red outline star on top and a knitted tree skirt. `color` is the needles.
+ */
+function ChristmasTree({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const rMax = (Math.min(w, d) / 2) * 0.96;
+  const skirtR = rMax * 0.42;
+  const skirtH = Math.min(0.2, h * 0.085);
+  const starR = Math.min(rMax * 0.3, h * 0.075);
+  const y0 = skirtH * 0.75;
+  const yTop = h - starR * 1.75;
+  const span = yTop - y0;
+  /** the tree's outline: its radius at height y */
+  const R = (y: number) => rMax * Math.pow(Math.max(0, (yTop - y) / span), 0.95);
+  const dimKey = `${qmm(rMax)}|${qmm(h)}`;
+
+  const built = useMemo(() => {
+    const rnd = seeded(20261224);
+    const up = new THREE.Vector3(0, 1, 0);
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    /** a part whose +y axis points along `dir` */
+    const along = (p: [number, number, number], s: [number, number, number], dir: THREE.Vector3): TransformedPart => {
+      q.setFromUnitVectors(up, dir.clone().normalize());
+      e.setFromQuaternion(q);
+      return { p, s, rot: [e.x, e.y, e.z] };
+    };
+    // stacked cones give the tiered silhouette
+    const tiers: TransformedPart[] = [];
+    const n = 7;
+    for (let k = 0; k < n; k++) {
+      const yb = y0 + span * (k / n) * 0.9;
+      const th = k === n - 1 ? yTop - yb : span * (1.85 / n);
+      tiers.push({ p: [0, yb + th / 2, 0], s: [R(yb), th, R(yb)], rot: [0, rnd() * Math.PI, 0] });
+    }
+    // needle tufts poking out and down all over the outline, in two greens
+    const dark: TransformedPart[] = [];
+    const light: TransformedPart[] = [];
+    for (let i = 0; i < 620; i++) {
+      const y = yTop - span * Math.sqrt(rnd()) * 0.98;
+      const a = rnd() * Math.PI * 2;
+      const scale = THREE.MathUtils.clamp(R(y) / rMax, 0.3, 1);
+      const len = (0.16 + rnd() * 0.12) * scale * (rMax / 0.6);
+      const dir = new THREE.Vector3(Math.cos(a), -0.15 - rnd() * 0.35, Math.sin(a));
+      const r = R(y) * (0.86 + rnd() * 0.16);
+      const base = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).addScaledVector(dir.clone().normalize(), -len * 0.25);
+      const part = along([base.x, base.y + len * 0.1, base.z], [len * 0.22, len, len * 0.22], dir);
+      (rnd() < 0.55 ? dark : light).push(part);
+    }
+    // baubles sit in the outline, lights a little further out
+    const red: TransformedPart[] = [];
+    const gold: TransformedPart[] = [];
+    const silver: TransformedPart[] = [];
+    for (let i = 0; i < 52; i++) {
+      const y = yTop - span * Math.sqrt(0.02 + rnd() * 0.98) * 0.97;
+      const a = rnd() * Math.PI * 2;
+      const br = (0.028 + rnd() * 0.02) * (rMax / 0.6);
+      const r = R(y) * 0.93 + br * 0.4;
+      const part: TransformedPart = { p: [Math.cos(a) * r, y, Math.sin(a) * r], s: [br, br, br] };
+      const c = rnd();
+      (c < 0.48 ? red : c < 0.85 ? gold : silver).push(part);
+    }
+    const bulbs: TransformedPart[] = [];
+    for (let i = 0; i < 190; i++) {
+      const y = yTop - span * Math.sqrt(rnd()) * 0.99;
+      const a = rnd() * Math.PI * 2;
+      const r = R(y) * (0.97 + rnd() * 0.08);
+      bulbs.push({ p: [Math.cos(a) * r, y, Math.sin(a) * r], s: [0.009, 0.009, 0.009] });
+    }
+    /** a tinsel spiral from height fraction f0 to f1 */
+    const spiral = (f0: number, f1: number, turns: number, phase: number) => {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 160; i++) {
+        const u = i / 160;
+        const y = y0 + span * (f0 + (f1 - f0) * u);
+        const a = phase + turns * Math.PI * 2 * u;
+        const r = R(y) * 0.98 + 0.015;
+        // garlands droop a little between the branches
+        pts.push(new THREE.Vector3(Math.cos(a) * r, y - Math.abs(Math.sin(a * 2.5)) * 0.025, Math.sin(a) * r));
+      }
+      return new THREE.CatmullRomCurve3(pts);
+    };
+    /** fluffy tinsel: short strands pointing every way along a spiral */
+    const tinsel = (curve: THREE.CatmullRomCurve3, count: number, fluff: number) => {
+      const out: TransformedPart[] = [];
+      for (let i = 0; i < count; i++) {
+        const pt = curve.getPoint(rnd());
+        const dir = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5);
+        out.push(along([pt.x, pt.y, pt.z], [0.004, fluff * (0.7 + rnd() * 0.6), 0.004], dir.lengthSq() > 1e-6 ? dir : new THREE.Vector3(0, 1, 0)));
+      }
+      return out;
+    };
+    const k = rMax / 0.6;
+    const redStrands = [...tinsel(spiral(0.03, 0.95, 3.3, 0), 2600, 0.06 * k), ...tinsel(spiral(0.0, 0.4, 1.4, Math.PI * 0.8), 1100, 0.065 * k)];
+    const whiteStrands = tinsel(spiral(0.14, 0.62, 1.8, Math.PI * 1.6), 1500, 0.07 * k);
+    return { tiers, dark, light, red, gold, silver, bulbs, redStrands, whiteStrands };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dimKey]);
+
+  /** merged copies of a template made for the purpose, which is then freed */
+  const copies = (template: THREE.BufferGeometry, parts: readonly TransformedPart[]) => {
+    const g = mergeTemplateParts(template, parts);
+    template.dispose();
+    return g;
+  };
+  const cone = () => new THREE.ConeGeometry(1, 1, 11, 1);
+  const tuft = () => new THREE.ConeGeometry(1, 1, 5, 1);
+  const ball = () => new THREE.SphereGeometry(1, 14, 10);
+  const tierGeo = useCachedGeometry(`xtree-tiers|${dimKey}`, () => copies(cone(), built.tiers));
+  const darkGeo = useCachedGeometry(`xtree-dark|${dimKey}`, () => copies(tuft(), built.dark));
+  const lightGeo = useCachedGeometry(`xtree-light|${dimKey}`, () => copies(tuft(), built.light));
+  const redGeo = useCachedGeometry(`xtree-red|${dimKey}`, () => copies(ball(), built.red));
+  const goldGeo = useCachedGeometry(`xtree-gold|${dimKey}`, () => copies(ball(), built.gold));
+  const silverGeo = useCachedGeometry(`xtree-silver|${dimKey}`, () => copies(ball(), built.silver));
+  const bulbGeo = useCachedGeometry(`xtree-bulbs|${dimKey}`, () => copies(new THREE.SphereGeometry(1, 6, 4), built.bulbs));
+  const strand = () => new THREE.BoxGeometry(1, 1, 1);
+  const redTinsel = useCachedGeometry(`xtree-tinsel-red|${dimKey}`, () => copies(strand(), built.redStrands));
+  const whiteTinsel = useCachedGeometry(`xtree-tinsel-white|${dimKey}`, () => copies(strand(), built.whiteStrands));
+  const starGeo = useCachedGeometry(`xtree-star|${qmm(starR)}`, () => {
+    const shape = new THREE.Shape();
+    starPath(shape, starR, 0.42);
+    const hole = new THREE.Path();
+    starPath(hole, starR * 0.66, 0.42);
+    shape.holes.push(hole);
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 });
+    g.translate(0, 0, -0.007);
+    return g;
+  });
+
+  const needles = stdMaterial(color, 0.85);
+  const needlesLight = stdMaterial('#3d7a3a', 0.85);
+  const skirt = stdMaterial('#d9a7a2', 0.98);
+  return (
+    <group>
+      {/* knitted tree skirt */}
+      <mesh position={[0, skirtH / 2, 0]} scale={[skirtR, skirtH, skirtR]} geometry={unitCylinder(40)} castShadow receiveShadow material={skirt} />
+      {[0.25, 0.5, 0.75].map((t) => (
+        <mesh key={t} position={[0, skirtH * t, 0]} rotation-x={Math.PI / 2} material={stdMaterial('#c98f8b', 1)}>
+          <torusGeometry args={[skirtR, 0.006, 4, 48]} />
+        </mesh>
+      ))}
+      <mesh position={[0, skirtH + 0.04, 0]} scale={[0.035, 0.1, 0.035]} geometry={unitCylinder(10)} material={stdMaterial('#4a3424', 0.9)} />
+      {tierGeo && <mesh geometry={tierGeo} castShadow receiveShadow material={needles} />}
+      {darkGeo && <mesh geometry={darkGeo} castShadow material={needles} />}
+      {lightGeo && <mesh geometry={lightGeo} castShadow material={needlesLight} />}
+      {redTinsel && <mesh geometry={redTinsel} material={stdMaterial('#c4161c', 0.35, 0.55)} />}
+      {whiteTinsel && <mesh geometry={whiteTinsel} material={stdMaterial('#f6f6f4', 0.6)} />}
+      {redGeo && <mesh geometry={redGeo} castShadow material={stdMaterial('#c8102e', 0.22, 0.35)} />}
+      {goldGeo && <mesh geometry={goldGeo} castShadow material={stdMaterial('#d6b25a', 0.28, 0.85)} />}
+      {silverGeo && <mesh geometry={silverGeo} castShadow material={stdMaterial('#dcdcdc', 0.2, 0.85)} />}
+      {bulbGeo && <mesh geometry={bulbGeo} material={stdMaterial('#fff1c4', 0.4, 0, { emissive: '#ffcf6a', emissiveIntensity: 2.2 })} />}
+      {/* red outline star on a short stem */}
+      <mesh position={[0, yTop + starR * 0.35, 0]} scale={[0.012, starR * 0.7, 0.012]} geometry={unitCylinder(8)} material={stdMaterial('#c4161c', 0.4)} />
+      {starGeo && <mesh geometry={starGeo} position={[0, yTop + starR * 0.95, 0]} castShadow material={stdMaterial('#d01822', 0.35, 0.1, { emissive: '#7a0a0e', emissiveIntensity: 0.35 })} />}
+    </group>
+  );
+}
+
+/**
+ * A capsule coffee machine: a silver body with a black front, a big round
+ * silver head on top with three cup buttons, a black lever across it, a
+ * fold-down chrome cup grid and a black drip tray with a chrome grate.
+ */
+function CapsuleCoffeeMachine({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const silver = brushedMetalMaterial(color, 0.32, 0.8);
+  const black = stdMaterial('#141516', 0.35, 0.1);
+  const chrome = stdMaterial('#e4e6e8', 0.12, 1);
+  const bodyH = h * 0.74;
+  const bodyD = d * 0.72;
+  const bodyZ = -d / 2 + bodyD / 2;
+  const front = bodyZ + bodyD / 2;
+  const headR = Math.min(w * 0.4, h * 0.26);
+  const headY = h - headR;
+  const headZ = front - 0.02;
+  const trayD = d - bodyD + 0.03;
+  const grate = (y: number, z: number, r: number) =>
+    [1, 0.72, 0.46, 0.22].map((k) => (
+      <mesh key={k} position={[0, y, z]} rotation-x={Math.PI / 2} material={chrome}>
+        <torusGeometry args={[r * k, 0.0025, 6, 32]} />
+      </mesh>
+    ));
+  return (
+    <group>
+      {/* body: silver shell, black front */}
+      <RoundedBox args={[w, bodyH, bodyD]} radius={Math.min(0.03, w * 0.14)} smoothness={4} position={[0, bodyH / 2, bodyZ]} castShadow receiveShadow material={silver} />
+      <mesh position={[0, bodyH * 0.56, front + 0.002]} scale={[w * 0.74, bodyH * 0.72, 1]} geometry={unitPlane()} material={black} />
+      {/* round head with its buttons and lever */}
+      <mesh position={[0, headY, headZ]} rotation-x={Math.PI / 2} scale={[headR, 0.07, headR]} geometry={unitCylinder(48)} castShadow material={silver} />
+      {[-1, 0, 1].map((k) => (
+        <mesh key={k} position={[k * headR * 0.38, headY + headR * 0.62 - Math.abs(k) * headR * 0.08, headZ + 0.036]} rotation-x={Math.PI / 2} scale={[headR * 0.13, 0.006, headR * 0.13]} geometry={unitCylinder(20)} material={black} />
+      ))}
+      <mesh position={[0, headY - headR * 0.62, headZ + 0.036]} rotation-x={Math.PI / 2} scale={[headR * 0.13, 0.006, headR * 0.13]} geometry={unitCylinder(20)} material={black} />
+      <mesh position={[0, headY + headR * 0.2, headZ + 0.05]} rotation-z={Math.PI / 2} scale={[0.014, w * 0.95, 0.014]} geometry={unitCylinder(16)} castShadow material={black} />
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * w * 0.5, headY + headR * 0.2, headZ + 0.05]} rotation-z={Math.PI / 2} scale={[0.017, 0.03, 0.017]} geometry={unitCylinder(16)} material={chrome} />
+      ))}
+      {/* spout */}
+      <mesh position={[0, headY - headR - 0.012, headZ]} scale={[0.008, 0.02, 0.008]} geometry={unitCylinder(12)} material={stdMaterial('#b89a5a', 0.3, 0.9)} />
+      {/* fold-down cup grid */}
+      <mesh position={[0, h * 0.33, front + 0.055]} rotation-x={Math.PI / 2} material={chrome}>
+        <torusGeometry args={[0.066, 0.006, 8, 40]} />
+      </mesh>
+      {grate(h * 0.334, front + 0.055, 0.06)}
+      {[0, 1].map((k) => (
+        <mesh key={k} position={[0, h * 0.334, front + 0.055]} rotation-y={k * Math.PI / 2} scale={[0.13, 0.004, 0.004]} geometry={unitBox()} material={chrome} />
+      ))}
+      {/* drip tray with grate */}
+      <RoundedBox args={[w * 0.8, h * 0.13, trayD]} radius={0.012} smoothness={3} position={[0, h * 0.065, front + trayD / 2 - 0.03]} castShadow receiveShadow material={black} />
+      {grate(h * 0.132, front + trayD / 2 - 0.03, Math.min(w * 0.36, trayD * 0.45))}
+      {[0, 1].map((k) => (
+        <mesh key={k} position={[0, h * 0.132, front + trayD / 2 - 0.03]} rotation-y={k * Math.PI / 2} scale={[Math.min(w * 0.72, trayD * 0.9), 0.004, 0.004]} geometry={unitBox()} material={chrome} />
+      ))}
+    </group>
+  );
+}
+
+const wickerMats = new Map<string, THREE.MeshStandardMaterial>();
+/** black (or any colour of) plastic wicker; repeats so strands stay about 1 cm wide */
+function wickerMaterial(color: string, repeatX: number, repeatY: number) {
+  const key = `${color}|${repeatX.toFixed(2)}|${repeatY.toFixed(2)}`;
+  let m = wickerMats.get(key);
+  if (!m) {
+    const map = wickerTexture().clone();
+    map.needsUpdate = true;
+    map.repeat.set(repeatX, repeatY);
+    m = new THREE.MeshStandardMaterial({ map, color, roughness: 0.38, metalness: 0.05 });
+    wickerMats.set(key, m);
+  }
+  return m;
+}
+
+/**
+ * A small tower of three wicker basket drawers in a thin black wire frame,
+ * each drawer with a cut-out handle, under a woven top.
+ */
+function WickerDrawers({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const rod = stdMaterial('#1b1b1c', 0.45, 0.6);
+  const r = 0.0035;
+  const n = 3;
+  const topT = 0.02;
+  const gap = 0.012;
+  const dh = (h - topT - gap * (n + 1)) / n;
+  const bw = w - 0.03;
+  const weaveFront = wickerMaterial(color, bw / 0.16, dh / 0.11);
+  const weaveTop = wickerMaterial(color, bw / 0.16, d / 0.16);
+  const dark = stdMaterial('#050505', 0.9);
+  const posts: TransformedPart[] = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) posts.push({ p: [sx * (w / 2 - r), h / 2, sz * (d / 2 - r)], s: [r, h, r] });
+  const rails: BoxPart[] = [];
+  for (let k = 0; k <= n; k++) {
+    const y = k * (dh + gap) + gap / 2;
+    for (const sz of [-1, 1]) rails.push({ s: [w, r * 2, r * 2], p: [0, y, sz * (d / 2 - r)] });
+    for (const sx of [-1, 1]) rails.push({ s: [r * 2, r * 2, d], p: [sx * (w / 2 - r), y, 0] });
+  }
+  const key = `${qmm(w)}|${qmm(d)}|${qmm(h)}`;
+  return (
+    <group>
+      <MergedCylinders cacheKey={`wdraw-posts|${key}`} parts={posts} segments={6} material={rod} castShadow />
+      <MergedBoxes cacheKey={`wdraw-rails|${key}`} parts={rails} material={rod} />
+      {/* woven top */}
+      <mesh position={[0, h - topT / 2, 0]} scale={[w, topT, d]} geometry={unitBox()} castShadow receiveShadow material={weaveTop} />
+      {Array.from({ length: n }, (_, k) => {
+        const y = gap + k * (dh + gap) + dh / 2;
+        const hw = bw * 0.3;
+        const hh = dh * 0.32;
+        return (
+          <group key={k} position={[0, y, 0.004]}>
+            <mesh scale={[bw, dh, d - 0.012]} geometry={unitBox()} castShadow receiveShadow material={weaveFront} />
+            {/* cut-out handle: a dark opening with a wrapped rim */}
+            <mesh position={[0, dh * 0.22, (d - 0.012) / 2 + 0.001]} scale={[hw, hh, 1]} geometry={unitPlane()} material={dark} />
+            {[-1, 1].map((s) => (
+              <mesh key={s} position={[s * hw / 2, dh * 0.22, (d - 0.012) / 2 + 0.003]} scale={[0.006, hh + 0.008, 0.006]} geometry={unitBox()} material={rod} />
+            ))}
+            {[-1, 1].map((s) => (
+              <mesh key={s} position={[0, dh * 0.22 + s * hh / 2, (d - 0.012) / 2 + 0.003]} scale={[hw + 0.008, 0.006, 0.006]} geometry={unitBox()} material={rod} />
+            ))}
+          </group>
+        );
+      })}
     </group>
   );
 }

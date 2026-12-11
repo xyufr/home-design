@@ -225,3 +225,51 @@ export function rattanTexture(): THREE.CanvasTexture {
   }
   return (rattan = finish(c));
 }
+
+let wicker: THREE.CanvasTexture | null = null;
+/**
+ * Plastic wicker in a basket weave: flat vertical strands passing over and
+ * under horizontal ones, with a couple of tied-in horizontal bands. Painted
+ * light so a material colour tints it (black for a black basket).
+ */
+export function wickerTexture(): THREE.CanvasTexture {
+  if (wicker) return wicker;
+  const S = 256;
+  const { c, g } = canvas(S, S);
+  g.fillStyle = '#3a3a3a';
+  g.fillRect(0, 0, S, S);
+  const cols = 16;
+  const rows = 8;
+  const cw = S / cols;
+  const rh = S / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let k = 0; k < cols; k++) {
+      // strands lean a little, alternating row by row, like the photo's twill
+      const over = (r + k) % 2 === 0;
+      const x = k * cw + (r % 2 ? cw * 0.25 : 0);
+      const y = r * rh;
+      const grad = g.createLinearGradient(x, 0, x + cw, 0);
+      grad.addColorStop(0, over ? '#9a9a9a' : '#6a6a6a');
+      grad.addColorStop(0.5, over ? '#e6e6e6' : '#a8a8a8');
+      grad.addColorStop(1, over ? '#8a8a8a' : '#5e5e5e');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(x + 1, y + 1);
+      g.lineTo(x + cw - 1, y + 1);
+      g.lineTo(x + cw - 1 + cw * 0.18, y + rh - 1);
+      g.lineTo(x + 1 + cw * 0.18, y + rh - 1);
+      g.closePath();
+      g.fill();
+    }
+  }
+  // two horizontal tie bands
+  for (const y of [S * 0.31, S * 0.69]) {
+    g.fillStyle = '#4a4a4a';
+    g.fillRect(0, y - 5, S, 10);
+    g.fillStyle = '#b8b8b8';
+    for (let x = 0; x < S; x += 6) g.fillRect(x, y - 3, 4, 6);
+  }
+  wicker = finish(c);
+  wicker.wrapS = wicker.wrapT = THREE.RepeatWrapping;
+  return wicker;
+}

@@ -1671,6 +1671,42 @@ export function ApplianceIcon({ kind }: { kind: ApplianceKind }) {
         <rect className="ai-a" x="37" y="16" width="6" height="3" rx="1.5" />
       </>
     ),
+    capsuleCoffee: (
+      <>
+        {shadow(16)}
+        <rect className="ai-p" x="26" y="24" width="28" height="40" rx="4" />
+        <rect className="ai-l" x="31" y="30" width="18" height="22" />
+        <circle className="ai-p" cx="40" cy="20" r="13" />
+        <rect className="ai-a" x="26" y="18" width="28" height="4" rx="2" />
+        <circle className="ai-a" cx="35" cy="13" r="1.8" />
+        <circle className="ai-a" cx="40" cy="12" r="1.8" />
+        <circle className="ai-a" cx="45" cy="13" r="1.8" />
+        <rect className="ai-a" x="28" y="57" width="24" height="9" rx="2" />
+      </>
+    ),
+    wickerDrawers: (
+      <>
+        {shadow(16)}
+        <path className="ai-l" d="M22 10v56M58 10v56M22 10h36M22 28h36M22 47h36M22 66h36" />
+        <rect className="ai-o" x="24" y="12" width="32" height="15" rx="1" />
+        <rect className="ai-o" x="24" y="30" width="32" height="16" rx="1" />
+        <rect className="ai-o" x="24" y="49" width="32" height="16" rx="1" />
+        <rect className="ai-a" x="35" y="15" width="10" height="5" rx="1" />
+        <rect className="ai-a" x="35" y="33" width="10" height="5" rx="1" />
+        <rect className="ai-a" x="35" y="52" width="10" height="5" rx="1" />
+      </>
+    ),
+    christmasTree: (
+      <>
+        {shadow(16)}
+        <rect className="ai-a" x="33" y="62" width="14" height="8" rx="2" />
+        <path className="ai-p" d="M40 12L22 34h8L18 50h9L14 64h52L53 50h9L50 34h8z" />
+        <path className="ai-l" d="M29 38l20 6M26 52l27 7" />
+        <circle className="ai-a" cx="34" cy="44" r="2.5" />
+        <circle className="ai-a" cx="47" cy="55" r="2.5" />
+        <path className="ai-a" d="M40 3l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5-3.7-3.4 5-.6z" />
+      </>
+    ),
     wastebasket: (
       <>
         {shadow(16)}

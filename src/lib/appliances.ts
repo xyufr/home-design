@@ -17,7 +17,8 @@ export type ApplianceKind =
   | 'ac' | 'acTower' | 'airPurifier' | 'humidifier' | 'towerFan' | 'waterHeater' | 'radiator' | 'robot'
   | FurnitureKind
   | 'barCounter' | 'wallCabinet' | 'baseCabinet' | 'wallShelves' | 'slidingWardrobe' | 'gatelegCabinet' | 'shakerCabinet' | 'hallTree' | 'bonsai' | 'monstera' | 'snakePlant' | 'fiddleFig' | 'arecaPalm' | 'bathtub' | 'shower' | 'vanity' | 'toilet' | 'pictureFrame' | 'wallMirror' | 'bathMirrorRound' | 'bathMirrorLed' | 'bathMirrorArch' | 'mirrorCabinet' | 'showerRail' | 'wallSpot' | 'wallClock' | 'wallPlant' | 'wallLamp' | 'galleryFrames' | 'decorShelf' | 'macrame' | 'wallBaskets'
-  | 'pedalBin' | 'sortingBin' | 'bathroomBin' | 'wastebasket';
+  | 'pedalBin' | 'sortingBin' | 'bathroomBin' | 'wastebasket'
+  | 'christmasTree' | 'capsuleCoffee' | 'wickerDrawers';
 
 /**
  * The house furniture range (家具 tab): original designs drawn from simple
@@ -164,6 +165,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'microwave', kind: 'microwave', group: 'kitchen', name: '微波炉', nameEn: 'Microwave', nameFr: 'Micro-ondes', type: 'Microwave', dims: d(46, 36, 26), elevation: 0.9, color: STEEL },
   { id: 'hood', kind: 'hood', group: 'kitchen', name: '抽油烟机', nameEn: 'Extractor hood', nameFr: 'Hotte aspirante', type: 'Extractor hood', dims: d(90, 50, 70), elevation: 1.55, color: STEEL },
   { id: 'coffee-machine', kind: 'coffeeMachine', group: 'kitchen', name: '意式咖啡机', nameEn: 'Espresso coffee machine', nameFr: 'Machine à expresso', type: 'Espresso coffee machine with portafilter, steam wand and cup', dims: d(30, 32, 38), elevation: 0.9, color: '#c8ccd0' },
+  { id: 'capsule-coffee', kind: 'capsuleCoffee', group: 'kitchen', name: '胶囊咖啡机 (圆头银色)', nameEn: 'Capsule coffee machine', nameFr: 'Machine à café à capsules', type: 'Capsule coffee machine, silver body, round head with cup buttons and lever, chrome cup grid, black drip tray', dims: d(21, 36, 33), elevation: 0.9, color: '#b9bcbf' },
   { id: 'electric-kettle', kind: 'electricKettle', group: 'kitchen', name: '电热水壶 (手冲恒温)', nameEn: 'Electric kettle', nameFr: 'Bouilloire électrique', type: 'Gooseneck electric kettle on circular power base', dims: d(22, 16, 25), elevation: 0.9, color: '#ece9e2' },
   { id: 'toaster', kind: 'toaster', group: 'kitchen', name: '烤面包机 (双槽)', nameEn: '2-slice toaster', nameFr: 'Grille-pain 2 tranches', type: 'Retro 2-slice countertop toaster with chrome trim', dims: d(28, 18, 20), elevation: 0.9, color: '#8da196' },
   { id: 'rice-cooker', kind: 'riceCooker', group: 'kitchen', name: '智能电饭煲', nameEn: 'Smart rice cooker', nameFr: 'Cuiseur à riz intelligent', type: 'Minimalist smart rice cooker with top touch display', dims: d(28, 33, 23), elevation: 0.9, color: '#f1efe9' },
@@ -319,6 +321,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'display-cabinet', kind: 'displayCabinet', group: 'fStorage', name: '玻璃展示柜', nameEn: 'Glass-door display cabinet', nameFr: 'Vitrine portes vitrées', type: 'Display cabinet, powder-coated steel and glass, 4 shelves', dims: d(80, 40, 180), elevation: 0, color: CHARCOAL, shelves: 4 },
   { id: 'rolling-cart', kind: 'rollingCart', group: 'fStorage', name: '移动小推车 (三层置物架)', nameEn: 'Rolling utility cart (3-tier)', nameFr: 'Desserte à roulettes (3 niveaux)', type: 'Kitchen trolley rolling utility cart, 3 mesh baskets, powder-coated steel', dims: d(45, 35, 78), elevation: 0, color: '#859c92' },
   { id: 'wine-cabinet', kind: 'wineCabinet', group: 'fStorage', name: '酒柜 / 咖啡角高柜', nameEn: 'Bar & coffee cabinet', nameFr: 'Meuble bar / coin café', type: 'Wine and coffee bar cabinet with bottle rack and fluted doors, walnut', dims: d(90, 42, 145), elevation: 0, color: WALNUT },
+  { id: 'wicker-drawers', kind: 'wickerDrawers', group: 'fStorage', name: '藤编三层收纳抽屉 (黑色)', nameEn: 'Wicker drawer tower (3 baskets)', nameFr: 'Tour de rangement en osier (3 tiroirs)', type: 'Small black plastic wicker storage tower, 3 basket drawers with cut-out handles, black wire frame', dims: d(27, 20, 36), elevation: 0.9, color: '#4a4a4a' },
   { id: 'coat-rack', kind: 'coatRack', group: 'fStorage', name: '落地实木衣帽架', nameEn: 'Standing coat rack (oak)', nameFr: 'Porte-manteau sur pied (chêne)', type: 'Standing tripod coat rack, solid oak with tray', dims: d(46, 46, 176), elevation: 0, color: OAK },
 
   { id: 'floor-lamp', kind: 'floorLamp', group: 'fDecor', name: '落地灯 (布艺灯罩)', nameEn: 'Floor lamp (fabric shade)', nameFr: 'Lampadaire (abat-jour en tissu)', type: 'Floor lamp, fabric shade, metal stand', dims: d(40, 40, 158), elevation: 0, color: '#f1e8d8' },
@@ -327,6 +330,7 @@ export const APPLIANCES: ApplianceDef[] = [
   { id: 'desk-lamp', kind: 'deskLamp', group: 'fDecor', name: '护眼折叠台灯 (长臂金属)', nameEn: 'Architect desk lamp', nameFr: 'Lampe de bureau articulée', type: 'Articulated swing-arm architect desk lamp, matte metal and brass', dims: d(18, 44, 52), elevation: 0.75, color: '#2b2e33' },
   { id: 'pendant-lamp', kind: 'pendantLamp', group: 'fDecor', name: '吊灯 (极简穹顶)', nameEn: 'Pendant lamp (dome)', nameFr: 'Suspension lumineuse (dôme)', type: 'Pendant ceiling lamp, matte dome shade, brass collar', dims: d(42, 42, 110), elevation: 1.5, color: '#e8e2d5' },
   { id: 'wastebasket', kind: 'wastebasket', group: 'fDecor', name: '网格纸篓 (办公室)', nameEn: 'Mesh wastebasket', nameFr: 'Corbeille à papier grillagée', type: 'Round black metal mesh wastepaper basket (trash can), open top', dims: d(28, 28, 33), elevation: 0, color: BLACK },
+  { id: 'christmas-tree', kind: 'christmasTree', group: 'fDecor', name: '圣诞树 (彩灯彩球)', nameEn: 'Christmas tree (decorated)', nameFr: 'Sapin de Noël (décoré)', type: 'Decorated artificial Christmas tree, red and white tinsel, red and gold baubles, warm fairy lights, red star topper, knitted tree skirt', dims: d(130, 130, 210), elevation: 0, color: '#2c5a30' },
   { id: 'floor-mirror', kind: 'floorMirror', group: 'fDecor', name: '落地镜 (实木框)', nameEn: 'Floor mirror (wooden frame)', nameFr: 'Miroir sur pied (cadre en bois)', type: 'Standing floor mirror, oak frame', dims: d(55, 40, 170), elevation: 0, color: OAK },
   { id: 'room-divider', kind: 'roomDivider', group: 'fDecor', name: '折叠屏风隔断 (四扇木格栅)', nameEn: 'Folding room divider (4-panel)', nameFr: 'Paravent pliable (4 panneaux)', type: 'Folding 4-panel slatted oak and linen room divider screen', dims: d(168, 32, 178), elevation: 0, color: OAK },
   { id: 'fireplace-mantel', kind: 'fireplaceMantel', group: 'fDecor', name: '装饰壁炉 (仿真火焰壁炉架)', nameEn: 'Decorative fireplace mantel', nameFr: 'Cheminée décorative', type: 'Decorative fluted fireplace mantel with hearth logs and warm embers', dims: d(120, 34, 104), elevation: 0, color: '#f0ede6' },
