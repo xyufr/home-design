@@ -117,7 +117,12 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
 
 - **Modes**:
   - **Real-time**: the 3D view's own look: the same hemisphere fill (warmer indoors), sun, dim environment and ACES Filmic at exposure 1, so it matches the editor and the guided tour.
-  - **Enhanced**: HDRI sky, sun with soft shadow maps, GTAO ambient occlusion. AO switches itself off if frames stay under 20 FPS for 3 s.
+  - **Enhanced**: still rasterised at interactive speed, but with more than Real-time:
+    - **Light you can set:** an HDRI or procedural sky as the environment, and the lighting presets (day, dusk, night), sun direction and strength, and environment strength all apply (Real-time ignores them). Room lights are on only in this mode, so dusk and night presets light the rooms.
+    - **Ambient occlusion:** screen-space GTAO darkens corners, the gaps between furniture and the floor, and cabinet seams, so pieces sit on the floor. It is the clearest difference, most visible close up indoors. AO switches itself off if frames stay under 20 FPS for 3 s.
+    - **Shadows:** a shadow map of up to 4096² as the GPU allows (Real-time: 2048²) and a blur radius of 4 (Real-time: 1.5), for crisper, softer-edged shadows.
+    - **Sharpness:** a pixel ratio of up to 2 (Real-time: 1.5) and material textures at the GPU's full size (Real-time: 1024 px).
+    - **Brightness:** the presets are tuned for the path tracer, where walls and ceilings shadow the sky. Rasterised, nothing blocks the sky, so Enhanced scales the environment by 0.3 and the sun by 0.8 and uses ACES Filmic. Its overall brightness and contrast match Real-time; the gain is in detail, which shows best in the **Single room** and **Interior photo** views.
   - **Photorealistic**: [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) 0.0.30 with three-mesh-bvh, on WebGPU (Chrome, Edge, Safari 26+).
     - **Light:** global illumination; glass reflection and refraction (windows become transmissive glass). The sun is a distant disc-shaped area light, and each room gets a round ceiling downlight; both are sampled directly with multiple importance sampling, and **Shadow softness** sets the sun's size.
     - **Sampling:** 64 / 128 / 256 / 512 / 1024 / 2048 samples per pixel, used for both the preview and exports. Samples accumulate progressively, with elapsed time and remaining time shown. On completion the Studio measures the real per-pixel minimum on the GPU.
@@ -126,7 +131,7 @@ Keyboard shortcuts: `V` select, `H` pan, `W` wall, `D` door, `N` window, `C` cal
     - **Compare before / after denoising:** a draggable split between the raw samples and the denoised image.
     - **Sample resets:** counts every restart of the image and its reason, so accidental restarts show up.
 - **Tone**:
-  - Tone mapping in Enhanced and Photorealistic: AgX (default), ACES Filmic or Neutral. Real-time always uses ACES Filmic.
+  - Tone mapping in Photorealistic: AgX (default), ACES Filmic or Neutral. Real-time and Enhanced always use ACES Filmic.
   - Photorealistic:
     - Auto exposure meters the image's log-average luminance; each preset has its own target, so night stays dark. **Exposure compensation** adds EV on top.
     - White balance (2500–10000 K) and tint. These are applied in the display pass, so changing them keeps the finished image.
