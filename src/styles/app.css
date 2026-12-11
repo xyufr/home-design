@@ -120,6 +120,10 @@ html[lang="en"] .workspace:not(.left-collapsed) { --left-w: 548px; }
 }
 .panel-rail.left { border-right: 1px solid var(--line); }
 .panel-rail.right { border-left: 1px solid var(--line); }
+/* Render Studio's folded settings panel, in the studio's own colours */
+.panel-rail.studio-rail { flex-shrink: 0; width: 30px; background: var(--s-panel); color: var(--s-muted); border-left: 1px solid var(--s-line); }
+.panel-rail.studio-rail.on-left { border-left: 0; border-right: 1px solid var(--s-line); }
+.panel-rail.studio-rail:hover:not(:disabled) { background: var(--s-control); color: var(--s-text); }
 .panel-rail span { writing-mode: vertical-rl; letter-spacing: .12em; }
 .panel-rail:hover:not(:disabled) { background: var(--blue-soft); color: var(--blue); }
 .panel { background: var(--panel); min-height: 0; overflow: auto; display: flex; flex-direction: column; }
@@ -737,6 +741,14 @@ html[data-theme="dark"] {
 .studio-tabbody, .refstudio-tabbody { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 14px 16px; }
 /* tabs along the bottom edge, as in an IDE's tool windows */
 .studio-tabs, .refstudio-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 3px; background: var(--s-accent); flex-shrink: 0; }
+.studio-panel[hidden] { display: none; }
+/* the pin sits at the top right of the studios' settings panels, as in the editor's side panels */
+/* floats over the first line of the panel, beside its first heading, instead of taking a row of its own */
+.studio-panel-head { position: absolute; top: 4px; right: 6px; z-index: 2; }
+.studio-panel-head .panel-toggle { width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--s-muted); box-shadow: none; }
+.studio-panel-head .panel-toggle:hover { background: var(--s-control-hover); color: var(--s-text); }
+/* a first line of running text keeps clear of the pin */
+.studio-first-line { padding-right: 26px; }
 .studio-panel .studio-tabs button, .refstudio-panel .refstudio-tabs button { border: 0; border-radius: 0 0 3px 3px; background: transparent; color: rgba(255,255,255,.85); padding: 5px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .studio-panel .studio-tabs button:hover, .refstudio-panel .refstudio-tabs button:hover { background: rgba(255,255,255,.15); color: #fff; }
 .studio-panel .studio-tabs button.active, .refstudio-panel .refstudio-tabs button.active { background: var(--s-panel); color: var(--s-text); font-weight: 600; }
@@ -865,6 +877,12 @@ html[data-theme="dark"] {
 .refstudio-empty p { margin: 4px 0; }
 .refstudio-busy { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--s-overlay); color: var(--s-overlay-text); border-radius: 18px; padding: 6px 14px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
 .refstudio-panel { width: 320px; }
+.refstudio-photos[hidden] { display: none; }
+.refstudio-photos-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.refstudio-photos-head h3 { margin: 0; }
+.refstudio-photos-head .panel-toggle { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--s-muted); }
+.refstudio-photos-head .panel-toggle:hover { background: var(--s-control-hover); color: var(--s-text); }
+
 .refstudio-panel button { white-space: normal; line-height: 1.3; }
 .refstudio-ai-status { font-size: 12px; line-height: 1.45; padding: 6px 8px; border-radius: 6px; background: var(--s-control-hover); color: var(--s-text2); }
 .refstudio-ai-status.ok { background: rgba(46,160,67,.1); color: #1f7a33; }

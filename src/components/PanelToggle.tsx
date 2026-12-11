@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { useT } from '../i18n';
 
-export type PanelSide = 'left' | 'right';
+/** the editor's two side panels, Render Studio's settings panel, and Photo Reference Studio's photo list and settings panel */
+export type PanelSide = 'left' | 'right' | 'studio' | 'refPhotos' | 'refSettings';
+
+const PANEL_NAME = { left: 'panel.left', right: 'panel.right', studio: 'panel.studio', refPhotos: 'panel.refPhotos', refSettings: 'panel.refSettings' } as const;
+// the studios' rails take the studio colours; 'studio' alone would pick up the studio overlay's own .studio rule
+const RAIL_CLASS: Record<PanelSide, string> = { left: 'left', right: 'right', studio: 'studio-rail', refPhotos: 'studio-rail on-left', refSettings: 'studio-rail' };
 
 const key = (side: PanelSide) => `panel-collapsed-${side}`;
 
@@ -46,7 +51,7 @@ function Pin({ pinned }: { pinned: boolean }) {
 /** the pin at the end of a side panel's tab bar */
 export function CollapseButton({ side, onClick }: { side: PanelSide; onClick: () => void }) {
   const t = useT();
-  const label = t('panel.collapse', { name: t(side === 'left' ? 'panel.left' : 'panel.right') });
+  const label = t('panel.collapse', { name: t(PANEL_NAME[side]) });
   return (
     <button className="panel-toggle" onClick={onClick} title={label} aria-label={label}>
       <Pin pinned />
@@ -57,9 +62,9 @@ export function CollapseButton({ side, onClick }: { side: PanelSide; onClick: ()
 /** the thin strip a folded panel leaves behind */
 export function PanelRail({ side, label, onExpand }: { side: PanelSide; label: string; onExpand: () => void }) {
   const t = useT();
-  const title = t('panel.expand', { name: t(side === 'left' ? 'panel.left' : 'panel.right') });
+  const title = t('panel.expand', { name: t(PANEL_NAME[side]) });
   return (
-    <button className={`panel-rail ${side}`} onClick={onExpand} title={title} aria-label={title}>
+    <button className={`panel-rail ${RAIL_CLASS[side]}`} onClick={onExpand} title={title} aria-label={title}>
       <Pin pinned={false} />
       <span>{label}</span>
     </button>

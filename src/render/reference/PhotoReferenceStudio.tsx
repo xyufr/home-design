@@ -3,6 +3,7 @@ import { kv } from '../../lib/db';
 import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
 import { useRuntime } from '../../store/runtimeStore';
 import { PerfMonitor } from '../../components/PerfMonitor';
+import { CollapseButton, PanelRail, usePanelCollapsed } from '../../components/PanelToggle';
 import { LoadingScreen, LoadingSpinner } from '../../components/LoadingIndicator';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
 import { EditableDims, EditableElevation } from '../../components/EditableDims';
@@ -122,6 +123,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
   const { change, undo, redo, resetAll } = useReference.getState();
   const scene = useScene((s) => s.scene);
   const perfOpen = useRuntime((s) => s.perfOpen);
+  const [photosCollapsed, setPhotosCollapsed] = usePanelCollapsed('refPhotos');
+  const [settingsCollapsed, setSettingsCollapsed] = usePanelCollapsed('refSettings');
   const [view, setView] = useState<{ kind: 'photo'; id: string } | { kind: 'source' } | null>(null);
   /** a binding whose scene target is being picked anew in the 3D view, and the view to go back to */
   const [retarget, setRetarget] = useState<{ id: string; returnView: { kind: 'photo'; id: string } | { kind: 'source' } | null } | null>(null);
@@ -1665,8 +1668,12 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
       </header>
 
       <div className="refstudio-body">
-        <aside className="refstudio-photos">
-          <h3>{tr('ref.photos')}</h3>
+        {photosCollapsed && <PanelRail side="refPhotos" label={tr('ref.photos')} onExpand={() => setPhotosCollapsed(false)} />}
+        <aside className="refstudio-photos" hidden={photosCollapsed}>
+          <div className="refstudio-photos-head">
+            <h3>{tr('ref.photos')}</h3>
+            <CollapseButton side="refPhotos" onClick={() => setPhotosCollapsed(true)} />
+          </div>
           <label className="btn studio-file">
             {tr('ref.upload')}
             <input type="file" accept="image/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
@@ -1876,7 +1883,11 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           )}
         </main>
 
-        <aside className="studio-panel refstudio-panel">
+        {settingsCollapsed && <PanelRail side="refSettings" label={tr('panel.studioShort')} onExpand={() => setSettingsCollapsed(false)} />}
+        <aside className="studio-panel refstudio-panel" hidden={settingsCollapsed}>
+          <div className="studio-panel-head">
+            <CollapseButton side="refSettings" onClick={() => setSettingsCollapsed(true)} />
+          </div>
           <div className="refstudio-tabbody">
             {view?.kind === 'source' && (
               <section className="refstudio-section refstudio-adjust-card">
@@ -2298,7 +2309,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               )}
 
               {view?.kind === 'photo' && pixels && segments.length > 0 && <MissingFurniture segments={segments} pixels={pixels} roomFurniture={roomItems} added={added} onAdded={recordAdded} onReloadScene={onReloadScene} onAdjust={engine ? openAdjustIn3d : undefined} />}
-                {view?.kind !== 'photo' && <div className="muted small">{tr('ref.pickPhotoFirst')}</div>}
+                {view?.kind !== 'photo' && <div className="muted small studio-first-line">{tr('ref.pickPhotoFirst')}</div>}
               </>
               );
             })()}

@@ -8,6 +8,7 @@ import { isInsideView, useScene } from '../store/sceneStore';
 import { useRuntime } from '../store/runtimeStore';
 import { usePrefs } from '../store/prefsStore';
 import { PerfMonitor } from '../components/PerfMonitor';
+import { CollapseButton, PanelRail, usePanelCollapsed } from '../components/PanelToggle';
 import { LoadingScreen, LoadingSpinner } from '../components/LoadingIndicator';
 import { detectDevice, gpuLostRecently, noteGpuLost, stepDown, TIER_LABEL, type DeviceProfile } from './device';
 import { aiRunning } from './reference/segment';
@@ -236,6 +237,7 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
     window.addEventListener('pointerup', up);
     document.body.classList.add('resizing-x');
   };
+  const [panelCollapsed, setPanelCollapsed] = usePanelCollapsed('studio');
   const [panelTab, setPanelTab] = useState<StudioTab>(() => (initialAiOpen ? 'ai' : (STUDIO_TABS.find((id) => id === localStorage.getItem('studio-panel-tab')) ?? 'view')));
   /** AI Render: camera mode and its room (-1 = the whole home, dollhouse only) */
   const [aiCamera, setAiCamera] = useState<CameraMode>('current');
@@ -987,7 +989,8 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
           )}
         </div>
 
-        <aside className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'} style={{ width: panelWidth ?? undefined, minWidth: tabsWidth || undefined }}>
+        {panelCollapsed && <PanelRail side="studio" label={t('panel.studioShort')} onExpand={() => setPanelCollapsed(false)} />}
+        <aside hidden={panelCollapsed} className={panelTab === 'ai' || panelTab === 'enhance' ? 'studio-panel wide' : 'studio-panel'} style={{ width: panelWidth ?? undefined, minWidth: tabsWidth || undefined }}>
           <div
             className="studio-resize"
             role="separator"
@@ -996,6 +999,9 @@ export default function RenderStudio({ onClose, initialRefOpen = false, initialA
             onPointerDown={startPanelResize}
             onDoubleClick={() => savePanelWidth(null)}
           />
+          <div className="studio-panel-head">
+            <CollapseButton side="studio" onClick={() => setPanelCollapsed(true)} />
+          </div>
           <div className="studio-tabbody">
             {panelTab === 'view' && (
               <>

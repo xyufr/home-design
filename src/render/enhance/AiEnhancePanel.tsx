@@ -305,7 +305,7 @@ export default function AiEnhancePanel({ ready, engine, getLight, materialMode, 
   return (
     <div className="ai-panel enh-panel">
       <section>
-        <p className="muted small">{t('enh.intro')}</p>
+        <p className="muted small studio-first-line">{t('enh.intro')}</p>
         <EnhanceModeSwitch materialMode={materialMode} onMaterialMode={onMaterialMode} />
       </section>
 
