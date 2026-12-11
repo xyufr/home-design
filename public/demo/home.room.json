@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "id": "HnxVSdnMnJ2deU3yGxaIk",
+  "id": "showcase-home",
   "name": "home",
   "createdAt": 1796584575708,
-  "updatedAt": 1796934863005,
+  "updatedAt": 1796979228491,
   "settings": {
     "wallHeight": 2.5,
     "defaultWallThickness": 0.15,
@@ -56,8 +56,7 @@
         "x": 11.807404895901529,
         "y": 0.035699927182120145
       },
-      "thickness": 0.15641888600321627,
-      "color": "#e20017"
+      "thickness": 0.15641888600321627
     },
     {
       "id": "8wFFTeLN",
@@ -69,8 +68,7 @@
         "x": 11.807404895901529,
         "y": 4.684816816722159
       },
-      "thickness": 0.13903900978063669,
-      "color": "#f40b0a"
+      "thickness": 0.13903900978063669
     },
     {
       "id": "U24q3Ydw",
@@ -106,8 +104,7 @@
         "x": -0.1847096976783855,
         "y": 4.684816816722159
       },
-      "thickness": 0.13903900978063669,
-      "color": "#f40b0b"
+      "thickness": 0.13903900978063669
     },
     {
       "id": "UcxleCHN",
@@ -144,8 +141,7 @@
         "x": 9.330772534183938,
         "y": 4.684816816722159
       },
-      "thickness": 0.08689938111289792,
-      "color": "#f4f2eb"
+      "thickness": 0.08689938111289792
     },
     {
       "id": "oBTZPZ_u",
@@ -157,8 +153,7 @@
         "x": 11.807404895901529,
         "y": 4.684816816722159
       },
-      "thickness": 0.13903900978063669,
-      "color": "#f40b0a"
+      "thickness": 0.13903900978063669
     },
     {
       "id": "LLZNMFhf",
@@ -200,8 +195,8 @@
       "id": "vFZ8bCKw",
       "wallId": "UcxleCHN",
       "type": "door",
-      "offset": 4.058201097972333,
-      "width": 0.5213962866773876,
+      "offset": 4.008565949764135,
+      "width": 0.6,
       "height": 2.1,
       "sill": 0
     },
@@ -1312,6 +1307,46 @@
       "id": "YoDaQ1iO",
       "scaleModel": true,
       "fittedToModel": true
+    },
+    {
+      "catalogId": "appliance:picture-frame",
+      "name": "画框 (油画布)",
+      "type": "Wall art, stretched canvas print, garden painting",
+      "dims": {
+        "width": 0.6,
+        "depth": 0.03,
+        "height": 2.4
+      },
+      "position": {
+        "x": 4.488097129972943,
+        "y": 2.5479466617624453
+      },
+      "rotation": -1.5707963267948966,
+      "elevation": 0.08,
+      "source": "appliance",
+      "color": "#2a2722",
+      "id": "xQWZXdkE",
+      "scaleModel": true,
+      "fittedToModel": true
+    },
+    {
+      "catalogId": "appliance:rolling-cart",
+      "name": "移动小推车 (三层置物架)",
+      "type": "Kitchen trolley rolling utility cart, 3 mesh baskets, powder-coated steel",
+      "dims": {
+        "width": 0.45,
+        "depth": 0.35,
+        "height": 0.78
+      },
+      "position": {
+        "x": 4.648097129972943,
+        "y": 3.2142777402261844
+      },
+      "rotation": -1.5707963267948966,
+      "elevation": 0,
+      "source": "appliance",
+      "color": "#859c92",
+      "id": "chbUAK-I"
     }
   ],
   "rooms": [
@@ -2105,5 +2140,6 @@
         "ZTAqfP3s"
       ]
     }
-  }
+  },
+  "demo": true
 }
