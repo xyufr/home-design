@@ -9,7 +9,7 @@ import { mirrorTexture } from '../lib/mirrorTexture';
 import { galleryPrint, macrameTexture, rattanTexture, wickerTexture } from '../lib/decorTextures';
 import { basicMaterial, brushedMetalMaterial, doorSatinMaterial, frostedGlassMaterial, glassMaterial, stdMaterial, tvGlassMaterial } from '../lib/sharedMaterials';
 import { cabinetWoodMaterial, countertopStoneMaterial } from '../lib/furnitureMaterials';
-import { mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
+import { milledBox, mergeAndDispose, mergeBoxes, mergeTemplateParts, unitBox, unitCircle, unitCylinder, unitPlane, unitSphere, type BoxPart, type TransformedPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
 import { isFurnitureKind, type ApplianceKind } from '../lib/appliances';
 import { FurnitureModel } from './FurnitureModels';
@@ -18,8 +18,18 @@ import type { Dimensions } from '../types/scene';
 
 const noRaycast = () => null;
 
+type Triple = [number, number, number];
+
+/** Rolled enamel and injection-moulded edges. Small trim keeps the unit cube. */
+function Shell({ s, p, material }: { s: Triple; p: Triple; material: THREE.Material }) {
+  const [w, h, d] = s;
+  const r = Math.min(0.018, Math.min(...s) * 0.095);
+  const geo = useCachedGeometry(r >= 0.001 ? 'shell|' + s.map(qmm).join('|') : null, () => milledBox(w, h, d, r));
+  return <mesh position={p} scale={geo ? 1 : s} geometry={geo ?? unitBox()} castShadow receiveShadow material={material} />;
+}
+
 function Box({ s, p, c, rough = 0.45, metal = 0 }: { s: [number, number, number]; p: [number, number, number]; c: string; rough?: number; metal?: number }) {
-  return <mesh position={p} scale={s} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(c, rough, metal)} />;
+  return <Shell p={p} s={s} material={stdMaterial(c, rough, metal)} />;
 }
 
 /** Static same-material boxes merged into 1 shared, ref-counted BufferGeometry (1 draw call). */
@@ -36,7 +46,11 @@ function MergedBoxes({
   castShadow?: boolean;
   receiveShadow?: boolean;
 }) {
-  const geo = useCachedGeometry(cacheKey, () => mergeBoxes(parts));
+  const geo = useCachedGeometry(cacheKey, () => mergeAndDispose(parts.map(({ p, s, rot }) => {
+    const part = Math.min(...s) > 0.012 ? milledBox(...s, 0.0025) : new THREE.BoxGeometry(...s);
+    if (rot) part.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)));
+    return part.translate(...p);
+  })));
   return geo ? <mesh geometry={geo} castShadow={castShadow} receiveShadow={receiveShadow} material={material} /> : null;
 }
 
@@ -73,6 +87,9 @@ function Porthole({ r, y, d }: { r: number; y: number; d: number }) {
   return (
     <group position={[0, y, d / 2]} rotation-x={Math.PI / 2}>
       <mesh position={[0, 0.012, 0]} scale={[r, 0.024, r]} geometry={unitCylinder(28)} material={stdMaterial('#d9dcde', 0.3, 0.5)} />
+      <mesh position={[0, 0.018, 0]} rotation-x={Math.PI / 2} material={brushedMetalMaterial('#646970')}>
+        <torusGeometry args={[r * 0.81, r * 0.065, 6, 32]} />
+      </mesh>
       <mesh position={[0, 0.026, 0]} scale={[r * 0.74, 0.006, r * 0.74]} geometry={unitCylinder(28)} material={stdMaterial(GLASS, 0.1, 0.3)} />
     </group>
   );
@@ -98,7 +115,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return (
         <group>
           {/* slim anodized TV chassis & metallic trim */}
-          <mesh position={[0, legs + ph / 2, 0]} scale={[w, ph, pd]} geometry={unitBox()} castShadow receiveShadow material={bezelMat} />
+          <Shell p={[0, legs + ph / 2, 0]} s={[w, ph, pd]} material={bezelMat} />
           {/* deep OLED anti-reflective glass panel catching room HDRI reflections */}
           <mesh position={[0, legs + ph / 2, pd / 2 + 0.002]} material={tvGlassMaterial('#090c11')}>
             <planeGeometry args={[w - 0.018, ph - 0.022]} />
@@ -121,7 +138,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const standMat = brushedMetalMaterial(STEEL, 0.26, 0.84);
       return (
         <group>
-          <mesh position={[0, 0.006, 0]} scale={[Math.min(w * 0.38, 0.26), 0.012, baseD]} geometry={unitBox()} castShadow receiveShadow material={standMat} />
+          <Shell p={[0, 0.006, 0]} s={[Math.min(w * 0.38, 0.26), 0.012, baseD]} material={standMat} />
           <mesh position={[0, (h - ph * 0.55) / 2, neckZ]} scale={[0.045, h - ph * 0.55, 0.025]} geometry={unitBox()} castShadow material={standMat} />
           <Box s={[w, ph, panelT]} p={[0, h - ph / 2, neckZ + 0.025]} c={color} rough={0.32} metal={0.25} />
           <mesh position={[0, h - ph / 2 + 0.004, neckZ + 0.025 + panelT / 2 + 0.001]} material={tvGlassMaterial('#0b0f16')}>
@@ -138,7 +155,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const aluMat = brushedMetalMaterial(color, 0.26, 0.85);
       return (
         <group>
-          <mesh position={[0, baseT / 2, 0]} scale={[w, baseT, d]} geometry={unitBox()} castShadow receiveShadow material={aluMat} />
+          <Shell p={[0, baseT / 2, 0]} s={[w, baseT, d]} material={aluMat} />
           <Box s={[w * 0.86, 0.001, d * 0.46]} p={[0, baseT + 0.0005, -d * 0.12]} c="#2b2d31" rough={0.6} />
           <Box s={[w * 0.32, 0.001, d * 0.26]} p={[0, baseT + 0.0005, d * 0.3]} c="#b4b7bb" rough={0.28} metal={0.5} />
           <group position={[0, baseT, -d / 2 + 0.004]} rotation={[-tilt, 0, 0]}>
@@ -152,6 +169,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     }
     case 'fridge': {
       const split = h * 0.62;
+      const doorDepth = Math.min(0.05, d * 0.4);
       const dimKey = `${qmm(w)}|${qmm(d)}|${qmm(h)}|${hinge}`;
       // handles sit on the side opposite the hinge
       const hx = (hinge === 'right' ? -1 : 1) * (w / 2 - 0.06);
@@ -159,10 +177,15 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         { p: [hx, split + 0.25, d / 2 + 0.025], s: [0.025, 0.35, 0.03] },
         { p: [hx, split - 0.22, d / 2 + 0.025], s: [0.025, 0.3, 0.03] },
       ];
+      for (const handle of handles.slice()) {
+        for (const end of [-1, 1]) handles.push({ p: [hx, handle.p[1] + end * handle.s[1] * 0.41, d / 2 + 0.005], s: [0.018, 0.018, 0.022] });
+      }
       return (
         <group>
-          <mesh position={[0, h / 2, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(color, 0.32)} />
-          <Panel s={[w, 0.006]} p={[0, split]} front={front} c={SEAM} />
+          <Shell p={[0, h / 2, -doorDepth * 0.48]} s={[w, h, d - doorDepth * 0.96]} material={doorSatinMaterial(color, 0.32)} />
+          <Shell p={[0, split / 2, (d - doorDepth) / 2]} s={[w - 0.006, split - 0.007, doorDepth]} material={doorSatinMaterial(color, 0.32)} />
+          <Shell p={[0, (h + split) / 2, (d - doorDepth) / 2]} s={[w - 0.006, h - split - 0.007, doorDepth]} material={doorSatinMaterial(color, 0.32)} />
+          <Panel s={[w - 0.01, 0.006]} p={[0, split]} front={front} c={SEAM} />
           <MergedBoxes cacheKey={`frdg-hdl|${dimKey}`} parts={handles} material={brushedMetalMaterial(HANDLE, 0.22, 0.88)} />
         </group>
       );
@@ -224,7 +247,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
     case 'cooktop':
       return (
         <group>
-          <mesh position={[0, h / 2, 0]} scale={[w, h, d]} geometry={unitBox()} castShadow receiveShadow material={tvGlassMaterial('#121418')} />
+          <Shell p={[0, h / 2, 0]} s={[w, h, d]} material={tvGlassMaterial('#121418')} />
           <Hob w={w} d={d} y={h} />
         </group>
       );
@@ -241,8 +264,8 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const hoodMat = brushedMetalMaterial(color, 0.26, 0.85);
       return (
         <group>
-          <mesh position={[0, canopy / 2, 0]} scale={[w, canopy, d]} geometry={unitBox()} castShadow receiveShadow material={hoodMat} />
-          <mesh position={[0, canopy + (h - canopy) / 2, -d * 0.25]} scale={[w * 0.32, h - canopy, d * 0.5]} geometry={unitBox()} castShadow receiveShadow material={hoodMat} />
+          <Shell p={[0, canopy / 2, 0]} s={[w, canopy, d]} material={hoodMat} />
+          <Shell p={[0, canopy + (h - canopy) / 2, -d * 0.25]} s={[w * 0.32, h - canopy, d * 0.5]} material={hoodMat} />
           <mesh position={[0, -0.001, 0]} rotation-x={Math.PI / 2} material={brushedMetalMaterial('#6b7076', 0.45, 0.65)}>
             <planeGeometry args={[w * 0.85, d * 0.8]} />
           </mesh>
@@ -326,11 +349,11 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const plinth = Math.min(0.08, bh * 0.15);
       return (
         <group>
-          <mesh position={[0, bh / 2, 0]} scale={[bw, bh, bd]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(color, 0.46)} />
-          <mesh position={[0, plinth / 2, 0]} scale={[bw + 0.006, plinth, bd + 0.012]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial('#f6f5f1', 0.42)} />
-          <mesh position={[-bw / 2 - 0.006, bh / 2, 0]} scale={[0.012, bh, bd]} geometry={unitBox()} castShadow receiveShadow material={cabinetWoodMaterial('#c79a5e', 'oak')} />
+          <Shell p={[0, bh / 2, 0]} s={[bw, bh, bd]} material={doorSatinMaterial(color, 0.46)} />
+          <Shell p={[0, plinth / 2, 0]} s={[bw + 0.006, plinth, bd + 0.012]} material={doorSatinMaterial('#f6f5f1', 0.42)} />
+          <Shell p={[-bw / 2 - 0.006, bh / 2, 0]} s={[0.012, bh, bd]} material={cabinetWoodMaterial('#c79a5e', 'oak')} />
           {/* honed dark granite / quartz countertop */}
-          <mesh position={[0, h - top / 2, 0]} scale={[w, top, d]} geometry={unitBox()} castShadow receiveShadow material={countertopStoneMaterial('#2c2e32')} />
+          <Shell p={[0, h - top / 2, 0]} s={[w, top, d]} material={countertopStoneMaterial('#2c2e32')} />
         </group>
       );
     }
@@ -420,11 +443,11 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       return (
         <group>
           <Box s={[w - 0.01, plinth, cd - 0.05]} p={[0, plinth / 2, cz - 0.025]} c="#242527" rough={0.82} />
-          <mesh position={[0, plinth + bodyH / 2, cz]} scale={[w, bodyH, cd]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial('#ecebe7', 0.55)} />
+          <Shell p={[0, plinth + bodyH / 2, cz]} s={[w, bodyH, cd]} material={doorSatinMaterial('#ecebe7', 0.55)} />
           <MergedBoxes cacheKey={`bcab-frt|${dimKey}`} parts={frontParts} material={cabinetWoodMaterial(color, 'oak')} />
           <MergedBoxes cacheKey={`bcab-hdl|${dimKey}`} parts={handleParts} material={brushedMetalMaterial(HANDLE, 0.24, 0.86)} />
           {/* honed dark granite / quartz countertop */}
-          <mesh position={[0, h - top / 2, 0]} scale={[w, top, d]} geometry={unitBox()} castShadow receiveShadow material={countertopStoneMaterial('#27292d')} />
+          <Shell p={[0, h - top / 2, 0]} s={[w, top, d]} material={countertopStoneMaterial('#27292d')} />
         </group>
       );
     }
@@ -1050,7 +1073,7 @@ function Painting({ w, d, h, color, picture }: { w: number; d: number; h: number
   return (
     <group>
       <Box s={[w, h, d]} p={[0, h / 2, 0]} c={color} rough={0.85} />
-      <mesh position={[0, h / 2, d / 2 + 0.001]} scale={[w, h, 1]} geometry={unitPlane()} receiveShadow material={getPaintingMaterial(picture)} />
+      <mesh position={[0, h / 2, d / 2 + 0.001]} scale={[w * 0.952, h * 0.952, 1]} geometry={unitPlane()} receiveShadow material={getPaintingMaterial(picture)} />
     </group>
   );
 }
@@ -1139,7 +1162,7 @@ function MirrorTile({ w, h, d, y, color }: { w: number; h: number; d: number; y:
   return (
     <group position={[0, y, 0]}>
       {/* glass body: its sides show the green glass edge */}
-      <mesh position={[0, 0, z]} scale={[w, h, glassT]} geometry={unitBox()} castShadow receiveShadow material={edge} />
+      <Shell p={[0, 0, z]} s={[w, h, glassT]} material={edge} />
       {/* silvered face */}
       <mesh position={[0, 0, d / 2 + 0.0006]} scale={[w - bevel * 2, h - bevel * 2, 1]} geometry={unitPlane()} material={getMirrorFaceMaterial(color)} />
       {/* polished bevel: merged into 1 draw call */}
@@ -1689,7 +1712,7 @@ function Bonsai({ w, d, h, color }: { w: number; d: number; h: number; color: st
   const leafBatches = useMemo(() => {
     const byColor: TransformedPart[][] = FICUS_GREENS.map(() => []);
     for (const l of parts.leaves) byColor[l.c].push({ p: l.p, rot: l.rot, s: [0.012 * l.s, 0.0035 * l.s, 0.022 * l.s] });
-    const tpl = unitSphere(10, 6);
+    const tpl = unitSphere(8, 4);
     return byColor
       .map((list, ci) => (list.length ? { color: FICUS_GREENS[ci], geo: mergeTemplateParts(tpl, list) } : null))
       .filter((x): x is { color: string; geo: THREE.BufferGeometry } => x !== null);
@@ -1744,7 +1767,7 @@ function leafTemplate(kind: LeafKind, arch: number, fold: number, slits = 0): TH
   const cached = leafTemplates.get(key);
   if (cached) return cached;
   const ctrl = new THREE.SplineCurve([new THREE.Vector2(0, 0), ...LEAF_OUTLINES[kind].map(([x, y]) => new THREE.Vector2(x, y)), new THREE.Vector2(0, 1)]);
-  const n = 36;
+  const n = kind === 'frond' ? 13 : 36;
   const right: THREE.Vector2[] = ctrl.getPoints(n).slice(1, n);
   // monstera: slits cut in from the edge towards the midrib
   if (slits > 0) {
@@ -1770,7 +1793,8 @@ function leafTemplate(kind: LeafKind, arch: number, fold: number, slits = 0): TH
   const pos = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i);
-    pos.setZ(i, -arch * y * y - fold * Math.abs(x));
+    // A restrained twist and a curled margin break up the planar highlights.
+    pos.setZ(i, -arch * y * y - fold * Math.abs(x) + 0.055 * x * Math.sin(5 * y) + 0.012 * Math.sin(21 * y) * x * x);
   }
   g.computeVertexNormals();
   leafTemplates.set(key, g);
@@ -1815,6 +1839,9 @@ function PlantPot({ r, h, color, rough = 0.4, drop = 0.02 }: { r: number; h: num
     <group>
       <mesh position={[0, h / 2, 0]} scale={[r, h, r]} geometry={unitCylinder(36, true, 1, 0.84)} castShadow receiveShadow material={mat} />
       <mesh position={[0, 0.002, 0]} rotation-x={Math.PI / 2} scale={[r * 0.84, r * 0.84, 1]} geometry={unitCircle(36)} material={mat} />
+      <mesh position={[0, h - 0.006, 0]} rotation-x={Math.PI / 2} material={mat} castShadow>
+        <torusGeometry args={[r * 0.968, r * 0.032, 6, 32]} />
+      </mesh>
       <mesh position={[0, h - drop, 0]} rotation-x={-Math.PI / 2} scale={[r * (1 - (0.16 * drop) / h) - 0.003, r * (1 - (0.16 * drop) / h) - 0.003, 1]} geometry={unitCircle(36)} receiveShadow material={stdMaterial('#3b2c1f', 0.95)} />
     </group>
   );
@@ -2246,7 +2273,7 @@ function DecorShelf({ w, d, h, color }: { w: number; d: number; h: number; color
   });
   return (
     <group>
-      <mesh position={[0, t / 2, 0]} scale={[w, t, d]} geometry={unitBox()} castShadow receiveShadow material={stdMaterial(color, 0.6)} />
+      <Shell p={[0, t / 2, 0]} s={[w, t, d]} material={stdMaterial(color, 0.6)} />
       {books.map((b, i) => {
         const bh = Math.min(0.24, room) * b.hh;
         const bx = x + b.ww / 2;
@@ -3445,7 +3472,8 @@ function ChristmasTree({ w, d, h, color }: { w: number; d: number; h: number; co
   const goldGeo = useCachedGeometry(`xtree-gold|${dimKey}`, () => copies(ball(), built.gold));
   const silverGeo = useCachedGeometry(`xtree-silver|${dimKey}`, () => copies(ball(), built.silver));
   const bulbGeo = useCachedGeometry(`xtree-bulbs|${dimKey}`, () => copies(new THREE.SphereGeometry(1, 6, 4), built.bulbs));
-  const strand = () => new THREE.BoxGeometry(1, 1, 1);
+  // Ribbon tinsel has two visible sides. Keep every strand and its position.
+  const strand = () => new THREE.PlaneGeometry(1.25, 1);
   const redTinsel = useCachedGeometry(`xtree-tinsel-red|${dimKey}`, () => copies(strand(), built.redStrands));
   const whiteTinsel = useCachedGeometry(`xtree-tinsel-white|${dimKey}`, () => copies(strand(), built.whiteStrands));
   const starGeo = useCachedGeometry(`xtree-star|${qmm(starR)}`, () => {
@@ -3475,8 +3503,8 @@ function ChristmasTree({ w, d, h, color }: { w: number; d: number; h: number; co
       {tierGeo && <mesh geometry={tierGeo} castShadow receiveShadow material={needles} />}
       {darkGeo && <mesh geometry={darkGeo} castShadow material={needles} />}
       {lightGeo && <mesh geometry={lightGeo} castShadow material={needlesLight} />}
-      {redTinsel && <mesh geometry={redTinsel} material={stdMaterial('#c4161c', 0.35, 0.55)} />}
-      {whiteTinsel && <mesh geometry={whiteTinsel} material={stdMaterial('#f6f6f4', 0.6)} />}
+      {redTinsel && <mesh geometry={redTinsel} material={stdMaterial('#c4161c', 0.35, 0.55, { side: THREE.DoubleSide })} />}
+      {whiteTinsel && <mesh geometry={whiteTinsel} material={stdMaterial('#f6f6f4', 0.6, 0, { side: THREE.DoubleSide })} />}
       {redGeo && <mesh geometry={redGeo} castShadow material={stdMaterial('#c8102e', 0.22, 0.35)} />}
       {goldGeo && <mesh geometry={goldGeo} castShadow material={stdMaterial('#d6b25a', 0.28, 0.85)} />}
       {silverGeo && <mesh geometry={silverGeo} castShadow material={stdMaterial('#dcdcdc', 0.2, 0.85)} />}
@@ -3590,7 +3618,7 @@ function WickerDrawers({ w, d, h, color }: { w: number; d: number; h: number; co
       <MergedCylinders cacheKey={`wdraw-posts|${key}`} parts={posts} segments={6} material={rod} castShadow />
       <MergedBoxes cacheKey={`wdraw-rails|${key}`} parts={rails} material={rod} />
       {/* woven top */}
-      <mesh position={[0, h - topT / 2, 0]} scale={[w, topT, d]} geometry={unitBox()} castShadow receiveShadow material={weaveTop} />
+      <Shell p={[0, h - topT / 2, 0]} s={[w, topT, d]} material={weaveTop} />
       {Array.from({ length: n }, (_, k) => {
         const y = gap + k * (dh + gap) + dh / 2;
         const hw = bw * 0.3;

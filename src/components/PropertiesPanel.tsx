@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { applianceDef, cabinetDoors, isFurnitureGroup, itemName, itemType, MAX_DOORS, MAX_SHELVES, shelfCount } from '../lib/appliances';
 import { isBedFrame, showsMattress } from '../lib/bedMattress';
 import { isFurnitureLocked } from '../lib/rooms';
@@ -151,19 +152,7 @@ function FoldAllButton() {
   const label = anyOpen ? t('placed.collapseAll') : t('placed.expandAll');
   return (
     <button type="button" className="panel-toggle fold-all" title={label} aria-label={label} onClick={() => useRuntime.getState().setAllGroupsFolded(anyOpen)}>
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        {anyOpen ? (
-          <>
-            <path d="M4.5 2.5 8 6l3.5-3.5" />
-            <path d="M4.5 13.5 8 10l3.5 3.5" />
-          </>
-        ) : (
-          <>
-            <path d="M4.5 6 8 2.5 11.5 6" />
-            <path d="M4.5 10 8 13.5 11.5 10" />
-          </>
-        )}
-      </svg>
+      <ToolbarIcon name={anyOpen ? 'collapse' : 'expand'} size={16} />
     </button>
   );
 }
@@ -361,7 +350,7 @@ function FurnitureProps({ f }: { f: FurnitureItem }) {
           <button className="rotate-btn" onClick={() => rotateFurniture(f.id, Math.PI / 2)} title={t('props.cwKey')} aria-label={t('props.cw')}><RotateCwIcon /></button>
         </div>
         </fieldset>
-        {collisions && <div className="warn">{t('props.collides', { n: collisions.length })}</div>}
+        {collisions && <div className="warn"><ToolbarIcon name="warning" size={16} /> {t('props.collides', { n: collisions.length })}</div>}
       </div>
 
       <div className="section row">

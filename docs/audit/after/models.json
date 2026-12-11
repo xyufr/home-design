@@ -1,0 +1,5274 @@
+[
+  {
+    "id": "monitor-27",
+    "group": "office",
+    "name": "Monitor 27\"",
+    "kind": "monitor",
+    "dims": {
+      "width": 0.62,
+      "depth": 0.2,
+      "height": 0.46
+    },
+    "color": "#25272b",
+    "calls": 4,
+    "tris": 230,
+    "mapped": 4,
+    "materials": [
+      "brushed_metal",
+      "MeshStandardMaterial",
+      "tv_glass"
+    ],
+    "bounds": [
+      -0.31,
+      0,
+      -0.1,
+      0.31,
+      0.46,
+      0.1
+    ]
+  },
+  {
+    "id": "laptop",
+    "group": "office",
+    "name": "Laptop (open)",
+    "kind": "laptop",
+    "dims": {
+      "width": 0.31,
+      "depth": 0.22,
+      "height": 0.21
+    },
+    "color": "#c9cbce",
+    "calls": 5,
+    "tris": 146,
+    "mapped": 5,
+    "materials": [
+      "brushed_metal",
+      "MeshStandardMaterial",
+      "tv_glass"
+    ],
+    "bounds": [
+      -0.155,
+      0,
+      -0.16099,
+      0.155,
+      0.2109,
+      0.11
+    ]
+  },
+  {
+    "id": "printer",
+    "group": "office",
+    "name": "Wireless printer",
+    "kind": "printer",
+    "dims": {
+      "width": 0.43,
+      "depth": 0.34,
+      "height": 0.18
+    },
+    "color": "#f0efeb",
+    "calls": 10,
+    "tris": 6012,
+    "mapped": 10,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.21501,
+      -0.00001,
+      -0.14643,
+      0.21501,
+      0.18634,
+      0.1938
+    ]
+  },
+  {
+    "id": "tv-55",
+    "group": "living",
+    "name": "TV 55\"",
+    "kind": "tv",
+    "dims": {
+      "width": 1.23,
+      "depth": 0.25,
+      "height": 0.77
+    },
+    "color": "#25272b",
+    "calls": 5,
+    "tris": 146,
+    "mapped": 5,
+    "materials": [
+      "brushed_metal",
+      "tv_glass"
+    ],
+    "bounds": [
+      -0.615,
+      0,
+      -0.11,
+      0.615,
+      0.77,
+      0.11
+    ]
+  },
+  {
+    "id": "tv-wall-75",
+    "group": "living",
+    "name": "Wall-mounted TV 75\"",
+    "kind": "tvWall",
+    "dims": {
+      "width": 1.68,
+      "depth": 0.06,
+      "height": 0.96
+    },
+    "color": "#25272b",
+    "calls": 3,
+    "tris": 122,
+    "mapped": 3,
+    "materials": [
+      "brushed_metal",
+      "tv_glass"
+    ],
+    "bounds": [
+      -0.84,
+      0,
+      -0.0225,
+      0.84,
+      0.96,
+      0.0265
+    ]
+  },
+  {
+    "id": "smart-speaker",
+    "group": "living",
+    "name": "Bluetooth speaker",
+    "kind": "smartSpeaker",
+    "dims": {
+      "width": 0.3,
+      "depth": 0.18,
+      "height": 0.19
+    },
+    "color": "#2a2826",
+    "calls": 16,
+    "tris": 3928,
+    "mapped": 16,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.15,
+      0,
+      -0.09,
+      0.15,
+      0.212,
+      0.0955
+    ]
+  },
+  {
+    "id": "robot",
+    "group": "living",
+    "name": "Robot vacuum",
+    "kind": "robot",
+    "dims": {
+      "width": 0.35,
+      "depth": 0.35,
+      "height": 0.1
+    },
+    "color": "#3a3d42",
+    "calls": 2,
+    "tris": 208,
+    "mapped": 2,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.175,
+      0,
+      -0.175,
+      0.175,
+      0.116,
+      0.175
+    ]
+  },
+  {
+    "id": "fridge",
+    "group": "kitchen",
+    "name": "Fridge (top/bottom doors)",
+    "kind": "fridge",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.66,
+      "height": 1.86
+    },
+    "color": "#f2f2f0",
+    "calls": 5,
+    "tris": 974,
+    "mapped": 5,
+    "materials": [
+      "door_satin",
+      "MeshStandardMaterial",
+      "brushed_metal"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.33,
+      0.3,
+      1.86,
+      0.37
+    ]
+  },
+  {
+    "id": "fridge-sxs",
+    "group": "kitchen",
+    "name": "Side-by-side fridge",
+    "kind": "fridgeSxs",
+    "dims": {
+      "width": 0.91,
+      "depth": 0.72,
+      "height": 1.78
+    },
+    "color": "#c4c7ca",
+    "calls": 4,
+    "tris": 328,
+    "mapped": 4,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.455,
+      0,
+      -0.36,
+      0.455,
+      1.78,
+      0.405
+    ]
+  },
+  {
+    "id": "dishwasher",
+    "group": "kitchen",
+    "name": "Dishwasher",
+    "kind": "dishwasher",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.6,
+      "height": 0.85
+    },
+    "color": "#f2f2f0",
+    "calls": 5,
+    "tris": 222,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.3,
+      0.3,
+      0.85,
+      0.335
+    ]
+  },
+  {
+    "id": "oven",
+    "group": "kitchen",
+    "name": "Oven (freestanding cooker)",
+    "kind": "oven",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.6,
+      "height": 0.85
+    },
+    "color": "#c4c7ca",
+    "calls": 6,
+    "tris": 838,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial",
+      "MeshBasicMaterial"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.3,
+      0.3,
+      0.852,
+      0.34
+    ]
+  },
+  {
+    "id": "cooktop",
+    "group": "kitchen",
+    "name": "Induction hob",
+    "kind": "cooktop",
+    "dims": {
+      "width": 0.59,
+      "depth": 0.52,
+      "height": 0.05
+    },
+    "color": "#25272b",
+    "calls": 2,
+    "tris": 364,
+    "mapped": 1,
+    "materials": [
+      "tv_glass",
+      "MeshBasicMaterial"
+    ],
+    "bounds": [
+      -0.295,
+      0,
+      -0.26,
+      0.295,
+      0.052,
+      0.26
+    ]
+  },
+  {
+    "id": "microwave",
+    "group": "kitchen",
+    "name": "Microwave",
+    "kind": "microwave",
+    "dims": {
+      "width": 0.46,
+      "depth": 0.36,
+      "height": 0.26
+    },
+    "color": "#c4c7ca",
+    "calls": 3,
+    "tris": 112,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.23,
+      0,
+      -0.18,
+      0.23,
+      0.26,
+      0.183
+    ]
+  },
+  {
+    "id": "hood",
+    "group": "kitchen",
+    "name": "Extractor hood",
+    "kind": "hood",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.5,
+      "height": 0.7
+    },
+    "color": "#c4c7ca",
+    "calls": 3,
+    "tris": 218,
+    "mapped": 3,
+    "materials": [
+      "brushed_metal"
+    ],
+    "bounds": [
+      -0.45,
+      -0.001,
+      -0.25,
+      0.45,
+      0.7,
+      0.25
+    ]
+  },
+  {
+    "id": "coffee-machine",
+    "group": "kitchen",
+    "name": "Espresso coffee machine",
+    "kind": "coffeeMachine",
+    "dims": {
+      "width": 0.3,
+      "depth": 0.32,
+      "height": 0.38
+    },
+    "color": "#c8ccd0",
+    "calls": 22,
+    "tris": 5960,
+    "mapped": 21,
+    "materials": [
+      "MeshStandardMaterial",
+      "glass"
+    ],
+    "bounds": [
+      -0.15,
+      -0.00001,
+      -0.1754,
+      0.15,
+      0.38031,
+      0.20835
+    ]
+  },
+  {
+    "id": "capsule-coffee",
+    "group": "kitchen",
+    "name": "Capsule coffee machine",
+    "kind": "capsuleCoffee",
+    "dims": {
+      "width": 0.21,
+      "depth": 0.36,
+      "height": 0.33
+    },
+    "color": "#b9bcbf",
+    "calls": 25,
+    "tris": 6810,
+    "mapped": 25,
+    "materials": [
+      "brushed_metal",
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.12,
+      -0.00001,
+      -0.18,
+      0.12,
+      0.33,
+      0.2062
+    ]
+  },
+  {
+    "id": "electric-kettle",
+    "group": "kitchen",
+    "name": "Electric kettle",
+    "kind": "electricKettle",
+    "dims": {
+      "width": 0.22,
+      "depth": 0.16,
+      "height": 0.25
+    },
+    "color": "#ece9e2",
+    "calls": 8,
+    "tris": 1508,
+    "mapped": 8,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.11182,
+      0,
+      -0.07885,
+      0.11326,
+      0.269,
+      0.08172
+    ]
+  },
+  {
+    "id": "toaster",
+    "group": "kitchen",
+    "name": "2-slice toaster",
+    "kind": "toaster",
+    "dims": {
+      "width": 0.28,
+      "depth": 0.18,
+      "height": 0.2
+    },
+    "color": "#8da196",
+    "calls": 12,
+    "tris": 7184,
+    "mapped": 12,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.143,
+      0,
+      -0.093,
+      0.176,
+      0.228,
+      0.093
+    ]
+  },
+  {
+    "id": "rice-cooker",
+    "group": "kitchen",
+    "name": "Smart rice cooker",
+    "kind": "riceCooker",
+    "dims": {
+      "width": 0.28,
+      "depth": 0.33,
+      "height": 0.23
+    },
+    "color": "#f1efe9",
+    "calls": 10,
+    "tris": 5808,
+    "mapped": 10,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.14001,
+      0.01,
+      -0.165,
+      0.14001,
+      0.239,
+      0.172
+    ]
+  },
+  {
+    "id": "air-fryer",
+    "group": "kitchen",
+    "name": "Air fryer",
+    "kind": "airFryer",
+    "dims": {
+      "width": 0.29,
+      "depth": 0.34,
+      "height": 0.33
+    },
+    "color": "#2b2e33",
+    "calls": 9,
+    "tris": 5536,
+    "mapped": 9,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.14501,
+      0.004,
+      -0.17,
+      0.14501,
+      0.33801,
+      0.22445
+    ]
+  },
+  {
+    "id": "blender",
+    "group": "kitchen",
+    "name": "Countertop blender",
+    "kind": "blender",
+    "dims": {
+      "width": 0.2,
+      "depth": 0.22,
+      "height": 0.44
+    },
+    "color": "#35383d",
+    "calls": 12,
+    "tris": 3048,
+    "mapped": 10,
+    "materials": [
+      "MeshStandardMaterial",
+      "glass"
+    ],
+    "bounds": [
+      -0.10001,
+      0,
+      -0.11,
+      0.15251,
+      0.4635,
+      0.134
+    ]
+  },
+  {
+    "id": "water-dispenser",
+    "group": "kitchen",
+    "name": "Hot water dispenser",
+    "kind": "waterDispenser",
+    "dims": {
+      "width": 0.22,
+      "depth": 0.34,
+      "height": 0.36
+    },
+    "color": "#e9e7e1",
+    "calls": 11,
+    "tris": 7740,
+    "mapped": 9,
+    "materials": [
+      "glass",
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.11001,
+      -0.00001,
+      -0.172,
+      0.11001,
+      0.36001,
+      0.18223
+    ]
+  },
+  {
+    "id": "kitchen-sink",
+    "group": "kitchen",
+    "name": "Kitchen sink (single bowl)",
+    "kind": "kitchenSink",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.45,
+      "height": 0.03
+    },
+    "color": "#c4c7ca",
+    "calls": 6,
+    "tris": 1004,
+    "mapped": 6,
+    "materials": [
+      "brushed_metal",
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.225,
+      0.3,
+      0.031,
+      0.225
+    ]
+  },
+  {
+    "id": "kitchen-sink-double",
+    "group": "kitchen",
+    "name": "Kitchen sink (double bowl)",
+    "kind": "kitchenSinkDouble",
+    "dims": {
+      "width": 0.86,
+      "depth": 0.48,
+      "height": 0.03
+    },
+    "color": "#c4c7ca",
+    "calls": 8,
+    "tris": 1578,
+    "mapped": 8,
+    "materials": [
+      "brushed_metal",
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.43,
+      0,
+      -0.24,
+      0.43,
+      0.031,
+      0.24
+    ]
+  },
+  {
+    "id": "kitchen-faucet",
+    "group": "kitchen",
+    "name": "Kitchen faucet (pull-down)",
+    "kind": "kitchenFaucet",
+    "dims": {
+      "width": 0.12,
+      "depth": 0.24,
+      "height": 0.4
+    },
+    "color": "#dfe3e6",
+    "calls": 7,
+    "tris": 2032,
+    "mapped": 7,
+    "materials": [
+      "brushed_metal",
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.029,
+      0,
+      -0.119,
+      0.09706,
+      0.39841,
+      0.11572
+    ]
+  },
+  {
+    "id": "soap-dispenser",
+    "group": "kitchen",
+    "name": "Soap dispenser",
+    "kind": "soapDispenser",
+    "dims": {
+      "width": 0.08,
+      "depth": 0.08,
+      "height": 0.18
+    },
+    "color": "#ebe7df",
+    "calls": 6,
+    "tris": 660,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.0384,
+      0,
+      -0.0384,
+      0.0384,
+      0.179,
+      0.044
+    ]
+  },
+  {
+    "id": "dish-rack",
+    "group": "kitchen",
+    "name": "Dish drying rack",
+    "kind": "dishRack",
+    "dims": {
+      "width": 0.45,
+      "depth": 0.32,
+      "height": 0.22
+    },
+    "color": "#d6dadd",
+    "calls": 9,
+    "tris": 2740,
+    "mapped": 9,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.22501,
+      0,
+      -0.16,
+      0.22501,
+      0.21689,
+      0.16
+    ]
+  },
+  {
+    "id": "pedal-bin",
+    "group": "kitchen",
+    "name": "Pedal bin (stainless steel, 30 L)",
+    "kind": "pedalBin",
+    "dims": {
+      "width": 0.31,
+      "depth": 0.37,
+      "height": 0.65
+    },
+    "color": "#c4c7ca",
+    "calls": 8,
+    "tris": 2236,
+    "mapped": 8,
+    "materials": [
+      "MeshStandardMaterial",
+      "brushed_metal"
+    ],
+    "bounds": [
+      -0.15822,
+      0,
+      -0.189,
+      0.15822,
+      0.65,
+      0.18539
+    ]
+  },
+  {
+    "id": "sorting-bin",
+    "group": "kitchen",
+    "name": "Recycling bin (2 compartments)",
+    "kind": "sortingBin",
+    "dims": {
+      "width": 0.52,
+      "depth": 0.32,
+      "height": 0.62
+    },
+    "color": "#e9e8e4",
+    "calls": 11,
+    "tris": 3068,
+    "mapped": 11,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.26001,
+      -0.00001,
+      -0.16,
+      0.26001,
+      0.62,
+      0.162
+    ]
+  },
+  {
+    "id": "washer",
+    "group": "laundry",
+    "name": "Front-load washer",
+    "kind": "washer",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.6,
+      "height": 0.85
+    },
+    "color": "#f2f2f0",
+    "calls": 7,
+    "tris": 816,
+    "mapped": 7,
+    "materials": [
+      "MeshStandardMaterial",
+      "brushed_metal"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.3,
+      0.3,
+      0.85,
+      0.329
+    ]
+  },
+  {
+    "id": "dryer",
+    "group": "laundry",
+    "name": "Tumble dryer",
+    "kind": "dryer",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.64,
+      "height": 0.85
+    },
+    "color": "#f2f2f0",
+    "calls": 8,
+    "tris": 818,
+    "mapped": 8,
+    "materials": [
+      "MeshStandardMaterial",
+      "brushed_metal"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.32,
+      0.3,
+      0.85,
+      0.349
+    ]
+  },
+  {
+    "id": "water-heater",
+    "group": "laundry",
+    "name": "Water heater 200 L",
+    "kind": "waterHeater",
+    "dims": {
+      "width": 0.57,
+      "depth": 0.57,
+      "height": 1.6
+    },
+    "color": "#f2f2f0",
+    "calls": 3,
+    "tris": 428,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.285,
+      0,
+      -0.285,
+      0.285,
+      1.62,
+      0.295
+    ]
+  },
+  {
+    "id": "ac",
+    "group": "climate",
+    "name": "Wall AC unit",
+    "kind": "ac",
+    "dims": {
+      "width": 0.85,
+      "depth": 0.22,
+      "height": 0.29
+    },
+    "color": "#f2f2f0",
+    "calls": 3,
+    "tris": 218,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.425,
+      0,
+      -0.11,
+      0.425,
+      0.29,
+      0.115
+    ]
+  },
+  {
+    "id": "ac-tower",
+    "group": "climate",
+    "name": "Floor AC unit",
+    "kind": "acTower",
+    "dims": {
+      "width": 0.5,
+      "depth": 0.35,
+      "height": 1.8
+    },
+    "color": "#f2f2f0",
+    "calls": 3,
+    "tris": 112,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.25,
+      0,
+      -0.175,
+      0.25,
+      1.8,
+      0.178
+    ]
+  },
+  {
+    "id": "air-purifier",
+    "group": "climate",
+    "name": "Air purifier",
+    "kind": "airPurifier",
+    "dims": {
+      "width": 0.26,
+      "depth": 0.26,
+      "height": 0.56
+    },
+    "color": "#f2f1ed",
+    "calls": 11,
+    "tris": 5612,
+    "mapped": 11,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.13001,
+      0,
+      -0.13,
+      0.13001,
+      0.566,
+      0.13692
+    ]
+  },
+  {
+    "id": "humidifier",
+    "group": "climate",
+    "name": "Floor humidifier",
+    "kind": "humidifier",
+    "dims": {
+      "width": 0.24,
+      "depth": 0.24,
+      "height": 0.46
+    },
+    "color": "#ecebe6",
+    "calls": 7,
+    "tris": 2040,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial",
+      "glass"
+    ],
+    "bounds": [
+      -0.1224,
+      0,
+      -0.1224,
+      0.1224,
+      0.45941,
+      0.12328
+    ]
+  },
+  {
+    "id": "tower-fan",
+    "group": "climate",
+    "name": "Bladeless tower fan",
+    "kind": "towerFan",
+    "dims": {
+      "width": 0.28,
+      "depth": 0.28,
+      "height": 1.04
+    },
+    "color": "#dfe2e6",
+    "calls": 5,
+    "tris": 2332,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.14,
+      0,
+      -0.14,
+      0.14,
+      1.0315,
+      0.14
+    ]
+  },
+  {
+    "id": "bar-counter",
+    "group": "fTable",
+    "name": "Bar counter",
+    "kind": "barCounter",
+    "dims": {
+      "width": 1.5,
+      "depth": 0.6,
+      "height": 0.95
+    },
+    "color": "#f1f0ec",
+    "calls": 4,
+    "tris": 432,
+    "mapped": 4,
+    "materials": [
+      "door_satin",
+      "cabinet_wood_oak",
+      "kitchen_countertop_stone"
+    ],
+    "bounds": [
+      -0.75,
+      0,
+      -0.3,
+      0.75,
+      0.95,
+      0.3
+    ]
+  },
+  {
+    "id": "wall-cabinet-glass",
+    "group": "fStorage",
+    "name": "Wall cabinet (frosted glass doors)",
+    "kind": "wallCabinet",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.35,
+      "height": 0.7
+    },
+    "color": "#d6d9dc",
+    "calls": 4,
+    "tris": 1668,
+    "mapped": 3,
+    "materials": [
+      "door_satin",
+      "brushed_metal",
+      "frosted_glass"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.175,
+      0.4,
+      0.7,
+      0.197
+    ]
+  },
+  {
+    "id": "base-cabinet",
+    "group": "fStorage",
+    "name": "Base cabinet (drawer + door)",
+    "kind": "baseCabinet",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.62,
+      "height": 0.9
+    },
+    "color": "#c68d4e",
+    "calls": 5,
+    "tris": 564,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial",
+      "door_satin",
+      "cabinet_wood_oak",
+      "brushed_metal",
+      "kitchen_countertop_stone"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.31,
+      0.3,
+      0.9,
+      0.312
+    ]
+  },
+  {
+    "id": "wall-shelves",
+    "group": "fStorage",
+    "name": "Wall shelving",
+    "kind": "wallShelves",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.38,
+      "height": 1.8
+    },
+    "color": "#f4f3ef",
+    "calls": 2,
+    "tris": 744,
+    "mapped": 2,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.4,
+      0.05,
+      -0.19,
+      0.4,
+      1.8,
+      0.186
+    ]
+  },
+  {
+    "id": "sliding-wardrobe",
+    "group": "fStorage",
+    "name": "Built-in wardrobe (sliding doors)",
+    "kind": "slidingWardrobe",
+    "dims": {
+      "width": 2.4,
+      "depth": 0.65,
+      "height": 2.48
+    },
+    "color": "#f6f5f2",
+    "calls": 6,
+    "tris": 1008,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -1.215,
+      0,
+      -0.325,
+      1.215,
+      2.48,
+      0.325
+    ]
+  },
+  {
+    "id": "gateleg-cabinet",
+    "group": "fTable",
+    "name": "Gateleg table cabinet (2 drop leaves)",
+    "kind": "gatelegCabinet",
+    "dims": {
+      "width": 0.89,
+      "depth": 0.26,
+      "height": 0.74
+    },
+    "color": "#e3d0b0",
+    "calls": 6,
+    "tris": 624,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.445,
+      0,
+      -0.13,
+      0.445,
+      0.74,
+      0.13
+    ]
+  },
+  {
+    "id": "shaker-cabinet",
+    "group": "fStorage",
+    "name": "4-door storage cabinet",
+    "kind": "shakerCabinet",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.4,
+      "height": 1.4
+    },
+    "color": "#f1efe9",
+    "calls": 5,
+    "tris": 3060,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.41,
+      0,
+      -0.2,
+      0.41,
+      1.4,
+      0.208
+    ]
+  },
+  {
+    "id": "hall-tree",
+    "group": "fStorage",
+    "name": "Hall tree (with mirror)",
+    "kind": "hallTree",
+    "dims": {
+      "width": 1,
+      "depth": 0.4,
+      "height": 1.83
+    },
+    "color": "#b48c60",
+    "calls": 4,
+    "tris": 2424,
+    "mapped": 4,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.5,
+      0,
+      -0.2,
+      0.5,
+      1.83,
+      0.2
+    ]
+  },
+  {
+    "id": "bonsai",
+    "group": "plants",
+    "name": "Potted plant (ficus bonsai)",
+    "kind": "bonsai",
+    "dims": {
+      "width": 0.38,
+      "depth": 0.32,
+      "height": 0.45
+    },
+    "color": "#1f2023",
+    "calls": 12,
+    "tris": 16684,
+    "mapped": 12,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.18113,
+      0,
+      -0.15028,
+      0.18135,
+      0.44762,
+      0.15114
+    ]
+  },
+  {
+    "id": "monstera",
+    "group": "plants",
+    "name": "Potted plant (monstera)",
+    "kind": "monstera",
+    "dims": {
+      "width": 0.75,
+      "depth": 0.7,
+      "height": 0.95
+    },
+    "color": "#ece9e3",
+    "calls": 9,
+    "tris": 3212,
+    "mapped": 9,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.38915,
+      0,
+      -0.38022,
+      0.4072,
+      0.83803,
+      0.35722
+    ]
+  },
+  {
+    "id": "snake-plant",
+    "group": "plants",
+    "name": "Potted plant (snake plant)",
+    "kind": "snakePlant",
+    "dims": {
+      "width": 0.36,
+      "depth": 0.36,
+      "height": 0.8
+    },
+    "color": "#bdb8ad",
+    "calls": 8,
+    "tris": 1508,
+    "mapped": 8,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.15398,
+      0,
+      -0.14,
+      0.14244,
+      0.76903,
+      0.15616
+    ]
+  },
+  {
+    "id": "fiddle-fig",
+    "group": "plants",
+    "name": "Potted plant (fiddle-leaf fig, floor)",
+    "kind": "fiddleFig",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.55,
+      "height": 1.65
+    },
+    "color": "#c4a273",
+    "calls": 10,
+    "tris": 3744,
+    "mapped": 10,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.2366,
+      0,
+      -0.22924,
+      0.2769,
+      1.63122,
+      0.26352
+    ]
+  },
+  {
+    "id": "areca-palm",
+    "group": "plants",
+    "name": "Potted plant (areca palm)",
+    "kind": "arecaPalm",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.9,
+      "height": 1.5
+    },
+    "color": "#3b3c3f",
+    "calls": 9,
+    "tris": 19248,
+    "mapped": 9,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.5413,
+      0,
+      -0.55237,
+      0.53565,
+      1.25438,
+      0.52292
+    ]
+  },
+  {
+    "id": "plant-stand",
+    "group": "plants",
+    "name": "Ladder plant stand (3 tiers)",
+    "kind": "plantStand",
+    "dims": {
+      "width": 0.62,
+      "depth": 0.4,
+      "height": 0.92
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 6284,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_ceramic",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.2993,
+      -0.00481,
+      -0.20208,
+      0.29522,
+      0.92481,
+      0.19526
+    ]
+  },
+  {
+    "id": "wall-plant",
+    "group": "plants",
+    "name": "Wall planter (trailing)",
+    "kind": "wallPlant",
+    "dims": {
+      "width": 0.4,
+      "depth": 0.2,
+      "height": 0.7
+    },
+    "color": "#ece9e2",
+    "calls": 10,
+    "tris": 7068,
+    "mapped": 10,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.17322,
+      0.02521,
+      -0.13921,
+      0.18336,
+      0.71094,
+      0.10983
+    ]
+  },
+  {
+    "id": "bathtub",
+    "group": "fBath",
+    "name": "Bathtub (built-in, tiled panel)",
+    "kind": "bathtub",
+    "dims": {
+      "width": 1.7,
+      "depth": 0.7,
+      "height": 0.56
+    },
+    "color": "#f7f6f2",
+    "calls": 6,
+    "tris": 1052,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.85,
+      0,
+      -0.35,
+      0.85,
+      0.56,
+      0.35
+    ]
+  },
+  {
+    "id": "vanity",
+    "group": "fBath",
+    "name": "Vanity (basin + 2 drawers)",
+    "kind": "vanity",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.46,
+      "height": 0.85
+    },
+    "color": "#f4f4f2",
+    "calls": 11,
+    "tris": 1588,
+    "mapped": 11,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.305,
+      0.042,
+      -0.235,
+      0.305,
+      1.02416,
+      0.248
+    ]
+  },
+  {
+    "id": "picture-frame",
+    "group": "wallDecor",
+    "name": "Picture frame (canvas)",
+    "kind": "pictureFrame",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.03,
+      "height": 0.9
+    },
+    "color": "#2a2722",
+    "calls": 2,
+    "tris": 110,
+    "mapped": 2,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.015,
+      0.3,
+      0.9,
+      0.016
+    ]
+  },
+  {
+    "id": "wall-mirror",
+    "group": "wallDecor",
+    "name": "Wall mirror (frameless, tiled)",
+    "kind": "wallMirror",
+    "dims": {
+      "width": 0.5,
+      "depth": 0.025,
+      "height": 1
+    },
+    "color": "#ffffff",
+    "calls": 8,
+    "tris": 260,
+    "mapped": 8,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.25,
+      0,
+      -0.0125,
+      0.25,
+      1,
+      0.0131
+    ]
+  },
+  {
+    "id": "wall-clock",
+    "group": "wallDecor",
+    "name": "Wall clock (round)",
+    "kind": "wallClock",
+    "dims": {
+      "width": 0.3,
+      "depth": 0.045,
+      "height": 0.3
+    },
+    "color": "#2b2d30",
+    "calls": 7,
+    "tris": 304,
+    "mapped": 2,
+    "materials": [
+      "MeshStandardMaterial",
+      "MeshBasicMaterial"
+    ],
+    "bounds": [
+      -0.15,
+      -0.05338,
+      -0.0225,
+      0.17312,
+      0.3,
+      0.0345
+    ]
+  },
+  {
+    "id": "wall-lamp",
+    "group": "wallDecor",
+    "name": "Wall lamp (fabric shade)",
+    "kind": "wallLamp",
+    "dims": {
+      "width": 0.22,
+      "depth": 0.25,
+      "height": 0.3
+    },
+    "color": "#efe4cf",
+    "calls": 7,
+    "tris": 1592,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial",
+      "MeshBasicMaterial"
+    ],
+    "bounds": [
+      -0.1075,
+      0.045,
+      -0.125,
+      0.1075,
+      0.30217,
+      0.1275
+    ]
+  },
+  {
+    "id": "wall-spot-3",
+    "group": "wallDecor",
+    "name": "Wall spotlight (3 heads)",
+    "kind": "wallSpot",
+    "dims": {
+      "width": 0.5,
+      "depth": 0.18,
+      "height": 0.5
+    },
+    "color": "#f3f2ee",
+    "calls": 20,
+    "tris": 3288,
+    "mapped": 17,
+    "materials": [
+      "MeshStandardMaterial",
+      "MeshBasicMaterial"
+    ],
+    "bounds": [
+      -0.19209,
+      0.1,
+      -0.09,
+      0.19209,
+      0.45795,
+      0.04253
+    ]
+  },
+  {
+    "id": "gallery-frames",
+    "group": "wallDecor",
+    "name": "Gallery wall (3 frames)",
+    "kind": "galleryFrames",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.03,
+      "height": 0.5
+    },
+    "color": "#1f1f21",
+    "calls": 5,
+    "tris": 1314,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.6,
+      0,
+      -0.015,
+      0.6,
+      0.5,
+      0.015
+    ]
+  },
+  {
+    "id": "decor-shelf",
+    "group": "wallDecor",
+    "name": "Decor shelf (with ornaments)",
+    "kind": "decorShelf",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.2,
+      "height": 0.32
+    },
+    "color": "#b98a5a",
+    "calls": 16,
+    "tris": 2086,
+    "mapped": 16,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.1,
+      0.4,
+      0.2508,
+      0.1
+    ]
+  },
+  {
+    "id": "macrame",
+    "group": "wallDecor",
+    "name": "Macrame wall hanging",
+    "kind": "macrame",
+    "dims": {
+      "width": 0.5,
+      "depth": 0.03,
+      "height": 0.8
+    },
+    "color": "#a97c50",
+    "calls": 3,
+    "tris": 218,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.25,
+      0.005,
+      -0.012,
+      0.25,
+      0.8135,
+      0.012
+    ]
+  },
+  {
+    "id": "wall-baskets",
+    "group": "wallDecor",
+    "name": "Rattan wall baskets (set of 3)",
+    "kind": "wallBaskets",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.05,
+      "height": 0.6
+    },
+    "color": "#c79d63",
+    "calls": 9,
+    "tris": 1404,
+    "mapped": 9,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.458,
+      -0.0068,
+      -0.025,
+      0.458,
+      0.608,
+      0.02193
+    ]
+  },
+  {
+    "id": "shower",
+    "group": "fBath",
+    "name": "Shower (glass enclosure)",
+    "kind": "shower",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.9,
+      "height": 2
+    },
+    "color": "#f4f3ef",
+    "calls": 11,
+    "tris": 1344,
+    "mapped": 11,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.45,
+      -0.00001,
+      -0.45,
+      0.45,
+      1.996,
+      0.452
+    ]
+  },
+  {
+    "id": "shower-rail",
+    "group": "fBath",
+    "name": "Shower slide rail (hand shower)",
+    "kind": "showerRail",
+    "dims": {
+      "width": 0.26,
+      "depth": 0.14,
+      "height": 0.9
+    },
+    "color": "#c9ccd0",
+    "calls": 14,
+    "tris": 2730,
+    "mapped": 14,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.1122,
+      -0.00117,
+      -0.07,
+      0.133,
+      0.901,
+      0.0522
+    ]
+  },
+  {
+    "id": "toilet",
+    "group": "fBath",
+    "name": "Toilet (close-coupled)",
+    "kind": "toilet",
+    "dims": {
+      "width": 0.37,
+      "depth": 0.66,
+      "height": 0.8
+    },
+    "color": "#f3f1ec",
+    "calls": 8,
+    "tris": 2772,
+    "mapped": 8,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.18501,
+      0,
+      -0.332,
+      0.18501,
+      0.809,
+      0.3325
+    ]
+  },
+  {
+    "id": "bathroom-bin",
+    "group": "fBath",
+    "name": "Bathroom bin (push-top lid)",
+    "kind": "bathroomBin",
+    "dims": {
+      "width": 0.24,
+      "depth": 0.17,
+      "height": 0.31
+    },
+    "color": "#f1f0ec",
+    "calls": 4,
+    "tris": 3396,
+    "mapped": 4,
+    "materials": [
+      "MeshStandardMaterial",
+      "brushed_metal"
+    ],
+    "bounds": [
+      -0.12,
+      -0.00001,
+      -0.085,
+      0.12,
+      0.314,
+      0.085
+    ]
+  },
+  {
+    "id": "bath-mirror-round",
+    "group": "fBath",
+    "name": "Round bathroom mirror (LED backlit)",
+    "kind": "bathMirrorRound",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.035,
+      "height": 0.6
+    },
+    "color": "#ffffff",
+    "calls": 3,
+    "tris": 575,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.0175,
+      0.3,
+      0.6,
+      0.0181
+    ]
+  },
+  {
+    "id": "bath-mirror-led",
+    "group": "fBath",
+    "name": "LED anti-fog bathroom mirror",
+    "kind": "bathMirrorLed",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.035,
+      "height": 0.6
+    },
+    "color": "#ffffff",
+    "calls": 5,
+    "tris": 486,
+    "mapped": 5,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.0175,
+      0.4,
+      0.6,
+      0.0189
+    ]
+  },
+  {
+    "id": "bath-mirror-arch",
+    "group": "fBath",
+    "name": "Arched bathroom mirror (black frame)",
+    "kind": "bathMirrorArch",
+    "dims": {
+      "width": 0.5,
+      "depth": 0.03,
+      "height": 0.9
+    },
+    "color": "#2a2a2c",
+    "calls": 3,
+    "tris": 2085,
+    "mapped": 3,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.2515,
+      -0.0015,
+      -0.015,
+      0.2515,
+      0.9015,
+      0.017
+    ]
+  },
+  {
+    "id": "mirror-cabinet",
+    "group": "fBath",
+    "name": "Bathroom mirror cabinet (2 doors)",
+    "kind": "mirrorCabinet",
+    "dims": {
+      "width": 0.7,
+      "depth": 0.15,
+      "height": 0.7
+    },
+    "color": "#f4f4f2",
+    "calls": 7,
+    "tris": 786,
+    "mapped": 6,
+    "materials": [
+      "MeshStandardMaterial",
+      "MeshBasicMaterial"
+    ],
+    "bounds": [
+      -0.35,
+      0,
+      -0.075,
+      0.35,
+      0.7,
+      0.0756
+    ]
+  },
+  {
+    "id": "sofa-3",
+    "group": "fSofa",
+    "name": "3-seat sofa",
+    "kind": "sofa",
+    "dims": {
+      "width": 2.14,
+      "depth": 0.92,
+      "height": 0.82
+    },
+    "color": "#cfc4b2",
+    "calls": 4,
+    "tris": 10520,
+    "mapped": 4,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_piping_linen",
+      "sofa_accent_linen",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -1.07487,
+      -0.001,
+      -0.46358,
+      1.07486,
+      0.84094,
+      0.46025
+    ]
+  },
+  {
+    "id": "sofa-2",
+    "group": "fSofa",
+    "name": "2-seat sofa",
+    "kind": "sofa",
+    "dims": {
+      "width": 1.66,
+      "depth": 0.9,
+      "height": 0.82
+    },
+    "color": "#6f7a83",
+    "calls": 4,
+    "tris": 7680,
+    "mapped": 4,
+    "materials": [
+      "sofa_fabric_melange",
+      "sofa_piping_melange",
+      "sofa_accent_melange",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.83488,
+      -0.001,
+      -0.45358,
+      0.83487,
+      0.82614,
+      0.45025
+    ]
+  },
+  {
+    "id": "sofa-bed",
+    "group": "fSofa",
+    "name": "Click-clack sofa bed",
+    "kind": "sofaBed",
+    "dims": {
+      "width": 1.95,
+      "depth": 0.92,
+      "height": 0.85
+    },
+    "color": "#6f7a83",
+    "calls": 3,
+    "tris": 4096,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_melange",
+      "furniture_metal_brushed",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.9802,
+      0.00071,
+      -0.44679,
+      0.9802,
+      0.82413,
+      0.46877
+    ]
+  },
+  {
+    "id": "corner-sofa",
+    "group": "fSofa",
+    "name": "Corner sofa-bed (storage chaise)",
+    "kind": "cornerSofa",
+    "dims": {
+      "width": 2.4,
+      "depth": 1.51,
+      "height": 0.85
+    },
+    "color": "#7f938f",
+    "calls": 4,
+    "tris": 10076,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_wool",
+      "sofa_piping_wool",
+      "sofa_accent_wool",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -1.21027,
+      0,
+      -0.76058,
+      1.20897,
+      0.86228,
+      0.75919
+    ]
+  },
+  {
+    "id": "sofa-u",
+    "group": "fSofa",
+    "name": "U-shaped sectional sofa",
+    "kind": "sofaU",
+    "dims": {
+      "width": 3.1,
+      "depth": 1.56,
+      "height": 0.84
+    },
+    "color": "#9fa6a0",
+    "calls": 3,
+    "tris": 9636,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_accent_linen",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -1.5565,
+      0,
+      -0.78849,
+      1.5565,
+      0.87895,
+      0.7807
+    ]
+  },
+  {
+    "id": "modular-sofa",
+    "group": "fSofa",
+    "name": "Modular cloud sofa (3-seat)",
+    "kind": "modularSofa",
+    "dims": {
+      "width": 2.25,
+      "depth": 0.98,
+      "height": 0.74
+    },
+    "color": "#dcd4c8",
+    "calls": 3,
+    "tris": 9392,
+    "mapped": 2,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_accent_boucle",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -1.1217,
+      0,
+      -0.50807,
+      1.1217,
+      0.79431,
+      0.49849
+    ]
+  },
+  {
+    "id": "armchair",
+    "group": "fSofa",
+    "name": "Armchair",
+    "kind": "armchair",
+    "dims": {
+      "width": 0.84,
+      "depth": 0.82,
+      "height": 0.84
+    },
+    "color": "#7f9384",
+    "calls": 4,
+    "tris": 5400,
+    "mapped": 4,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_piping_boucle",
+      "sofa_accent_boucle",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.42294,
+      -0.00086,
+      -0.42278,
+      0.42293,
+      0.84893,
+      0.4088
+    ]
+  },
+  {
+    "id": "swivel-chair",
+    "group": "fSofa",
+    "name": "Swivel barrel armchair",
+    "kind": "swivelChair",
+    "dims": {
+      "width": 0.78,
+      "depth": 0.78,
+      "height": 0.76
+    },
+    "color": "#c9a88c",
+    "calls": 3,
+    "tris": 5048,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_accent_boucle",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.40342,
+      0,
+      -0.40499,
+      0.40342,
+      0.79017,
+      0.3666
+    ]
+  },
+  {
+    "id": "hanging-chair",
+    "group": "fSofa",
+    "name": "Hanging egg chair",
+    "kind": "hangingChair",
+    "dims": {
+      "width": 1.05,
+      "depth": 1.05,
+      "height": 1.95
+    },
+    "color": "#c8a274",
+    "calls": 3,
+    "tris": 8644,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_boucle",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.44045,
+      0.0005,
+      -0.421,
+      0.44045,
+      1.9449,
+      0.50818
+    ]
+  },
+  {
+    "id": "recliner",
+    "group": "fSofa",
+    "name": "Recliner armchair",
+    "kind": "recliner",
+    "dims": {
+      "width": 0.92,
+      "depth": 0.94,
+      "height": 1
+    },
+    "color": "#786e65",
+    "calls": 4,
+    "tris": 5968,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_piping_linen",
+      "sofa_plinth",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.48454,
+      0,
+      -0.46442,
+      0.48454,
+      1.02291,
+      0.48156
+    ]
+  },
+  {
+    "id": "rocking-chair",
+    "group": "fSofa",
+    "name": "Rocking chair",
+    "kind": "rockingChair",
+    "dims": {
+      "width": 0.68,
+      "depth": 0.88,
+      "height": 0.96
+    },
+    "color": "#c8b498",
+    "calls": 3,
+    "tris": 3524,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_oak",
+      "sofa_fabric_boucle",
+      "sofa_accent_boucle"
+    ],
+    "bounds": [
+      -0.31352,
+      0.00139,
+      -0.42426,
+      0.31352,
+      0.9601,
+      0.42484
+    ]
+  },
+  {
+    "id": "ottoman",
+    "group": "fSofa",
+    "name": "Footstool (square, upholstered)",
+    "kind": "ottoman",
+    "dims": {
+      "width": 0.62,
+      "depth": 0.62,
+      "height": 0.42
+    },
+    "color": "#c6b399",
+    "calls": 3,
+    "tris": 2208,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_piping_linen",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.31536,
+      -0.00103,
+      -0.31952,
+      0.31536,
+      0.43983,
+      0.31924
+    ]
+  },
+  {
+    "id": "storage-ottoman",
+    "group": "fSofa",
+    "name": "Storage ottoman bench",
+    "kind": "storageOttoman",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.42,
+      "height": 0.46
+    },
+    "color": "#cfc4b2",
+    "calls": 4,
+    "tris": 1788,
+    "mapped": 4,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_piping_linen",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.4612,
+      0,
+      -0.22419,
+      0.4612,
+      0.47606,
+      0.22147
+    ]
+  },
+  {
+    "id": "pouffe-round",
+    "group": "fSofa",
+    "name": "Round knit pouffe",
+    "kind": "pouffeRound",
+    "dims": {
+      "width": 0.48,
+      "depth": 0.48,
+      "height": 0.38
+    },
+    "color": "#c7b39b",
+    "calls": 3,
+    "tris": 2024,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_piping_boucle",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.24747,
+      0,
+      -0.24747,
+      0.24747,
+      0.3779,
+      0.24747
+    ]
+  },
+  {
+    "id": "lounge-chair",
+    "group": "fSofa",
+    "name": "Lounge chair (oak frame)",
+    "kind": "loungeChair",
+    "dims": {
+      "width": 0.74,
+      "depth": 0.84,
+      "height": 0.78
+    },
+    "color": "#d8cfc0",
+    "calls": 3,
+    "tris": 2448,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_piping_boucle",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.36,
+      0.0036,
+      -0.33871,
+      0.36,
+      0.79086,
+      0.33898
+    ]
+  },
+  {
+    "id": "beanbag",
+    "group": "fSofa",
+    "name": "Beanbag chair",
+    "kind": "beanbag",
+    "dims": {
+      "width": 0.85,
+      "depth": 0.85,
+      "height": 0.68
+    },
+    "color": "#d1b99a",
+    "calls": 2,
+    "tris": 2504,
+    "mapped": 2,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_piping_boucle"
+    ],
+    "bounds": [
+      -0.37737,
+      0.002,
+      -0.3948,
+      0.38578,
+      0.68,
+      0.36194
+    ]
+  },
+  {
+    "id": "chaise-lounge",
+    "group": "fSofa",
+    "name": "Chaise longue",
+    "kind": "chaiseLounge",
+    "dims": {
+      "width": 1.65,
+      "depth": 0.78,
+      "height": 0.78
+    },
+    "color": "#95a39b",
+    "calls": 3,
+    "tris": 3328,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_accent_linen",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.73951,
+      -0.00079,
+      -0.39272,
+      0.7755,
+      0.76366,
+      0.39268
+    ]
+  },
+  {
+    "id": "bench-upholstered",
+    "group": "fSofa",
+    "name": "Upholstered bench",
+    "kind": "benchUpholstered",
+    "dims": {
+      "width": 1.3,
+      "depth": 0.44,
+      "height": 0.46
+    },
+    "color": "#c8bbae",
+    "calls": 3,
+    "tris": 2720,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "sofa_piping_linen",
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.6475,
+      -0.00041,
+      -0.2256,
+      0.6475,
+      0.47896,
+      0.22599
+    ]
+  },
+  {
+    "id": "bed-double",
+    "group": "fBed",
+    "name": "Double bed 160x200",
+    "kind": "bed",
+    "dims": {
+      "width": 1.7,
+      "depth": 2.12,
+      "height": 0.98
+    },
+    "color": "#c49a6c",
+    "calls": 5,
+    "tris": 6152,
+    "mapped": 5,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_linen",
+      "sofa_fabric_wool"
+    ],
+    "bounds": [
+      -0.85416,
+      -0.00079,
+      -1.07724,
+      0.85337,
+      0.9803,
+      1.06
+    ]
+  },
+  {
+    "id": "tatami",
+    "group": "fBed",
+    "name": "Tatami platform (drawers)",
+    "kind": "tatami",
+    "dims": {
+      "width": 2,
+      "depth": 2,
+      "height": 0.4
+    },
+    "color": "#d8bf98",
+    "calls": 6,
+    "tris": 1960,
+    "mapped": 5,
+    "materials": [
+      "furniture_wood_oak",
+      "sofa_fabric_linen",
+      "furniture_metal_powder",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -1,
+      0,
+      -1,
+      1,
+      0.5,
+      1.026
+    ]
+  },
+  {
+    "id": "bed-king-soft",
+    "group": "fBed",
+    "name": "King bed 180x200 (upholstered)",
+    "kind": "upholsteredBed",
+    "dims": {
+      "width": 1.92,
+      "depth": 2.16,
+      "height": 1.08
+    },
+    "color": "#c8bfb0",
+    "calls": 7,
+    "tris": 6628,
+    "mapped": 7,
+    "materials": [
+      "sofa_fabric_linen",
+      "furniture_wood_walnut",
+      "sofa_accent_wool",
+      "sofa_accent_boucle"
+    ],
+    "bounds": [
+      -0.9665,
+      0,
+      -1.09031,
+      0.9665,
+      1.096,
+      1.09459
+    ]
+  },
+  {
+    "id": "canopy-bed",
+    "group": "fBed",
+    "name": "Four-poster canopy bed",
+    "kind": "canopyBed",
+    "dims": {
+      "width": 1.9,
+      "depth": 2.12,
+      "height": 2.1
+    },
+    "color": "#2a2c30",
+    "calls": 4,
+    "tris": 4620,
+    "mapped": 4,
+    "materials": [
+      "furniture_metal_powder",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.95,
+      0,
+      -1.06,
+      0.95,
+      2.1,
+      1.06
+    ]
+  },
+  {
+    "id": "bed-single",
+    "group": "fBed",
+    "name": "Single bed 90x200",
+    "kind": "bed",
+    "dims": {
+      "width": 0.98,
+      "depth": 2.08,
+      "height": 0.88
+    },
+    "color": "#eeebe4",
+    "calls": 5,
+    "tris": 5432,
+    "mapped": 5,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_linen",
+      "sofa_fabric_wool"
+    ],
+    "bounds": [
+      -0.49416,
+      -0.00079,
+      -1.05524,
+      0.49337,
+      0.88034,
+      1.04
+    ]
+  },
+  {
+    "id": "trundle-bed",
+    "group": "fBed",
+    "name": "Trundle guest bed 90x200",
+    "kind": "trundleBed",
+    "dims": {
+      "width": 1.42,
+      "depth": 2.08,
+      "height": 0.88
+    },
+    "color": "#dcc8a6",
+    "calls": 3,
+    "tris": 4508,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.71,
+      0,
+      -1.04,
+      0.71,
+      0.88,
+      1.04
+    ]
+  },
+  {
+    "id": "storage-bed",
+    "group": "fBed",
+    "name": "Storage bed 150x200 (side drawers)",
+    "kind": "storageBed",
+    "dims": {
+      "width": 1.56,
+      "depth": 2.13,
+      "height": 1.05
+    },
+    "color": "#bdb3a4",
+    "calls": 7,
+    "tris": 5476,
+    "mapped": 6,
+    "materials": [
+      "sofa_fabric_linen",
+      "furniture_metal_brass",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.805,
+      0,
+      -1.07127,
+      0.805,
+      1.0562,
+      1.0693
+    ]
+  },
+  {
+    "id": "bunk-bed",
+    "group": "fBed",
+    "name": "Bunk bed 90x200",
+    "kind": "bunkBed",
+    "dims": {
+      "width": 1.02,
+      "depth": 2.08,
+      "height": 1.72
+    },
+    "color": "#dcc8a6",
+    "calls": 4,
+    "tris": 6592,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_linen",
+      "sofa_fabric_melange"
+    ],
+    "bounds": [
+      -0.51,
+      0,
+      -1.04,
+      0.54121,
+      1.72,
+      1.04
+    ]
+  },
+  {
+    "id": "loft-bed",
+    "group": "fBed",
+    "name": "Loft bed (with desk)",
+    "kind": "loftBed",
+    "dims": {
+      "width": 2.08,
+      "depth": 1.04,
+      "height": 1.92
+    },
+    "color": "#eeebe4",
+    "calls": 4,
+    "tris": 5412,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_wood_oak",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -1.04,
+      0,
+      -0.52,
+      1.04,
+      1.92,
+      0.66793
+    ]
+  },
+  {
+    "id": "crib",
+    "group": "fBed",
+    "name": "Baby crib (slatted)",
+    "kind": "crib",
+    "dims": {
+      "width": 1.26,
+      "depth": 0.66,
+      "height": 0.92
+    },
+    "color": "#e6d8be",
+    "calls": 3,
+    "tris": 4276,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.625,
+      0,
+      -0.325,
+      0.625,
+      0.942,
+      0.325
+    ]
+  },
+  {
+    "id": "playpen",
+    "group": "fBed",
+    "name": "Baby playpen",
+    "kind": "playpen",
+    "dims": {
+      "width": 1.25,
+      "depth": 1.25,
+      "height": 0.68
+    },
+    "color": "#eeebe4",
+    "calls": 3,
+    "tris": 3984,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_linen",
+      "sofa_fabric_boucle"
+    ],
+    "bounds": [
+      -0.625,
+      -0.00418,
+      -0.625,
+      0.625,
+      0.68,
+      0.625
+    ]
+  },
+  {
+    "id": "changing-table",
+    "group": "fBed",
+    "name": "Baby changing table",
+    "kind": "changingTable",
+    "dims": {
+      "width": 0.82,
+      "depth": 0.54,
+      "height": 0.98
+    },
+    "color": "#f1eee8",
+    "calls": 4,
+    "tris": 3828,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_wood_oak",
+      "sofa_fabric_linen",
+      "sofa_fabric_boucle"
+    ],
+    "bounds": [
+      -0.418,
+      -0.00069,
+      -0.277,
+      0.418,
+      0.983,
+      0.2928
+    ]
+  },
+  {
+    "id": "daybed",
+    "group": "fBed",
+    "name": "Daybed (3 drawers)",
+    "kind": "daybed",
+    "dims": {
+      "width": 2.08,
+      "depth": 0.92,
+      "height": 0.84
+    },
+    "color": "#f1efea",
+    "calls": 4,
+    "tris": 6248,
+    "mapped": 4,
+    "materials": [
+      "furniture_painted_matte",
+      "furniture_metal_powder",
+      "sofa_fabric_linen",
+      "sofa_fabric_melange"
+    ],
+    "bounds": [
+      -1.047,
+      0,
+      -0.466,
+      1.047,
+      0.84,
+      0.47625
+    ]
+  },
+  {
+    "id": "bedside",
+    "group": "fBed",
+    "name": "Bedside table (2 drawers)",
+    "kind": "bedside",
+    "dims": {
+      "width": 0.45,
+      "depth": 0.4,
+      "height": 0.52
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 976,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.232,
+      -0.00082,
+      -0.205,
+      0.232,
+      0.52,
+      0.2135
+    ]
+  },
+  {
+    "id": "dressing-table",
+    "group": "fBed",
+    "name": "Dressing table (with mirror)",
+    "kind": "dressingTable",
+    "dims": {
+      "width": 1,
+      "depth": 0.44,
+      "height": 1.34
+    },
+    "color": "#dcc8a6",
+    "calls": 4,
+    "tris": 2256,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brass",
+      "furniture_mirror_glass"
+    ],
+    "bounds": [
+      -0.5,
+      0.00039,
+      -0.22,
+      0.5,
+      1.3576,
+      0.23346
+    ]
+  },
+  {
+    "id": "vanity-stool",
+    "group": "fBed",
+    "name": "Vanity stool (brass legs)",
+    "kind": "vanityStool",
+    "dims": {
+      "width": 0.4,
+      "depth": 0.4,
+      "height": 0.45
+    },
+    "color": "#e4d5cc",
+    "calls": 3,
+    "tris": 1944,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_piping_boucle",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.2,
+      0.00362,
+      -0.2,
+      0.2,
+      0.45,
+      0.2
+    ]
+  },
+  {
+    "id": "dining-table-4",
+    "group": "fTable",
+    "name": "Dining table (4 seats)",
+    "kind": "diningTable",
+    "dims": {
+      "width": 1.25,
+      "depth": 0.75,
+      "height": 0.75
+    },
+    "color": "#dcc8a6",
+    "calls": 1,
+    "tris": 924,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_ash"
+    ],
+    "bounds": [
+      -0.625,
+      -0.00034,
+      -0.375,
+      0.625,
+      0.75,
+      0.375
+    ]
+  },
+  {
+    "id": "extendable-table",
+    "group": "fTable",
+    "name": "Extendable dining table (6-8)",
+    "kind": "extendableTable",
+    "dims": {
+      "width": 2,
+      "depth": 0.95,
+      "height": 0.75
+    },
+    "color": "#c49a6c",
+    "calls": 2,
+    "tris": 1356,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -1,
+      -0.00031,
+      -0.475,
+      1,
+      0.75,
+      0.475
+    ]
+  },
+  {
+    "id": "oval-table",
+    "group": "fTable",
+    "name": "Oval dining table (6 seats)",
+    "kind": "ovalTable",
+    "dims": {
+      "width": 1.8,
+      "depth": 0.95,
+      "height": 0.75
+    },
+    "color": "#c49a6c",
+    "calls": 1,
+    "tris": 3092,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.9,
+      0,
+      -0.475,
+      0.9,
+      0.75,
+      0.475
+    ]
+  },
+  {
+    "id": "round-table",
+    "group": "fTable",
+    "name": "Round dining table",
+    "kind": "roundTable",
+    "dims": {
+      "width": 1.1,
+      "depth": 1.1,
+      "height": 0.75
+    },
+    "color": "#eeebe4",
+    "calls": 2,
+    "tris": 872,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_ash"
+    ],
+    "bounds": [
+      -0.55,
+      0,
+      -0.55,
+      0.55,
+      0.75,
+      0.55
+    ]
+  },
+  {
+    "id": "bistro-table",
+    "group": "fTable",
+    "name": "Bistro coffee table",
+    "kind": "bistroTable",
+    "dims": {
+      "width": 0.7,
+      "depth": 0.7,
+      "height": 0.73
+    },
+    "color": "#efeae0",
+    "calls": 3,
+    "tris": 1512,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_powder",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.35,
+      0,
+      -0.35,
+      0.35,
+      0.73,
+      0.35
+    ]
+  },
+  {
+    "id": "coffee-table",
+    "group": "fTable",
+    "name": "Coffee table",
+    "kind": "coffeeTable",
+    "dims": {
+      "width": 1.1,
+      "depth": 0.6,
+      "height": 0.42
+    },
+    "color": "#7a5a40",
+    "calls": 1,
+    "tris": 600,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.55,
+      -0.00015,
+      -0.3,
+      0.55,
+      0.42,
+      0.3
+    ]
+  },
+  {
+    "id": "marble-coffee-table",
+    "group": "fTable",
+    "name": "Round marble coffee table",
+    "kind": "marbleCoffeeTable",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.9,
+      "height": 0.38
+    },
+    "color": "#c49a6c",
+    "calls": 4,
+    "tris": 2444,
+    "mapped": 4,
+    "materials": [
+      "furniture_ceramic",
+      "furniture_wood_walnut",
+      "furniture_metal_brass",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.45,
+      0,
+      -0.45,
+      0.45,
+      0.435,
+      0.45
+    ]
+  },
+  {
+    "id": "glass-coffee-table",
+    "group": "fTable",
+    "name": "Glass coffee table (walnut)",
+    "kind": "glassCoffeeTable",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.65,
+      "height": 0.4
+    },
+    "color": "#7a5a40",
+    "calls": 2,
+    "tris": 656,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut",
+      "glass"
+    ],
+    "bounds": [
+      -0.6,
+      -0.00554,
+      -0.325,
+      0.6,
+      0.4,
+      0.325
+    ]
+  },
+  {
+    "id": "bar-cart",
+    "group": "fTable",
+    "name": "Brass & glass bar cart",
+    "kind": "barCart",
+    "dims": {
+      "width": 0.76,
+      "depth": 0.42,
+      "height": 0.82
+    },
+    "color": "#cbb072",
+    "calls": 4,
+    "tris": 1472,
+    "mapped": 2,
+    "materials": [
+      "furniture_metal_brass",
+      "glass",
+      "sofa_plinth",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.36046,
+      0,
+      -0.216,
+      0.35951,
+      0.976,
+      0.216
+    ]
+  },
+  {
+    "id": "tea-table",
+    "group": "fTable",
+    "name": "Tea table (with tea tray)",
+    "kind": "teaTable",
+    "dims": {
+      "width": 1.6,
+      "depth": 0.8,
+      "height": 0.66
+    },
+    "color": "#7a5a40",
+    "calls": 4,
+    "tris": 3432,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_painted_matte",
+      "furniture_ceramic",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.8,
+      0,
+      -0.4,
+      0.8,
+      0.7928,
+      0.4
+    ]
+  },
+  {
+    "id": "banquette",
+    "group": "fTable",
+    "name": "Dining banquette (storage)",
+    "kind": "banquette",
+    "dims": {
+      "width": 1.4,
+      "depth": 0.56,
+      "height": 0.9
+    },
+    "color": "#7f9384",
+    "calls": 3,
+    "tris": 4164,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_oak",
+      "sofa_fabric_melange",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.7002,
+      0,
+      -0.28,
+      0.7002,
+      0.88,
+      0.29
+    ]
+  },
+  {
+    "id": "nesting-tables",
+    "group": "fTable",
+    "name": "Nesting coffee tables (set of 2)",
+    "kind": "nestingTables",
+    "dims": {
+      "width": 0.94,
+      "depth": 0.74,
+      "height": 0.44
+    },
+    "color": "#7a5a40",
+    "calls": 2,
+    "tris": 1584,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.45,
+      -0.00018,
+      -0.35,
+      0.45,
+      0.44,
+      0.35
+    ]
+  },
+  {
+    "id": "side-table",
+    "group": "fTable",
+    "name": "Side table (round)",
+    "kind": "sideTable",
+    "dims": {
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.55
+    },
+    "color": "#34363a",
+    "calls": 1,
+    "tris": 1008,
+    "mapped": 1,
+    "materials": [
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.225,
+      0,
+      -0.225,
+      0.225,
+      0.55,
+      0.225
+    ]
+  },
+  {
+    "id": "c-side-table",
+    "group": "fTable",
+    "name": "C-shaped sofa table",
+    "kind": "cSideTable",
+    "dims": {
+      "width": 0.45,
+      "depth": 0.32,
+      "height": 0.62
+    },
+    "color": "#c49a6c",
+    "calls": 2,
+    "tris": 500,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.225,
+      0.003,
+      -0.16,
+      0.225,
+      0.62,
+      0.16
+    ]
+  },
+  {
+    "id": "console-table",
+    "group": "fTable",
+    "name": "Console table",
+    "kind": "consoleTable",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.34,
+      "height": 0.78
+    },
+    "color": "#c49a6c",
+    "calls": 2,
+    "tris": 600,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.6,
+      0.008,
+      -0.17,
+      0.6,
+      0.78,
+      0.17
+    ]
+  },
+  {
+    "id": "desk",
+    "group": "fChair",
+    "name": "Desk (with drawers)",
+    "kind": "desk",
+    "dims": {
+      "width": 1.4,
+      "depth": 0.7,
+      "height": 0.75
+    },
+    "color": "#dcc8a6",
+    "calls": 3,
+    "tris": 1464,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.7,
+      -0.00029,
+      -0.35,
+      0.7,
+      0.75,
+      0.35
+    ]
+  },
+  {
+    "id": "corner-desk",
+    "group": "fChair",
+    "name": "L-shaped corner desk",
+    "kind": "cornerDesk",
+    "dims": {
+      "width": 1.5,
+      "depth": 1.2,
+      "height": 0.75
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 928,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.75,
+      0.008,
+      -0.6,
+      0.75,
+      0.75,
+      0.6
+    ]
+  },
+  {
+    "id": "study-desk-hutch",
+    "group": "fChair",
+    "name": "Study desk (with hutch)",
+    "kind": "studyDeskHutch",
+    "dims": {
+      "width": 1.1,
+      "depth": 0.62,
+      "height": 1.32
+    },
+    "color": "#dcc8a6",
+    "calls": 4,
+    "tris": 2172,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brass",
+      "furniture_painted_matte",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.55,
+      0.00017,
+      -0.31,
+      0.55,
+      1.32,
+      0.311
+    ]
+  },
+  {
+    "id": "trestle-desk",
+    "group": "fChair",
+    "name": "Work desk (trestle legs)",
+    "kind": "trestleDesk",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.6,
+      "height": 0.73
+    },
+    "color": "#d3cec4",
+    "calls": 2,
+    "tris": 548,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.6,
+      0.00133,
+      -0.3,
+      0.6,
+      0.73,
+      0.3
+    ]
+  },
+  {
+    "id": "standing-desk",
+    "group": "fChair",
+    "name": "Standing desk (electric)",
+    "kind": "standingDesk",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.6,
+      "height": 0.74
+    },
+    "color": "#d6d1c6",
+    "calls": 2,
+    "tris": 1188,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.6,
+      0,
+      -0.3,
+      0.6,
+      0.74,
+      0.3
+    ]
+  },
+  {
+    "id": "dining-chair",
+    "group": "fChair",
+    "name": "Dining chair (solid wood)",
+    "kind": "diningChair",
+    "dims": {
+      "width": 0.45,
+      "depth": 0.52,
+      "height": 0.86
+    },
+    "color": "#c49a6c",
+    "calls": 1,
+    "tris": 1168,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.2302,
+      -0.00022,
+      -0.27899,
+      0.2302,
+      0.8558,
+      0.263
+    ]
+  },
+  {
+    "id": "dining-chair-upholstered",
+    "group": "fChair",
+    "name": "Upholstered dining chair",
+    "kind": "diningChairUpholstered",
+    "dims": {
+      "width": 0.52,
+      "depth": 0.54,
+      "height": 0.8
+    },
+    "color": "#b9a996",
+    "calls": 2,
+    "tris": 2632,
+    "mapped": 2,
+    "materials": [
+      "sofa_fabric_linen",
+      "furniture_wood_oak"
+    ],
+    "bounds": [
+      -0.26335,
+      0.0005,
+      -0.23249,
+      0.26373,
+      0.78966,
+      0.25529
+    ]
+  },
+  {
+    "id": "high-chair",
+    "group": "fChair",
+    "name": "Baby high chair (with tray)",
+    "kind": "highChair",
+    "dims": {
+      "width": 0.52,
+      "depth": 0.56,
+      "height": 0.84
+    },
+    "color": "#e7decb",
+    "calls": 3,
+    "tris": 1444,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_oak",
+      "furniture_painted_matte",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.25853,
+      0.0005,
+      -0.27776,
+      0.25853,
+      0.846,
+      0.27776
+    ]
+  },
+  {
+    "id": "kids-table-set",
+    "group": "fChair",
+    "name": "Kids activity table & 2 chairs",
+    "kind": "kidsTableSet",
+    "dims": {
+      "width": 0.78,
+      "depth": 0.72,
+      "height": 0.54
+    },
+    "color": "#eadec9",
+    "calls": 4,
+    "tris": 2428,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_painted_matte",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.3432,
+      -0.00028,
+      -0.4332,
+      0.3432,
+      0.5723,
+      0.4332
+    ]
+  },
+  {
+    "id": "office-chair",
+    "group": "fChair",
+    "name": "Office chair (swivel)",
+    "kind": "officeChair",
+    "dims": {
+      "width": 0.62,
+      "depth": 0.62,
+      "height": 1.04
+    },
+    "color": "#34363a",
+    "calls": 3,
+    "tris": 2416,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_melange",
+      "furniture_metal_powder",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.2884,
+      0,
+      -0.28855,
+      0.29755,
+      1.04759,
+      0.28855
+    ]
+  },
+  {
+    "id": "gaming-chair",
+    "group": "fChair",
+    "name": "Ergonomic gaming chair",
+    "kind": "gamingChair",
+    "dims": {
+      "width": 0.68,
+      "depth": 0.68,
+      "height": 1.26
+    },
+    "color": "#2f333a",
+    "calls": 3,
+    "tris": 4588,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.3355,
+      0,
+      -0.30343,
+      0.3355,
+      1.24764,
+      0.33691
+    ]
+  },
+  {
+    "id": "bar-stool",
+    "group": "fChair",
+    "name": "Bar stool",
+    "kind": "barStool",
+    "dims": {
+      "width": 0.4,
+      "depth": 0.4,
+      "height": 0.75
+    },
+    "color": "#c49a6c",
+    "calls": 2,
+    "tris": 960,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.176,
+      0.00411,
+      -0.176,
+      0.176,
+      0.75,
+      0.176
+    ]
+  },
+  {
+    "id": "bar-chair",
+    "group": "fChair",
+    "name": "Bar chair (folding)",
+    "kind": "barChair",
+    "dims": {
+      "width": 0.44,
+      "depth": 0.52,
+      "height": 0.95
+    },
+    "color": "#f2f1ec",
+    "calls": 2,
+    "tris": 1024,
+    "mapped": 2,
+    "materials": [
+      "furniture_painted_matte",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.2202,
+      0.00372,
+      -0.24403,
+      0.2202,
+      0.94532,
+      0.24484
+    ]
+  },
+  {
+    "id": "stool-round",
+    "group": "fChair",
+    "name": "Round wooden stool",
+    "kind": "stoolRound",
+    "dims": {
+      "width": 0.36,
+      "depth": 0.36,
+      "height": 0.45
+    },
+    "color": "#c9a275",
+    "calls": 1,
+    "tris": 2056,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.18,
+      0.00489,
+      -0.18,
+      0.18,
+      0.45,
+      0.18
+    ]
+  },
+  {
+    "id": "folding-chair",
+    "group": "fChair",
+    "name": "Folding chair",
+    "kind": "foldingChair",
+    "dims": {
+      "width": 0.44,
+      "depth": 0.5,
+      "height": 0.8
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 1448,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.215,
+      -0.00201,
+      -0.24558,
+      0.215,
+      0.79014,
+      0.23558
+    ]
+  },
+  {
+    "id": "step-stool",
+    "group": "fChair",
+    "name": "Two-step stool",
+    "kind": "stepStool",
+    "dims": {
+      "width": 0.42,
+      "depth": 0.44,
+      "height": 0.5
+    },
+    "color": "#dcc8a6",
+    "calls": 2,
+    "tris": 1080,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.215,
+      0,
+      -0.225,
+      0.215,
+      0.5,
+      0.22
+    ]
+  },
+  {
+    "id": "bench",
+    "group": "fChair",
+    "name": "Bench (solid wood)",
+    "kind": "bench",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.36,
+      "height": 0.45
+    },
+    "color": "#c49a6c",
+    "calls": 1,
+    "tris": 588,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.6,
+      -0.00023,
+      -0.18,
+      0.6,
+      0.45,
+      0.18
+    ]
+  },
+  {
+    "id": "open-wardrobe",
+    "group": "fStorage",
+    "name": "Open wardrobe (2 hanging rails)",
+    "kind": "openWardrobe",
+    "dims": {
+      "width": 2.4,
+      "depth": 0.5,
+      "height": 2
+    },
+    "color": "#dcc8a6",
+    "calls": 3,
+    "tris": 2320,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_painted_matte",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -1.2,
+      0,
+      -0.25,
+      1.2,
+      2,
+      0.261
+    ]
+  },
+  {
+    "id": "garment-rack",
+    "group": "fStorage",
+    "name": "Standing garment rack",
+    "kind": "garmentRack",
+    "dims": {
+      "width": 1.1,
+      "depth": 0.44,
+      "height": 1.62
+    },
+    "color": "#2c2e33",
+    "calls": 4,
+    "tris": 2060,
+    "mapped": 4,
+    "materials": [
+      "furniture_metal_powder",
+      "furniture_wood_oak",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.55755,
+      0.00338,
+      -0.2109,
+      0.55755,
+      1.598,
+      0.2109
+    ]
+  },
+  {
+    "id": "wardrobe-2",
+    "group": "fStorage",
+    "name": "Wardrobe (2 doors)",
+    "kind": "wardrobe",
+    "dims": {
+      "width": 1,
+      "depth": 0.6,
+      "height": 2
+    },
+    "color": "#eeebe4",
+    "calls": 4,
+    "tris": 516,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brushed",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.5,
+      0,
+      -0.3,
+      0.5,
+      2,
+      0.3205
+    ]
+  },
+  {
+    "id": "wardrobe-3",
+    "group": "fStorage",
+    "name": "Wardrobe (3 doors)",
+    "kind": "wardrobe",
+    "dims": {
+      "width": 1.5,
+      "depth": 0.6,
+      "height": 2.2
+    },
+    "color": "#eeebe4",
+    "calls": 4,
+    "tris": 704,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brushed",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.75,
+      0,
+      -0.3,
+      0.75,
+      2.2,
+      0.3205
+    ]
+  },
+  {
+    "id": "drawers",
+    "group": "fStorage",
+    "name": "Chest of 5 drawers",
+    "kind": "drawers",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.45,
+      "height": 1.1
+    },
+    "color": "#dcc8a6",
+    "calls": 3,
+    "tris": 1540,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.407,
+      -0.00086,
+      -0.23,
+      0.407,
+      1.1,
+      0.2385
+    ]
+  },
+  {
+    "id": "sideboard",
+    "group": "fStorage",
+    "name": "Sideboard",
+    "kind": "sideboard",
+    "dims": {
+      "width": 1.6,
+      "depth": 0.45,
+      "height": 0.78
+    },
+    "color": "#7a5a40",
+    "calls": 3,
+    "tris": 2784,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.811,
+      -0.00077,
+      -0.231,
+      0.811,
+      0.78,
+      0.243
+    ]
+  },
+  {
+    "id": "record-cabinet",
+    "group": "fStorage",
+    "name": "Vinyl record console",
+    "kind": "recordCabinet",
+    "dims": {
+      "width": 1.1,
+      "depth": 0.42,
+      "height": 0.76
+    },
+    "color": "#7a5a40",
+    "calls": 5,
+    "tris": 3232,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_plinth",
+      "furniture_metal_brass",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.55,
+      -0.0005,
+      -0.21,
+      0.55,
+      0.73027,
+      0.22634
+    ]
+  },
+  {
+    "id": "pantry-cabinet",
+    "group": "fStorage",
+    "name": "Tall pantry hutch cabinet",
+    "kind": "pantryCabinet",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.42,
+      "height": 1.95
+    },
+    "color": "#eeebe4",
+    "calls": 5,
+    "tris": 4988,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_wood_oak",
+      "glass",
+      "furniture_ceramic",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.465,
+      0,
+      -0.215,
+      0.465,
+      1.95,
+      0.22965
+    ]
+  },
+  {
+    "id": "entry-bench-rack",
+    "group": "fStorage",
+    "name": "Entryway shoe bench (baskets)",
+    "kind": "entryBenchRack",
+    "dims": {
+      "width": 1.05,
+      "depth": 0.36,
+      "height": 0.48
+    },
+    "color": "#c49a6c",
+    "calls": 4,
+    "tris": 1896,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_linen",
+      "sofa_fabric_boucle",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.5252,
+      0,
+      -0.18349,
+      0.5252,
+      0.494,
+      0.1835
+    ]
+  },
+  {
+    "id": "tv-bench",
+    "group": "fStorage",
+    "name": "TV bench (low)",
+    "kind": "tvBench",
+    "dims": {
+      "width": 1.8,
+      "depth": 0.4,
+      "height": 0.48
+    },
+    "color": "#c49a6c",
+    "calls": 4,
+    "tris": 1568,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_plinth",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.906,
+      -0.0009,
+      -0.204,
+      0.906,
+      0.48,
+      0.213
+    ]
+  },
+  {
+    "id": "tv-bench-shelf",
+    "group": "fStorage",
+    "name": "TV bench (open shelf)",
+    "kind": "tvBenchShelf",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.26,
+      "height": 0.45
+    },
+    "color": "#eeebe4",
+    "calls": 1,
+    "tris": 648,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_ash"
+    ],
+    "bounds": [
+      -0.45,
+      0,
+      -0.13,
+      0.45,
+      0.45,
+      0.13
+    ]
+  },
+  {
+    "id": "tv-wall-unit",
+    "group": "fStorage",
+    "name": "TV wall unit",
+    "kind": "tvWallUnit",
+    "dims": {
+      "width": 2.6,
+      "depth": 0.42,
+      "height": 2
+    },
+    "color": "#d8bf98",
+    "calls": 6,
+    "tris": 2488,
+    "mapped": 5,
+    "materials": [
+      "furniture_wood_oak",
+      "glass",
+      "furniture_metal_brass",
+      "furniture_wood_walnut",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -1.3,
+      0.06,
+      -0.21,
+      1.3,
+      2,
+      0.24
+    ]
+  },
+  {
+    "id": "ironing-board",
+    "group": "fStorage",
+    "name": "Ironing board (with iron)",
+    "kind": "ironingBoard",
+    "dims": {
+      "width": 1.3,
+      "depth": 0.38,
+      "height": 0.9
+    },
+    "color": "#c4c7ca",
+    "calls": 3,
+    "tris": 1176,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_linen",
+      "furniture_metal_brushed",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.756,
+      -0.002,
+      -0.198,
+      0.65803,
+      0.962,
+      0.198
+    ]
+  },
+  {
+    "id": "bookcase",
+    "group": "fStorage",
+    "name": "Bookcase (open)",
+    "kind": "bookcase",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.3,
+      "height": 2
+    },
+    "color": "#eeebe4",
+    "calls": 2,
+    "tris": 7668,
+    "mapped": 2,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.15,
+      0.4,
+      2,
+      0.15
+    ]
+  },
+  {
+    "id": "bookcase-cube",
+    "group": "fStorage",
+    "name": "Cube shelving (2x4)",
+    "kind": "bookcaseCube",
+    "dims": {
+      "width": 0.78,
+      "depth": 0.39,
+      "height": 1.47
+    },
+    "color": "#eeebe4",
+    "calls": 4,
+    "tris": 1564,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_boucle",
+      "furniture_metal_brass",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.39,
+      0,
+      -0.195,
+      0.39,
+      1.47,
+      0.203
+    ]
+  },
+  {
+    "id": "ladder-shelf",
+    "group": "fStorage",
+    "name": "Ladder bookshelf (5-tier)",
+    "kind": "ladderShelf",
+    "dims": {
+      "width": 0.64,
+      "depth": 0.38,
+      "height": 1.78
+    },
+    "color": "#c49a6c",
+    "calls": 4,
+    "tris": 1880,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_boucle",
+      "furniture_painted_matte",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.31417,
+      0.00303,
+      -0.185,
+      0.31417,
+      1.784,
+      0.18489
+    ]
+  },
+  {
+    "id": "corner-shelf",
+    "group": "fStorage",
+    "name": "Corner shelf (5 tiers)",
+    "kind": "cornerShelf",
+    "dims": {
+      "width": 0.42,
+      "depth": 0.42,
+      "height": 1.6
+    },
+    "color": "#7a5a40",
+    "calls": 5,
+    "tris": 2384,
+    "mapped": 5,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder",
+      "furniture_painted_matte",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.21,
+      0,
+      -0.21,
+      0.2,
+      1.6,
+      0.2
+    ]
+  },
+  {
+    "id": "file-cabinet",
+    "group": "fStorage",
+    "name": "Rolling file cabinet (3-drawer)",
+    "kind": "fileCabinet",
+    "dims": {
+      "width": 0.42,
+      "depth": 0.5,
+      "height": 0.6
+    },
+    "color": "#f0efeb",
+    "calls": 3,
+    "tris": 1152,
+    "mapped": 2,
+    "materials": [
+      "furniture_painted_matte",
+      "furniture_metal_brushed",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.21,
+      0.0005,
+      -0.25,
+      0.21,
+      0.6,
+      0.2655
+    ]
+  },
+  {
+    "id": "laundry-hamper",
+    "group": "fStorage",
+    "name": "Double laundry hamper",
+    "kind": "laundryHamper",
+    "dims": {
+      "width": 0.66,
+      "depth": 0.38,
+      "height": 0.64
+    },
+    "color": "#cfc1a8",
+    "calls": 3,
+    "tris": 1316,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_boucle",
+      "furniture_wood_oak",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.3435,
+      0,
+      -0.194,
+      0.3435,
+      0.64,
+      0.2105
+    ]
+  },
+  {
+    "id": "toy-storage",
+    "group": "fStorage",
+    "name": "Kids toy storage organizer",
+    "kind": "toyStorage",
+    "dims": {
+      "width": 0.92,
+      "depth": 0.34,
+      "height": 0.88
+    },
+    "color": "#e6d7bd",
+    "calls": 5,
+    "tris": 1596,
+    "mapped": 5,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brushed",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.46,
+      0,
+      -0.17,
+      0.46,
+      0.88,
+      0.17522
+    ]
+  },
+  {
+    "id": "shoe-cabinet",
+    "group": "fStorage",
+    "name": "Slim shoe cabinet (3-tier)",
+    "kind": "shoeCabinet",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.26,
+      "height": 1.12
+    },
+    "color": "#eeebe4",
+    "calls": 4,
+    "tris": 1164,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_wood_oak",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.407,
+      -0.00073,
+      -0.136,
+      0.407,
+      1.12,
+      0.1435
+    ]
+  },
+  {
+    "id": "shoe-rack",
+    "group": "fStorage",
+    "name": "Open shoe rack (4 tiers)",
+    "kind": "shoeRack",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.3,
+      "height": 0.8
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 5700,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_wool",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.15,
+      0.4,
+      0.8,
+      0.15
+    ]
+  },
+  {
+    "id": "drying-rack",
+    "group": "fStorage",
+    "name": "Clothes drying rack (wings)",
+    "kind": "dryingRack",
+    "dims": {
+      "width": 1.7,
+      "depth": 0.56,
+      "height": 1.05
+    },
+    "color": "#c4c7ca",
+    "calls": 4,
+    "tris": 2912,
+    "mapped": 3,
+    "materials": [
+      "furniture_metal_brushed",
+      "sofa_plinth",
+      "sofa_fabric_boucle"
+    ],
+    "bounds": [
+      -0.857,
+      0.0008,
+      -0.2878,
+      0.857,
+      1.05785,
+      0.2878
+    ]
+  },
+  {
+    "id": "kitchen-island",
+    "group": "fStorage",
+    "name": "Kitchen island",
+    "kind": "kitchenIsland",
+    "dims": {
+      "width": 1.3,
+      "depth": 0.75,
+      "height": 0.9
+    },
+    "color": "#eef0ec",
+    "calls": 3,
+    "tris": 1464,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_oak",
+      "furniture_painted_matte",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.65,
+      0,
+      -0.375,
+      0.66356,
+      0.9,
+      0.375
+    ]
+  },
+  {
+    "id": "display-cabinet",
+    "group": "fStorage",
+    "name": "Glass-door display cabinet",
+    "kind": "displayCabinet",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.4,
+      "height": 1.8
+    },
+    "color": "#34363a",
+    "calls": 4,
+    "tris": 1588,
+    "mapped": 3,
+    "materials": [
+      "furniture_metal_powder",
+      "glass",
+      "furniture_metal_brass",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.2,
+      0.4,
+      1.8,
+      0.2195
+    ]
+  },
+  {
+    "id": "rolling-cart",
+    "group": "fStorage",
+    "name": "Rolling utility cart (3-tier)",
+    "kind": "rollingCart",
+    "dims": {
+      "width": 0.45,
+      "depth": 0.35,
+      "height": 0.78
+    },
+    "color": "#859c92",
+    "calls": 2,
+    "tris": 3028,
+    "mapped": 1,
+    "materials": [
+      "furniture_metal_powder",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.219,
+      0,
+      -0.165,
+      0.219,
+      0.78951,
+      0.165
+    ]
+  },
+  {
+    "id": "wine-cabinet",
+    "group": "fStorage",
+    "name": "Bar & coffee cabinet",
+    "kind": "wineCabinet",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.42,
+      "height": 1.45
+    },
+    "color": "#7a5a40",
+    "calls": 4,
+    "tris": 3264,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_brass",
+      "furniture_ceramic"
+    ],
+    "bounds": [
+      -0.457,
+      -0.00073,
+      -0.216,
+      0.457,
+      1.45,
+      0.2275
+    ]
+  },
+  {
+    "id": "wicker-drawers",
+    "group": "fStorage",
+    "name": "Wicker drawer tower (3 baskets)",
+    "kind": "wickerDrawers",
+    "dims": {
+      "width": 0.27,
+      "depth": 0.2,
+      "height": 0.36
+    },
+    "color": "#4a4a4a",
+    "calls": 21,
+    "tris": 582,
+    "mapped": 21,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.135,
+      0,
+      -0.1,
+      0.135,
+      0.36,
+      0.104
+    ]
+  },
+  {
+    "id": "coat-rack",
+    "group": "fStorage",
+    "name": "Standing coat rack (oak)",
+    "kind": "coatRack",
+    "dims": {
+      "width": 0.46,
+      "depth": 0.46,
+      "height": 1.76
+    },
+    "color": "#c49a6c",
+    "calls": 1,
+    "tris": 1408,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut"
+    ],
+    "bounds": [
+      -0.174,
+      0.00112,
+      -0.22054,
+      0.21591,
+      1.744,
+      0.15963
+    ]
+  },
+  {
+    "id": "floor-lamp",
+    "group": "fDecor",
+    "name": "Floor lamp (fabric shade)",
+    "kind": "floorLamp",
+    "dims": {
+      "width": 0.4,
+      "depth": 0.4,
+      "height": 1.58
+    },
+    "color": "#f1e8d8",
+    "calls": 2,
+    "tris": 688,
+    "mapped": 2,
+    "materials": [
+      "furniture_metal_powder",
+      "furniture_lamp_shade"
+    ],
+    "bounds": [
+      -0.2,
+      0,
+      -0.2,
+      0.2,
+      1.58,
+      0.2
+    ]
+  },
+  {
+    "id": "arc-lamp",
+    "group": "fDecor",
+    "name": "Arc floor lamp",
+    "kind": "arcLamp",
+    "dims": {
+      "width": 1.18,
+      "depth": 0.36,
+      "height": 1.92
+    },
+    "color": "#f2eadc",
+    "calls": 3,
+    "tris": 1336,
+    "mapped": 3,
+    "materials": [
+      "furniture_ceramic",
+      "furniture_metal_powder",
+      "furniture_lamp_shade"
+    ],
+    "bounds": [
+      -0.57,
+      0,
+      -0.18,
+      0.57,
+      1.77999,
+      0.18
+    ]
+  },
+  {
+    "id": "table-lamp",
+    "group": "fDecor",
+    "name": "Table lamp (ceramic)",
+    "kind": "tableLamp",
+    "dims": {
+      "width": 0.28,
+      "depth": 0.28,
+      "height": 0.44
+    },
+    "color": "#efe6d6",
+    "calls": 3,
+    "tris": 400,
+    "mapped": 3,
+    "materials": [
+      "furniture_ceramic",
+      "furniture_metal_brass",
+      "furniture_lamp_shade"
+    ],
+    "bounds": [
+      -0.14,
+      0,
+      -0.14,
+      0.14,
+      0.44,
+      0.14
+    ]
+  },
+  {
+    "id": "desk-lamp",
+    "group": "fDecor",
+    "name": "Architect desk lamp",
+    "kind": "deskLamp",
+    "dims": {
+      "width": 0.18,
+      "depth": 0.44,
+      "height": 0.52
+    },
+    "color": "#2b2e33",
+    "calls": 3,
+    "tris": 1348,
+    "mapped": 3,
+    "materials": [
+      "furniture_metal_powder",
+      "furniture_metal_brass",
+      "furniture_lamp_shade"
+    ],
+    "bounds": [
+      -0.0828,
+      0,
+      -0.20751,
+      0.0828,
+      0.5018,
+      0.19683
+    ]
+  },
+  {
+    "id": "pendant-lamp",
+    "group": "fDecor",
+    "name": "Pendant lamp (dome)",
+    "kind": "pendantLamp",
+    "dims": {
+      "width": 0.42,
+      "depth": 0.42,
+      "height": 1.1
+    },
+    "color": "#e8e2d5",
+    "calls": 4,
+    "tris": 3112,
+    "mapped": 4,
+    "materials": [
+      "furniture_painted_matte",
+      "furniture_metal_powder",
+      "furniture_metal_brass",
+      "furniture_lamp_shade"
+    ],
+    "bounds": [
+      -0.21,
+      0,
+      -0.21,
+      0.21,
+      1.1,
+      0.21
+    ]
+  },
+  {
+    "id": "wastebasket",
+    "group": "fDecor",
+    "name": "Mesh wastebasket",
+    "kind": "wastebasket",
+    "dims": {
+      "width": 0.28,
+      "depth": 0.28,
+      "height": 0.33
+    },
+    "color": "#25272b",
+    "calls": 13,
+    "tris": 4592,
+    "mapped": 13,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.145,
+      -0.01616,
+      -0.145,
+      0.145,
+      0.335,
+      0.145
+    ]
+  },
+  {
+    "id": "christmas-tree",
+    "group": "fDecor",
+    "name": "Christmas tree (decorated)",
+    "kind": "christmasTree",
+    "dims": {
+      "width": 1.3,
+      "depth": 1.3,
+      "height": 2.1
+    },
+    "color": "#2c5a30",
+    "calls": 19,
+    "tris": 39394,
+    "mapped": 19,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.64884,
+      0,
+      -0.65131,
+      0.63357,
+      2.13574,
+      0.65466
+    ]
+  },
+  {
+    "id": "floor-mirror",
+    "group": "fDecor",
+    "name": "Floor mirror (wooden frame)",
+    "kind": "floorMirror",
+    "dims": {
+      "width": 0.55,
+      "depth": 0.4,
+      "height": 1.7
+    },
+    "color": "#c49a6c",
+    "calls": 2,
+    "tris": 580,
+    "mapped": 1,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_mirror_glass"
+    ],
+    "bounds": [
+      -0.275,
+      -0.00177,
+      -0.1838,
+      0.275,
+      1.70177,
+      0.19832
+    ]
+  },
+  {
+    "id": "room-divider",
+    "group": "fDecor",
+    "name": "Folding room divider (4-panel)",
+    "kind": "roomDivider",
+    "dims": {
+      "width": 1.68,
+      "depth": 0.32,
+      "height": 1.78
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 4512,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_linen",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.84187,
+      0.04,
+      -0.12857,
+      0.84187,
+      1.78,
+      0.12857
+    ]
+  },
+  {
+    "id": "fireplace-mantel",
+    "group": "fDecor",
+    "name": "Decorative fireplace mantel",
+    "kind": "fireplaceMantel",
+    "dims": {
+      "width": 1.2,
+      "depth": 0.34,
+      "height": 1.04
+    },
+    "color": "#f0ede6",
+    "calls": 4,
+    "tris": 2624,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_plinth",
+      "furniture_wood_walnut",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.64,
+      0,
+      -0.18,
+      0.64,
+      1.04,
+      0.22
+    ]
+  },
+  {
+    "id": "upright-piano",
+    "group": "fFun",
+    "name": "Upright piano (with bench)",
+    "kind": "uprightPiano",
+    "dims": {
+      "width": 1.48,
+      "depth": 0.62,
+      "height": 1.18
+    },
+    "color": "#25272b",
+    "calls": 4,
+    "tris": 7524,
+    "mapped": 4,
+    "materials": [
+      "furniture_painted_matte",
+      "furniture_metal_brass"
+    ],
+    "bounds": [
+      -0.746,
+      0,
+      -0.317,
+      0.746,
+      1.18,
+      0.60625
+    ]
+  },
+  {
+    "id": "pool-table",
+    "group": "fFun",
+    "name": "Pool table",
+    "kind": "poolTable",
+    "dims": {
+      "width": 2.54,
+      "depth": 1.42,
+      "height": 0.8
+    },
+    "color": "#7a5a40",
+    "calls": 7,
+    "tris": 8824,
+    "mapped": 6,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_wool",
+      "sofa_plinth",
+      "furniture_painted_matte",
+      "furniture_wood_ash"
+    ],
+    "bounds": [
+      -1.27,
+      0,
+      -0.71,
+      1.27,
+      0.821,
+      0.71
+    ]
+  },
+  {
+    "id": "rocking-horse",
+    "group": "fFun",
+    "name": "Rocking horse",
+    "kind": "rockingHorse",
+    "dims": {
+      "width": 0.88,
+      "depth": 0.34,
+      "height": 0.66
+    },
+    "color": "#dcc8a6",
+    "calls": 4,
+    "tris": 3452,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_ash",
+      "sofa_fabric_wool",
+      "furniture_metal_powder"
+    ],
+    "bounds": [
+      -0.42694,
+      0.00201,
+      -0.158,
+      0.42694,
+      0.688,
+      0.158
+    ]
+  },
+  {
+    "id": "easel-stand",
+    "group": "fFun",
+    "name": "Wooden art easel (with canvas)",
+    "kind": "easelStand",
+    "dims": {
+      "width": 0.62,
+      "depth": 0.68,
+      "height": 1.65
+    },
+    "color": "#c49a6c",
+    "calls": 4,
+    "tris": 764,
+    "mapped": 4,
+    "materials": [
+      "furniture_wood_walnut",
+      "sofa_fabric_linen",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.2976,
+      0.00705,
+      -0.3286,
+      0.2976,
+      1.65295,
+      0.16548
+    ]
+  },
+  {
+    "id": "cat-tree",
+    "group": "fPet",
+    "name": "Cat tree tower",
+    "kind": "catTree",
+    "dims": {
+      "width": 0.6,
+      "depth": 0.52,
+      "height": 1.48
+    },
+    "color": "#d4c8b4",
+    "calls": 3,
+    "tris": 3620,
+    "mapped": 2,
+    "materials": [
+      "sofa_fabric_boucle",
+      "sofa_fabric_linen",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.3,
+      0,
+      -0.26,
+      0.3,
+      1.478,
+      0.26
+    ]
+  },
+  {
+    "id": "pet-bed",
+    "group": "fPet",
+    "name": "Round pet bed",
+    "kind": "petBed",
+    "dims": {
+      "width": 0.7,
+      "depth": 0.7,
+      "height": 0.22
+    },
+    "color": "#b9a48c",
+    "calls": 3,
+    "tris": 2604,
+    "mapped": 3,
+    "materials": [
+      "sofa_fabric_boucle",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.35,
+      0,
+      -0.35,
+      0.35,
+      0.21724,
+      0.35
+    ]
+  },
+  {
+    "id": "dog-crate",
+    "group": "fPet",
+    "name": "Wooden dog crate",
+    "kind": "dogCrate",
+    "dims": {
+      "width": 0.92,
+      "depth": 0.62,
+      "height": 0.7
+    },
+    "color": "#c49a6c",
+    "calls": 3,
+    "tris": 4668,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_powder",
+      "sofa_fabric_boucle"
+    ],
+    "bounds": [
+      -0.47,
+      0,
+      -0.32,
+      0.47,
+      0.7,
+      0.32
+    ]
+  },
+  {
+    "id": "litter-cabinet",
+    "group": "fPet",
+    "name": "Litter box cabinet",
+    "kind": "litterCabinet",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.5,
+      "height": 0.68
+    },
+    "color": "#eeebe4",
+    "calls": 4,
+    "tris": 1708,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_ash",
+      "furniture_metal_brass",
+      "sofa_plinth"
+    ],
+    "bounds": [
+      -0.457,
+      0,
+      -0.25,
+      0.45,
+      0.68,
+      0.28179
+    ]
+  },
+  {
+    "id": "pet-feeder",
+    "group": "fPet",
+    "name": "Raised pet feeder (2 bowls)",
+    "kind": "petFeeder",
+    "dims": {
+      "width": 0.46,
+      "depth": 0.24,
+      "height": 0.15
+    },
+    "color": "#c49a6c",
+    "calls": 4,
+    "tris": 3284,
+    "mapped": 3,
+    "materials": [
+      "furniture_wood_walnut",
+      "furniture_metal_brushed",
+      "furniture_painted_matte",
+      "glass"
+    ],
+    "bounds": [
+      -0.23,
+      0,
+      -0.12,
+      0.23,
+      0.16525,
+      0.12
+    ]
+  },
+  {
+    "id": "aquarium-stand",
+    "group": "fPet",
+    "name": "Aquarium tank on cabinet",
+    "kind": "aquariumStand",
+    "dims": {
+      "width": 0.9,
+      "depth": 0.42,
+      "height": 1.32
+    },
+    "color": "#2a2d32",
+    "calls": 6,
+    "tris": 2208,
+    "mapped": 5,
+    "materials": [
+      "furniture_metal_powder",
+      "sofa_fabric_linen",
+      "furniture_painted_matte",
+      "furniture_metal_brushed",
+      "glass"
+    ],
+    "bounds": [
+      -0.45,
+      0,
+      -0.21,
+      0.45,
+      1.3036,
+      0.211
+    ]
+  },
+  {
+    "id": "treadmill",
+    "group": "fFun",
+    "name": "Folding treadmill",
+    "kind": "treadmill",
+    "dims": {
+      "width": 0.76,
+      "depth": 1.56,
+      "height": 1.26
+    },
+    "color": "#2a2d32",
+    "calls": 5,
+    "tris": 1616,
+    "mapped": 4,
+    "materials": [
+      "furniture_metal_powder",
+      "sofa_plinth",
+      "furniture_metal_brushed",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.37,
+      0.012,
+      -0.78,
+      0.37,
+      1.27521,
+      0.775
+    ]
+  },
+  {
+    "id": "play-tent",
+    "group": "fFun",
+    "name": "Kids play tent",
+    "kind": "playTent",
+    "dims": {
+      "width": 1.2,
+      "depth": 1.2,
+      "height": 1.65
+    },
+    "color": "#ece4d4",
+    "calls": 4,
+    "tris": 1480,
+    "mapped": 4,
+    "materials": [
+      "sofa_fabric_linen",
+      "furniture_wood_ash",
+      "sofa_fabric_boucle"
+    ],
+    "bounds": [
+      -0.58181,
+      -0.00459,
+      -0.61109,
+      0.58181,
+      1.65459,
+      0.552
+    ]
+  },
+  {
+    "id": "exercise-bike",
+    "group": "fFun",
+    "name": "Indoor exercise bike",
+    "kind": "exerciseBike",
+    "dims": {
+      "width": 0.54,
+      "depth": 1.1,
+      "height": 1.16
+    },
+    "color": "#292c31",
+    "calls": 3,
+    "tris": 2308,
+    "mapped": 3,
+    "materials": [
+      "furniture_metal_powder",
+      "furniture_metal_brushed",
+      "furniture_painted_matte"
+    ],
+    "bounds": [
+      -0.27535,
+      0.0079,
+      -0.49,
+      0.27535,
+      1.17679,
+      0.45411
+    ]
+  },
+  {
+    "id": "mahjong-table",
+    "group": "fFun",
+    "name": "Automatic mahjong table",
+    "kind": "mahjongTable",
+    "dims": {
+      "width": 0.96,
+      "depth": 0.96,
+      "height": 0.76
+    },
+    "color": "#2f343a",
+    "calls": 3,
+    "tris": 2516,
+    "mapped": 3,
+    "materials": [
+      "furniture_painted_matte",
+      "sofa_fabric_linen",
+      "furniture_metal_brushed"
+    ],
+    "bounds": [
+      -0.48,
+      -0.0005,
+      -0.48,
+      0.48,
+      0.7665,
+      0.48
+    ]
+  },
+  {
+    "id": "rug",
+    "group": "fDecor",
+    "name": "Rug 160x230",
+    "kind": "rug",
+    "dims": {
+      "width": 1.6,
+      "depth": 2.3,
+      "height": 0.012
+    },
+    "color": "#c9bca5",
+    "calls": 2,
+    "tris": 764,
+    "mapped": 2,
+    "materials": [
+      "sofa_fabric_wool",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -0.8013,
+      -0.00354,
+      -1.15213,
+      0.8013,
+      0.01873,
+      1.15213
+    ]
+  },
+  {
+    "id": "round-rug",
+    "group": "fDecor",
+    "name": "Round rug 200 cm",
+    "kind": "roundRug",
+    "dims": {
+      "width": 2,
+      "depth": 2,
+      "height": 0.012
+    },
+    "color": "#9aa7a1",
+    "calls": 2,
+    "tris": 1232,
+    "mapped": 2,
+    "materials": [
+      "sofa_fabric_wool",
+      "sofa_fabric_linen"
+    ],
+    "bounds": [
+      -1,
+      0,
+      -1,
+      1,
+      0.0165,
+      1
+    ]
+  },
+  {
+    "id": "radiator",
+    "group": "climate",
+    "name": "Radiator",
+    "kind": "radiator",
+    "dims": {
+      "width": 0.8,
+      "depth": 0.1,
+      "height": 0.6
+    },
+    "color": "#f2f2f0",
+    "calls": 1,
+    "tris": 180,
+    "mapped": 1,
+    "materials": [
+      "MeshStandardMaterial"
+    ],
+    "bounds": [
+      -0.4,
+      0,
+      -0.05,
+      0.4,
+      0.6,
+      0.05
+    ]
+  }
+]

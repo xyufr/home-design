@@ -135,3 +135,30 @@ export function mergeAndDispose(geos: THREE.BufferGeometry[]): THREE.BufferGeome
   merged.computeBoundingSphere();
   return merged;
 }
+
+/**
+ * A machined edge needs its support loops at the tangencies, even on a very
+ * thin board. A uniform grid interpolates the corner across most of the face.
+ * 6 × 3 × 3 quads, analytical fillet normals and independent face UV islands.
+ */
+export function milledBox(w: number, h: number, d: number, radius: number, tile = 1, seed = 0) {
+  const box = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3);
+  const { position, normal, uv } = box.attributes;
+  const r = Math.max(0, Math.min(radius, Math.min(w, h, d) * 0.42));
+  const edge = (v: number) => Math.abs(v) > 0.4 ? Math.sign(v) : 0;
+  const coord = (v: number, length: number, k: number) => Math.sign(v) * (length / 2 - r) + edge(v) * k;
+  for (let i = 0; i < position.count; i++) {
+    const a = position.getX(i), b = position.getY(i), c = position.getZ(i);
+    const nx = edge(a), ny = edge(b), nz = edge(c);
+    const inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+    const x = coord(a, w, r * inv), y = coord(b, h, r * inv), z = coord(c, d, r * inv);
+    const side = normal.getX(i) !== 0, top = normal.getY(i) !== 0;
+    const u = side ? z : x, v = top ? z : y;
+    // Run the long grain along the longest edge of each cut.
+    const vertical = (top ? d : h) > (side ? d : w);
+    uv.setXY(i, (vertical ? u : v) / tile + seed * 0.37, (vertical ? v : u) / tile + seed * 0.53);
+    position.setXYZ(i, x, y, z);
+    normal.setXYZ(i, nx * inv, ny * inv, nz * inv);
+  }
+  return box;
+}

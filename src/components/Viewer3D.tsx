@@ -21,7 +21,7 @@ import { wallSegments } from './wallSegments';
 import { Opening3D } from './Opening3D';
 import { floorMask, wallOutward, type FloorMask } from '../lib/floorMask';
 import { DEFAULT_FLOOR, floorDef, floorDetailMaps, floorTexture } from '../lib/floorMaterials';
-import { contactShadowMaterial, wallPlasterNormalMap } from '../lib/furnitureMaterials';
+import { onFurnitureTexturesLoaded, contactShadowMaterial, wallPlasterNormalMap } from '../lib/furnitureMaterials';
 import { DEFAULT_WALL_COLOR } from '../lib/wallColors';
 import { assignPictures, PAINTING_COUNT } from '../lib/paintingTexture';
 import { Appliance3D } from './Appliance3D';
@@ -30,6 +30,7 @@ import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, doorSatinMaterial, stdMaterial, wallCreaseAoMaterial } from '../lib/sharedMaterials';
 import { mergeBoxes, unitBox, unitCylinder, unitPlane } from '../lib/sharedGeometries';
+import { editorBatches } from '../lib/editorBatches';
 import { registerPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
 import { initKtx2Support } from '../lib/ktx2';
 import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
@@ -203,6 +204,7 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
             tex.dispose();
           }
           scene.environment = hdriRt.texture;
+          fallbackRt.dispose();
           invalidate();
         } catch {
           /* keep procedural RoomEnvironment fallback */
@@ -215,7 +217,7 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
       scene.environment = prevEnv;
       scene.environmentIntensity = prevIntensity;
       scene.environmentRotation.y = prevRotY;
-      fallbackRt.dispose();
+      if (!hdriRt) fallbackRt.dispose();
       hdriRt?.dispose();
       pmrem.dispose();
     };
@@ -348,6 +350,12 @@ export const Viewer3D = memo(function Viewer3D() {
   const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
   const rightDown = useRef<ContextMenuPos | null>(null);
   const studioOpen = useRuntime((s) => s.studioOpen);
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const change = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', change);
+    return () => document.removeEventListener('visibilitychange', change);
+  }, []);
   const immersiveTour = useTour((s) => s.immersive);
   const theme = useTheme();
   const qualityPref = usePrefs((s) => s.renderQuality);
@@ -475,7 +483,7 @@ export const Viewer3D = memo(function Viewer3D() {
       }}
     >
       <Canvas
-        frameloop={studioOpen ? 'never' : 'demand'}
+        frameloop={studioOpen || hidden ? 'never' : 'demand'}
         shadows="percentage"
         dpr={quality.dpr}
         gl={CANVAS_GL}
@@ -766,8 +774,23 @@ function SceneContent({
   const collisions = useScene((s) => s.collisions);
   // the guided tour is for looking, not editing: no collision outlines (they flicker against the floor)
   const touring = useScene((s) => s.viewMode === 'tour');
-  // which walls are on the outline (and which way is outdoors): only those
-  // fade when they stand between the camera and the rooms
+  const scene = useThree((s) => s.scene);
+  const invalidate = useThree((s) => s.invalidate);
+  const batches = useRef<ReturnType<typeof editorBatches> | null>(null);
+  useLayoutEffect(() => {
+    const current = editorBatches(scene);
+    batches.current = current;
+    const unsubscribe = onFurnitureTexturesLoaded(invalidate);
+    return () => {
+      unsubscribe();
+      current.dispose();
+      batches.current = null;
+    };
+  }, [scene, invalidate]);
+  useLayoutEffect(() => {
+    // Avoid compiling a second set of instanced shaders for small rooms.
+    batches.current?.update(furniture.length >= 32);
+  });
   const mask = useMemo(() => floorMask(walls), [walls]);
   const outwards = useMemo(() => {
     if (!mask || mask.fallback) return null;
@@ -795,7 +818,7 @@ function SceneContent({
 
   return (
     <group>
-      <Floor showGrid={!insideView} />
+      <Floor showGrid={!insideView && !mask} />
       {insideView && <ExteriorSkyDome />}
       <RoomFloor mask={mask} pbrSize={quality.floorPbrSize} anisotropy={quality.anisotropy} />
       {insideView && <InteriorCeiling mask={mask} />}
@@ -1598,7 +1621,7 @@ const Furniture3D = memo(function Furniture3D({
   const appliance = item.source === 'appliance' ? applianceDef(item.catalogId) : null;
   const picture = useScene((s) => (appliance?.kind === 'pictureFrame' ? pictureFor(s.scene.furniture, item.id) : 0));
   const perfKind = appliance?.group === 'plants' || appliance?.group === 'wallDecor' ? 'decor' : appliance && !isFurnitureGroup(appliance) ? 'appliances' : 'furniture';
-  const userData = useMemo(() => ({ furnitureId: item.id, perfKind }), [item.id, perfKind]);
+  const userData = useMemo(() => ({ furnitureId: item.id, perfKind, catalogue: !!appliance }), [item.id, perfKind, appliance]);
   // a frame or clock hung flush on a wall is drawn a little off it, or the two surfaces flicker
   const walls = useScene((s) => s.scene.walls);
   const standoff = useMemo(() => wallStandoff(item, walls), [item, walls]);
@@ -2096,6 +2119,9 @@ const ManagedOrbitControls = memo(function ManagedOrbitControls({
   maxDistance?: number;
 }) {
   const ctlRef = useRef<OrbitControlsImpl>(null);
+  // Drei replaces its controls when makeDefault installs the fitted camera.
+  // Initialise that instance too, or it will orbit the world origin.
+  const camera = useThree((s) => s.camera);
   const setEvents = useThree((s) => s.setEvents);
   const invalidate = useThree((s) => s.invalidate);
   const resumeEventsRef = useRef<(() => void) | null>(null);
@@ -2107,9 +2133,7 @@ const ManagedOrbitControls = memo(function ManagedOrbitControls({
     ctl.enabled = !useRuntime.getState().dragging3D;
     ctl.update();
     invalidate();
-    // initialTarget only changes when this keyed instance remounts
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [camera, initialTarget, invalidate]);
 
   useEffect(() => {
     const sync = (dragging: boolean) => {
@@ -2200,6 +2224,25 @@ const Cameras = memo(function Cameras({ mode, onLockChange }: { mode: ViewMode; 
     cam.updateProjectionMatrix();
     invalidate();
   }, [mode, cx, cz, span, key, getThree, invalidate]);
+
+  // Keep the relative framing on split/full transitions, preserving the
+  // user's pan, orbit and zoom. A new scene or camera has just been fitted.
+  const extent = useThree((s) => mode === 'perspective'
+    ? Math.min(1, s.size.width / Math.max(1, s.size.height))
+    : Math.min(s.size.width, s.size.height));
+  const previous = useRef({ extent, mode, key });
+  useLayoutEffect(() => {
+    const prev = previous.current;
+    previous.current = { extent, mode, key };
+    if (!prev.extent || !extent || prev.mode !== mode || prev.key !== key || prev.extent === extent) return;
+    if (mode === 'walk' || mode === 'tour') return;
+    const cam = mode === 'perspective' ? perspRef.current : orthoRef.current;
+    if (cam) {
+      cam.zoom *= extent / prev.extent;
+      cam.updateProjectionMatrix();
+      invalidate();
+    }
+  }, [extent, mode, key, invalidate]);
 
   const groundTarget = useMemo<[number, number, number]>(() => [cx, 0, cz], [cx, cz]);
   const perspTarget = useMemo<[number, number, number]>(() => [cx, 0.6, cz], [cx, cz]);

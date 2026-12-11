@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { cacheDb } from './db';
+import tiles from './tileVersions.json';
+import { finishGrain } from './finishGrain';
 import { materialCache, textureCache } from './resourceCache';
 
 /**
@@ -9,7 +10,7 @@ import { materialCache, textureCache } from './resourceCache';
  *  - Immediate synchronous render via procedural woven/wood CanvasTextures so
  *    first-frame rendering is instant (and works cleanly in headless/test runs).
  *  - Asynchronous upgrade from the bundled CC0 PolyHaven maps in
- *    `public/materials/<id>/{color,normal,roughness}.jpg` (cached in IndexedDB).
+ *    `public/tiles/` (pre-sized and content-versioned).
  *    Decoded maps are painted directly into the existing CanvasTextures in place,
  *    so zero material swaps or WebGL shader recompiles occur.
  *  - Albedo maps for tintable fabrics are luminance-normalized to neutral white
@@ -34,21 +35,21 @@ const WOOD_CONFIG: Record<WoodPreset, WoodConfig> = {
   oak: {
     libraryId: 'wood_oak',
     tileMeters: 0.9,
-    grainContrast: 0.55,
+    grainContrast: 0.83,
     roughRange: [0.42, 0.64],
     normalScale: 0.48,
   },
   walnut: {
     libraryId: 'wood_walnut',
     tileMeters: 0.85,
-    grainContrast: 0.58,
+    grainContrast: 0.8,
     roughRange: [0.36, 0.56],
     normalScale: 0.46,
   },
   ash: {
     libraryId: 'wood_ash',
     tileMeters: 0.95,
-    grainContrast: 0.46,
+    grainContrast: 0.95,
     roughRange: [0.44, 0.64],
     normalScale: 0.42,
   },
@@ -72,7 +73,7 @@ const FABRIC_CONFIG: Record<FabricPreset, FabricConfig> = {
   linen: {
     libraryId: 'fabric_linen',
     tileMeters: 0.26,
-    weaveContrast: 0.42,
+    weaveContrast: 0.56,
     roughRange: [0.84, 0.96],
     normalScale: 0.72,
     fallbackPitch: 4,
@@ -80,7 +81,7 @@ const FABRIC_CONFIG: Record<FabricPreset, FabricConfig> = {
   melange: {
     libraryId: 'fabric_melange',
     tileMeters: 0.28,
-    weaveContrast: 0.48,
+    weaveContrast: 0.57,
     roughRange: [0.85, 0.97],
     normalScale: 0.68,
     fallbackPitch: 5,
@@ -88,7 +89,7 @@ const FABRIC_CONFIG: Record<FabricPreset, FabricConfig> = {
   wool: {
     libraryId: 'fabric_wool',
     tileMeters: 0.27,
-    weaveContrast: 0.44,
+    weaveContrast: 0.52,
     roughRange: [0.86, 0.98],
     normalScale: 0.78,
     fallbackPitch: 4,
@@ -96,7 +97,7 @@ const FABRIC_CONFIG: Record<FabricPreset, FabricConfig> = {
   boucle: {
     libraryId: 'fabric_boucle',
     tileMeters: 0.3,
-    weaveContrast: 0.5,
+    weaveContrast: 0.62,
     roughRange: [0.88, 0.99],
     normalScale: 0.92,
     fallbackPitch: 6,
@@ -108,11 +109,6 @@ export interface PbrMapSet {
   normalMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 }
-
-const ALBEDO_SIZE = 512;
-const NORMAL_SIZE = 512;
-const ROUGH_SIZE = 256;
-const WOOD_SIZE = 256;
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -265,38 +261,12 @@ function paintProceduralOak(
   ctxR.putImageData(imgR, 0, 0);
 }
 
-async function fetchImageBlob(url: string): Promise<Blob | null> {
-  if (typeof fetch === 'undefined') return null;
-  try {
-    const cached = await cacheDb.get(url).catch(() => undefined);
-    if (cached && cached.data instanceof ArrayBuffer) {
-      return new Blob([cached.data]);
-    }
-    const res = await fetch(url);
-    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null;
-    const buf = await res.arrayBuffer();
-    cacheDb.put(url, buf).catch(() => undefined);
-    return new Blob([buf]);
-  } catch {
-    return null;
-  }
-}
-
-async function decodeBitmap(blob: Blob, size: number): Promise<ImageBitmap | null> {
-  if (typeof createImageBitmap === 'undefined') return null;
-  try {
-    const full = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    if (full.width === size && full.height === size) return full;
-    const resized = await createImageBitmap(full, {
-      resizeWidth: size,
-      resizeHeight: size,
-      resizeQuality: 'high',
-    });
-    full.close();
-    return resized;
-  } catch {
-    return null;
-  }
+// Keep the full resolution source images for the separate render studio.
+async function loadTile(id: string, file: string) {
+  const version = tiles[id as keyof typeof tiles];
+  const res = await fetch(`/tiles/${id}-${file}?v=${version}`);
+  if (!res.ok) throw new Error(`Missing material ${id}/${file}`);
+  return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
 
 /**
@@ -374,143 +344,69 @@ const fabricSets = new Map<FabricPreset, PbrMapSet>();
 const woodSets = new Map<WoodPreset, PbrMapSet>();
 let stoneSet: PbrMapSet | null = null;
 
-function createFallbackMaps(size: number, roughSize: number): {
-  aCanvas: HTMLCanvasElement;
-  nCanvas: HTMLCanvasElement;
-  rCanvas: HTMLCanvasElement;
-  set: PbrMapSet;
-} {
-  const aCanvas = makeCanvas(size);
-  const nCanvas = makeCanvas(size);
-  const rCanvas = makeCanvas(roughSize);
-  const set: PbrMapSet = {
-    map: configureTexture(new THREE.CanvasTexture(aCanvas), true),
-    normalMap: configureTexture(new THREE.CanvasTexture(nCanvas), false),
-    roughnessMap: configureTexture(new THREE.CanvasTexture(rCanvas), false),
-  };
-  return { aCanvas, nCanvas, rCanvas, set };
+const failedTiles = new Set<string>();
+
+function createMaps(id: string, contrast: number, range: [number, number],
+  paint: (color: HTMLCanvasElement, normal: HTMLCanvasElement, rough: HTMLCanvasElement) => void,
+): PbrMapSet {
+  // A small woven/grained placeholder avoids synchronously computing millions
+  // of trig samples on the first frame. Keep the texture identity on upgrade.
+  const a = makeCanvas(64), n = makeCanvas(64), r = makeCanvas(64);
+  paint(a, n, r);
+  // Allocate at final size before the first GPU upload. WebGL immutable
+  // storage cannot be resized in place when an image finishes decoding.
+  function expand(canvas: HTMLCanvasElement, size: number) {
+    const scratch = makeCanvas(64);
+    scratch.getContext('2d')!.drawImage(canvas, 0, 0);
+    canvas.width = canvas.height = size;
+    canvas.getContext('2d')!.drawImage(scratch, 0, 0, size, size);
+  }
+  const size = id.startsWith('fabric_') ? 512 : 256;
+  expand(a, size);
+  expand(n, size);
+  expand(r, 256);
+  const texture = (file: string, canvas: HTMLCanvasElement, srgb = false) =>
+    textureCache.acquire(`tile|${id}|${file}`, () => configureTexture(new THREE.CanvasTexture(canvas), srgb)) as THREE.CanvasTexture;
+  const set = { map: texture('color', a, true), normalMap: texture('normal', n), roughnessMap: texture('roughness', r) };
+  async function upgrade(file: string, canvas: HTMLCanvasElement, tex: THREE.CanvasTexture, apply: (bmp: ImageBitmap) => void) {
+    try {
+      const bmp = await loadTile(id, file);
+      try {
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height) throw new Error('Unexpected map size');
+        apply(bmp);
+        tex.needsUpdate = true;
+      } finally { bmp.close(); }
+    } catch {
+      failedTiles.add(id + '/' + file);
+    }
+  }
+  loadPromises.set(id, Promise.all([
+    upgrade('color.webp', a, set.map, bmp => paintNormalizedFabricAlbedo(a, bmp, contrast)),
+    upgrade('normal.png', n, set.normalMap, bmp => n.getContext('2d')!.drawImage(bmp, 0, 0)),
+    upgrade('roughness.webp', r, set.roughnessMap, bmp => paintRemappedRoughness(r, bmp, range)),
+  ]).then(notifyLoaded));
+  return set;
 }
 
 function getFabricMaps(preset: FabricPreset): PbrMapSet | null {
   if (!hasCanvas2D) return null;
-  const hit = fabricSets.get(preset);
-  if (hit) return hit;
-
-  const cfg = FABRIC_CONFIG[preset];
-  const { aCanvas, nCanvas, rCanvas, set } = createFallbackMaps(ALBEDO_SIZE, ROUGH_SIZE);
-  paintProceduralFabric(aCanvas, nCanvas, rCanvas, cfg);
-  set.map.needsUpdate = true;
-  set.normalMap.needsUpdate = true;
-  set.roughnessMap.needsUpdate = true;
-
-  // Register in shared textureCache so PerfMonitor / cache stats track them
-  textureCache.peekOrCreate(`furn-tex|${preset}|map`, () => set.map);
-  textureCache.peekOrCreate(`furn-tex|${preset}|normal`, () => set.normalMap);
-  textureCache.peekOrCreate(`furn-tex|${preset}|rough`, () => set.roughnessMap);
-  fabricSets.set(preset, set);
-
-  const p = (async () => {
-    const base = `/materials/${cfg.libraryId}`;
-    const [bColor, bNormal, bRough] = await Promise.all([
-      fetchImageBlob(`${base}/color.jpg`),
-      fetchImageBlob(`${base}/normal.jpg`),
-      fetchImageBlob(`${base}/roughness.jpg`),
-    ]);
-    let changed = false;
-    if (bColor) {
-      const bmp = await decodeBitmap(bColor, ALBEDO_SIZE);
-      if (bmp) {
-        paintNormalizedFabricAlbedo(aCanvas, bmp, cfg.weaveContrast);
-        bmp.close();
-        set.map.needsUpdate = true;
-        changed = true;
-      }
-    }
-    if (bNormal) {
-      const bmp = await decodeBitmap(bNormal, NORMAL_SIZE);
-      if (bmp) {
-        const ctx = nCanvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(bmp, 0, 0, NORMAL_SIZE, NORMAL_SIZE);
-          set.normalMap.needsUpdate = true;
-          changed = true;
-        }
-        bmp.close();
-      }
-    }
-    if (bRough) {
-      const bmp = await decodeBitmap(bRough, ROUGH_SIZE);
-      if (bmp) {
-        paintRemappedRoughness(rCanvas, bmp, cfg.roughRange);
-        bmp.close();
-        set.roughnessMap.needsUpdate = true;
-        changed = true;
-      }
-    }
-    if (changed) notifyLoaded();
-  })();
-  loadPromises.set(preset, p);
+  let set = fabricSets.get(preset);
+  if (!set) {
+    const cfg = FABRIC_CONFIG[preset];
+    set = createMaps(cfg.libraryId, cfg.weaveContrast, cfg.roughRange, (a, n, r) => paintProceduralFabric(a, n, r, cfg));
+    fabricSets.set(preset, set);
+  }
   return set;
 }
 
 function getWoodMaps(preset: WoodPreset): PbrMapSet | null {
   if (!hasCanvas2D) return null;
-  const hit = woodSets.get(preset);
-  if (hit) return hit;
-
-  const cfg = WOOD_CONFIG[preset];
-  const { aCanvas, nCanvas, rCanvas, set } = createFallbackMaps(WOOD_SIZE, WOOD_SIZE);
-  paintProceduralOak(aCanvas, nCanvas, rCanvas);
-  set.map.needsUpdate = true;
-  set.normalMap.needsUpdate = true;
-  set.roughnessMap.needsUpdate = true;
-
-  textureCache.peekOrCreate(`furn-tex|wood-${preset}|map`, () => set.map);
-  textureCache.peekOrCreate(`furn-tex|wood-${preset}|normal`, () => set.normalMap);
-  textureCache.peekOrCreate(`furn-tex|wood-${preset}|rough`, () => set.roughnessMap);
-  woodSets.set(preset, set);
-
-  const p = (async () => {
-    const base = `/materials/${cfg.libraryId}`;
-    const [bColor, bNormal, bRough] = await Promise.all([
-      fetchImageBlob(`${base}/color.jpg`),
-      fetchImageBlob(`${base}/normal.jpg`),
-      fetchImageBlob(`${base}/roughness.jpg`),
-    ]);
-    let changed = false;
-    if (bColor) {
-      const bmp = await decodeBitmap(bColor, WOOD_SIZE);
-      if (bmp) {
-        paintNormalizedFabricAlbedo(aCanvas, bmp, cfg.grainContrast);
-        bmp.close();
-        set.map.needsUpdate = true;
-        changed = true;
-      }
-    }
-    if (bNormal) {
-      const bmp = await decodeBitmap(bNormal, WOOD_SIZE);
-      if (bmp) {
-        const ctx = nCanvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(bmp, 0, 0, WOOD_SIZE, WOOD_SIZE);
-          set.normalMap.needsUpdate = true;
-          changed = true;
-        }
-        bmp.close();
-      }
-    }
-    if (bRough) {
-      const bmp = await decodeBitmap(bRough, WOOD_SIZE);
-      if (bmp) {
-        paintRemappedRoughness(rCanvas, bmp, cfg.roughRange);
-        bmp.close();
-        set.roughnessMap.needsUpdate = true;
-        changed = true;
-      }
-    }
-    if (changed) notifyLoaded();
-  })();
-  loadPromises.set(`wood-${preset}`, p);
+  let set = woodSets.get(preset);
+  if (!set) {
+    const cfg = WOOD_CONFIG[preset];
+    set = createMaps(cfg.libraryId, cfg.grainContrast, cfg.roughRange, paintProceduralOak);
+    woodSets.set(preset, set);
+  }
   return set;
 }
 
@@ -562,61 +458,7 @@ function paintProceduralStone(
 
 function getStoneMaps(): PbrMapSet | null {
   if (!hasCanvas2D) return null;
-  if (stoneSet) return stoneSet;
-
-  const { aCanvas, nCanvas, rCanvas, set } = createFallbackMaps(WOOD_SIZE, WOOD_SIZE);
-  paintProceduralStone(aCanvas, nCanvas, rCanvas);
-  set.map.needsUpdate = true;
-  set.normalMap.needsUpdate = true;
-  set.roughnessMap.needsUpdate = true;
-
-  textureCache.peekOrCreate('furn-tex|stone-granite|map', () => set.map);
-  textureCache.peekOrCreate('furn-tex|stone-granite|normal', () => set.normalMap);
-  textureCache.peekOrCreate('furn-tex|stone-granite|rough', () => set.roughnessMap);
-  stoneSet = set;
-
-  const p = (async () => {
-    const base = '/materials/stone_granite';
-    const [bColor, bNormal, bRough] = await Promise.all([
-      fetchImageBlob(`${base}/color.jpg`),
-      fetchImageBlob(`${base}/normal.jpg`),
-      fetchImageBlob(`${base}/roughness.jpg`),
-    ]);
-    let changed = false;
-    if (bColor) {
-      const bmp = await decodeBitmap(bColor, WOOD_SIZE);
-      if (bmp) {
-        paintNormalizedFabricAlbedo(aCanvas, bmp, 0.34);
-        bmp.close();
-        set.map.needsUpdate = true;
-        changed = true;
-      }
-    }
-    if (bNormal) {
-      const bmp = await decodeBitmap(bNormal, WOOD_SIZE);
-      if (bmp) {
-        const ctx = nCanvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(bmp, 0, 0, WOOD_SIZE, WOOD_SIZE);
-          set.normalMap.needsUpdate = true;
-          changed = true;
-        }
-        bmp.close();
-      }
-    }
-    if (bRough) {
-      const bmp = await decodeBitmap(bRough, WOOD_SIZE);
-      if (bmp) {
-        paintRemappedRoughness(rCanvas, bmp, [0.46, 0.60]);
-        bmp.close();
-        set.roughnessMap.needsUpdate = true;
-        changed = true;
-      }
-    }
-    if (changed) notifyLoaded();
-  })();
-  loadPromises.set('stone-granite', p);
-  return set;
+  return stoneSet ??= createMaps('stone_granite', 0.4, [0.42, 0.61], paintProceduralStone);
 }
 
 /** Ensures all requested PBR texture sets have finished decoding from public/materials/. */
@@ -628,6 +470,7 @@ export async function preloadFurnitureMaterials(
   for (const w of woods) getWoodMaps(w);
   getStoneMaps();
   await Promise.all([...loadPromises.values()]);
+  if (failedTiles.size) throw new Error('Failed to decode ' + [...failedTiles].join(', '));
 }
 
 /** Shared PBR fabric MeshPhysicalMaterial with realistic textile grazing sheen (cached by colour + preset). */
@@ -641,7 +484,7 @@ export function sofaFabricMaterial(color: string, preset: FabricPreset = 'linen'
       color,
       roughness: maps ? 1.0 : 0.92,
       metalness: 0.0,
-      sheen: 0.22,
+      sheen: preset === 'boucle' ? 0.35 : 0.26,
       sheenRoughness: 0.62,
       sheenColor: new THREE.Color(color),
       envMapIntensity: 0.78,
@@ -659,9 +502,31 @@ export function sofaFabricMaterial(color: string, preset: FabricPreset = 'linen'
   }) as THREE.MeshPhysicalMaterial;
 }
 
+let thread: THREE.CanvasTexture | undefined;
+function stitching() {
+  if (!hasCanvas2D) return null;
+  if (!thread) {
+    const c = makeCanvas(256);
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#d6d3ce';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    for (let y = 0; y < 256; y += 16) {
+      ctx.moveTo(0, y + 4);
+      ctx.lineTo(256, y + 4);
+    }
+    ctx.stroke();
+    thread = configureTexture(new THREE.CanvasTexture(c), true);
+  }
+  return thread;
+}
+
 /** Shared PBR piping / welt seam material (subtle tone-on-tone deeper shade). */
 export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshPhysicalMaterial {
-  const c = new THREE.Color(color).multiplyScalar(0.87);
+  const c = new THREE.Color(color).multiplyScalar(0.78);
   const hex = `#${c.getHexString()}`;
   const key = `furn-piping|${preset}|${hex}`;
   return materialCache.peekOrCreate(key, () => {
@@ -678,7 +543,7 @@ export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'
       vertexColors: true,
       ...(maps
         ? {
-            map: maps.map,
+            map: stitching(),
             normalMap: maps.normalMap,
             normalScale: new THREE.Vector2(0.45, 0.45),
             roughnessMap: maps.roughnessMap,
@@ -710,7 +575,7 @@ export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'
       color: hex,
       roughness: maps ? 1.0 : 0.92,
       metalness: 0.0,
-      sheen: 0.22,
+      sheen: preset === 'boucle' ? 0.35 : 0.26,
       sheenRoughness: 0.58,
       sheenColor: new THREE.Color(hex),
       envMapIntensity: 0.8,
@@ -766,6 +631,7 @@ export function furniturePaintedMaterial(color: string, roughness = 0.44): THREE
   return materialCache.peekOrCreate(key, () =>
     new THREE.MeshPhysicalMaterial({
       name: 'furniture_painted_matte',
+      roughnessMap: finishGrain(false),
       color,
       roughness,
       metalness: 0.02,
@@ -788,6 +654,7 @@ export function furnitureMetalMaterial(
     const metalness = finish === 'powder' ? 0.25 : finish === 'brass' ? 0.88 : 0.84;
     return new THREE.MeshPhysicalMaterial({
       name: `furniture_metal_${finish}`,
+      roughnessMap: finishGrain(finish !== 'powder'),
       color,
       roughness,
       metalness,
@@ -805,6 +672,7 @@ export function furnitureCeramicMaterial(color = '#f6f5f2'): THREE.MeshPhysicalM
   return materialCache.peekOrCreate(key, () =>
     new THREE.MeshPhysicalMaterial({
       name: 'furniture_ceramic',
+      roughnessMap: finishGrain(false),
       color,
       roughness: 0.14,
       metalness: 0.02,
@@ -975,7 +843,7 @@ export function wallPlasterNormalMap(): THREE.CanvasTexture | null {
   ctx.putImageData(img, 0, 0);
   plasterNormalTex = configureTexture(new THREE.CanvasTexture(c), false);
   plasterNormalTex.repeat.set(1.5, 1.5);
-  textureCache.peekOrCreate('furn-tex|wall-plaster-normal', () => plasterNormalTex!);
+  textureCache.acquire('furn-tex|wall-plaster-normal', () => plasterNormalTex!);
   return plasterNormalTex;
 }
 
@@ -1023,7 +891,7 @@ function getContactShadowTexture(): THREE.CanvasTexture | null {
   shadowTex = new THREE.CanvasTexture(c);
   shadowTex.colorSpace = THREE.SRGBColorSpace;
   shadowTex.needsUpdate = true;
-  textureCache.peekOrCreate('furn-tex|contact-shadow', () => shadowTex!);
+  textureCache.acquire('furn-tex|contact-shadow', () => shadowTex!);
   return shadowTex;
 }
 
@@ -1038,7 +906,7 @@ export function contactShadowMaterial(opacity = 0.65): THREE.MeshBasicMaterial {
       ...(map ? { map } : {}),
       color: map ? '#ffffff' : '#181512',
       transparent: true,
-      opacity,
+      opacity: opacity * 0.72,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,

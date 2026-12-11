@@ -1,6 +1,7 @@
+import { ToolbarIcon, iconPaths } from './ToolbarIcons';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
-import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
+import { Arc, Arrow, Circle, Group, Image as KImage, Layer, Line, Path, Rect, Shape, Stage, Text } from 'react-konva';
 import { fitInsideWalls, snapFurniture, useScene, type PickRef } from '../store/sceneStore';
 import { boxCorners, itemsInBox } from '../lib/boxSelect';
 import { usePrefs } from '../store/prefsStore';
@@ -617,7 +618,7 @@ export const Editor2D = memo(function Editor2D() {
       <div className="editor2d-hud">
         <span ref={cursorHudRef} />
         <span>{Math.round(view.scale)} px/m</span>
-        <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}>{t('e2d.fit')}</button>
+        <button className="link" onClick={() => window.dispatchEvent(new Event('irp:fit'))}><ToolbarIcon name="fit" size={14} />{t('e2d.fit')}</button>
       </div>
       <ToolHint tool={tool} drawing={!!wallStart} calibCount={calib.length} hasBackground={!!background} />
       {ctxMenu && background && <FloorPlanContextMenu pos={ctxMenu} onClose={closeCtxMenu} />}
@@ -715,11 +716,14 @@ const StructureLayer = memo(function StructureLayer({
 
 const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: RoomMap['rooms'][number]; px: number; highlighted: boolean }) {
   const t = useT();
-  const label = `${r.locked ? '🔒 ' : ''}${r.name}`;
+  const label = r.name;
   const fontSize = 11 * px;
   const offsetX = (measureRoomLabel(label) / 2) * px;
   const pc = usePlanColors();
   return (
+    <Group>
+    {r.locked && <Path data={iconPaths.lock} x={r.centre.x - offsetX - 14 * px} y={r.centre.y - 7 * px}
+      scaleX={px / 2} scaleY={px / 2} stroke={pc.roomLabelLocked} strokeWidth={2} listening={false} />}
     <Text
       offsetX={offsetX}
       onClick={(e) => {
@@ -744,6 +748,7 @@ const RoomLabel = memo(function RoomLabel({ room: r, px, highlighted }: { room: 
       fontStyle="bold"
       perfectDrawEnabled={false}
     />
+    </Group>
   );
 });
 

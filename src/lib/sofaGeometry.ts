@@ -183,6 +183,8 @@ export interface CushionOptions {
   channels?: number[];
   /** optional button-tuft dimple locations [u, v] in [-1, 1] on +z face */
   tufts?: [number, number][];
+  /** Hanging edge drop on loose bedding, in metres. */
+  drape?: number;
   /** grid resolution */
   seg?: [number, number, number];
   /** UV tile size & deterministic seed offset */
@@ -218,6 +220,7 @@ export function createSculptedCushion(opts: CushionOptions): THREE.BufferGeometr
     curveBack = 0,
     seamPinch = 0.003,
     wrinkleAmp = 0.0022,
+    drape = 0,
     channels,
     tufts,
     seg = [12, 5, 10],
@@ -243,11 +246,17 @@ export function createSculptedCushion(opts: CushionOptions): THREE.BufferGeometr
   const iy = Math.max(0.0001, hh - rad);
   const iz = Math.max(0.0001, hd - rad);
 
+  // Concentrate samples at the rolled edge. Shared vertices on adjacent
+  // faces get the same warp, so existing cushion seams stay watertight.
+  const roll = (v: number, half: number) => v * (1 + 0.32 * (1 - (v / half) ** 2));
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
+    x = roll(x, hw);
+    y = roll(y, hh);
+    z = roll(z, hd);
     const nx = x / hw; // [-1, 1]
     const ny = y / hh; // [-1, 1]
     const nz = z / hd; // [-1, 1]
@@ -319,6 +328,19 @@ export function createSculptedCushion(opts: CushionOptions): THREE.BufferGeometr
       z += crease * 0.7 * Math.abs(nz);
     }
 
+    // Bias-cut fabric gathers near the corners and relaxes at the centre.
+    if (wrinkleAmp > 0) {
+      const tension = Math.pow(Math.abs(nx), 3) * Math.sin(14 * ny + 4 * nx + seed);
+      z += wrinkleAmp * 1.65 * tension * nz;
+      y += wrinkleAmp * 1.4 * Math.sin(13 * nx + seed + nz * 3) * nz ** 4 * ny;
+    }
+    if (drape) {
+      const fall = nx ** 8;
+      const folds = Math.sin(12 * nx + 2.4 * nz + seed) + 0.45 * Math.sin(20 * nx - 3 * nz);
+      y += drape * (0.24 * folds * (0.35 + nx * nx) - fall);
+      x += drape * 0.11 * Math.sin(nz * 11 + seed) * fall;
+    }
+
     // 7. Optional vertical channel stitching grooves
     if (channels && channels.length > 0 && nz > 0) {
       for (const ch of channels) {
@@ -349,6 +371,10 @@ export function createSculptedCushion(opts: CushionOptions): THREE.BufferGeometr
     const uy = Math.max(-1, Math.min(1, y / hh));
     const uz = Math.max(-1, Math.min(1, z / hd));
     let ao = tone;
+    if (seamPinch > 0) {
+      const seam = (Math.abs(uy) - 0.78) / 0.115;
+      ao -= 0.12 * Math.exp(-seam * seam) * Math.max(Math.abs(ux), Math.abs(uz)) ** 5;
+    }
     // Darker underside & lower edge
     if (uy < 0) ao -= aoBottom * Math.pow(Math.max(0, -uy), 1.3);
     // Subtle top crown highlight
@@ -411,7 +437,7 @@ export function createPipingLoop(opts: {
   }
 
   const N = pts2.length;
-  const radial = 5;
+  const radial = 4;
   const positions = new Float32Array(N * radial * 3);
   const normals = new Float32Array(N * radial * 3);
   const uvs = new Float32Array(N * radial * 2);
@@ -420,7 +446,7 @@ export function createPipingLoop(opts: {
 
   const pt3 = (idx: number): THREE.Vector3 => {
     const [a, b] = pts2[(idx + N) % N];
-    const arch = archY * Math.cos((a / hw) * Math.PI * 0.48) * Math.cos((b / hd) * Math.PI * 0.48);
+    const arch = archY * (1 - (a / hw) ** 2) * (1 - (b / hd) ** 2);
     const curve = curveOut * (a / hw) * (a / hw);
     if (plane === 'xz') return new THREE.Vector3(a, arch, b);
     if (plane === 'xy') return new THREE.Vector3(a, b, arch + curve);
@@ -591,7 +617,10 @@ export function createThrowPillow(opts: {
     }
     // Organic fabric ripples radiating from corners
     const ripple = Math.sin(nx * 9.5 + ny * 8.1 + seed) * 0.0028 * (0.4 + 0.6 * corner);
-    z += ripple * Math.sign(nz || 1);
+    const tuck = Math.exp(-((nx * nx) / 0.045)) * Math.max(0, ny) ** 3;
+    const gather = Math.sin(17 * nx + 3 * ny + seed) * ny ** 4;
+    z += ripple * nz + (0.005 * gather - hd * 0.24 * tuck) * nz;
+    y -= 0.012 * tuck;
 
     pos.setXYZ(i, x, y, z);
   }
@@ -620,14 +649,19 @@ export function createTaperedLeg(opts: {
   splayZ?: number;
 }): THREE.BufferGeometry {
   const { x, z, h, rTop, rBottom, splayX = 0, splayZ = 0 } = opts;
-  const geo = new THREE.CylinderGeometry(rTop, rBottom, h, 12, 2, false);
+  const geo = new THREE.CylinderGeometry(rTop, rBottom, h, 12, 3, false);
   const pos = geo.getAttribute('position');
   const uv = geo.getAttribute('uv');
   // Scale UVs along vertical wood grain
   for (let i = 0; i < pos.count; i++) {
+    // Turn the shoulder below the apron and ease the foot at the floor.
+    const t = pos.getY(i) / h + 0.5;
+    const f = t < 0.05 ? 0.93 : t > 0.6 && t < 0.9 ? 1.055 : 1;
+    pos.setXYZ(i, pos.getX(i) * f, pos.getY(i), pos.getZ(i) * f);
     uv.setXY(i, uv.getX(i) * 0.35, (pos.getY(i) / 0.45) + 0.5);
   }
   uv.needsUpdate = true;
+  geo.computeVertexNormals();
   setVertexAO(geo, (_vx, vy) => {
     const t = Math.max(0, Math.min(1, (vy + h / 2) / Math.max(0.01, h))); // 0 bottom .. 1 top
     // Darken upper joint under the sofa frame and tiny bottom floor contact

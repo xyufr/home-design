@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { useEffect, useMemo, useState } from 'react';
 import { useFlash } from '../store/flashStore';
 import { useScene } from '../store/sceneStore';
@@ -152,7 +153,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
               title={isFolded(g.id) ? t('placed.expand') : t('placed.collapse')}
               onClick={() => useRuntime.getState().toggleGroup(g.id)}
             >
-              {isFolded(g.id) ? '▸' : '▾'}
+              <ToolbarIcon name={isFolded(g.id) ? 'right' : 'down'} size={16} />
             </button>
             {g.room && editing === g.room.index ? (
               <input
@@ -190,7 +191,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
             </span>
             {g.room && editing !== g.room.index && (
               <button className="icon-btn room-edit" title={t('placed.rename')} onClick={() => setEditing(g.room!.index)}>
-                ✎
+                <ToolbarIcon name="edit" size={16} />
               </button>
             )}
             {g.room && (
@@ -228,7 +229,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                   title={f.locked ? t('placed.itemRowLocked') : roomLocked ? t('placed.rowLocked') : t('placed.rowTitle')}
                 >
                   <span className="placed-icon" style={def ? undefined : { color: f.color }}>
-                    {def ? <FurnitureThumb id={def.id} kind={def.kind} alt={itemName(f)} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
+                    {def ? <FurnitureThumb id={def.id} alt={itemName(f)} /> : <ProductIcon kind={iconKind(f.type, f.name)} />}
                   </span>
                   <span className="placed-text">
                     <b>{itemName(f)}</b>
@@ -249,7 +250,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                           onEdit();
                         }}
                       >
-                        ✎
+                        <ToolbarIcon name="edit" size={16} />
                       </button>
                       <button
                         className="icon-btn danger"
@@ -259,7 +260,7 @@ export function PlacedItems({ onEdit }: { onEdit: () => void }) {
                           remove(f);
                         }}
                       >
-                        🗑
+                        <ToolbarIcon name="trash" size={16} />
                       </button>
                     </span>
                   )}
@@ -324,7 +325,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
           title={folded ? t('placed.expand') : t('placed.collapse')}
           onClick={() => useRuntime.getState().toggleGroup(OPENINGS_GROUP)}
         >
-          {folded ? '▸' : '▾'}
+          <ToolbarIcon name={folded ? 'right' : 'down'} size={16} />
         </button>
         <span>{t('placed.group.walls')}</span>{' '}
         <span className="muted placed-stats">: {t('placed.openingsCount', { doors, windows: openings.length - doors })}</span>
@@ -377,7 +378,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
                       onEdit();
                     }}
                   >
-                    ✎
+                    <ToolbarIcon name="edit" size={16} />
                   </button>
                   <button
                     className="icon-btn danger"
@@ -388,7 +389,7 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
                       useScene.getState().deleteSelection();
                     }}
                   >
-                    🗑
+                    <ToolbarIcon name="trash" size={16} />
                   </button>
                 </span>}
               </li>
@@ -402,11 +403,5 @@ function OpeningGroup({ openings, onEdit }: { openings: Opening[]; onEdit: () =>
 
 /** padlock, shackle closed or swung open */
 function LockIcon({ open }: { open: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-      <path d={open ? 'M5 7V4.6a3 3 0 0 1 5.8-1' : 'M5 7V5a3 3 0 0 1 6 0v2'} />
-      <rect x="3" y="7" width="10" height="7" rx="1.5" fill={open ? 'none' : 'currentColor'} />
-      {open && <path d="M8 9.6v1.8" />}
-    </svg>
-  );
+  return <ToolbarIcon name={open ? 'unlock' : 'lock'} size={16} />;
 }

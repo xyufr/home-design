@@ -1,24 +1,26 @@
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
+import type { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetsDb, cacheDb } from './db';
 import { t } from '../i18n';
 
-// Patch BufferGeometry / Mesh prototypes once so any geometry with a precomputed
-// BVH uses O(log N) raycasting; meshes without a boundsTree fall back automatically.
-THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
-THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
-THREE.Mesh.prototype.raycast = acceleratedRaycast;
-
-/**
- * On-demand GLB loading. Each model is fetched individually the first time
- * it is placed, then cached as an ArrayBuffer in IndexedDB — the dataset is
- * never bulk-downloaded. Custom uploads live in the `assets` store and are
- * referenced as "asset:<id>".
- */
-const draco = new DRACOLoader().setDecoderPath('/draco/');
-const loader = new GLTFLoader().setDRACOLoader(draco);
+// The built-in catalog is procedural. Keep imported-model parsers and
+// acceleration structures out of the initial editor download.
+let pendingLoader: Promise<GLTFLoader> | undefined;
+let ktx: Parameters<GLTFLoader['setKTX2Loader']>[0] | null = null;
+function modelLoader() {
+  return pendingLoader ??= Promise.all([
+    import('three/examples/jsm/loaders/GLTFLoader.js'),
+    import('three/examples/jsm/loaders/DRACOLoader.js'),
+    import('three-mesh-bvh'),
+  ]).then(([{ GLTFLoader }, { DRACOLoader }, bvh]) => {
+    THREE.BufferGeometry.prototype.computeBoundsTree = bvh.computeBoundsTree;
+    THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
+    THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
+    const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('/draco/'));
+    if (ktx) loader.setKTX2Loader(ktx);
+    return loader;
+  }).catch((err) => { pendingLoader = undefined; throw err; });
+}
 
 interface CachedModel {
   promise: Promise<THREE.Group>;
@@ -37,7 +39,8 @@ const MAX_IDLE_MODELS = 24;
 
 /** Attaches a KTX2Loader (once configured with a renderer) so GLBs with KHR_texture_basisu decode directly to GPU compressed formats. */
 export function setModelKtx2Loader(ktx2: Parameters<GLTFLoader['setKTX2Loader']>[0] | null) {
-  if (ktx2) loader.setKTX2Loader(ktx2);
+  ktx = ktx2;
+  if (ktx2) void pendingLoader?.then(loader => loader.setKTX2Loader(ktx2), () => {});
 }
 
 /** Live model & BVH cache counters for the performance monitor. */
@@ -136,7 +139,8 @@ async function getBytes(url: string): Promise<ArrayBuffer> {
   return buf;
 }
 
-function parse(buf: ArrayBuffer): Promise<GLTF> {
+async function parse(buf: ArrayBuffer): Promise<GLTF> {
+  const loader = await modelLoader();
   return new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
 }
 

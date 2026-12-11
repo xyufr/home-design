@@ -1,12 +1,10 @@
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
 import { unitPlane } from '../lib/sharedGeometries';
 import { geometryCache, qmm } from '../lib/resourceCache';
 import { NO_EXPORT } from '../lib/exportGlb';
 import {
   contactShadowMaterial,
-  onFurnitureTexturesLoaded,
   sofaAccentMaterial,
   sofaFabricMaterial,
   sofaOakMaterial,
@@ -55,11 +53,9 @@ interface CachedSofaParts {
   keys: string[];
 }
 
-const sofaMetaCache = new Map<string, { baseKind: 'oak' | 'plinth'; shadows: ContactShadowRect[]; hasAccent: boolean }>();
+const sofaMetaCache = new WeakMap<THREE.BufferGeometry, { baseKind: 'oak' | 'plinth'; shadows: ContactShadowRect[]; hasAccent: boolean }>();
 
 function useCachedSofaBundle(cacheKey: string, build: () => SofaMeshBundle): CachedSofaParts {
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => onFurnitureTexturesLoaded(invalidate), [invalidate]);
 
   const parts = useMemo<CachedSofaParts>(() => {
     const kFabric = `${cacheKey}|fabric`;
@@ -68,7 +64,7 @@ function useCachedSofaBundle(cacheKey: string, build: () => SofaMeshBundle): Cac
     const kBase = `${cacheKey}|base`;
 
     const existingFabric = geometryCache.get(kFabric);
-    const existingMeta = sofaMetaCache.get(cacheKey);
+    const existingMeta = existingFabric && sofaMetaCache.get(existingFabric);
     if (existingFabric && existingMeta) {
       const piping = geometryCache.get(kPiping);
       const base = geometryCache.get(kBase);
@@ -88,12 +84,12 @@ function useCachedSofaBundle(cacheKey: string, build: () => SofaMeshBundle): Cac
     }
 
     const built = build();
-    sofaMetaCache.set(cacheKey, {
+    const fabric = geometryCache.peekOrCreate(kFabric, () => built.fabric);
+    sofaMetaCache.set(fabric, {
       baseKind: built.baseKind,
       shadows: built.shadows,
       hasAccent: built.accent !== null,
     });
-    const fabric = geometryCache.peekOrCreate(kFabric, () => built.fabric);
     if (fabric !== built.fabric) built.fabric.dispose();
     const piping = geometryCache.peekOrCreate(kPiping, () => built.piping);
     if (piping !== built.piping) built.piping.dispose();
@@ -184,8 +180,6 @@ function finishBucket(color: string): string {
 }
 
 function useCachedFurnitureBundle(cacheKey: string, build: () => FurnitureMeshBundle): CachedFurnitureParts {
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => onFurnitureTexturesLoaded(invalidate), [invalidate]);
 
   const parts = useMemo<CachedFurnitureParts>(() => {
     const meta = furnMetaCache.get(cacheKey);
@@ -228,6 +222,9 @@ function useCachedFurnitureBundle(cacheKey: string, build: () => FurnitureMeshBu
       keys.push(k);
     }
 
+    // Geometry ownership stays with geometryCache. Cap the small key/role index
+    // as well, since live dimension editing creates a stream of unique keys.
+    if (furnMetaCache.size >= 160) furnMetaCache.delete(furnMetaCache.keys().next().value!);
     furnMetaCache.set(cacheKey, { layers: layersMeta, shadows: built.shadows });
     return { layers: resolved, shadows: built.shadows, keys };
     // eslint-disable-next-line react-hooks/exhaustive-deps

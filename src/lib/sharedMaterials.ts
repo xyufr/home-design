@@ -1,3 +1,4 @@
+import { finishGrain } from './finishGrain';
 import * as THREE from 'three';
 import { materialCache, textureCache } from './resourceCache';
 
@@ -34,6 +35,7 @@ export function stdMaterial(color: string, roughness = 0.5, metalness = 0, opts?
       color,
       roughness,
       metalness,
+      roughnessMap: finishGrain(metalness > 0.45),
       side,
       transparent,
       opacity,
@@ -99,6 +101,7 @@ export function tvGlassMaterial(baseColor = '#0a0d12'): THREE.MeshPhysicalMateri
     () =>
       new THREE.MeshPhysicalMaterial({
         name: 'tv_glass',
+        roughnessMap: finishGrain(false),
         color: baseColor,
         roughness: 0.05,
         metalness: 0.12,
@@ -122,6 +125,7 @@ export function doorSatinMaterial(color: string, roughness = 0.38): THREE.MeshPh
         name: 'door_satin',
         color,
         roughness,
+        roughnessMap: finishGrain(false),
         metalness: 0.02,
         clearcoat: 0.22,
         clearcoatRoughness: 0.32,
@@ -141,6 +145,7 @@ export function brushedMetalMaterial(color = '#cfd4d8', roughness = 0.24, metaln
         color,
         roughness,
         metalness,
+        roughnessMap: finishGrain(metalness > 0.45),
         clearcoat: 0.12,
         clearcoatRoughness: 0.24,
         envMapIntensity: 1.35,
@@ -171,7 +176,7 @@ function getWallFloorAoTexture(): THREE.CanvasTexture | null {
   wallAoTex.wrapS = THREE.ClampToEdgeWrapping;
   wallAoTex.wrapT = THREE.ClampToEdgeWrapping;
   wallAoTex.needsUpdate = true;
-  textureCache.peekOrCreate('arch-tex|wall-floor-ao', () => wallAoTex!);
+  textureCache.acquire('arch-tex|wall-floor-ao', () => wallAoTex!);
   return wallAoTex;
 }
 

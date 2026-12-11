@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeAndDispose } from './sharedGeometries';
+import { mergeAndDispose, milledBox } from './sharedGeometries';
 import { glassMaterial } from './sharedMaterials';
 import {
   fabricTileMeters,
@@ -147,7 +147,7 @@ function createBeveledSlab(opts: {
   aoBottom?: number;
   aoBack?: number;
   aoSides?: number;
-  seg?: [number, number, number];
+
 }): THREE.BufferGeometry {
   const {
     w,
@@ -160,29 +160,14 @@ function createBeveledSlab(opts: {
     aoBottom = 0.14,
     aoBack = 0.05,
     aoSides = 0.04,
-    seg = [4, 2, 4],
   } = opts;
-  return createSculptedCushion({
-    w,
-    h,
-    d,
-    r: Math.max(0.002, Math.min(bevel, w * 0.35, h * 0.38, d * 0.35)),
-    topCrown: 0,
-    bottomCrown: 0,
-    sideBulge: 0,
-    frontDrop: 0,
-    seamPinch: 0,
-    wrinkleAmp: 0,
-    seg,
-    tile,
-    seed,
-    tone,
-    aoBottom,
-    aoBack,
-    aoLeft: aoSides,
-    aoRight: aoSides,
-    aoTopBoost: 0.02,
-  });
+  const geo = milledBox(w, h, d, bevel, tile, seed);
+  setVertexAO(geo, (x, y, z, nx, ny) =>
+    tone - aoBottom * Math.max(0, -2 * y / Math.max(h, 0.001))
+      - aoBack * Math.max(0, -2 * z / Math.max(d, 0.001))
+      - aoSides * Math.abs(nx) + 0.02 * Math.max(0, ny)
+      + 0.012 * Math.sin(seed + x * 3.2));
+  return geo;
 }
 
 /** Smooth beveled round disc / tabletop / stool seat / pedestal base / round rug. */
@@ -216,10 +201,10 @@ function createBeveledDisc(opts: {
   const profile: [number, number][] = [
     [0.0, -hh],
     [rInner, -hh],
-    [0.985, -hh + b * 0.35],
+    [1 - (1 - rInner) * 0.293, -hh + b * 0.293],
     [1.0, -hh + b],
     [1.0, hh - b],
-    [0.985, hh - b * 0.35],
+    [1 - (1 - rInner) * 0.293, hh - b * 0.293],
     [rInner, hh],
     [0.0, hh - dishDepth],
   ];
@@ -261,6 +246,16 @@ function createTubeBar(
   geo.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(quat));
   geo.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
   return geo;
+}
+
+/** Drawer pulls are supported by two recessed return posts, merged with the rail. */
+function drawerPull(a: [number, number, number], b: [number, number, number], r: number, segments: number) {
+  const parts = [createTubeBar(a, b, r, segments)];
+  for (const t of [0.09, 0.91]) {
+    const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+    parts.push(createTubeBar([x, y, a[2] - 0.021], [x, y, a[2]], r * 0.78, 6, 0.84));
+  }
+  return mergeAndDispose(parts);
 }
 
 /** Sphere primitive with vertex AO for caster wheels, knobs, etc. */
@@ -460,11 +455,17 @@ function buildBed(w: number, d: number, h: number, color: string): FurnitureMesh
   const hbH = headH - legH * 0.65;
   frameParts.push(
     transformGeo(
-      createBeveledSlab({ w, h: hbH, d: hbT, bevel: 0.016, tile: frameTile, aoBottom: 0.2, seg: [8, 4, 2] }),
+      createBeveledSlab({ w, h: hbH, d: hbT, bevel: 0.016, tile: frameTile, aoBottom: 0.2 }),
       [0, legH * 0.65 + hbH / 2, -d / 2 + hbT / 2],
       [-0.04, 0, 0],
     ),
   );
+
+  // Narrow headboard rail catches light above the pillow line.
+  frameParts.push(transformGeo(
+    createBeveledSlab({ w: w * 0.97, h: 0.037, d: 0.018, bevel: 0.005, tile: frameTile, tone: 0.91 }),
+    [0, headH - 0.044, -d / 2 + hbT - 0.009],
+  ));
 
   // Quilted plush mattress
   mattParts.push(
@@ -500,8 +501,9 @@ function buildBed(w: number, d: number, h: number, color: string): FurnitureMesh
         sideBulge: 0.016,
         frontDrop: 0.024,
         wrinkleAmp: 0.0042,
-        seg: [12, 4, 12],
+        seg: [20, 4, 16],
         tile: fabricTile,
+        drape: 0.027,
         seed: 11,
         aoBottom: 0.22,
         aoTopBoost: 0.04,
@@ -523,7 +525,7 @@ function buildBed(w: number, d: number, h: number, color: string): FurnitureMesh
         aoBottom: 0.16,
         tone: 0.95,
       }),
-      [0, mattTop + 0.045, mz + ml / 2 - duvetL + duvetL * 0.12 + 0.015],
+      [0, mattTop + 0.063, mz + ml / 2 - duvetL + duvetL * 0.12 + 0.015],
     ),
   );
 
@@ -538,12 +540,13 @@ function buildBed(w: number, d: number, h: number, color: string): FurnitureMesh
         topCrown: 0.012,
         sideBulge: 0.01,
         wrinkleAmp: 0.0035,
-        seg: [10, 3, 6],
+        seg: [18, 3, 6],
+        drape: 0.024,
         tile: fabricTile,
         seed: 37,
         aoBottom: 0.2,
       }),
-      [0, mattTop + 0.036, mz + ml / 2 - Math.min(0.32, ml * 0.16)],
+      [0, mattTop + 0.074, mz + ml / 2 - Math.min(0.32, ml * 0.16)],
     ),
   ];
 
@@ -737,7 +740,7 @@ function buildDiningTable(w: number, d: number, h: number, color: string): Furni
   const z = d / 2 - Math.min(0.085, d * 0.11);
 
   const parts: THREE.BufferGeometry[] = [
-    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.009, tile, aoBottom: 0.16, seg: [6, 2, 6] }), [0, h - topT / 2, 0]),
+    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.009, tile, aoBottom: 0.16 }), [0, h - topT / 2, 0]),
     transformGeo(createBeveledSlab({ w: 2 * x - 0.02, h: apronH, d: 0.022, bevel: 0.003, tile, tone: 0.93 }), [0, h - topT - apronH / 2, z - 0.025]),
     transformGeo(createBeveledSlab({ w: 2 * x - 0.02, h: apronH, d: 0.022, bevel: 0.003, tile, tone: 0.93 }), [0, h - topT - apronH / 2, -(z - 0.025)]),
     transformGeo(createBeveledSlab({ w: 0.022, h: apronH, d: 2 * z - 0.05, bevel: 0.003, tile, tone: 0.93 }), [x - 0.02, h - topT - apronH / 2, 0]),
@@ -758,7 +761,7 @@ function buildDiningTable(w: number, d: number, h: number, color: string): Furni
         role: isPaintedChalk(color) ? { kind: 'mainPainted', roughness: 0.44 } : { kind: 'mainWood', preset },
       },
     ],
-    shadows: [{ x: 0, z: 0, w: w + 0.18, d: d + 0.18, opacity: 0.34 }],
+    shadows: [{ x: 0, z: 0, w: w + 0.36, d: d + 0.36, opacity: 0.16 }],
   };
 }
 
@@ -809,7 +812,7 @@ function buildCoffeeTable(w: number, d: number, h: number, color: string): Furni
   const z = d / 2 - Math.min(0.075, d * 0.13);
 
   const parts: THREE.BufferGeometry[] = [
-    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.011, tile, aoBottom: 0.16, seg: [6, 2, 6] }), [0, h - topT / 2, 0]),
+    transformGeo(createBeveledSlab({ w, h: topT, d, bevel: 0.011, tile, aoBottom: 0.16 }), [0, h - topT / 2, 0]),
     transformGeo(createBeveledSlab({ w: 2 * x + 0.02, h: shelfT, d: 2 * z + 0.02, bevel: 0.006, tile, tone: 0.93, aoBottom: 0.22 }), [0, shelfY, 0]),
   ];
   for (const sx of [-1, 1]) {
@@ -879,7 +882,7 @@ function buildDesk(w: number, d: number, h: number, color: string): FurnitureMes
   for (let i = 0; i < 3; i++) {
     const y = legH + 0.015 + dh * (i + 0.5);
     frontParts.push(transformGeo(createBeveledSlab({ w: pw - 0.018, h: dh - 0.009, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [px, y, fz]));
-    handleParts.push(createTubeBar([px - pw * 0.18, y + dh * 0.2, fz + 0.019], [px + pw * 0.18, y + dh * 0.2, fz + 0.019], 0.0055, 8));
+    handleParts.push(drawerPull([px - pw * 0.18, y + dh * 0.2, fz + 0.019], [px + pw * 0.18, y + dh * 0.2, fz + 0.019], 0.0055, 8));
   }
 
   const painted = isPaintedChalk(color);
@@ -1332,7 +1335,7 @@ function buildDrawers(w: number, d: number, h: number, base: number, cols: numbe
       const y = base + 0.006 + dh * (r + 0.5);
       frontParts.push(transformGeo(createBeveledSlab({ w: cw - 0.008, h: dh - 0.008, d: 0.018, bevel: 0.004, tile, tone: 1.03 }), [x, y, fz]));
       const hw = Math.min(0.08, cw * 0.18);
-      handleParts.push(createTubeBar([x - hw, y + dh * 0.18, fz + 0.018], [x + hw, y + dh * 0.18, fz + 0.018], 0.0055, 8));
+      handleParts.push(drawerPull([x - hw, y + dh * 0.18, fz + 0.018], [x + hw, y + dh * 0.18, fz + 0.018], 0.0055, 8));
     }
   }
   const painted = isPaintedChalk(color);
@@ -1380,7 +1383,7 @@ function buildSideboard(w: number, d: number, h: number, doors: number, color: s
     const side = i % 2 === 0 ? 1 : -1;
     const kx = x + side * (dw / 2 - 0.042);
     const ky = base + innerH * 0.62;
-    knobParts.push(createTubeBar([kx, ky - 0.032, fz + 0.022], [kx, ky + 0.032, fz + 0.022], 0.006, 8));
+    knobParts.push(drawerPull([kx, ky - 0.032, fz + 0.022], [kx, ky + 0.032, fz + 0.022], 0.006, 8));
   }
   const painted = isPaintedChalk(color);
   return {
@@ -1422,7 +1425,7 @@ function buildTvBench(w: number, d: number, h: number, color: string): Furniture
     for (let r = 0; r < 2; r++) {
       const y = base + (inner * (r + 0.5)) / 2;
       frontParts.push(transformGeo(createBeveledSlab({ w: sw - 0.014, h: inner / 2 - 0.01, d: 0.018, bevel: 0.004, tile, tone: 1.04 }), [x, y, fz]));
-      handleParts.push(createTubeBar([x - sw * 0.14, y, fz + 0.018], [x + sw * 0.14, y, fz + 0.018], 0.005, 8));
+      handleParts.push(drawerPull([x - sw * 0.14, y, fz + 0.018], [x + sw * 0.14, y, fz + 0.018], 0.005, 8));
     }
   }
   const painted = isPaintedChalk(color);
@@ -1504,7 +1507,7 @@ function buildBookcase(w: number, d: number, h: number, shelves: number, color: 
       const bh = Math.min(bay - t - 0.022, 0.19 + ((n * 53) % 7) * 0.012);
       const bd = Math.min(d - 0.05, 0.19);
       const col = new THREE.Color(BOOK_PALETTE[n % BOOK_PALETTE.length]);
-      const g = createBeveledSlab({ w: bw, h: bh, d: bd, bevel: 0.0025, seg: [2, 1, 2], aoBottom: 0.18 });
+      const g = createBeveledSlab({ w: bw, h: bh, d: bd, bevel: 0.0025, aoBottom: 0.18 });
       const ca = g.getAttribute('color');
       for (let vi = 0; vi < ca.count; vi++) {
         const ao = ca.getX(vi);
@@ -1575,7 +1578,7 @@ function buildFloorMirror(w: number, d: number, h: number, color: string): Furni
   const frameGeo = transformGeo(mergeAndDispose(frameLocal), [0, 0, d / 2 - t / 2], [-lean, 0, 0]);
   const standGeo = createTubeBar([0, h * 0.56, d / 2 - h * 0.56 * Math.tan(lean) - 0.02], [0, 0.01, -d / 2 + 0.03], 0.014, 10);
   const glassGeo = transformGeo(
-    createBeveledSlab({ w: w - 2 * f, h: len - 2 * f, d: 0.008, bevel: 0.001, seg: [2, 2, 1], aoBottom: 0.06 }),
+    createBeveledSlab({ w: w - 2 * f, h: len - 2 * f, d: 0.008, bevel: 0.001, aoBottom: 0.06 }),
     [0, 0, d / 2 - t / 2],
   );
   // Translate glass center to len/2 before tilting
@@ -2221,7 +2224,7 @@ function buildShoeCabinet(w: number, d: number, h: number, color: string): Furni
   for (let i = 0; i < tiers; i++) {
     const y = legH + 0.012 + th * (i + 0.5);
     frontParts.push(transformGeo(createBeveledSlab({ w: w - 0.02, h: th - 0.01, d: 0.018, bevel: 0.004, tone: 1.02 }), [0, y, fz]));
-    handleParts.push(createTubeBar([-Math.min(0.11, w * 0.16), y + th * 0.3, fz + 0.018], [Math.min(0.11, w * 0.16), y + th * 0.3, fz + 0.018], 0.0055, 8));
+    handleParts.push(drawerPull([-Math.min(0.11, w * 0.16), y + th * 0.3, fz + 0.018], [Math.min(0.11, w * 0.16), y + th * 0.3, fz + 0.018], 0.0055, 8));
   }
   const oakParts: THREE.BufferGeometry[] = [
     transformGeo(createBeveledSlab({ w: w + 0.014, h: topT, d: d + 0.012, bevel: 0.006, tile: oakTile }), [0, h - topT / 2, 0]),
@@ -2955,7 +2958,7 @@ function buildBookcaseCube(w: number, d: number, h: number, color: string): Furn
     const cx = -w / 2 + outer + iw / 2 + c * (iw + inner);
     const cy = outer + bh / 2 + 0.004;
     basketParts.push(transformGeo(createBeveledSlab({ w: bw, h: bh, d: bd, bevel: 0.012, tile: fabTile, aoBottom: 0.22 }), [cx, cy, 0.004]));
-    handleParts.push(createTubeBar([cx - 0.042, cy + bh * 0.22, bd / 2 + 0.014], [cx + 0.042, cy + bh * 0.22, bd / 2 + 0.014], 0.006, 8));
+    handleParts.push(drawerPull([cx - 0.042, cy + bh * 0.22, bd / 2 + 0.014], [cx + 0.042, cy + bh * 0.22, bd / 2 + 0.014], 0.006, 8));
   }
 
   // Decorative upright book cluster in row 2, left cube
@@ -5572,7 +5575,7 @@ function buildTatami(w: number, d: number, h: number, color: string): FurnitureM
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const x = -w / 2 + (i + 0.5) * mw;
     const z = -d / 2 + (j + 0.5) * md;
-    mats.push(transformGeo(createBeveledSlab({ w: mw - 0.006, h: matT, d: md - 0.006, bevel: 0.006, tile: mtile, seg: [6, 2, 6] }), [x, top + matT / 2, z]));
+    mats.push(transformGeo(createBeveledSlab({ w: mw - 0.006, h: matT, d: md - 0.006, bevel: 0.006, tile: mtile }), [x, top + matT / 2, z]));
     for (const sx of [-1, 1]) borders.push(transformGeo(createBeveledSlab({ w: 0.03, h: matT + 0.002, d: md - 0.006, bevel: 0.003 }), [x + sx * (mw / 2 - 0.018), top + matT / 2, z]));
   }
   // a zabuton floor cushion
@@ -6823,7 +6826,7 @@ function buildEntryBenchRack(w: number, d: number, h: number, color: string): Fu
     const cx = -w / 2 + board + bayW / 2 + i * (bayW + board);
     const cy = 0.068 + bh / 2;
     basketParts.push(transformGeo(createBeveledSlab({ w: bayW - 0.018, h: bh - 0.014, d: d - 0.032, bevel: 0.014, tile: fabricTileMeters('boucle'), aoBottom: 0.2 }), [cx, cy, 0.006]));
-    handleParts.push(createTubeBar([cx - 0.038, cy + bh * 0.22, d / 2 - 0.002], [cx + 0.038, cy + bh * 0.22, d / 2 - 0.002], 0.0055, 8));
+    handleParts.push(drawerPull([cx - 0.038, cy + bh * 0.22, d / 2 - 0.002], [cx + 0.038, cy + bh * 0.22, d / 2 - 0.002], 0.0055, 8));
   }
 
   return {

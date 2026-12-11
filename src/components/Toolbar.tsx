@@ -29,7 +29,7 @@ const LAYOUT_ICON: Record<Layout, ToolbarIconName> = { '2d': 'layout2d', split: 
 /** a label without its menu caret / unsaved dot, for tooltips */
 const plain = (label: string) => label.replace(/\s*[▾•]\s*$/, '');
 /** small ▾ on buttons that open a menu */
-const Caret = () => <span className="tb-caret" aria-hidden="true">▾</span>;
+const Caret = () => <span className="tb-caret" aria-hidden="true"><ToolbarIcon name="down" size={12} /></span>;
 
 export const TOOL_KEYS = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(), t.id])) as Record<string, Tool>;
 
@@ -131,7 +131,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       <div className="sep" />
       <div className="seg tools">
         {tools.filter((b) => !b.hidden).map((b) => (
-          <button key={b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`} aria-label={t(`tool.${b.id}`)}>
+          <button key={b.id} aria-pressed={tool === b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`} aria-label={t(`tool.${b.id}`)}>
             {b.icon && <ToolbarIcon name={b.icon} />}
           </button>
         ))}
@@ -145,12 +145,12 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       <div className="spacer" />
       <div className="seg layouts">
         {layouts.map((l) => (
-          <button key={l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)} title={t(`layout.${l}`)} aria-label={t(`layout.${l}`)}><ToolbarIcon name={LAYOUT_ICON[l]} /></button>
+          <button key={l} aria-pressed={layout === l} className={layout === l ? 'active' : ''} onClick={() => setLayout(l)} title={t(`layout.${l}`)} aria-label={t(`layout.${l}`)}><ToolbarIcon name={LAYOUT_ICON[l]} /></button>
         ))}
       </div>
       <div className="seg views">
         {views.map((v) => (
-          <button key={v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)} title={t(`view.${v}`)} aria-label={t(`view.${v}`)}><ToolbarIcon name={VIEW_ICON[v]} /></button>
+          <button key={v} aria-pressed={viewMode === v} className={viewMode === v ? 'active' : ''} disabled={layout === '2d'} onClick={() => setViewMode(v)} title={t(`view.${v}`)} aria-label={t(`view.${v}`)}><ToolbarIcon name={VIEW_ICON[v]} /></button>
         ))}
       </div>
       <button
@@ -205,11 +205,11 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
       <button onClick={act(() => {
         if (useScene.getState().dirty && !confirm(t('menu.confirmNew'))) return;
         onNew();
-      })}>{t('menu.new')}</button>
-      <button onClick={act(onSave)}>{t('menu.save')} <kbd>Ctrl S</kbd></button>
-      <button onClick={act(onImport)}>{t('menu.importJson')}</button>
-      <button onClick={act(onExport)}>{t('menu.exportJson')}</button>
-      <button onClick={act(onExportGlb)} title={t('menu.exportGlbTitle')}>{t('menu.exportGlb')}</button>
+      })}><ToolbarIcon name="plus" size={16} />{t('menu.new')}</button>
+      <button onClick={act(onSave)}><ToolbarIcon name="save" size={16} />{t('menu.save')} <kbd>Ctrl S</kbd></button>
+      <button onClick={act(onImport)}><ToolbarIcon name="moveDown" size={16} />{t('menu.importJson')}</button>
+      <button onClick={act(onExport)}><ToolbarIcon name="moveUp" size={16} />{t('menu.exportJson')}</button>
+      <button onClick={act(onExportGlb)} title={t('menu.exportGlbTitle')}><ToolbarIcon name="layout3d" size={16} />{t('menu.exportGlb')}</button>
       <hr />
       <div className="menu-label">{t('menu.recent')}</div>
       {list?.length === 0 && <div className="muted small pad">{t('menu.none')}</div>}
@@ -244,18 +244,18 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
             <small>{formatDateTime(p.updatedAt)}</small>
           </button>
           )}
-          <button className="icon-btn" title={t('menu.rename')} aria-label={t('menu.rename')} onClick={() => setEditing(p.id)}>✎</button>
+          <button className="icon-btn" title={t('menu.rename')} aria-label={t('menu.rename')} onClick={() => setEditing(p.id)}><ToolbarIcon name="edit" size={16} /></button>
           <button className="icon-btn" title={t('menu.duplicate')} aria-label={t('menu.duplicate')} onClick={async () => {
             const id = await duplicateProject(p.id, useScene.getState().scene);
             if (!id) return;
             setList(await projectsDb.list());
             setEditing(id); // name the copy right away
           }}><DuplicateIcon /></button>
-          <button className="icon-btn" title={t('menu.delete')} onClick={async () => {
+          <button className="icon-btn" aria-label={t('menu.delete')} title={t('menu.delete')} onClick={async () => {
             if (!confirm(t('menu.confirmDelete', { name: p.name }))) return;
             await projectsDb.remove(p.id);
             setList(await projectsDb.list());
-          }}>✕</button>
+          }}><ToolbarIcon name="trash" size={16} /></button>
         </div>
       ))}
     </div>

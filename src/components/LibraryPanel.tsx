@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { memo, useState } from 'react';
 import { nanoid } from 'nanoid';
 import { useScene } from '../store/sceneStore';
@@ -17,10 +18,15 @@ export const LibraryPanel = memo(function LibraryPanel({ collapsed, onCollapse }
   return (
     <aside className="panel library">
       <div className="library-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'furniture'} className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>{t('lib.tab.furniture')}</button>
-        <button role="tab" aria-selected={tab === 'appliances'} className={tab === 'appliances' ? 'active' : ''} onClick={() => setTab('appliances')}>{t('lib.tab.appliances')}</button>
-        <button role="tab" aria-selected={tab === 'openings'} className={tab === 'openings' ? 'active' : ''} onClick={() => setTab('openings')}>{t('lib.tab.openings')}</button>
-        <button role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>{t('lib.tab.style')}</button>
+        {(['furniture', 'appliances', 'openings', 'style'] as const).map((id) => {
+          const label = t(`lib.tab.${id}`);
+          return (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''}
+              onClick={() => setTab(id)} aria-label={label} title={label}>
+              <ToolbarIcon name={id} size={19} /><span>{label}</span>
+            </button>
+          );
+        })}
         <CollapseButton side="left" onClick={onCollapse} />
       </div>
       {tab === 'furniture' ? <FurnitureLibrary /> : tab === 'appliances' ? <ApplianceLibrary /> : tab === 'openings' ? <OpeningPalette /> : <StylePanel />}

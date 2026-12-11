@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { memo, useEffect, useState } from 'react';
 import {
   createEmptySnapshot,
@@ -151,7 +152,7 @@ export const PerfMonitor = memo(function PerfMonitor() {
           title="Close (Shift+D)"
           onClick={() => useRuntime.getState().setPerfOpen(false)}
         >
-          ×
+          <ToolbarIcon name="close" size={16} />
         </button>
       </div>
 

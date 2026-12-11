@@ -22,7 +22,7 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 
 ## 家具
 
-**家具** 标签页是规划工具自己的一套家具：177 件原创设计，分 12 个子标签，包括固定柜体、卫浴设备、厨房电器和水槽龙头、垃圾桶、绿植、墙上装饰和圣诞树。**家电** 标签页另有 16 件（电视、办公、洗衣、空调暖通）。全部用程序化几何体按真实尺寸绘制，带 PBR 材质（清单在 `src/lib/appliances.ts`，3D 模型在 `src/lib/furnitureGeometry.ts` 和 `src/components/Appliance3D.tsx`）。不需要下载任何东西，也不涉及第三方素材或许可。每张卡片显示一张 512×512 的 WebP 缩略图，由这件家具自己的 3D 模型渲染而成；每件家具还有一个正视图标（`src/components/ApplianceLibrary.tsx` 里的 `ApplianceIcon`）。
+**家具** 标签页是规划工具自己的一套家具：177 件原创设计，分 12 个子标签，包括固定柜体、卫浴设备、厨房电器和水槽龙头、垃圾桶、绿植、墙上装饰和圣诞树。**家电** 标签页另有 16 件（电视、办公、洗衣、空调暖通）。全部用程序化几何体按真实尺寸绘制，带 PBR 材质（清单在 `src/lib/appliances.ts`，3D 模型在 `src/lib/furnitureGeometry.ts` 和 `src/components/Appliance3D.tsx`）。编辑器使用 [CC0 材质贴图](public/materials/SOURCES.md)。商品卡片、已放置列表和参考照片工作室共用由真实模型渲染的 512×512 WebP 缩略图。
 
 | 子标签 | 家具 |
 |---|---|
@@ -43,7 +43,7 @@ React 19 + TypeScript + Vite · Konva / react-konva（2D）· Three.js + React T
 
 每件家具都可以改尺寸，模型会跟着变化（沙发加宽会多出座位，斗柜加高会多出抽屉）。衣柜和餐边柜可以设置门数，书架可以设置层数，冰箱可以选左开或右开。地毯可以压在家具下面，不算碰撞。画框会显示 7 幅原创油画中的一幅（`src/lib/paintingTexture.ts`），同一房间里的画框按固定顺序分配，画框不超过 7 个时不会重复。
 
-添加家具的步骤：在 `src/lib/appliances.ts` 的 `APPLIANCES` 和类型列表里加上它，在 `src/lib/furnitureGeometry.ts`（家具）或 `src/components/Appliance3D.tsx`（卫浴、家电、垃圾桶和装饰）写它的 3D 模型，在 `ApplianceIcon` 加图标，在 `src/lib/applianceTypes.ts` 加中文和法文描述；然后运行 `npm run dev`，打开 `http://localhost:5173/?generate-thumbnails=ids:<id>` 生成缩略图（页面会把 WebP 保存到 `public/thumbnails/furniture/`）。
+添加家具时，在 `src/lib/appliances.ts` 的 `APPLIANCES` 和类型列表里注册，在 `src/lib/furnitureGeometry.ts` 或 `src/components/Appliance3D.tsx` 实现模型，在 `src/lib/applianceTypes.ts` 添加翻译。首次运行 `npx playwright install chromium` 安装浏览器。用新 ID 替换 `npm run thumbnails -- sofa-3` 中的示例 ID，也可以指定分组（如 `fSofa`）。省略参数会生成所有过期的缩略图。请将两个生成的清单与图片一起提交。`npm run build` 也会自动更新过期图片。详见[编辑器审计报告](docs/audit/REPORT.md)。
 
 - 测试 GLB 流程可以用 `public/models/test-chair.glb`（由 `scripts/gen-test-model.mjs` 生成，CC0），或者通过 **导入自有 GLB 模型** 导入自己的 GLB。
 

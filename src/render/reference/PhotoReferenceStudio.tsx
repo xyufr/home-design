@@ -1,3 +1,4 @@
+import { ToolbarIcon } from '../../components/ToolbarIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kv } from '../../lib/db';
 import { duplicatePosition, fitInsideWalls, normaliseAngle, snapFurniture, useScene } from '../../store/sceneStore';
@@ -8,7 +9,7 @@ import { StudioPanelResizer, useStoredWidth } from '../../components/PanelResize
 import { LoadingScreen, LoadingSpinner } from '../../components/LoadingIndicator';
 import { DuplicateIcon, RotateCcwIcon, RotateCwIcon, TrashIcon } from '../../components/ActionIcons';
 import { EditableDims, EditableElevation } from '../../components/EditableDims';
-import { ApplianceIcon } from '../../components/ApplianceLibrary';
+import { FurnitureThumb } from '../../components/ApplianceLibrary';
 import { sceneBounds } from '../../lib/geometry';
 import { roomIndexAt, sceneRooms } from '../../lib/rooms';
 import { furnitureByRoom } from '../../lib/roomGroups';
@@ -1661,8 +1662,8 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
           </span>
         )}
         <div className="spacer" />
-        <button onClick={undo} disabled={!canUndo} title={tr('ref.undoTitle')}>{tr('ref.undo')}</button>
-        <button onClick={redo} disabled={!canRedo} title={tr('ref.redoTitle')}>{tr('ref.redo')}</button>
+        <button onClick={undo} disabled={!canUndo} title={tr('ref.undoTitle')}><ToolbarIcon name="undo" size={16} />{tr('ref.undo')}</button>
+        <button onClick={redo} disabled={!canRedo} title={tr('ref.redoTitle')}><ToolbarIcon name="redo" size={16} />{tr('ref.redo')}</button>
         <label className="check" title={tr('ref.enhanceTitle')}>
           <input type="checkbox" checked={ref.enabled} onChange={(e) => change((s) => ({ ...s, enabled: e.target.checked }))} />{tr('ref.enhance')}
         </label>
@@ -1687,7 +1688,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
               {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" /> : <div className="ph" />}
               <span title={p.name}>{p.name}</span>
               <span className="muted">{tr('ref.bindingsCount', { n: ref.bindings.filter((b) => b.photoId === p.id).length })}</span>
-              <button className="small-btn" title={tr('ref.removePhoto')} onClick={(e) => { e.stopPropagation(); removePhoto(p.id); }}>×</button>
+              <button className="small-btn" title={tr('ref.removePhoto')} onClick={(e) => { e.stopPropagation(); removePhoto(p.id); }}><ToolbarIcon name="close" size={14} /></button>
             </div>
           ))}
           <h3 style={{ marginTop: 12 }}>{tr('ref.sourceHeading')}</h3>
@@ -2003,9 +2004,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                         title={label}
                         onClick={() => setCollapsedBindings((prev) => ({ ...prev, ...Object.fromEntries(photoBindings.map((b) => [b.id, !allCollapsed])) }))}
                       >
-                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                          <path d={allCollapsed ? 'M3 4.5L6 7.5L9 4.5' : 'M3 7.5L6 4.5L9 7.5'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                        <ToolbarIcon name={allCollapsed ? 'down' : 'up'} size={14} />
                       </button>
                     );
                   })()}
@@ -2040,10 +2039,7 @@ export default function PhotoReferenceStudio({ engine, report, samples, getLight
                               title={collapsed ? tr('placed.expand') : tr('placed.collapse')}
                               onClick={() => toggleBindingCollapsed(b.id)}
                             >
-                              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                                <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                                {collapsed && <path d="M6 2.5V9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />}
-                              </svg>
+                              <ToolbarIcon name={collapsed ? 'plus' : 'minus'} size={14} />
                             </button>
                           </div>
                           {!collapsed && (
@@ -2440,7 +2436,7 @@ function BindingName({ binding, onRename }: { binding: Binding; onRename: (name:
       onClick={start}
     >
       <span className="refstudio-kind-text">{display}</span>
-      <span className="refstudio-edit-ico" aria-hidden="true">✎</span>
+      <span className="refstudio-edit-ico" aria-hidden="true"><ToolbarIcon name="edit" size={14} /></span>
     </button>
   );
 }
@@ -2667,7 +2663,7 @@ function TargetPicker({
                 <div className="refstudio-quickadd-group">{tr('ref.quickAddBuiltin')}</div>
                 {builtinHits.map((a) => (
                   <div key={a.id} className="refstudio-quickadd-row" onClick={() => (onPickSpot ? pickBuiltin(a) : addBuiltin(a))}>
-                    <span className="refstudio-quickadd-ico"><ApplianceIcon kind={a.kind} /></span>
+                    <span className="refstudio-quickadd-ico"><FurnitureThumb id={a.id} alt={applianceName(a)} /></span>
                     <span className="refstudio-quickadd-info">
                       <b>{applianceName(a)}</b>
                       <small>{tr(`appGroup.${a.group}`)} · {Math.round(a.dims.width * 100)}×{Math.round(a.dims.depth * 100)}×{Math.round(a.dims.height * 100)} cm</small>

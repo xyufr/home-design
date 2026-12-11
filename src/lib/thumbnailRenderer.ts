@@ -94,6 +94,9 @@ const TALL_NARROW_KINDS = new Set<ApplianceKind>([
 
 /** Optimal 3/4 studio camera preset tailored to an appliance/furniture item's shape. */
 export function cameraPresetForAppliance(def: ApplianceDef): ThumbnailRenderOptions {
+  if (def.group === 'fBed' && !TALL_NARROW_KINDS.has(def.kind)) {
+    return { azimuthDeg: -32, elevationDeg: 31, padding: 0.14 };
+  }
   if (FLAT_TOP_KINDS.has(def.kind)) {
     return { azimuthDeg: -26, elevationDeg: 44, padding: 0.12 };
   }
@@ -159,28 +162,23 @@ export function fitStudioCameraAndShadow(
   camera.lookAt(center);
   camera.updateMatrixWorld(true);
 
-  const corners = [
-    new THREE.Vector3(box.min.x, box.min.y, box.min.z),
-    new THREE.Vector3(box.min.x, box.min.y, box.max.z),
-    new THREE.Vector3(box.min.x, box.max.y, box.min.z),
-    new THREE.Vector3(box.min.x, box.max.y, box.max.z),
-    new THREE.Vector3(box.max.x, box.min.y, box.min.z),
-    new THREE.Vector3(box.max.x, box.min.y, box.max.z),
-    new THREE.Vector3(box.max.x, box.max.y, box.min.z),
-    new THREE.Vector3(box.max.x, box.max.y, box.max.z),
-  ];
-
-  let minU = Infinity;
-  let maxU = -Infinity;
-  let minV = Infinity;
-  let maxV = -Infinity;
-  for (const c of corners) {
-    c.applyMatrix4(camera.matrixWorldInverse);
-    if (c.x < minU) minU = c.x;
-    if (c.x > maxU) maxU = c.x;
-    if (c.y < minV) minV = c.y;
-    if (c.y > maxV) maxV = c.y;
-  }
+  // Project the actual vertex cloud. Projecting the corners of a single
+  // enclosing world box wastes much of the frame on slender and L-shaped pieces.
+  const projected = new THREE.Box3();
+  const point = new THREE.Vector3();
+  const modelView = new THREE.Matrix4();
+  targetObj.traverseVisible((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || mesh.userData.noExport) return;
+    modelView.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+    const positions = mesh.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      projected.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(modelView));
+    }
+  });
+  if (projected.isEmpty()) projected.copy(box).applyMatrix4(camera.matrixWorldInverse);
+  const { x: minU, y: minV } = projected.min;
+  const { x: maxU, y: maxV } = projected.max;
 
   const spanU = Math.max(0.05, maxU - minU);
   const spanV = Math.max(0.05, maxV - minV);
@@ -204,7 +202,7 @@ export function fitStudioCameraAndShadow(
   const sHalf = Math.max(size.x, size.z, size.y) * 1.15 + 0.5;
   keyLight.target.position.copy(center);
   keyLight.target.updateMatrixWorld();
-  keyLight.position.set(center.x + sHalf * 0.72, center.y + sHalf * 2.9, center.z + sHalf * 0.95);
+  keyLight.position.set(center.x + sHalf * 0.94, center.y + sHalf * 2.15, center.z + sHalf * 0.74);
   const sc = keyLight.shadow.camera;
   sc.left = -sHalf;
   sc.right = sHalf;
@@ -299,7 +297,7 @@ export class FurnitureThumbnailRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(opts.background ?? STUDIO_BG);

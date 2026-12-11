@@ -32,8 +32,12 @@ interface GeneratedThumb {
   error?: string;
 }
 
-function buildJobList(filter?: string | null): BatchJob[] {
+export function buildJobList(filter?: string | null): BatchJob[] {
   const jobs: BatchJob[] = [];
+  if (filter?.startsWith('jobs:')) {
+    const wanted = new Set(filter.slice(5).split(','));
+    return buildJobList().filter(j => wanted.has(j.category + '/' + j.id));
+  }
   if (filter?.startsWith('ids:')) {
     const wanted = new Set(filter.slice(4).split(',').map((s) => s.trim()).filter(Boolean));
     for (const def of APPLIANCES) {
@@ -163,16 +167,16 @@ function StudioStage({
   useEffect(() => {
     gl.outputColorSpace = THREE.SRGBColorSpace;
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.05;
+    gl.toneMappingExposure = 1.01;
     gl.shadowMap.enabled = true;
-    gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    gl.shadowMap.type = THREE.PCFShadowMap;
     scene.background = new THREE.Color(STUDIO_BG);
 
     const pmrem = new THREE.PMREMGenerator(gl);
     const env = new RoomEnvironment();
     const rt = pmrem.fromScene(env, 0.04);
     scene.environment = rt.texture;
-    scene.environmentIntensity = 0.34;
+    scene.environmentIntensity = 0.33;
     env.dispose();
     pmrem.dispose();
     return () => {
@@ -185,8 +189,9 @@ function StudioStage({
     if (!job) return;
     let cancelled = false;
     // Wait two animation frames so React + Three.js finish committing geometries & textures
+    let r2 = 0;
     const r1 = requestAnimationFrame(() => {
-      const r2 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => {
         if (cancelled) return;
         const subject = subjectRef.current;
         const keyLight = keyLightRef.current;
@@ -194,40 +199,59 @@ function StudioStage({
 
         const targetSize = job.opts.size ?? 512;
         gl.setPixelRatio(1);
-        gl.setSize(targetSize, targetSize, false);
+        gl.setSize(targetSize * 1.5, targetSize * 1.5, false);
         fitStudioCameraAndShadow(orthoCam, keyLight, shadowRef.current, subject, job.opts);
-        gl.shadowMap.needsUpdate = true;
-        gl.render(scene, orthoCam);
-        const dataUrl = gl.domElement.toDataURL('image/webp', job.opts.quality ?? 0.9);
+        // Integrate an area key over a fixed disk. All samples use the same
+        // live subject, materials and camera. Accumulate at the output size.
+        const output = document.createElement('canvas');
+        output.width = output.height = targetSize;
+        const ctx = output.getContext('2d', { alpha: false })!;
+        ctx.imageSmoothingQuality = 'high';
+        const origin = keyLight.position.clone();
+        const radius = origin.distanceTo(keyLight.target.position) * 0.16;
+        const samples = job.category === 'floors' ? 1 : 8;
+        for (let i = 0; i < samples; i++) {
+          const angle = i * 2.39996323;
+          const r = radius * Math.sqrt(i / samples);
+          keyLight.position.copy(origin);
+          keyLight.position.x += Math.cos(angle) * r;
+          keyLight.position.z += Math.sin(angle) * r;
+          gl.shadowMap.needsUpdate = true;
+          gl.render(scene, orthoCam);
+          ctx.globalAlpha = 1 / (i + 1);
+          ctx.drawImage(gl.domElement, 0, 0, targetSize, targetSize);
+        }
+        const dataUrl = output.toDataURL('image/webp', job.opts.quality ?? 0.91);
         onCaptured(job, dataUrl);
       });
-      return () => cancelAnimationFrame(r2);
+
     });
     return () => {
       cancelled = true;
       cancelAnimationFrame(r1);
+      cancelAnimationFrame(r2);
     };
   }, [job, gl, scene, orthoCam, onCaptured]);
 
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#dcd6cc', 0.88]} />
+      <hemisphereLight args={['#ffffff', '#dcd6cc', 0.68]} />
       <directionalLight
         ref={keyLightRef}
         position={[2.2, 6.2, 2.8]}
-        intensity={1.65}
+        intensity={1.92}
         color="#fffaf2"
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
-        shadow-normalBias={0.015}
+        shadow-normalBias={0.003}
         shadow-radius={6}
       />
-      <directionalLight position={[-4.0, 3.2, 2.8]} intensity={0.62} color="#edf2fa" />
+      <directionalLight position={[-4.0, 3.2, 2.8]} intensity={0.48} color="#edf2fa" />
       <directionalLight position={[-1.5, 3.8, -4.5]} intensity={0.48} color="#ffffff" />
       <mesh ref={shadowRef} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[20, 20]} />
-        <shadowMaterial opacity={0.1} />
+        <shadowMaterial opacity={0.17} />
       </mesh>
       <group ref={subjectRef}>
         {job?.category === 'furniture' && (
@@ -256,7 +280,7 @@ function StudioStage({
 export function ThumbnailGeneratorPage() {
   const filter = useMemo(() => {
     const v = new URLSearchParams(location.search).get('generate-thumbnails');
-    return v && (['furniture', 'openings', 'floors'].includes(v) || v.startsWith('ids:')) ? v : null;
+    return v && (['furniture', 'openings', 'floors'].includes(v) || v.startsWith('ids:') || v.startsWith('jobs:')) ? v : null;
   }, []);
   const jobs = useMemo(() => buildJobList(filter), [filter]);
   const [ready, setReady] = useState(false);
@@ -272,7 +296,7 @@ export function ThumbnailGeneratorPage() {
         setReady(true);
         setStatus(`Rendering 0 / ${jobs.length} thumbnails…`);
       }
-    });
+    }).catch((err) => setStatus('Error: ' + String(err)));
     return () => {
       cancelled = true;
     };

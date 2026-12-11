@@ -1,3 +1,4 @@
+import { ToolbarIcon } from '../../components/ToolbarIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { API_KEY_KEY, fetchConfig, compressImage, savedApiKey, saveApiKey } from '../../services/aiRender/client';
@@ -295,7 +296,7 @@ export function AiRenderPanel(p: AiRenderPanelProps) {
               <figure key={r.id} title={`${r.name} · ${r.width}×${r.height}`}>
                 <img src={r.url} alt={r.name} />
                 <figcaption>{t('ai.imageN', { n: i + 2 })}</figcaption>
-                <button className="ai-x" onClick={() => useAiRender.getState().removeRef(r.id)} aria-label={t('ai.removeRef')}>×</button>
+                <button className="ai-x" onClick={() => useAiRender.getState().removeRef(r.id)} aria-label={t('ai.removeRef')}><ToolbarIcon name="close" size={14} /></button>
               </figure>
             ))}
           </div>

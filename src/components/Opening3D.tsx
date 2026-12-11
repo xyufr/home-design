@@ -10,7 +10,7 @@ import type { Opening, Wall } from '../types/scene';
 import { projectOnSegment, wallLength } from '../lib/geometry';
 import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/openingStyles';
 import { basicMaterial, brushedMetalMaterial, doorSatinMaterial, glassMaterial } from '../lib/sharedMaterials';
-import { curtainFabricMaterial, onFurnitureTexturesLoaded } from '../lib/furnitureMaterials';
+import { curtainFabricMaterial } from '../lib/furnitureMaterials';
 import { buildCurtainPanelGeometry } from '../lib/curtainGeometry';
 import { mergeBoxes, unitBox, unitCylinder, unitSphere, type BoxPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
@@ -246,8 +246,7 @@ const WindowCurtains = memo(function WindowCurtains({
   inwardZ: 1 | -1;
   segX?: number;
 }) {
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => onFurnitureTexturesLoaded(invalidate), [invalidate]);
+
 
   const topY = o.sill + o.height + 0.065;
   // Tailored above sill when sill >= 0.45m so curtains never clip counters/desks; floor-length on tall windows

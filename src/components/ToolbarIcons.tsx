@@ -1,179 +1,72 @@
-/** 16×16 line icons for the top toolbar, drawn in currentColor (same stroke style as ActionIcons). */
-
-export type ToolbarIconName =
-  | 'project'
-  | 'upload'
-  | 'select'
-  | 'pan'
-  | 'wall'
-  | 'calibrate'
-  | 'undo'
-  | 'redo'
-  | 'save'
-  | 'saved'
-  | 'layout2d'
-  | 'layoutSplit'
-  | 'layout3d'
-  | 'viewTop'
-  | 'viewIso'
-  | 'viewPerspective'
-  | 'viewWalk'
-  | 'viewTour'
-  | 'render'
-  | 'photoRef'
-  | 'settings';
-
-const PATHS: Record<ToolbarIconName, React.ReactNode> = {
-  // a folder
-  project: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
-  // a picture with an arrow going up out of it
-  upload: (
-    <>
-      <path d="M14 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6" />
-      <path d="m3 16 5-5 4 4 2-2 4 4" />
-      <path d="M19 9V2M16 5l3-3 3 3" />
-    </>
-  ),
-  // a mouse pointer
-  select: <path d="M5 3l14 7-6 2-2 6z" />,
-  // an open hand
-  pan: (
-    <>
-      <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12" />
-      <path d="M11 11.5V4a1.5 1.5 0 0 1 3 0v8" />
-      <path d="M14 6.5a1.5 1.5 0 0 1 3 0V13" />
-      <path d="M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L3.5 16a1.6 1.6 0 0 1 2.5-2L8 16" />
-    </>
-  ),
-  // a brick wall
-  wall: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="1" />
-      <path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19" />
-    </>
-  ),
-  // a ruler
-  calibrate: (
-    <>
-      <rect x="2" y="8" width="20" height="8" rx="1.5" />
-      <path d="M6 8v3M10 8v4M14 8v3M18 8v4" />
-    </>
-  ),
-  undo: (
-    <>
-      <path d="M9 14 4 9l5-5" />
-      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-    </>
-  ),
-  redo: (
-    <>
-      <path d="m15 14 5-5-5-5" />
-      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-    </>
-  ),
-  // a floppy disk
-  save: (
-    <>
-      <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
-      <path d="M7 3v5h8V3M7 21v-7h10v7" />
-    </>
-  ),
-  // a tick in a circle
-  saved: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8 12 3 3 5-6" />
-    </>
-  ),
-  // a floor plan
-  layout2d: (
-    <>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <path d="M3 12h8M11 3v13M15 12h6" />
-    </>
-  ),
-  // two panes side by side
-  layoutSplit: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M12 4v16" />
-    </>
-  ),
-  // a cube
-  layout3d: (
-    <>
-      <path d="M12 2 21 7v10l-9 5-9-5V7z" />
-      <path d="M3 7l9 5 9-5M12 12v10" />
-    </>
-  ),
-  // looking straight down at a square
-  viewTop: (
-    <>
-      <path d="M12 2v6M9 5l3 3 3-3" />
-      <rect x="4" y="11" width="16" height="10" rx="1.5" />
-    </>
-  ),
-  // a box seen from a corner
-  viewIso: (
-    <>
-      <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" />
-      <path d="M4 7.5 12 12l8-4.5M12 12v9" />
-      <path d="M8 5.3 16 9.8" strokeDasharray="1.5 2" />
-    </>
-  ),
-  // lines meeting at a vanishing point
-  viewPerspective: (
-    <>
-      <path d="M2 4l10 8 10-8M2 20l10-8 10 8" />
-      <path d="M6 7v10M18 7v10" />
-    </>
-  ),
-  // a walking person
-  viewWalk: (
-    <>
-      <circle cx="13" cy="4" r="2" />
-      <path d="m9 21 2.5-6.5L14 17v4" />
-      <path d="M7 11l3-3h4l2 4 3 1" />
-      <path d="M10 8l1.5 6.5" />
-    </>
-  ),
-  // a little guide holding up a flag
-  viewTour: (
-    <>
-      <circle cx="8" cy="6.5" r="2.5" />
-      <path d="M8 9v6M5 21l3-6 3 6M8 11.5l-3 2.5" />
-      <path d="M8 11.5l6-2.5" />
-      <path d="M14 13V3h6l-1.5 2.5L20 8h-6" />
-    </>
-  ),
-  // a sparkle
-  render: (
-    <>
-      <path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z" />
-      <path d="M19 15c.25 1.6 1 2.4 2.5 2.6-1.5.2-2.25 1-2.5 2.6-.25-1.6-1-2.4-2.5-2.6 1.5-.2 2.25-1 2.5-2.6z" />
-    </>
-  ),
-  // a photo
-  photoRef: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="9" cy="10" r="2" />
-      <path d="m3 18 5-5 3 3 3-3 7 7" />
-    </>
-  ),
-  // a gear
-  settings: (
-    <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-    </>
-  ),
+/** Original 24-unit drawings. Use the same optical weight from menu to inspector. */
+export const iconPaths = {
+  project: 'M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Zm0 2h18',
+  upload: 'M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6M3 17l5-5 4 4 3-3 6 6M18 10V2m-3 3 3-3 3 3',
+  select: 'M4 3l16.5 8-7 2-3 7z',
+  pan: 'M8 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7c-3 0-4-1-6-3l-4-5c-1-2 1-3 3-2l2 2',
+  wall: 'M3 5h18v14H3zM3 12h18M9 5v7m6 0v7',
+  calibrate: 'M3 15 15 3l6 6L9 21zM7 11l2 2m1-5 3 3m0-6 2 2',
+  undo: 'M9 4 3 10l6 6M3 10h11a6 6 0 0 1 6 6v3',
+  redo: 'M15 4l6 6-6 6m6-6H10a6 6 0 0 0-6 6v3',
+  save: 'M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h7V3M7 21v-7h10v7',
+  saved: 'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM8 12l3 3 5-6',
+  layout2d: 'M3 3h18v18H3zM12 3v7h-3m-6 0h2m7 6v5m4-8h5',
+  layoutSplit: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 4v16',
+  layout3d: 'M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10',
+  viewTop: 'M3 12h18v8H3zM12 2v7M8 5l4 4 4-4',
+  viewIso: 'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+  viewPerspective: 'M3 4h18v16H3zM8 9h8v6H8zM3 4l5 5m8 0 5-5M3 20l5-5m8 0 5 5',
+  viewWalk: 'M15.5 4a1.75 1.75 0 1 1-3.5 0 1.75 1.75 0 1 1 3.5 0ZM5 13l2-4 5-2 4 5h4M12 7l-2 7 5 3 1 5m-6-8-2 5-4 2',
+  viewTour: 'M4 18c0-6 16-2 16-8 0-2-2-3-4-3M7 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 3l6 4-6 4z',
+  render: 'M4 6h4l2-3h4l2 3h4q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Zm12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+  photoRef: 'M7 3h14v14H7zM3 7v14h14M7 14l5-5 3 3 2-2 4 4M16 7h.5',
+  settings: 'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm7 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm-7 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  rotateLeft: 'M3 4v6h6M3 10a9 9 0 1 1 1 7',
+  rotateRight: 'M21 4v6h-6m6 0a9 9 0 1 0-1 7',
+  duplicate: 'M10 9h9q2 0 2 2v8q0 2-2 2h-9q-2 0-2-2v-8q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7',
+  edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
+  pin: 'M7 3h10M9 3 8 11l-4 4h16l-4-4-1-8m-3 12v7',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  unlock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0m-4 7v3',
+  expand: 'M7 9l5-5 5 5M7 15l5 5 5-5',
+  collapse: 'M7 4l5 5 5-5M7 20l5-5 5 5',
+  down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', up: 'M6 15l6-6 6 6',
+  moveUp: 'M12 20V4m-7 7 7-7 7 7', moveDown: 'M12 4v16m-7-7 7 7 7-7',
+  close: 'M6 6l12 12M6 18 18 6', plus: 'M5 12h14M12 5v14', minus: 'M5 12h14',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6',
+  play: 'M7 4l13 8-13 8z', pause: 'M8 5v14m8-14v14',
+  previous: 'M5 5v14M19 5 8 12l11 7z', next: 'M19 5v14M5 5l11 7-11 7z',
+  sound: 'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12',
+  mute: 'M3 9h4l5-4v14l-5-4H3zM16 10l5 5m-5 0 5-5',
+  fullscreen: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  exit: 'M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3',
+  show: 'M2 12q10-15 20 0-10 15-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  hide: 'M3 3l18 18M6 7l-4 5q6 9 14 6M10 5q7-2 12 7l-3 4',
+  warning: 'M12 3 2 20h20zM12 9v5m0 3v.2',
+  furniture: 'M5 10V7q0-3 3-3h8q3 0 3 3v3M6 14h12v-2a2 2 0 0 1 4 0v6H2v-6a2 2 0 0 1 4 0zM5 18v2m14-2v2',
+  appliances: 'M5 3h14v18H5zM5 8h14M8 5.5h1m7 9a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+  openings: 'M3 21h18M6 21V3h12v18M14 12h1',
+  style: 'M3 5h15v6H3zM18 8h3v6h-9v3m-1 0h2v5h-2z',
+  fBed: 'M3 18V5m0 7h18v6M3 16h18M6 12V9h5v3',
+  fChair: 'M5 12h14v4H5zM7 16v5m10-5v5M6 12 5 3h14l-1 9',
+  fStorage: 'M4 3h16v18H4zM12 3v18M9 11v2m6-2v2',
+  kitchen: 'M4 4h16v16H4zM4 9h16M8 6.5h.2M12 6.5h.2M8 13h8v4H8z',
+  fTable: 'M3 7h18v4H3zM6 11l-1 9m13-9 1 9',
+  fBath: 'M2 11h20M4 11q0 7 4 7h8q4 0 4-7M6 11V5q0-3 4-1l1 2M8 18v2m8-2v2',
+  fDecor: 'M8 4h8l4 10H4zM12 14v6m-4 0h8',
+  plants: 'M7 15h10l-1 6H8zM12 15Q4 14 4 6q8 0 8 9Zm0-3q0-9 8-9 0 8-8 9Z',
+  fFun: 'M3 5h18v12H3zM9 21h6m-3-4v4M10 9l4 2-4 2z',
+  fPet: 'M5 17q7-13 14 0c2 6-4 3-7 3s-9 3-7-3ZM4 9v2m5-7v3m6-3v3m5 2v2',
+  fit: 'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8z',
 };
 
-export function ToolbarIcon({ name }: { name: ToolbarIconName }) {
+export type ToolbarIconName = keyof typeof iconPaths;
+export function ToolbarIcon({ name, size = 18, turn = 0 }: { name: ToolbarIconName; size?: number; turn?: number }) {
   return (
-    <svg className="tb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {PATHS[name]}
+    <svg className="tb-ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={iconPaths[name]} transform={turn ? `rotate(${turn} 12 12)` : undefined} />
     </svg>
   );
 }

@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { useState } from 'react';
 import { useT } from '../i18n';
 
@@ -36,14 +37,7 @@ export function usePanelCollapsed(side: PanelSide, start?: boolean): [boolean, (
 /** a pushpin: upright when the panel is pinned open, on its side when it is folded away */
 function Pin({ pinned }: { pinned: boolean }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <g transform={pinned ? undefined : 'rotate(90 8 8)'} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5.5 1.75h5v6.5h-5z" />
-        <path d="M9 2.5v5" strokeWidth="1" />
-        <path d="M3.5 8.75h9" />
-        <path d="M8 9v5.5" />
-      </g>
-    </svg>
+    <ToolbarIcon name="pin" size={16} turn={pinned ? 0 : 90} />
   );
 }
 

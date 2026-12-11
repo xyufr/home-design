@@ -1,3 +1,4 @@
+import { ToolbarIcon } from '../../components/ToolbarIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime, t, useLang } from '../../i18n';
 import { useScene } from '../../store/sceneStore';
@@ -94,7 +95,7 @@ function PhotoThumb({ photo, active, onClick, onRemove }: { photo: ReferencePhot
   return (
     <figure className={active ? 'active' : ''} onClick={onClick} title={photo.name}>
       {url && <img src={url} alt={photo.name} />}
-      <button className="ai-x" onClick={(e) => (e.stopPropagation(), onRemove())} aria-label={t('enh.removePhoto')}>×</button>
+      <button className="ai-x" onClick={(e) => (e.stopPropagation(), onRemove())} aria-label={t('enh.removePhoto')}><ToolbarIcon name="close" size={14} /></button>
     </figure>
   );
 }

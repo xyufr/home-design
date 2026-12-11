@@ -3,7 +3,7 @@ import type { FurnitureItem } from '../../types/scene';
 import { useScene } from '../../store/sceneStore';
 import { applianceName, furnitureFromAppliance, type ApplianceDef } from '../../lib/appliances';
 import { sceneBounds } from '../../lib/geometry';
-import { ApplianceIcon } from '../../components/ApplianceLibrary';
+import { FurnitureThumb } from '../../components/ApplianceLibrary';
 import { furnitureMatches, missingGroups, type AddKind } from './catalogMatch';
 import type { Segment } from './segment';
 import { useReference } from './store';
@@ -74,7 +74,7 @@ export function MissingFurniture({ added, onAdded, segments, roomFurniture, pixe
           <div className="refstudio-products">
             {g.items.map((it) => (
               <div key={it.id} className="refstudio-product" title={`${applianceName(it)} · ${it.type}`}>
-                <div className="ph refstudio-product-icon"><ApplianceIcon kind={it.kind} /></div>
+                <div className="ph refstudio-product-icon"><FurnitureThumb id={it.id} alt={applianceName(it)} /></div>
                 <div className="name">{applianceName(it)}</div>
                 <div className="muted">{it.type}</div>
                 <div className="muted">{Math.round(it.dims.width * 100)}×{Math.round(it.dims.depth * 100)}×{Math.round(it.dims.height * 100)} cm</div>

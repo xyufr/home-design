@@ -48,6 +48,7 @@ interface CacheEntry<T> {
 
 export class RefCountedCache<T extends DisposableResource> {
   private map = new Map<string, CacheEntry<T>>();
+  private keys = new WeakMap<T, string>();
   private maxIdle: number;
   private idleTtlMs: number;
   private customDispose?: (value: T) => void;
@@ -71,6 +72,7 @@ export class RefCountedCache<T extends DisposableResource> {
   private disposeEntry(e: CacheEntry<T>) {
     this.cancelTimer(e);
     this.map.delete(e.key);
+    this.keys.delete(e.value);
     try {
       if (this.customDispose) this.customDispose(e.value);
       else e.value.dispose();
@@ -99,11 +101,11 @@ export class RefCountedCache<T extends DisposableResource> {
   private trimIdle() {
     let idleCount = 0;
     for (const e of this.map.values()) {
-      if (e.refs <= 0) idleCount++;
+      if (e.refs <= 0 && e.timer !== null) idleCount++;
     }
     if (idleCount <= this.maxIdle) return;
     const idle = [...this.map.values()]
-      .filter((e) => e.refs <= 0)
+      .filter((e) => e.refs <= 0 && e.timer !== null)
       .sort((a, b) => (a.idleSince ?? 0) - (b.idleSince ?? 0));
     const drop = idle.length - this.maxIdle;
     for (let i = 0; i < drop; i++) {
@@ -122,6 +124,7 @@ export class RefCountedCache<T extends DisposableResource> {
     const value = create();
     entry = { key, value, refs: 0, idleSince: Date.now(), timer: null };
     this.map.set(key, entry);
+    this.keys.set(value, key);
     return value;
   }
 
@@ -139,6 +142,7 @@ export class RefCountedCache<T extends DisposableResource> {
     const value = create();
     entry = { key, value, refs: 1, idleSince: null, timer: null };
     this.map.set(key, entry);
+    this.keys.set(value, key);
     return value;
   }
 
@@ -160,6 +164,10 @@ export class RefCountedCache<T extends DisposableResource> {
     if (entry.refs === 0) {
       this.scheduleIdleEviction(entry);
     }
+  }
+
+  keyOf(value: T) {
+    return this.keys.get(value);
   }
 
   get(key: string): T | undefined {

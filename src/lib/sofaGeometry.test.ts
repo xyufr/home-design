@@ -84,7 +84,7 @@ describe('sofaGeometry', () => {
 
   it('links all 4 upgraded sofa IDs to static WebP thumbnails and builds scene groups cleanly', () => {
     for (const id of UPGRADED_SOFA_IDS) {
-      expect(furnitureThumbnailUrl(id)).toBe(`/thumbnails/furniture/${id}.webp`);
+      expect(furnitureThumbnailUrl(id)?.split('?')[0]).toBe(`/thumbnails/furniture/${id}.webp`);
       const def = APPLIANCES.find((a) => a.id === id);
       expect(def).toBeDefined();
       const { group, dispose } = buildSofaSceneGroup({
@@ -95,10 +95,10 @@ describe('sofaGeometry', () => {
       expect(group.children.length).toBeGreaterThanOrEqual(4);
       dispose();
     }
-    expect(furnitureThumbnailUrl('dining-table-4')).toBe('/thumbnails/furniture/dining-table-4.webp');
-    expect(furnitureThumbnailUrl('fridge')).toBe('/thumbnails/furniture/fridge.webp');
-    expect(openingThumbnailUrl('french')).toBe('/thumbnails/openings/french.webp');
-    expect(floorThumbnailUrl('herringbone')).toBe('/thumbnails/floors/herringbone.webp');
+    expect(furnitureThumbnailUrl('dining-table-4')?.split('?')[0]).toBe('/thumbnails/furniture/dining-table-4.webp');
+    expect(furnitureThumbnailUrl('fridge')?.split('?')[0]).toBe('/thumbnails/furniture/fridge.webp');
+    expect(openingThumbnailUrl('french')?.split('?')[0]).toBe('/thumbnails/openings/french.webp');
+    expect(floorThumbnailUrl('herringbone')?.split('?')[0]).toBe('/thumbnails/floors/herringbone.webp');
     expect(furnitureThumbnailUrl('non-existent-item')).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -1643,7 +1644,7 @@ export function TourOverlay() {
             title={t('tour.exitFullscreen')}
             aria-label={t('tour.exitFullscreen')}
           >
-            <span aria-hidden>✕</span>
+            <span aria-hidden><ToolbarIcon name="close" size={16} /></span>
             <span>{t('tour.exitFullscreen')}</span>
           </button>
         </div>
@@ -1652,7 +1653,7 @@ export function TourOverlay() {
         {showUnmute && (
           // any click unlocks speech (see onVoiceUnlock); this one just says so
           <button type="button" className="tour-unmute">
-            <span aria-hidden>🔊</span>
+            <span aria-hidden><ToolbarIcon name="sound" size={16} /></span>
             <span>{t('tour.tapForSound')}</span>
           </button>
         )}
@@ -1686,12 +1687,12 @@ export function TourOverlay() {
           <span className="tour-sep" aria-hidden />
           {done ? (
             <button type="button" className="tour-again" onClick={restart}>
-              ↺ {t('tour.again')}
+              <ToolbarIcon name="rotateLeft" size={16} /> {t('tour.again')}
             </button>
           ) : (
             <>
               <button type="button" onClick={prev} title={t('tour.prev')} aria-label={t('tour.prev')}>
-                ⏮
+                <ToolbarIcon name="previous" size={16} />
               </button>
               <button
                 type="button"
@@ -1700,13 +1701,13 @@ export function TourOverlay() {
                 title={playing ? t('tour.pause') : t('tour.play')}
                 aria-label={playing ? t('tour.pause') : t('tour.play')}
               >
-                {playing ? '❚❚' : '▶'}
+                <ToolbarIcon name={playing ? 'pause' : 'play'} />
               </button>
               <button type="button" onClick={skip} title={t('tour.next')} aria-label={t('tour.next')}>
-                ⏭
+                <ToolbarIcon name="next" size={16} />
               </button>
               <button type="button" onClick={restart} title={t('tour.restart')} aria-label={t('tour.restart')}>
-                ↺
+                <ToolbarIcon name="rotateLeft" size={16} />
               </button>
             </>
           )}
@@ -1737,7 +1738,7 @@ export function TourOverlay() {
               title={muted ? t('tour.unmute') : t('tour.mute')}
               aria-label={muted ? t('tour.unmute') : t('tour.mute')}
             >
-              {muted ? '🔇' : '🔊'}
+              <ToolbarIcon name={muted ? 'mute' : 'sound'} />
             </button>
           )}
           {voiceSupported && (
@@ -1755,7 +1756,7 @@ export function TourOverlay() {
             title={immersive ? t('tour.exitFullscreen') : t('tour.fullscreen')}
             aria-label={immersive ? t('tour.exitFullscreen') : t('tour.fullscreen')}
           >
-            {immersive ? '⤡' : '⛶'}
+            <ToolbarIcon name={immersive ? 'exit' : 'fullscreen'} />
           </button>
         </div>
       </div>
@@ -1786,7 +1787,7 @@ function TourVoicePicker({ onClose }: { onClose: () => void }) {
       <div className="tour-route-head">
         <strong>{t('tour.voiceTitle')}</strong>
         <button className="icon-btn" onClick={onClose} aria-label={t('tour.close')} title={t('tour.close')}>
-          ✕
+          <ToolbarIcon name="close" size={16} />
         </button>
       </div>
       {voices.length ? (
@@ -1799,7 +1800,7 @@ function TourVoicePicker({ onClose }: { onClose: () => void }) {
               </option>
             ))}
           </select>
-          <button onClick={() => speak(t('tour.voiceSample'), lang, speed)}>▶ {t('tour.voiceTry')}</button>
+          <button onClick={() => speak(t('tour.voiceSample'), lang, speed)}><ToolbarIcon name="play" size={16} /> {t('tour.voiceTry')}</button>
           <p className="muted small">{t('tour.voiceHint')}</p>
         </>
       ) : (
@@ -1856,7 +1857,7 @@ function TourRouteEditor({ onClose }: { onClose: () => void }) {
         <strong>{t('tour.routeTitle')}</strong>
         <span className="muted small">{isCustom ? t('tour.routeCustom') : t('tour.routeAuto')}</span>
         <button className="icon-btn" onClick={onClose} aria-label={t('tour.close')} title={t('tour.close')}>
-          ✕
+          <ToolbarIcon name="close" size={16} />
         </button>
       </div>
       <ol>
@@ -1878,13 +1879,13 @@ function TourRouteEditor({ onClose }: { onClose: () => void }) {
                 <span>{label}</span>
               )}
               <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title={t('tour.up')} aria-label={t('tour.up')}>
-                ↑
+                <ToolbarIcon name="moveUp" size={16} />
               </button>
               <button className="icon-btn" disabled={i === list.length - 1} onClick={() => move(i, 1)} title={t('tour.down')} aria-label={t('tour.down')}>
-                ↓
+                <ToolbarIcon name="moveDown" size={16} />
               </button>
               <button className="icon-btn" disabled={list.length <= 1} onClick={() => remove(i)} title={t('tour.remove')} aria-label={t('tour.remove')}>
-                ✕
+                <ToolbarIcon name="close" size={16} />
               </button>
             </li>
           );
@@ -1911,7 +1912,7 @@ function TourRouteEditor({ onClose }: { onClose: () => void }) {
       <p className="muted small tour-route-hint">{t('tour.dragHint')}</p>
       {isCustom && (
         <button className="tour-route-reset" onClick={() => save([])} title={t('tour.resetTitle')}>
-          ↺ {t('tour.reset')}
+          <ToolbarIcon name="rotateLeft" size={16} /> {t('tour.reset')}
         </button>
       )}
     </div>

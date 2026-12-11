@@ -48,8 +48,20 @@ export default function App() {
   const tourImmersive = useTour((s) => s.immersive);
   const [split, setSplit] = useState(savedSplitRatio);
   // the /?demo showcase opens on the 3D view alone, both side panels folded away
-  const [leftCollapsed, setLeftCollapsed] = usePanelCollapsed('left', SHOWCASE || undefined);
-  const [rightCollapsed, setRightCollapsed] = usePanelCollapsed('right', SHOWCASE || undefined);
+  const [leftPinnedOff, setLeftCollapsed] = usePanelCollapsed('left', SHOWCASE || undefined);
+  const [rightPinnedOff, setRightCollapsed] = usePanelCollapsed('right', SHOWCASE || undefined);
+  // Compact drawers are transient. Resizing back to desktop restores the
+  // user's exact pinned widths and state without writing over preferences.
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 900px)').matches);
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 900px)');
+    const change = () => { setCompact(media.matches); setDrawer(null); };
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const leftCollapsed = compact ? drawer !== 'left' : leftPinnedOff;
+  const rightCollapsed = compact ? drawer !== 'right' : rightPinnedOff;
   const [leftW, setLeftW] = usePanelWidth('left');
   const [rightW, setRightW] = usePanelWidth('right');
   const studioOpen = useRuntime((s) => s.studioOpen);
@@ -73,10 +85,10 @@ export default function App() {
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
-  const expandLeft = useCallback(() => setLeftCollapsed(false), [setLeftCollapsed]);
-  const collapseLeft = useCallback(() => setLeftCollapsed(true), [setLeftCollapsed]);
-  const expandRight = useCallback(() => setRightCollapsed(false), [setRightCollapsed]);
-  const collapseRight = useCallback(() => setRightCollapsed(true), [setRightCollapsed]);
+  const expandLeft = useCallback(() => compact ? setDrawer('left') : setLeftCollapsed(false), [compact, setLeftCollapsed]);
+  const collapseLeft = useCallback(() => compact ? setDrawer(null) : setLeftCollapsed(true), [compact, setLeftCollapsed]);
+  const expandRight = useCallback(() => compact ? setDrawer('right') : setRightCollapsed(false), [compact, setRightCollapsed]);
+  const collapseRight = useCallback(() => compact ? setDrawer(null) : setRightCollapsed(true), [compact, setRightCollapsed]);
   const closeStudio = useCallback(() => useRuntime.getState().setStudioOpen(false), []);
 
   // messages from non-React code (e.g. wall recognition)
@@ -197,7 +209,7 @@ export default function App() {
       >
         {!immersiveTour && leftCollapsed && <PanelRail side="left" label={t('panel.library')} onExpand={expandLeft} />}
         {!immersiveTour && <LibraryPanel collapsed={leftCollapsed} onCollapse={collapseLeft} />}
-        <section className="editors">
+        <section className="editors" onPointerDownCapture={() => { if (drawer) setDrawer(null); }}>
           {!immersiveTour && layout !== '3d' && (
             <div className="pane pane-2d" style={layout === 'split' ? { flex: `0 0 ${split * 100}%` } : undefined}>
               <span className="pane-label">{t('app.pane2d')}</span>

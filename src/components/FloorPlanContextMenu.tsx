@@ -1,3 +1,4 @@
+import { ToolbarIcon } from './ToolbarIcons';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useScene } from '../store/sceneStore';
 import { toast } from '../lib/autoDetect';
@@ -90,7 +91,7 @@ export function FloorPlanContextMenu({ pos, onClose }: { pos: ContextMenuPos; on
           onClose();
         }}
       >
-        {background.visible ? t('ctx.hidePlan') : t('ctx.showPlan')}
+        <ToolbarIcon name={background.visible ? 'hide' : 'show'} size={16} /> {background.visible ? t('ctx.hidePlan') : t('ctx.showPlan')}
       </button>
       <button
         type="button"
@@ -104,7 +105,7 @@ export function FloorPlanContextMenu({ pos, onClose }: { pos: ContextMenuPos; on
           onClose();
         }}
       >
-        {t('ctx.deletePlan')}
+        <ToolbarIcon name="trash" size={16} /> {t('ctx.deletePlan')}
       </button>
     </div>
   );
