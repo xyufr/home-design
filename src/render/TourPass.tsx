@@ -9,6 +9,8 @@ import { tourMirrors } from './tourMirrors';
 
 // Deterministic view-space SSAO. A fixed spiral in physical units avoids
 // temporal noise. Reject depth discontinuities beyond the contact radius.
+// Keep the radius to ~10 cm and the darkening shallow: a wider, stronger
+// kernel paints grey halos under window sills and down wall corners.
 const occlusionShader = `
   varying vec2 uv0;
   uniform sampler2D hdr, depth;
@@ -25,7 +27,7 @@ const occlusionShader = `
   float contact(vec3 p) {
     vec3 n = normalize(cross(dFdx(p), dFdy(p)));
     if (p.z < -10.0) return 1.0;
-    vec2 scale = min(vec2(0.13), vec2(0.115) / (-p.z * vec2(inverseLens[0][0], inverseLens[1][1])));
+    vec2 scale = min(vec2(0.13), vec2(0.05) / (-p.z * vec2(inverseLens[0][0], inverseLens[1][1])));
     // Interleaved gradient noise is anchored to the sample grid, never time.
     float angle = 6.283185 * fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711,0.005838))));
     vec2 dir = vec2(cos(angle), sin(angle));
@@ -35,10 +37,10 @@ const occlusionShader = `
       vec3 v = reconstruct(uv0 + dir * scale * (0.04 + 0.96 * t*t)) - p;
       float d = length(v);
       float horizon = max(0.0, (dot(n,v) - 0.002) / max(d,0.001) - 0.045);
-      sum += horizon * (1.0 - smoothstep(0.03,0.31,d));
+      sum += horizon * (1.0 - smoothstep(0.02,0.12,d));
       dir = mat2(-0.73737,0.67549,-0.67549,-0.73737) * dir;
     }
-    return 1.0 - min(0.54, 2.75 * sum / float(SAMPLES));
+    return 1.0 - min(0.3, 2.2 * sum / float(SAMPLES));
   }
   void main() {
     vec3 c = texture2D(hdr, uv0).rgb;

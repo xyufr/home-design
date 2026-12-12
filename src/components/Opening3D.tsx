@@ -188,6 +188,8 @@ function DoorBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   );
 }
 
+const SILL_LIFT = 0.004;
+
 function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
   const style = openingStyle(o);
   const w = o.width - CASING;
@@ -224,8 +226,10 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
     <group position={[0, o.sill + o.height / 2, 0]}>
       {sashGeo && <mesh geometry={sashGeo} castShadow receiveShadow material={doorSatinMaterial(color, 0.36)} />}
       {glassGeo && <mesh geometry={glassGeo} material={glassMaterial(COLORS.glass, 0.28)} />}
-      {/* sill board, proud of both wall faces */}
-      <mesh position={[0, -o.height / 2 - 0.015, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(COLORS.frame, 0.34)} />
+      {/* sill board, proud of both wall faces. Its top sits SILL_LIFT above the
+          sill line: worktops are usually built to the sill height, and a shared
+          plane z-fights along the counter's back edge. */}
+      <mesh position={[0, -o.height / 2 - 0.015 + SILL_LIFT, 0]} scale={[o.width + 0.08, 0.03, t + 0.06]} geometry={unitBox()} castShadow receiveShadow material={doorSatinMaterial(COLORS.frame, 0.34)} />
     </group>
   );
 }
