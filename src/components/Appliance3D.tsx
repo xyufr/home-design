@@ -448,6 +448,10 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         <group>
           <Box s={[w - 0.01, plinth, cd - 0.05]} p={[0, plinth / 2, cz - 0.025]} c="#242527" rough={0.82} />
           <Shell p={[0, plinth + bodyH / 2, cz]} s={[w, bodyH, cd]} material={doorSatinMaterial('#ecebe7', 0.55)} />
+          {/* dark backer seen only through the 6 mm reveals between fronts: the
+              white carcass there made a bright 1–2 px seam that broke into
+              stair steps. A shadowed reveal is also what a real cabinet shows. */}
+          <Box s={[w - gap, bodyH - 0.002, 0.002]} p={[0, plinth + bodyH / 2, fz - fd / 2 + 0.001]} c="#2b2622" rough={0.9} />
           <MergedBoxes cacheKey={`bcab-frt|${dimKey}`} parts={frontParts} material={cabinetWoodMaterial(color, 'oak')} />
           <MergedBoxes cacheKey={`bcab-hdl|${dimKey}`} parts={handleParts} material={brushedMetalMaterial(HANDLE, 0.24, 0.86)} />
           {/* honed dark granite / quartz countertop */}
@@ -1122,10 +1126,12 @@ function WallClock({ w, d, h, color }: { w: number; d: number; h: number; color:
         <mesh position={[0, 0, faceZ]} scale={[r - rimT, r - rimT, 1]} geometry={unitCircle(36)} material={stdMaterial('#f7f6f2', 0.6, 0, { emissive: '#ffffff', emissiveIntensity: 0.08 })} />
         <mesh position={[0, 0, faceZ + 0.001]} geometry={getClockTicksGeometry()} material={ink} />
       </group>
-      {/* hands at 10:10 (hour, minute) and a red second hand */}
-      {hand(0.42, 0.03, (-55 / 360) * Math.PI * 2, faceZ + 0.003)}
-      {hand(0.66, 0.022, (60 / 360) * Math.PI * 2, faceZ + 0.005)}
-      {hand(0.72, 0.008, (200 / 360) * Math.PI * 2, faceZ + 0.007, '#c0392b')}
+      {/* hands at 10:10 (hour, minute) and a red second hand. Lengths are
+          fractions of the diameter: the dial's inner radius is 0.5 - rimT, so
+          every hand stays inside it, the second hand reaching the tick ring. */}
+      {hand(0.25, 0.03, (-55 / 360) * Math.PI * 2, faceZ + 0.003)}
+      {hand(0.36, 0.022, (60 / 360) * Math.PI * 2, faceZ + 0.005)}
+      {hand(0.4, 0.008, (200 / 360) * Math.PI * 2, faceZ + 0.007, '#c0392b')}
       <mesh position={[0, 0, faceZ + 0.009]} rotation-x={Math.PI / 2} scale={[pinR, 0.004, pinR]} geometry={unitCylinder(16)} material={ink} />
     </group>
   );

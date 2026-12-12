@@ -33,7 +33,9 @@ import { milledBox, mergeAndDispose, mergeBoxes, unitBox, unitCylinder, unitPlan
 import { editorBatches } from '../lib/editorBatches';
 import { registerPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
 import { initKtx2Support } from '../lib/ktx2';
-import { isFurnitureLocked, sceneRooms, type RoomMap } from '../lib/rooms';
+import { isFurnitureLocked, roomIndexAt, sceneRooms, type RoomMap } from '../lib/rooms';
+import { roomShadowFit } from '../lib/roomShadow';
+import { pointAt } from '../lib/tourRoute';
 import { getDraggedFurniture, getDraggedOpeningStyle } from './dragData';
 import { nearestWallHit, openingFromStyle, wallOpenings } from '../lib/openingStyles';
 import { furnitureBlockers, resolveWalkPosition, walkBlockers } from '../lib/walkCollision';
@@ -691,6 +693,20 @@ function ShadowRig({ shadowMapSize, shadowRadius, realistic }: { shadowMapSize: 
   const wallHeight = useScene((s) => s.scene.settings.wallHeight);
   const viewMode = useScene((s) => s.viewMode);
   const frontWalls = usePrefs((s) => s.frontWalls);
+  // On a realistic tour, fit the shadow to the room the guide is in: a frustum
+  // over the whole home leaves ~1 cm shadow texels that stair-step up close.
+  // The selector returns the room index, so a re-fit happens only on a change.
+  const tourRoom = useTour((s) => {
+    if (!realistic || viewMode !== 'tour' || !s.plan) return -1;
+    const map = sceneRooms(useScene.getState().scene);
+    return map ? roomIndexAt(map, pointAt(s.plan, s.progress * s.plan.length).p) : -1;
+  });
+  const fit = useMemo(() => {
+    const map = tourRoom >= 0 ? sceneRooms(useScene.getState().scene) : null;
+    const room = map ? roomShadowFit(map, tourRoom, wallHeight) : null;
+    const home = { cx, cz, half: Math.max(4, span * 0.68 + 1.2) };
+    return room && room.half < home.half ? room : home;
+  }, [tourRoom, walls, wallHeight, cx, cz, span]);
 
   const sun = useMemo(() => realistic ? sunVector(daylightWindows({ walls, openings })) : null, [walls, openings, realistic]);
   // Enable on-demand shadow map caching
@@ -711,13 +727,13 @@ function ShadowRig({ shadowMapSize, shadowRadius, realistic }: { shadowMapSize: 
     const light = lightRef.current;
     const tgt = targetRef.current;
     if (!light || !tgt) return;
-    tgt.position.set(cx, 0, cz);
+    tgt.position.set(fit.cx, 0, fit.cz);
     tgt.updateMatrixWorld();
     light.target = tgt;
-    const half = Math.max(4, span * 0.68 + 1.2);
+    const half = fit.half;
     // Warm architectural sunlight angled so daylight streams across floors & walls
     if (sun) light.position.copy(tgt.position).addScaledVector(sun, Math.max(12, span * 1.25));
-    else light.position.set(cx + Math.max(6, span * 0.6), Math.max(8.5, span * 0.76), cz - Math.max(5.5, span * 0.55));
+    else light.position.set(fit.cx + Math.max(6, span * 0.6), Math.max(8.5, span * 0.76), fit.cz - Math.max(5.5, span * 0.55));
     const cam = light.shadow.camera;
     cam.left = -half;
     cam.right = half;
@@ -735,7 +751,7 @@ function ShadowRig({ shadowMapSize, shadowRadius, realistic }: { shadowMapSize: 
     shadowTelemetry.size = shadowMapSize;
     shadowTelemetry.markDirty(gl);
     invalidate();
-  }, [cx, cz, span, shadowMapSize, shadowRadius, gl, invalidate, sun]);
+  }, [fit, span, shadowMapSize, shadowRadius, gl, invalidate, sun]);
 
   // Rebuild shadow map synchronously before paint whenever geometry / layout / cutaway changes
   // so shadows stay locked to dragged items with zero 1-frame lag flicker.
