@@ -1,4 +1,4 @@
-import { Box3, MathUtils, PerspectiveCamera, Ray, Vector3 } from 'three';
+import { Box3, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
 import { OPENING_CASING, wallSegments } from '../components/wallSegments';
 import type { Scene, Vec2 } from '../types/scene';
 import { wallAngle, wallDir } from './geometry';
@@ -190,10 +190,10 @@ function chooseShot(space: Space, ctx: ShotContext, current: Vector3 | null, mar
     const dist = Math.hypot(dx, dz);
     aim.copy(center);
     if (featured) {
-      aim.lerp(featured.center, 0.48);
+      aim.lerp(featured.center, 0.64);
     } else {
       // Aim slightly into the room, retaining floor and wall context above the guide.
-      aim.y += room ? 0.27 : 0.12;
+      aim.y += room ? 0.39 : 0.23;
     }
     let required = guideFov(lens, aim, p, aspect);
     while (required > maxFov && aim.distanceToSquared(center) > 0.0001) {
@@ -212,7 +212,15 @@ function chooseShot(space: Space, ctx: ShotContext, current: Vector3 | null, mar
       let full = 0;
       for (const corner of bounds.corners) full = Math.max(full, frameExtent(lens, corner, aspect));
       const wanted = MathUtils.radToDeg(2 * Math.atan(full / 0.9));
-      if (piece) fov = Math.max(fov, Math.min(maxFov, wanted));
+      if (piece) {
+        fov = Math.max(fov, Math.min(maxFov, wanted));
+        // A visible centre alone can still leave half a bed behind a jamb.
+        for (const corner of bounds.corners) {
+          sample.lerpVectors(bounds.center, corner, 0.83);
+          if (space.clear(lens, sample, 0, item.id)) contextScore += 0.44;
+        }
+        if (wanted <= maxFov) contextScore += 2.4;
+      }
       contextScore += (piece ? 3 : 0.8) * (0.25 + 0.75 * Math.min(1, Math.tan(MathUtils.degToRad(fov / 2)) / full));
     }
     // Check side foreground in the first metre of the shot, where a cabinet or screen can dominate the room.
@@ -220,20 +228,20 @@ function chooseShot(space: Space, ctx: ShotContext, current: Vector3 | null, mar
     const halfWidth = foreground * Math.tan(MathUtils.degToRad(fov / 2)) * aspect;
     for (const side of [-0.72, 0.72]) {
       sample.copy(lens).addScaledVector(forward, foreground).addScaledVector(right, halfWidth * side);
-      if (!space.clear(lens, sample)) contextScore -= 1.15;
+      if (!space.clear(lens, sample)) contextScore -= 2.3;
     }
     const turn = Math.atan2(dz, dx) - preferred;
     const distanceWeight = room && !piece ? 2 : 1.1;
     let score = contextScore - distanceWeight * Math.abs(dist - distance) + (ahead ? 1.8 : 0.6) * Math.cos(turn)
-      - Math.abs(lens.y - (room ? 1.50 : 1.25)) * 0.5 - (fov - baseFov) * 0.03;
+      - Math.abs(lens.y - 1.56) * 1.6 - (fov - baseFov) * 0.03;
     if (space.lensFree(lens, margin + 0.22)) score += 0.65;
     // Start repositioning before Bean rounds a counter or walks through a doorway.
     if (ahead && !trackable(lens, ahead)) score -= 9;
     if (nextTurn && !trackable(lens, nextTurn)) score -= 5;
-    if (room && room.roomIndex >= 0 && space.roomAt(lens) !== room.roomIndex) score -= 2;
+    if (room && room.roomIndex >= 0 && space.roomAt(lens) !== room.roomIndex) score -= piece ? 12 : 6;
     if (current) {
       score -= 0.32 * current.distanceTo(lens);
-      if (!space.clear(current, lens, margin)) score -= 24;
+      if (!space.clear(current, lens, margin)) score -= piece ? 9 : 24;
       else if (![0.25, 0.5, 0.75].every(t => trackable(middle.lerpVectors(current, lens, t), p))) score -= 8;
     }
     if (score > bestScore) {
@@ -247,12 +255,12 @@ function chooseShot(space: Space, ctx: ShotContext, current: Vector3 | null, mar
   }
   if (current) consider(current);
   if (trail) {
-    for (const height of [1.25, 1.65, 1.95]) consider(candidate.set(trail.x, Math.min(space.ceiling - margin, height), trail.y));
+    for (const height of [1.55, 1.25, 1.85]) consider(candidate.set(trail.x, Math.min(space.ceiling - margin, height), trail.y));
   }
   for (const d of [distance, distance * 0.82, distance * 0.64, distance * 0.45, 0.80]) {
     for (let i = 0; i < 24; i++) {
       const angle = preferred + i * Math.PI / 12;
-      for (const h of [room ? 1.5 : 1.25, 1.88, 0.98]) {
+      for (const h of [1.55, 1.82, 1.15]) {
         consider(candidate.set(p.x + d * Math.cos(angle), Math.min(space.ceiling - margin, h), p.y + d * Math.sin(angle)));
       }
     }
@@ -304,6 +312,10 @@ export class CinematicCamera {
   private anchor: Vec2 = { x: 0, y: 0 };
   private aspect = 0;
   private next = new Vector3();
+  private velocity = new Vector3();
+  private orientation = new Quaternion();
+  private targetRotation = new Quaternion();
+  private frame = new Matrix4();
   private step = new Vector3();
 
   constructor(private space: Space) {}
@@ -324,13 +336,22 @@ export class CinematicCamera {
     }
     const shot = this.shot;
     if (!shot) return;
-    this.next.copy(cam.position).lerp(shot.lens, 1 - Math.exp(-dt * 4.5));
-    this.next.sub(cam.position).clampLength(0, 3.2 * dt).add(cam.position);
+    // Dampen the velocity, and collision-test the actual swept segment.
+    this.step.subVectors(shot.lens, cam.position).multiplyScalar(3.1).clampLength(0, 2.65);
+    this.velocity.lerp(this.step, 1 - Math.exp(-dt * 11));
+    this.next.copy(cam.position).addScaledVector(this.velocity, dt);
     const swept = this.space.clear(cam.position, this.next, margin);
-    if (snap || (!shot.complete && !this.space.lensFree(cam.position, margin))) {
+    // A doorway can frame Bean but completely hide the piece behind a jamb.
+    // Cut to the verified composition only when the two shots are disconnected.
+    const reframe = changed && ctx.piece && shot.complete && ctx.room && ctx.room.roomIndex >= 0
+      && this.space.roomAt(cam.position) !== ctx.room.roomIndex && this.space.roomAt(shot.lens) === ctx.room.roomIndex
+      && !this.space.clear(cam.position, shot.lens, margin);
+    if (snap || reframe || (!shot.complete && !this.space.lensFree(cam.position, margin))) {
+      this.velocity.set(0, 0, 0);
       cam.position.copy(shot.lens);
       look.copy(shot.aim);
     } else {
+      let cut = false;
       if (swept && (visible(this.next) || (!shot.complete && this.space.lensFree(this.next, margin)))) {
         cam.position.copy(this.next);
       } else if (steer(this.space, cam.position, shot.lens, ctx, margin, dt, this.next)) {
@@ -350,23 +371,32 @@ export class CinematicCamera {
             }
           }
         }
+        cut = this.next.distanceToSquared(cam.position) > 0.25;
+        this.velocity.set(0, 0, 0);
         cam.position.copy(this.next);
       }
       this.step.copy(shot.aim);
       this.step.x += p.x - this.anchor.x;
       this.step.z += p.y - this.anchor.y;
-      look.lerp(this.step, 1 - Math.exp(-dt * 5));
+      this.targetRotation.setFromRotationMatrix(this.frame.lookAt(cam.position, this.step, cam.up));
+      const distance = this.step.distanceTo(cam.position);
+      if (cut) this.orientation.copy(this.targetRotation);
+      this.orientation.slerp(this.targetRotation, 1 - Math.exp(-dt * 8));
+      // Reconstruct an upright aim point. Manual drag is applied later, outside the servo.
+      look.set(0, 0, -distance).applyQuaternion(this.orientation).add(cam.position);
     }
     let required = guideFov(cam.position, look, p, aspect);
     if (required > maxFov) {
       look.set(p.x, GUIDE_MIDDLE, p.y);
       required = guideFov(cam.position, look, p, aspect);
       if (required > maxFov && shot.complete) {
+        this.velocity.set(0, 0, 0);
         cam.position.copy(shot.lens);
         look.copy(shot.aim);
         required = guideFov(cam.position, look, p, aspect);
       }
     }
+    this.orientation.setFromRotationMatrix(this.frame.lookAt(cam.position, look, cam.up));
     const fov = Math.min(maxFov, Math.max(required, snap ? shot.fov : MathUtils.lerp(cam.fov, shot.fov, 1 - Math.exp(-dt * 4))));
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;

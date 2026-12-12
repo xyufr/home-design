@@ -589,7 +589,7 @@ export function createThrowPillow(opts: {
   const hw = w / 2;
   const hh = h / 2;
   const hd = d / 2;
-  const geo = new THREE.BoxGeometry(w, h, d, 10, 10, 4);
+  const geo = new THREE.BoxGeometry(w, h, d, 20, 18, 5);
   const pos = geo.getAttribute('position');
 
   for (let i = 0; i < pos.count; i++) {
@@ -603,7 +603,7 @@ export function createThrowPillow(opts: {
 
     // Pillow thickness tapers sharply toward the stitched edge seam
     const edgeFalloff = Math.cos(nx * Math.PI * 0.48) * Math.cos(ny * Math.PI * 0.48);
-    const seamZ = 0.14 + 0.86 * Math.pow(Math.max(0, edgeFalloff), 0.68);
+    const seamZ = 0.1 + 1.12 * Math.pow(Math.max(0, edgeFalloff), 0.51);
     z *= seamZ;
 
     // Softly puff center & slightly pinch/ear corners like a real down-filled throw cushion
@@ -619,7 +619,8 @@ export function createThrowPillow(opts: {
     const ripple = Math.sin(nx * 9.5 + ny * 8.1 + seed) * 0.0028 * (0.4 + 0.6 * corner);
     const tuck = Math.exp(-((nx * nx) / 0.045)) * Math.max(0, ny) ** 3;
     const gather = Math.sin(17 * nx + 3 * ny + seed) * ny ** 4;
-    z += ripple * nz + (0.005 * gather - hd * 0.24 * tuck) * nz;
+    const pleat = Math.sin(25 * ny + seed + nx * 8) * nx ** 6 * (1 - ny * ny);
+    z += 0.008 * pleat * nz + ripple * nz + (0.007 * gather - hd * 0.24 * tuck) * nz;
     y -= 0.012 * tuck;
 
     pos.setXYZ(i, x, y, z);
@@ -1068,14 +1069,14 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
     w: chaiseW - 0.006,
     h: lidH,
     d: d - 0.008,
-    r: 0.034,
-    topCrown: 0.022,
+    r: 0.042,
+    topCrown: 0.029,
     bottomCrown: 0.004,
     sideBulge: 0.008,
     frontDrop: 0.014,
     seamPinch: 0.0035,
     wrinkleAmp: 0.0022,
-    seg: [10, 5, 14],
+    seg: [18, 6, 26],
     tile,
     seed: 6,
     aoBottom: 0.2,
@@ -1122,14 +1123,14 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
       w: sw,
       h: cushionH,
       d: mainSeatD,
-      r: 0.034,
-      topCrown: 0.02,
+      r: 0.043,
+      topCrown: 0.027,
       bottomCrown: 0.004,
       sideBulge: 0.008,
       frontDrop: 0.013,
       seamPinch: 0.0035,
       wrinkleAmp: 0.0022,
-      seg: [11, 5, 9],
+      seg: [18, 6, 16],
       tile,
       seed: 20 + i * 7,
       aoBottom: 0.2,
@@ -1160,7 +1161,7 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
       seamPinch: 0.004,
       wrinkleAmp: 0.0032,
       tufts: bcW > 0.52 ? [[-0.26, 0.05], [0.26, 0.05]] : [[0, 0.05]],
-      seg: [11, 7, 5],
+      seg: [20, 14, 6],
       tile,
       seed: 40 + i * 9,
       aoBottom: 0.22,
@@ -1197,7 +1198,7 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
       seamPinch: 0.004,
       wrinkleAmp: 0.0032,
       tufts: cbw > 0.5 ? [[-0.25, 0.05], [0.25, 0.05]] : [[0, 0.05]],
-      seg: [11, 7, 5],
+      seg: [20, 14, 6],
       tile,
       seed: 71,
       aoBottom: 0.22,

@@ -458,7 +458,7 @@ function paintProceduralStone(
 
 function getStoneMaps(): PbrMapSet | null {
   if (!hasCanvas2D) return null;
-  return stoneSet ??= createMaps('stone_granite', 0.4, [0.42, 0.61], paintProceduralStone);
+  return stoneSet ??= createMaps('stone_granite', 0.68, [0.32, 0.53], paintProceduralStone);
 }
 
 /** Ensures all requested PBR texture sets have finished decoding from public/materials/. */
@@ -563,7 +563,7 @@ export function sofaAccentMaterial(color: string, preset: FabricPreset = 'linen'
   if (hsl.l > 0.72) {
     accent.copy(base).multiplyScalar(0.84);
   } else {
-    accent.copy(base).lerp(new THREE.Color('#f4efe6'), 0.42);
+    accent.copy(base).lerp(new THREE.Color('#f4efe6'), 0.72);
   }
   const hex = `#${accent.getHexString()}`;
   const key = `furn-accent|${preset}|${hex}`;
@@ -695,6 +695,8 @@ export function countertopStoneMaterial(color = '#2b2d30'): THREE.MeshPhysicalMa
       roughness: maps ? 1.0 : 0.53,
       metalness: 0,
       ior: 1.5,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.29,
       ...(maps
         ? {
             map: maps.map,

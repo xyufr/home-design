@@ -609,19 +609,35 @@ function buildBedHigh(w: number, d: number, h: number): FurnitureMeshBundle {
     createSculptedCushion({ w: innerW, h: matT, d: innerD, r: 0.048, topCrown: 0.016, wrinkleAmp: 0.002, seg: [10, 4, 12], tile: fabricTile }),
     [0, matBottom + matT / 2, z0 + 0.01 + innerD / 2],
   );
+  // Keep the turned-back linen within the frame. The tails fall over the
+  // mattress edges and the cuff sits on the same crowned surface.
+  const length = innerD * 0.79;
+  const start = z0 + innerD - length;
+  const top = matBottom + matT;
+  const duvet = transformGeo(createSculptedCushion({
+    w: innerW + 0.035, h: 0.108, d: length, r: 0.047,
+    drape: 0.078, topCrown: 0.034, frontDrop: 0.042, wrinkleAmp: 0.009,
+    seg: [48, 6, 40], tile: fabricTile, seed: 32,
+  }), [0, top + 0.021, start + length / 2]);
+  const cuff = transformGeo(createSculptedCushion({
+    w: innerW + 0.032, h: 0.062, d: length * 0.17, r: 0.025,
+    drape: 0.061, topCrown: 0.017, wrinkleAmp: 0.005,
+    seg: [40, 4, 10], tile: fabricTile, seed: 32,
+  }), [0, top + 0.091, start + length * 0.085]);
   const pillows = innerW > 1.2 ? 2 : 1;
   const pw = Math.min(0.64, (innerW - 0.08) / pillows - 0.04);
   const pillowParts = Array.from({ length: pillows }, (_, i) =>
     transformGeo(
-      createThrowPillow({ w: pw, h: 0.38, d: 0.13, tile: fabricTile, seed: 10 + i * 7 }),
-      [(i - (pillows - 1) / 2) * (pw + 0.06), matBottom + matT + 0.11, z0 + 0.18],
+      createThrowPillow({ w: pw, h: 0.41, d: 0.17, tile: fabricTile, seed: 10 + i * 7 }),
+      [(i - (pillows - 1) / 2) * (pw + 0.06), matBottom + matT + 0.155, z0 + 0.19],
       [-0.55, 0, 0],
     ),
   );
   return {
     layers: [
       { slot: 'frame', geometry: mergeAndDispose(frameParts), role: { kind: 'mainWood', preset: 'oak' } },
-      { slot: 'mattress', geometry: mattGeo, role: { kind: 'fixedFabric', color: '#9a9687', preset: 'linen' } },
+      { slot: 'mattress', geometry: mattGeo, role: { kind: 'fixedFabric', color: '#f5efe5', preset: 'linen' } },
+      { slot: 'duvet', geometry: mergeAndDispose([duvet, cuff]), role: { kind: 'fixedFabric', color: '#b7a99a', preset: 'linen' } },
       { slot: 'pillows', geometry: mergeAndDispose(pillowParts), role: { kind: 'fixedFabric', color: '#ebe4d6', preset: 'linen' } },
     ],
     shadows: [{ x: 0, z: 0, w: w + 0.24, d: d + 0.24, opacity: 0.54 }],
@@ -695,7 +711,8 @@ function buildDaybed(w: number, d: number, h: number): FurnitureMeshBundle {
         topCrown: 0.018,
         frontDrop: 0.01,
         wrinkleAmp: 0.0022,
-        seg: [12, 4, 8],
+        seg: [32, 6, 16],
+        drape: 0.025,
         tile: fabricTile,
         aoBottom: 0.2,
       }),
@@ -710,9 +727,9 @@ function buildDaybed(w: number, d: number, h: number): FurnitureMeshBundle {
     const px = (i - (pCount - 1) / 2) * (pW + 0.04);
     pillowParts.push(
       transformGeo(
-        createThrowPillow({ w: pW, h: 0.38, d: 0.135, tile: fabricTile, seed: 20 + i * 9 }),
+        createThrowPillow({ w: pW, h: 0.38, d: 0.16, tile: fabricTile, seed: 20 + i * 9 }),
         [px, matBottom + matT + 0.16, -d / 2 + back + 0.11],
-        [-0.22, 0, 0],
+        [-0.25, 0.025 * (i - 1), 0.03 * Math.cos(i * 3)],
       ),
     );
   }

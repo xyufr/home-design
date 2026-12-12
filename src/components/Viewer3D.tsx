@@ -29,7 +29,7 @@ import { applianceDef, cabinetDoors, isFurnitureGroup, isFurnitureKind, shelfCou
 import { MATTRESS_TILE, mattressTexture } from '../lib/mattressTexture';
 import { findBedDecks, hasLowerDeck, MATTRESS_THICKNESS, showsMattress, type BedDeck } from '../lib/bedMattress';
 import { basicMaterial, doorSatinMaterial, stdMaterial, wallCreaseAoMaterial } from '../lib/sharedMaterials';
-import { mergeBoxes, unitBox, unitCylinder, unitPlane } from '../lib/sharedGeometries';
+import { milledBox, mergeAndDispose, mergeBoxes, unitBox, unitCylinder, unitPlane } from '../lib/sharedGeometries';
 import { editorBatches } from '../lib/editorBatches';
 import { registerPerfTarget, shadowTelemetry } from '../lib/perfMonitor';
 import { initKtx2Support } from '../lib/ktx2';
@@ -45,6 +45,8 @@ import { useTheme, type Theme } from '../lib/theme';
 import { FloorPlanContextMenu, type ContextMenuPos } from './FloorPlanContextMenu';
 import { cacheDb } from '../lib/db';
 import { buildFloorPbr, type FloorPbrSet } from '../render/floorPbr';
+import { TourPass } from '../render/TourPass';
+import { attachDaylight, bakeDaylight, daylightWindows, loadPaint, sunVector } from '../render/tourDaylight';
 import { ceilingTriangles } from '../render/ceiling';
 import {
   AdaptiveQualityGovernor,
@@ -116,23 +118,25 @@ const CANVAS_GL = {
 };
 const HIDDEN_HTML_STYLE: React.CSSProperties = { visibility: 'hidden', pointerEvents: 'none' };
 
-let cachedHdriPromise: Promise<ArrayBuffer | null> | null = null;
-function fetchCachedHdri(): Promise<ArrayBuffer | null> {
+const hdriCache = new Map<string, Promise<ArrayBuffer | null>>();
+function fetchCachedHdri(url: string): Promise<ArrayBuffer | null> {
   if (typeof fetch === 'undefined') return Promise.resolve(null);
+  let cachedHdriPromise = hdriCache.get(url);
   if (!cachedHdriPromise) {
     cachedHdriPromise = (async () => {
       try {
-        const hit = await cacheDb.get(HDRI_URL).catch(() => undefined);
+        const hit = await cacheDb.get(url).catch(() => undefined);
         if (hit && hit.data instanceof ArrayBuffer) return hit.data;
-        const res = await fetch(HDRI_URL);
+        const res = await fetch(url);
         if (!res.ok) return null;
         const buf = await res.arrayBuffer();
-        cacheDb.put(HDRI_URL, buf).catch(() => undefined);
+        cacheDb.put(url, buf).catch(() => undefined);
         return buf;
       } catch {
         return null;
       }
     })();
+    hdriCache.set(url, cachedHdriPromise);
   }
   return cachedHdriPromise;
 }
@@ -143,7 +147,7 @@ function fetchCachedHdri(): Promise<ArrayBuffer | null> {
  * then seamlessly upgrades to the bundled CC0 daylight overcast HDRI (cached in
  * IndexedDB) for photorealistic reflections on oak floors, glass, TVs & stone.
  */
-function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
+function SceneEnvironment({ hdriEnabled, realistic, compact }: { hdriEnabled: boolean; realistic: boolean; compact: boolean }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
@@ -168,6 +172,10 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
     const prevIntensity = scene.environmentIntensity;
     const prevRotY = scene.environmentRotation.y;
 
+    const oldBackground = scene.background;
+    const oldRotation = scene.backgroundRotation.y;
+    const oldSky = scene.backgroundIntensity;
+    let sky: THREE.Texture | null = null;
     scene.environment = fallbackRt.texture;
     scene.environmentIntensity = 0.23;
     scene.environmentRotation.y = Math.PI * 0.35;
@@ -175,7 +183,7 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
 
     let hdriRt: THREE.WebGLRenderTarget | null = null;
     if (hdriEnabled) {
-      void fetchCachedHdri().then((buf) => {
+      void fetchCachedHdri(realistic ? (compact ? '/tour/green_point_park_1k.hdr' : '/tour/sunny_vondelpark_2k.hdr') : HDRI_URL).then((buf) => {
         if (cancelled || !buf) return;
         try {
           const loader = new HDRLoader();
@@ -201,9 +209,16 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
             hdriRt = pmrem.fromEquirectangular(tex);
           } finally {
             gl.shadowMap.enabled = shadowsBefore;
-            tex.dispose();
+            if (!realistic || !hdriRt) tex.dispose();
           }
           scene.environment = hdriRt.texture;
+          if (realistic) {
+            sky = tex;
+            scene.background = tex;
+            scene.backgroundIntensity = compact ? 2.8 : 7.4;
+            scene.backgroundRotation.y = -2.35;
+            scene.environmentIntensity = 0.18;
+          }
           fallbackRt.dispose();
           invalidate();
         } catch {
@@ -214,6 +229,12 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
 
     return () => {
       cancelled = true;
+      if (sky) {
+        if (scene.background === sky) scene.background = oldBackground;
+        scene.backgroundIntensity = oldSky;
+        scene.backgroundRotation.y = oldRotation;
+        sky.dispose();
+      }
       scene.environment = prevEnv;
       scene.environmentIntensity = prevIntensity;
       scene.environmentRotation.y = prevRotY;
@@ -221,7 +242,7 @@ function SceneEnvironment({ hdriEnabled }: { hdriEnabled: boolean }) {
       hdriRt?.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene, hdriEnabled, invalidate]);
+  }, [gl, scene, hdriEnabled, realistic, compact, invalidate]);
 
   return null;
 }
@@ -231,16 +252,31 @@ function AdaptiveQualityMonitor({
   active,
   tier,
   onStepDown,
+  onScale,
 }: {
   active: boolean;
   tier: ResolvedQualityTier;
   onStepDown: (next: ResolvedQualityTier) => void;
+  onScale?: React.Dispatch<React.SetStateAction<number>>;
 }) {
+  const samples = useRef({ time: 0, count: 0 });
   const gov = useMemo(() => new AdaptiveQualityGovernor(26, 3500), []);
   useEffect(() => {
     gov.reset();
-  }, [active, tier, gov]);
-  useFrame(() => {
+    samples.current = { time: 0, count: 0 };
+  }, [active, tier, onScale, gov]);
+  useFrame((_, dt) => {
+    if (onScale && dt > 0 && dt < 0.25) {
+      const window = samples.current;
+      window.time += dt;
+      window.count++;
+      if (window.time >= 2.5) {
+        const fps = window.count / window.time;
+        if (fps < 32) onScale(s => Math.max(0.65, s - 0.12));
+        if (fps > 52) onScale(s => Math.min(1, s + 0.06));
+        window.time = window.count = 0;
+      }
+    }
     if (!active || tier === 'low') return;
     if (gov.record(performance.now())) {
       onStepDown(stepDownQuality(tier));
@@ -296,7 +332,7 @@ const ExteriorSkyDome = memo(function ExteriorSkyDome() {
 });
 
 /** Matte-white architectural ceiling & subtle recessed ceiling downlights shown only in indoor Walk / Tour views. */
-const InteriorCeiling = memo(function InteriorCeiling({ mask }: { mask: FloorMask | null }) {
+const InteriorCeiling = memo(function InteriorCeiling({ mask, realistic }: { mask: FloorMask | null; realistic: boolean }) {
   const height = useScene((s) => s.scene.settings.wallHeight);
   const walls = useScene((s) => s.scene.walls);
   const roomsMeta = useScene((s) => s.scene.rooms);
@@ -319,7 +355,7 @@ const InteriorCeiling = memo(function InteriorCeiling({ mask }: { mask: FloorMas
 
   return (
     <group userData={DECOR_NO_EXPORT}>
-      <mesh geometry={ceilingGeo} receiveShadow material={ceilMat} raycast={noRaycast} />
+      <mesh geometry={ceilingGeo} castShadow={realistic} receiveShadow material={ceilMat} raycast={noRaycast} />
       {rooms.map((r) => (
         <group key={r.index} position={[r.centre.x, height - 0.005, r.centre.y]}>
           <mesh scale={[0.11, 0.006, 0.11]} geometry={unitCylinder(20)} material={bezelMat} raycast={noRaycast} />
@@ -363,12 +399,19 @@ export const Viewer3D = memo(function Viewer3D() {
   const deviceHints = useMemo(() => detectDeviceHints(), []);
   useEffect(() => {
     setRuntimeStepDown(null);
-  }, [qualityPref]);
+  }, [qualityPref, viewMode]);
   const quality = useMemo<RenderQualityConfig>(
-    () => resolveRenderQuality(qualityPref, deviceHints, runtimeStepDown),
-    [qualityPref, deviceHints, runtimeStepDown],
+    () => resolveRenderQuality(qualityPref, deviceHints, viewMode === 'tour' ? runtimeStepDown : null),
+    [qualityPref, deviceHints, runtimeStepDown, viewMode],
   );
   const insideView = isInsideView(viewMode);
+  const [override, setOverride] = useState<boolean | null>(null);
+  useEffect(() => { if (viewMode !== 'tour') setOverride(null); }, [viewMode]);
+  const realistic = viewMode === 'tour' && (override ?? (quality.tier !== 'low' && !deviceHints.mobile));
+
+  const [scale, setScale] = useState(1);
+  useEffect(() => { setScale(1); }, [realistic, qualityPref]);
+  const dpr = realistic ? Math.min(window.devicePixelRatio || 1, quality.tier === 'high' ? 1.4 : 1) * scale : quality.dpr;
 
   const rayAt = (e: React.DragEvent) => {
     const h = three.current;
@@ -485,23 +528,24 @@ export const Viewer3D = memo(function Viewer3D() {
       <Canvas
         frameloop={studioOpen || hidden ? 'never' : 'demand'}
         shadows="percentage"
-        dpr={quality.dpr}
+        dpr={dpr}
         gl={CANVAS_GL}
         onPointerMissed={(e) => {
           if (e.button === 0 && !useRuntime.getState().dragging3D) select(null);
         }}
       >
         <ThemeBackground theme={theme} />
-        <SceneEnvironment hdriEnabled={quality.hdriEnvironment} />
-        <hemisphereLight args={[insideView ? '#fff2dc' : '#fbfcff', '#cfc6b8', insideView ? 0.59 : 0.48]} />
-        <ShadowRig shadowMapSize={quality.shadowMapSize} shadowRadius={quality.shadowRadius} />
-        <AdaptiveQualityMonitor active={qualityPref === 'auto' && viewMode === 'tour'} tier={quality.tier} onStepDown={setRuntimeStepDown} />
+        <SceneEnvironment compact={realistic && quality.tier !== 'high'} realistic={realistic} hdriEnabled={quality.hdriEnvironment} />
+        <hemisphereLight args={[insideView ? '#fff2dc' : '#fbfcff', '#cfc6b8', realistic ? 0.38 : insideView ? 0.59 : 0.48]} />
+        <ShadowRig realistic={realistic} shadowMapSize={quality.shadowMapSize} shadowRadius={quality.shadowRadius} />
+        <AdaptiveQualityMonitor onScale={realistic ? setScale : undefined} active={qualityPref === 'auto' && viewMode === 'tour'} tier={quality.tier} onStepDown={setRuntimeStepDown} />
         <ThreeBridge target={three} />
-        <SceneContent ghost={ghost} quality={quality} insideView={insideView} />
+        <SceneContent realistic={realistic} ghost={ghost} quality={quality} insideView={insideView} />
         {furnitureGhost && <FurnitureGhost item={furnitureGhost} />}
+        {realistic && <TourPass tier={quality.tier} />}
         <FlashBox />
         <PickedBoxes />
-        <Cameras mode={viewMode} onLockChange={setLocked} />
+        <Cameras realistic={realistic} mode={viewMode} onLockChange={setLocked} />
       </Canvas>
       {viewMode === 'walk' && (
         <div className="walk-hint">{locked ? t('walk.hintLocked') : t('walk.hintClick')}</div>
@@ -509,7 +553,7 @@ export const Viewer3D = memo(function Viewer3D() {
       {viewMode === 'walk' && !locked && (
         <WalkEntryPicker />
       )}
-      {viewMode === 'tour' && <TourOverlay />}
+      {viewMode === 'tour' && <TourOverlay realistic={realistic} toggleRendering={() => setOverride(!realistic)} />}
       {viewMode === 'tour' && !immersiveTour && <WalkEntryPicker />}
       {ctxMenu && <FloorPlanContextMenu pos={ctxMenu} onClose={closeCtxMenu} />}
     </div>
@@ -635,7 +679,7 @@ interface ThreeHandles {
  * shadow render pass during pure camera orbit/pan/walk frames, rebuilding the
  * shadow map only when scene geometry, models, or wall cutaway states change.
  */
-function ShadowRig({ shadowMapSize, shadowRadius }: { shadowMapSize: number; shadowRadius: number }) {
+function ShadowRig({ shadowMapSize, shadowRadius, realistic }: { shadowMapSize: number; shadowRadius: number; realistic: boolean }) {
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const lightRef = useRef<THREE.DirectionalLight>(null);
@@ -648,6 +692,7 @@ function ShadowRig({ shadowMapSize, shadowRadius }: { shadowMapSize: number; sha
   const viewMode = useScene((s) => s.viewMode);
   const frontWalls = usePrefs((s) => s.frontWalls);
 
+  const sun = useMemo(() => realistic ? sunVector(daylightWindows({ walls, openings })) : null, [walls, openings, realistic]);
   // Enable on-demand shadow map caching
   useEffect(() => {
     const prev = gl.shadowMap.autoUpdate;
@@ -671,7 +716,8 @@ function ShadowRig({ shadowMapSize, shadowRadius }: { shadowMapSize: number; sha
     light.target = tgt;
     const half = Math.max(4, span * 0.68 + 1.2);
     // Warm architectural sunlight angled so daylight streams across floors & walls
-    light.position.set(cx + Math.max(6, span * 0.6), Math.max(8.5, span * 0.76), cz - Math.max(5.5, span * 0.55));
+    if (sun) light.position.copy(tgt.position).addScaledVector(sun, Math.max(12, span * 1.25));
+    else light.position.set(cx + Math.max(6, span * 0.6), Math.max(8.5, span * 0.76), cz - Math.max(5.5, span * 0.55));
     const cam = light.shadow.camera;
     cam.left = -half;
     cam.right = half;
@@ -689,7 +735,7 @@ function ShadowRig({ shadowMapSize, shadowRadius }: { shadowMapSize: number; sha
     shadowTelemetry.size = shadowMapSize;
     shadowTelemetry.markDirty(gl);
     invalidate();
-  }, [cx, cz, span, shadowMapSize, shadowRadius, gl, invalidate]);
+  }, [cx, cz, span, shadowMapSize, shadowRadius, gl, invalidate, sun]);
 
   // Rebuild shadow map synchronously before paint whenever geometry / layout / cutaway changes
   // so shadows stay locked to dragged items with zero 1-frame lag flicker.
@@ -704,13 +750,12 @@ function ShadowRig({ shadowMapSize, shadowRadius }: { shadowMapSize: number; sha
       <directionalLight
         ref={lightRef}
         position={[cx + 6, 9, cz - 5.5]}
-        intensity={1.65}
-        color="#fffaf2"
+        intensity={realistic ? 4.7 : 1.65}
+        color={realistic ? '#fff0d6' : '#fffaf2'}
         castShadow
-        shadow-mapSize={[shadowMapSize, shadowMapSize]}
         shadow-radius={shadowRadius}
         shadow-bias={-0.00025}
-        shadow-normalBias={0.018}
+        shadow-normalBias={realistic ? 0.008 : 0.018}
       />
     </>
   );
@@ -757,10 +802,12 @@ function FurnitureGhost({ item }: { item: Omit<FurnitureItem, 'id'> }) {
 }
 
 function SceneContent({
+  realistic,
   ghost,
   quality,
   insideView,
 }: {
+  realistic: boolean;
   ghost: Opening | null;
   quality: RenderQualityConfig;
   insideView: boolean;
@@ -776,6 +823,10 @@ function SceneContent({
   const touring = useScene((s) => s.viewMode === 'tour');
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
+  const renderer = useThree(s => s.gl);
+  useEffect(() => {
+    if (realistic) return loadPaint(scene, renderer, invalidate);
+  }, [scene, renderer, walls, realistic, invalidate]);
   const batches = useRef<ReturnType<typeof editorBatches> | null>(null);
   useLayoutEffect(() => {
     const current = editorBatches(scene);
@@ -791,6 +842,12 @@ function SceneContent({
     // Avoid compiling a second set of instanced shaders for small rooms.
     batches.current?.update(furniture.length >= 32);
   });
+  useLayoutEffect(() => {
+    if (!realistic) return;
+    const release = attachDaylight(scene, bakeDaylight(useScene.getState().scene));
+    invalidate();
+    return release;
+  }, [realistic, scene, walls, height, openings, furniture, quality, invalidate]);
   const mask = useMemo(() => floorMask(walls), [walls]);
   const outwards = useMemo(() => {
     if (!mask || mask.fallback) return null;
@@ -818,10 +875,10 @@ function SceneContent({
 
   return (
     <group>
-      <Floor showGrid={!insideView && !mask} />
-      {insideView && <ExteriorSkyDome />}
-      <RoomFloor mask={mask} pbrSize={quality.floorPbrSize} anisotropy={quality.anisotropy} />
-      {insideView && <InteriorCeiling mask={mask} />}
+      {(!realistic || !mask) && <Floor showGrid={!insideView && !mask} />}
+      {insideView && !realistic && <ExteriorSkyDome />}
+      <RoomFloor realistic={realistic} mask={mask} pbrSize={quality.floorPbrSize} anisotropy={quality.anisotropy} />
+      {insideView && <InteriorCeiling realistic={realistic} mask={mask} />}
       <RoomHighlight3D />
       <LockedRooms3D />
       {background?.visible && !insideView && <FloorPlanImage bg={background} />}
@@ -837,7 +894,8 @@ function SceneContent({
           outdoors={outwards ? outwards.get(w.id) ?? null : undefined}
           planCentre={fallbackCentre}
           curtainSegments={quality.curtainSegments}
-          showWallAo={quality.contactShadows}
+          realistic={realistic}
+          showWallAo={!realistic && quality.contactShadows}
         />
       ))}
       {furniture.map((f) => (
@@ -846,7 +904,7 @@ function SceneContent({
           item={f}
           selected={selection?.kind === 'furniture' && selection.id === f.id}
           colliding={!touring && !!collisions[f.id]}
-          contactShadow={quality.contactShadows}
+          contactShadow={!realistic && quality.contactShadows}
         />
       ))}
     </group>
@@ -910,11 +968,13 @@ const Floor = memo(function Floor({ showGrid = true }: { showGrid?: boolean }) {
  * over a 3.8 m seamless tile) with realistic clearcoat reflections and bevel seams.
  */
 const RoomFloor = memo(function RoomFloor({
+  realistic,
   mask,
   pbrSize,
   anisotropy,
 }: {
   mask: FloorMask | null;
+  realistic: boolean;
   pbrSize: 1024 | 2048;
   anisotropy: number;
 }) {
@@ -1029,9 +1089,11 @@ const RoomFloor = memo(function RoomFloor({
         normalMap={maps.normalMap}
         normalScale={maps.normalScale}
         roughnessMap={maps.roughnessMap}
+        aoMap={realistic && activePbr ? maps.roughnessMap : null}
+        aoMapIntensity={0.55}
         roughness={1}
         metalness={0}
-        clearcoat={maps.clearcoat}
+        clearcoat={realistic ? maps.clearcoat * 0.62 : maps.clearcoat}
         clearcoatRoughness={maps.clearcoatRoughness}
         envMapIntensity={1.08}
         alphaMap={alpha}
@@ -1246,6 +1308,7 @@ const Wall3D = memo(function Wall3D({
   outdoors,
   planCentre,
   curtainSegments = 20,
+  realistic,
   showWallAo = true,
 }: {
   wall: Wall;
@@ -1259,6 +1322,7 @@ const Wall3D = memo(function Wall3D({
   /** plan centre fallback for open sketches (computed once in SceneContent) */
   planCentre?: Vec2;
   curtainSegments?: number;
+  realistic: boolean;
   showWallAo?: boolean;
 }) {
   const select = useScene((s) => s.select);
@@ -1281,19 +1345,31 @@ const Wall3D = memo(function Wall3D({
           s: [s.to - s.from, s.top - s.bottom, wall.thickness] as [number, number, number],
         })),
       ),
-    [segs, wall.thickness],
+    [segs, wall.thickness, realistic],
   );
+  useLayoutEffect(() => {
+    if (!realistic) return;
+    const { position, normal, uv } = wallGeo.attributes;
+    for (let i = 0; i < position.count; i++) {
+      uv.setXY(i, normal.getX(i) ? position.getZ(i) : position.getX(i),
+        normal.getY(i) ? position.getZ(i) : position.getY(i));
+    }
+    uv.needsUpdate = true;
+  }, [wallGeo, realistic]);
   // Architectural baseboard / skirting along floor-touching segments (1 merged draw call per wall)
   const baseboardGeo = useMemo(() => {
     const floorSegs = segs.filter((s) => s.bottom <= 0.01 && s.top >= 0.15 && s.to - s.from > 0.03);
     if (!floorSegs.length) return null;
+    if (realistic) return mergeAndDispose(floorSegs.map(s =>
+      milledBox(s.to - s.from, 0.08, wall.thickness + 0.018, 0.003)
+        .translate((s.from + s.to) / 2, 0.04, 0)));
     return mergeBoxes(
       floorSegs.map((s) => ({
         p: [(s.from + s.to) / 2, 0.04, 0] as [number, number, number],
         s: [s.to - s.from, 0.08, wall.thickness + 0.014] as [number, number, number],
       })),
     );
-  }, [segs, wall.thickness]);
+  }, [segs, wall.thickness, realistic]);
   // Soft floor-wall ambient occlusion crease along both faces of solid walls
   const wallAoGeo = useMemo(
     () => (showWallAo ? buildWallFloorAoGeometry(segs, wall.thickness) : null),
@@ -1317,6 +1393,7 @@ const Wall3D = memo(function Wall3D({
   const material = useMemo(() => {
     const nMap = wallPlasterNormalMap();
     return new THREE.MeshStandardMaterial({
+      name: 'wall-paint',
       roughness: 0.88,
       metalness: 0,
       envMapIntensity: 0.65,
@@ -1327,10 +1404,11 @@ const Wall3D = memo(function Wall3D({
   useEffect(() => {
     // keep the paint visible while selected; a blue glow marks the selection
     material.color.set(wallColor);
+    if (realistic) material.color.multiply(new THREE.Color('#fffaf3'));
     material.emissive.set(selected ? '#1d6fc4' : '#000000');
     material.emissiveIntensity = selected ? 0.35 : 0;
     invalidate();
-  }, [material, selected, wallColor, invalidate]);
+  }, [material, selected, wallColor, invalidate, realistic]);
   useEffect(() => {
     invalidate();
   }, [frontWalls, seeThrough, allWallsOpacity, wall.opacity, viewMode, invalidate]);
@@ -1368,11 +1446,11 @@ const Wall3D = memo(function Wall3D({
     // transparent mode: fade (a selected wall stays a little more visible)
     const fade = front && frontWalls === 'transparent' ? (selected ? Math.max(0.4, seeThrough) : seeThrough) : 1;
     // the wall's own opacity and the all-walls slider cap the automatic fade
-    const targetOpacity = Math.min(fade, wall.opacity ?? 1, allWallsOpacity);
+    const targetOpacity = realistic ? 1 : Math.min(fade, wall.opacity ?? 1, allWallsOpacity);
 
     const curScale = grp.scale.y;
     const curOpacity = material.opacity;
-    const ease = delta > 0 ? 1 - Math.exp(-14 * Math.min(delta, 0.05)) : 0.2;
+    const ease = realistic ? 1 : delta > 0 ? 1 - Math.exp(-14 * Math.min(delta, 0.05)) : 0.2;
     const nextScale = Math.abs(curScale - targetScale) < 0.005 ? targetScale : curScale + (targetScale - curScale) * ease;
     const nextOpacity = Math.abs(curOpacity - targetOpacity) < 0.01 ? targetOpacity : curOpacity + (targetOpacity - curOpacity) * ease;
     const see = nextOpacity < 0.99;
@@ -2176,7 +2254,7 @@ const ManagedOrbitControls = memo(function ManagedOrbitControls({
   );
 });
 
-const Cameras = memo(function Cameras({ mode, onLockChange }: { mode: ViewMode; onLockChange: (v: boolean) => void }) {
+const Cameras = memo(function Cameras({ mode, realistic, onLockChange }: { mode: ViewMode; realistic: boolean; onLockChange: (v: boolean) => void }) {
   const { cx, cz, span, key } = useFitBounds();
   const getThree = useThree((s) => s.get);
   const invalidate = useThree((s) => s.invalidate);
@@ -2266,7 +2344,7 @@ const Cameras = memo(function Cameras({ mode, onLockChange }: { mode: ViewMode; 
   if (mode === 'walk') {
     return <WalkControls key={key} onLockChange={onLockChange} />;
   }
-  if (mode === 'tour') return <TourMode />;
+  if (mode === 'tour') return <TourMode realistic={realistic} />;
   return (
     <>
       {/* near 0.12 / far 120: ~2.5× better depth precision than 0.05/300 to stop flush surfaces flickering */}

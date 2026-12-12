@@ -1,0 +1,33 @@
+{
+  "rooms": [
+    "客厅",
+    "主卧",
+    "客房",
+    "浴室"
+  ],
+  "pieces": [
+    "Corner sofa-bed (storage chaise) · 240×151 cm",
+    "Base cabinet (drawer + door) · 210×62 cm",
+    "Built-in wardrobe (sliding doors) · 360×25 cm",
+    "Bar counter · 160×60 cm",
+    "高箱床 160×200 (橡木) · 160×200 cm",
+    "Open wardrobe (2 hanging rails) · 240×50 cm",
+    "升降桌 (电动，白色桌腿) · 120×60 cm",
+    "Chest of 5 drawers · 40×47 cm",
+    "沙发床 (白色，三抽屉) · 200×92 cm",
+    "Work desk (trestle legs) · 120×60 cm",
+    "Office chair (swivel) · 62×62 cm",
+    "Monitor 27\" · 62×20 cm",
+    "Bathtub (built-in, tiled panel) · 170×70 cm",
+    "Front-load washer · 60×60 cm",
+    "Vanity (basin + 2 drawers) · 60×46 cm",
+    "Bathroom mirror cabinet (2 doors) · 70×15 cm"
+  ],
+  "modes": [
+    "1920/1080/2048"
+  ],
+  "lost": 0,
+  "frames": 11240,
+  "fps": 99.31697489683935,
+  "low": 42.35382308845577
+}

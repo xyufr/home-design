@@ -1,0 +1,88 @@
+{
+  "monitor": {
+    "fps": 60.18205917359064,
+    "calls": 254,
+    "actual": 254,
+    "gpuMiB": 201.07256317138672
+  },
+  "cycles": [
+    {
+      "realistic": "false",
+      "compressed": false,
+      "geometries": 311,
+      "textures": 52,
+      "programs": 112,
+      "lost": 0
+    },
+    {
+      "realistic": "true",
+      "compressed": true,
+      "geometries": 300,
+      "textures": 59,
+      "programs": 114,
+      "lost": 0
+    },
+    {
+      "realistic": "false",
+      "compressed": false,
+      "geometries": 311,
+      "textures": 52,
+      "programs": 112,
+      "lost": 0
+    },
+    {
+      "realistic": "true",
+      "compressed": true,
+      "geometries": 300,
+      "textures": 59,
+      "programs": 114,
+      "lost": 0
+    },
+    {
+      "realistic": "false",
+      "compressed": false,
+      "geometries": 311,
+      "textures": 52,
+      "programs": 112,
+      "lost": 0
+    },
+    {
+      "realistic": "true",
+      "compressed": true,
+      "geometries": 300,
+      "textures": 59,
+      "programs": 114,
+      "lost": 0
+    }
+  ],
+  "tiers": [
+    {
+      "tier": "low",
+      "shadow": 1024,
+      "extraMiB": 25.7080078125,
+      "sky": 1024,
+      "lost": 0
+    },
+    {
+      "tier": "medium",
+      "shadow": 1536,
+      "extraMiB": 28.7080078125,
+      "sky": 1024,
+      "lost": 0
+    },
+    {
+      "tier": "auto",
+      "shadow": 2048,
+      "extraMiB": 85.1689453125,
+      "sky": 2048,
+      "lost": 0
+    }
+  ],
+  "saved": {
+    "id": "fv69i4zf",
+    "x": 6.790465645098136,
+    "rotation": 1.8325957145940457,
+    "lost": 0
+  },
+  "errors": []
+}

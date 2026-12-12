@@ -1,0 +1,14 @@
+[
+  {
+    "type": "start",
+    "language": "en-US",
+    "rate": 1.5,
+    "line": "This is the 客厅, about 23 square metres. Let me show you the furniture."
+  },
+  {
+    "type": "end",
+    "language": "en-US",
+    "rate": 1.5,
+    "line": "This is the 客厅, about 23 square metres. Let me show you the furniture."
+  }
+]

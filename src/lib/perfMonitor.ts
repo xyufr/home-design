@@ -694,6 +694,17 @@ export class FramePerfTracker {
   }
 }
 
+// A composited frame can include a reflection and several full-screen passes.
+// Count it once, including all draws, when the optional monitor is open.
+const collectors = new WeakMap<THREE.WebGLRenderer, PerfCollector>();
+export const extraTargetBytes = new WeakMap<THREE.Scene, number>();
+
+export function renderComposite(gl: THREE.WebGLRenderer, draw: (camera: THREE.Camera) => void, camera: THREE.Camera) {
+  const collector = collectors.get(gl);
+  if (collector) collector.measureComposite(draw, camera);
+  else draw(camera);
+}
+
 /**
  * Live collector attached to a Three.js WebGLRenderer + Scene while the perf
  * monitor is open. Wraps `renderer.render` to time CPU & GPU frames without
@@ -737,7 +748,22 @@ export class PerfCollector {
       this.timerExt = ctx.getExtension('EXT_disjoint_timer_query_webgl2') as DisjointTimerExt | null;
     }
 
-    renderer.render = ((s: THREE.Object3D, c: THREE.Camera) => {
+    collectors.set(renderer, this);
+    renderer.render = (scene, camera) => {
+      if (this.measuring) this.origRender(scene, camera);
+      else this.measure(() => this.origRender(scene, camera));
+    };
+  }
+
+  measureComposite(draw: (camera: THREE.Camera) => void, camera: THREE.Camera) {
+    this.measure(() => draw(camera));
+  }
+
+  private measuring = false;
+  private measure(draw: () => void) {
+    const renderer = this.renderer;
+    this.measuring = true;
+    try {
       const now = performance.now();
       if (this.lastFrameAt > 0) {
         const dt = now - this.lastFrameAt;
@@ -756,7 +782,7 @@ export class PerfCollector {
       this.beginGpuQuery();
       const t0 = performance.now();
       try {
-        this.origRender(s, c);
+        draw();
       } finally {
         const cpuMs = performance.now() - t0;
         this.endGpuQuery(now);
@@ -790,7 +816,9 @@ export class PerfCollector {
           };
         }
       }
-    }) as THREE.WebGLRenderer['render'];
+    } finally {
+      this.measuring = false;
+    }
   }
 
   private beginGpuQuery() {
@@ -881,7 +909,8 @@ export class PerfCollector {
     if (now - this.lastSceneScanAt >= SCENE_SCAN_INTERVAL_MS) {
       this.lastSceneScanAt = now;
       this.cachedScene = measureVisibleScene(this.scene);
-      this.cachedGpuMemMB = estimateWebGLMemoryMB(this.scene, shadowTelemetry.size, dom.width, dom.height);
+      this.cachedGpuMemMB = estimateWebGLMemoryMB(this.scene, shadowTelemetry.size, dom.width, dom.height)
+        + (extraTargetBytes.get(this.scene) ?? 0) / 1048576;
     }
 
     const memTrend = this.memTrend.record(now, heapUsedMB, this.cachedGpuMemMB);
@@ -932,6 +961,7 @@ export class PerfCollector {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    collectors.delete(this.renderer);
     this.renderer.render = this.origRender;
     if (this.gl2) {
       if (this.activeQuery && this.timerExt) {

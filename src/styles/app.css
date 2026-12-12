@@ -265,7 +265,7 @@ body.split-dragging .pane { pointer-events: none; }
   box-shadow: 0 0 8px rgba(246, 162, 60, .9);
 }
 .tour-bar {
-  position: relative; overflow: hidden;
+  position: relative; overflow: hidden; max-width: 100%; flex-wrap: wrap; justify-content: center;
   display: flex; align-items: center; gap: 3px;
   background: rgba(18, 23, 33, .84); color: #fff; padding: 6px 6px 5px 14px; border-radius: 24px;
   font-size: 12px; white-space: nowrap;

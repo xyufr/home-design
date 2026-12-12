@@ -1,0 +1,21 @@
+{
+  "gpu": "Apple GPU",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+  "width": 1920,
+  "height": 1080,
+  "firstMs": 17489,
+  "frames": 300,
+  "fps": 90.6344410876133,
+  "low": 8.450704225352114,
+  "ms": 11.033333333333333,
+  "calls": 338.4066666666667,
+  "triangles": 126285.5,
+  "geometries": 306,
+  "textures": 59,
+  "heapMiB": null,
+  "estimatedMiB": 115.90361785888672,
+  "environmentSize": 512,
+  "additionalTargetsMiB": 85.1689453125,
+  "shadow": 2048,
+  "lost": 0
+}

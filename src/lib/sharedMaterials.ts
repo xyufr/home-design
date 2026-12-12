@@ -146,6 +146,7 @@ export function brushedMetalMaterial(color = '#cfd4d8', roughness = 0.24, metaln
         roughness,
         metalness,
         roughnessMap: finishGrain(metalness > 0.45),
+        metalnessMap: finishGrain(true),
         clearcoat: 0.12,
         clearcoatRoughness: 0.24,
         envMapIntensity: 1.35,

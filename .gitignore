@@ -9,5 +9,7 @@ public/basis
 .dev.vars
 # CC0 material textures and HDRIs: downloaded by npm run fetch:materials (library.json and SOURCES.md stay)
 public/materials/*/
+# Ship the demo oak floor even in fresh offline builds.
+!public/materials/wood_oak/
 # former IKEA download folder (no longer used): kept ignored so a leftover local copy is never committed
 public/ikea

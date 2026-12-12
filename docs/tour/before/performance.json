@@ -1,0 +1,19 @@
+{
+  "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "width": 1920,
+  "height": 1080,
+  "firstMs": 12501,
+  "frames": 300,
+  "fps": 59.610149621616756,
+  "low": 25.2312867880375,
+  "ms": 16.77566666662693,
+  "calls": 402.78,
+  "triangles": 93698.66666666667,
+  "geometries": 327,
+  "textures": 51,
+  "heapMiB": 50.427982330322266,
+  "estimatedMiB": 113.60571797688803,
+  "shadow": 2048,
+  "lost": 0
+}

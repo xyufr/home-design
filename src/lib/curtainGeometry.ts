@@ -77,7 +77,8 @@ export function buildCurtainPanelGeometry(opts: CurtainPanelOptions): THREE.Buff
     for (let c = 0; c <= cols; c++) {
       const u = c / cols;
       const baseX = (u - 0.5) * width * widthScale;
-      const angle = u * twoPiPleats + phase;
+      const angle = u * twoPiPleats + phase
+        + 0.44 * Math.sin(8 * u + phase) * v + 0.27 * Math.sin(3.2 * v + 5 * u);
       // Primary S-fold + soft secondary harmonic so pleats look organic rather than pure sine waves
       const wave = Math.sin(angle) + 0.16 * Math.sin(angle * 2 + 0.45);
       // Slight lateral gather compression along pleat peaks
@@ -85,7 +86,7 @@ export function buildCurtainPanelGeometry(opts: CurtainPanelOptions): THREE.Buff
       const z = (wave * 0.5 + 0.5) * depth * (0.55 + 0.45 * topTight * hemRelax) + bellyZ;
 
       positions[vi++] = baseX + pinchX;
-      positions[vi++] = y;
+      positions[vi++] = y + v ** 4 * (0.005 * wave + 0.004 * Math.sin(9 * u + phase));
       positions[vi++] = z;
 
       uvs[ui++] = u * clothU;

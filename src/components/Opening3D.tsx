@@ -12,7 +12,7 @@ import { freeOffset, isDoubleLeaf, openingStyle, wallOpenings } from '../lib/ope
 import { basicMaterial, brushedMetalMaterial, doorSatinMaterial, glassMaterial } from '../lib/sharedMaterials';
 import { curtainFabricMaterial } from '../lib/furnitureMaterials';
 import { buildCurtainPanelGeometry } from '../lib/curtainGeometry';
-import { mergeBoxes, unitBox, unitCylinder, unitSphere, type BoxPart } from '../lib/sharedGeometries';
+import { mergeAndDispose, milledBox, mergeBoxes, unitBox, unitCylinder, unitSphere, type BoxPart } from '../lib/sharedGeometries';
 import { qmm, useCachedGeometry } from '../lib/resourceCache';
 
 /*
@@ -123,7 +123,7 @@ function SlidingDoorBody({ inner, h, t, color, shut }: { inner: number; h: numbe
         { p: [x0 + pw / 2, 0.05, zz], s: [pw - 0.1, 0.1, 0.05] },
       );
     }
-    return mergeBoxes(parts);
+    return mergeAndDispose(parts.map(({s,p}) => milledBox(...s, 0.002).translate(...p)));
   });
   const glassGeo = useCachedGeometry(`door-slide-glass|${shut ? 1 : 0}|${qmm(inner)}|${qmm(h)}|${qmm(t)}`, () =>
     mergeBoxes([
@@ -210,7 +210,7 @@ function WindowBody({ o, t, color }: { o: Opening; t: number; color: string }) {
       addSash(w / 2, h, -w / 4);
       addSash(w / 2, h, w / 4);
     }
-    return mergeBoxes(parts);
+    return mergeAndDispose(parts.map(({s,p}) => milledBox(...s, 0.002).translate(...p)));
   });
   const glassGeo = useCachedGeometry(`win-glass|${single ? 1 : 0}|${qmm(w)}|${qmm(h)}`, () =>
     single
@@ -287,7 +287,7 @@ const WindowCurtains = memo(function WindowCurtains({
     buildCurtainPanelGeometry({
       width: sheerW,
       height: dropH - 0.01,
-      segX: Math.max(12, Math.round(segX * 1.15)),
+      segX: Math.max(24, Math.round(segX * 2.5)),
       segY: 8,
       pleats: Math.max(6, Math.round(sheerW / 0.12)),
       depth: 0.018,

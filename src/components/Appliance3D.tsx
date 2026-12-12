@@ -47,7 +47,7 @@ function MergedBoxes({
   receiveShadow?: boolean;
 }) {
   const geo = useCachedGeometry(cacheKey, () => mergeAndDispose(parts.map(({ p, s, rot }) => {
-    const part = Math.min(...s) > 0.012 ? milledBox(...s, 0.0025) : new THREE.BoxGeometry(...s);
+    const part = Math.min(...s) >= 0.01 ? milledBox(...s, 0.0025) : new THREE.BoxGeometry(...s);
     if (rot) part.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)));
     return part.translate(...p);
   })));
@@ -417,7 +417,7 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
       const cd = d - 0.02 - fd; // worktop overhang 2 cm
       const cz = -d / 2 + cd / 2;
       const fz = cz + cd / 2 + fd / 2;
-      const hz = fz + fd / 2 + 0.012;
+      const hz = fz + fd / 2 + 0.014;
       const gap = 0.003;
       const drawerH = Math.min(0.18, bodyH * 0.24);
       const doorH = bodyH - drawerH - gap;
@@ -437,7 +437,11 @@ export const Appliance3D = memo(function Appliance3D({ kind, dims, color, doors 
         );
         handleParts.push(
           { p: [x, plinth + doorH + gap + drawerH * 0.55, hz], s: [Math.min(0.3, fw * 0.5), 0.012, 0.02] },
-          { p: [hx, plinth + doorH - barH / 2 - 0.06, hz], s: [0.012, barH, 0.02] },
+          { p: [hx, plinth + doorH - barH / 2 - 0.06, hz], s: [0.012, barH, 0.012] },
+          ...[-1, 1].flatMap((side): BoxPart[] => [
+            { p: [hx, plinth + doorH - barH / 2 - 0.06 + side * barH * 0.38, hz - 0.008], s: [0.009, 0.009, 0.014] },
+            { p: [x + side * Math.min(0.3, fw * 0.5) * 0.4, plinth + doorH + gap + drawerH * 0.55, hz - 0.008], s: [0.009, 0.009, 0.014] },
+          ]),
         );
       }
       return (
@@ -795,7 +799,7 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
   const geo = useMemo(() => {
     const rimShape = roundedRect(w, d, 0.01);
     rimShape.holes.push(roundedRect(bw, bd, r));
-    const rim = new THREE.ExtrudeGeometry(rimShape, { depth: rimT, bevelEnabled: false, curveSegments: 10 });
+    const rim = new THREE.ExtrudeGeometry(rimShape, { depth: rimT - 0.004, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 3, curveSegments: 10 }).translate(0, 0, 0.002);
     const basin = new THREE.ExtrudeGeometry(roundedRect(bw, bd, r), { depth: basinD, bevelEnabled: false, curveSegments: 10 });
     return { rim, basin };
   }, [w, d, bw, bd, r, rimT, basinD]);
@@ -815,9 +819,9 @@ function Bathtub({ w, d, h, color }: { w: number; d: number; h: number; color: s
   useEffect(() => () => tiles.dispose(), [tiles]);
   const panelT = 0.015;
   const panelH = h - rimT;
-  const chrome = stdMaterial('#e3e6e9', 0.22, 0.35);
-  const enamel = stdMaterial(color, 0.25);
-  const enamelBack = stdMaterial(color, 0.25, 0, { side: THREE.BackSide });
+  const chrome = brushedMetalMaterial('#e3e6e9', 0.16, 0.86);
+  const enamel = doorSatinMaterial(color, 0.16);
+  const enamelBack = stdMaterial(color, 0.18, 0, { side: THREE.BackSide });
   const sideMat = stdMaterial('#e9e8e4', 0.6);
   const drainX = -bw / 2 + 0.13;
   const sideParts: BoxPart[] = [
@@ -856,7 +860,7 @@ function Shower({ w, d, h, color }: { w: number; d: number; h: number; color: st
   const glassH = Math.min(h - trayH, 1.95);
   const door = Math.min(0.6, w * 0.6);
   const chrome = stdMaterial('#e3e6e9', 0.2, 0.6);
-  const glass = stdMaterial('#dfeceb', 0.05, 0, { transparent: true, opacity: 0.22, depthWrite: false });
+  const glass = glassMaterial('#dfeceb', 0.22);
   const front = w - door;
   const y = trayH + glassH / 2;
   const profile = 0.012;
@@ -954,7 +958,7 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
     const topShape = roundedRect(w + 0.01, d + 0.01, 0.012);
     // shape y becomes −z once turned flat, so the basin centre goes in at −bz
     topShape.holes.push(roundedRect(bw, bdp, r, 0, -bz));
-    const top = new THREE.ExtrudeGeometry(topShape, { depth: topT, bevelEnabled: false, curveSegments: 10 });
+    const top = new THREE.ExtrudeGeometry(topShape, { depth: topT - 0.004, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 3, curveSegments: 10 }).translate(0, 0, 0.002);
     const basin = new THREE.ExtrudeGeometry(roundedRect(bw, bdp, r, 0, -bz), { depth: basinD, bevelEnabled: false, curveSegments: 10 });
     return { top, basin };
   }, [w, d, bw, bdp, r]);
@@ -966,10 +970,10 @@ function Vanity({ w, d, h, color }: { w: number; d: number; h: number; color: st
     [geo],
   );
   const gloss = stdMaterial(color, 0.18);
-  const ceramic = stdMaterial('#fbfbf9', 0.2);
+  const ceramic = doorSatinMaterial('#fbfbf9', 0.14);
   const ceramicBack = stdMaterial('#fbfbf9', 0.2, 0, { side: THREE.BackSide });
-  const chrome = stdMaterial('#e3e6e9', 0.22, 0.35);
-  const barMat = stdMaterial('#eeeeec', 0.3, 0.2);
+  const chrome = brushedMetalMaterial('#e3e6e9', 0.16, 0.86);
+  const barMat = brushedMetalMaterial('#eeeeec', 0.22, 0.82);
   const postMat = stdMaterial('#eeeeec', 0.3);
   const pipeMat = stdMaterial('#e4e4e2', 0.5);
   const gap = 0.004;
@@ -1132,7 +1136,7 @@ function getMirrorFaceMaterial(color: string) {
   let mat = mirrorFaceMatCache.get(color);
   if (!mat) {
     const map = mirrorTexture();
-    mat = new THREE.MeshStandardMaterial({ map, color, roughness: 0.06, metalness: 0.3, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.28 });
+    mat = new THREE.MeshStandardMaterial({ name: 'mirror-face', map, color, roughness: 0.06, metalness: 0.3, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.28 });
     mirrorFaceMatCache.set(color, mat);
   }
   return mat;

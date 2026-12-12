@@ -263,7 +263,10 @@ async function synthesize(id: string, targetHex: string, recipe: FloorPbrRecipe,
     let rough = Math.min(0.98, Math.max(0.04, rMid + (rn - 0.5) * rSpan + rShift));
     if (grooveRough > rough) rough = grooveRough;
     const rb = Math.round(rough * 255);
-    outR[dstIdx] = outR[dstIdx + 1] = outR[dstIdx + 2] = rb;
+    // Packed linear ORM: the tour can shade plank grooves without another texture.
+    outR[dstIdx] = Math.round(255 * grooveAo);
+    outR[dstIdx + 1] = rb;
+    outR[dstIdx + 2] = 0;
     outR[dstIdx + 3] = 255;
   };
 

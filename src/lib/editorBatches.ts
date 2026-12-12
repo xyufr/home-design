@@ -53,6 +53,7 @@ export function editorBatches(scene: Scene) {
           visible &&
           !Array.isArray(mat) &&
           !mat.transparent &&
+          mat.name !== 'mirror-face' &&
           !mesh.children.length &&
           !(mesh as InstancedMesh).isInstancedMesh
         ) {

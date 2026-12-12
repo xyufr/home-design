@@ -244,7 +244,7 @@ function formatPieceLabel(piece: TourPiece): string {
   return `${piece.name} · ${piece.width}×${piece.depth} cm`;
 }
 
-export function TourMode() {
+export function TourMode({ realistic }: { realistic: boolean }) {
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
   const walls = useScene((s) => s.scene.walls);
@@ -262,6 +262,7 @@ export function TourMode() {
     () => new CinematicCamera(cameraSpace({ walls, openings, furniture, rooms, settings })),
     [walls, openings, furniture, rooms, settings.wallHeight],
   );
+  const walkTime = useRef(0);
   const previousCameraMode = useRef(useTour.getState().cameraMode);
   const camRef = useRef<THREE.PerspectiveCamera>(null);
   const guide = useRef<GuideHandle>({ walking: false, waving: false, lookYaw: 0, lookDown: 0, pointing: false, talking: false, speed: 1 });
@@ -378,20 +379,6 @@ export function TourMode() {
     invalidate();
   }, [plan, restartSeq, invalidate]);
 
-  // skip: finish talking now, or walk straight on to the next stop
-  const lastSkip = useRef(skipSeq);
-  useEffect(() => {
-    if (skipSeq === lastSkip.current || !plan) return;
-    lastSkip.current = skipSeq;
-    const c = st.current;
-    if (c.phase === 'walk') c.s = plan.stops[c.next].s - 1e-3;
-    else if (c.phase === 'home') c.s = plan.length - 1e-3;
-    else stopVoice();
-    c.timer = 0;
-    c.hold = 0;
-    invalidate();
-  }, [skipSeq, plan, invalidate]);
-
   // helper to jump immediately to any stop index
   const jumpImmediate = (idx: number) => {
     if (!plan || !plan.stops.length) return;
@@ -422,19 +409,30 @@ export function TourMode() {
     invalidate();
   };
 
-  // previous stop
+  // The station buttons step by room even during furniture narration or a pause.
+  const lastSkip = useRef(skipSeq);
+  useEffect(() => {
+    if (skipSeq === lastSkip.current || !plan) return;
+    lastSkip.current = skipSeq;
+    const c = st.current;
+    if (c.next >= plan.stops.length) return;
+    const target = c.phase === 'walk' || c.phase === 'greet' ? c.next : c.next + 1;
+    if (target < plan.stops.length) jumpImmediate(target);
+    else {
+      stopVoice();
+      c.piece = plan.stops[c.next].pieces.length - 1;
+      c.phase = 'present';
+      c.timer = c.hold = 0;
+      useTour.getState().setPlaying(true);
+      invalidate();
+    }
+  }, [skipSeq, plan, invalidate]);
+
   const lastPrev = useRef(prevSeq);
   useEffect(() => {
     if (prevSeq === lastPrev.current || !plan) return;
     lastPrev.current = prevSeq;
-    const c = st.current;
-    const targetIdx =
-      c.phase === 'done' || c.phase === 'home'
-        ? plan.stops.length - 1
-        : c.phase === 'present'
-          ? c.next
-          : Math.max(0, c.next - 1);
-    jumpImmediate(targetIdx);
+    jumpImmediate(st.current.next - 1);
   }, [prevSeq, plan, invalidate]);
 
   // direct jump to chosen stop
@@ -485,13 +483,16 @@ export function TourMode() {
       cam.updateProjectionMatrix();
     }
 
+    if (c.phase !== 'walk' && c.phase !== 'home') walkTime.current = 0;
     if (tour.playing) {
+      walkTime.current += dt * tour.speed;
+      const acceleration = 0.25 + 0.75 * THREE.MathUtils.smoothstep(walkTime.current, 0, 0.65);
       if (c.phase === 'walk') {
         const target = plan.stops[c.next];
         const rem = Math.max(0, target.s - c.s);
         // smooth deceleration when arriving at a stop so 豆豆 comes to a gentle halt
         const easeFactor = rem < 0.45 ? 0.45 + 0.55 * (rem / 0.45) : 1;
-        c.s += SPEED * tour.speed * easeFactor * dt;
+        c.s += SPEED * tour.speed * easeFactor * acceleration * dt;
         if (c.s >= target.s) {
           c.s = target.s;
           c.phase = 'talk';
@@ -503,7 +504,7 @@ export function TourMode() {
         // the tour is over: walk back to the entrance, then say goodbye
         const rem = Math.max(0, plan.length - c.s);
         const easeFactor = rem < 0.45 ? 0.45 + 0.55 * (rem / 0.45) : 1;
-        c.s += SPEED * tour.speed * easeFactor * dt;
+        c.s += SPEED * tour.speed * easeFactor * acceleration * dt;
         if (c.s >= plan.length) {
           c.s = plan.length;
           c.phase = 'done';
@@ -593,12 +594,12 @@ export function TourMode() {
         spotlightRef.current.visible = true;
         spotlightRef.current.position.set(shown.point.x, 0.018, shown.point.y);
         const radius = Math.max(0.32, Math.hypot(shown.width, shown.depth) / 200 + 0.08);
-        const pulse = 1 + Math.sin(now * 3.4) * 0.04;
+        const pulse = realistic ? 1 : 1 + Math.sin(now * 3.4) * 0.04;
         spotlightRef.current.scale.set(radius * pulse, 1, radius * pulse);
         if (spotlightOuterRef.current) spotlightOuterRef.current.rotation.z = now * 0.45;
         if (spotlightInnerRef.current) {
           const mat = spotlightInnerRef.current.material as THREE.MeshBasicMaterial;
-          mat.opacity = 0.22 + Math.sin(now * 3.4) * 0.08;
+          mat.opacity = realistic ? 0.06 : 0.22 + Math.sin(now * 3.4) * 0.08;
         }
       } else {
         spotlightRef.current.visible = false;
@@ -779,11 +780,11 @@ export function TourMode() {
       {/* golden pulsing floor spotlight under the furniture piece currently being introduced */}
       <group ref={spotlightRef} visible={false} userData={NO_EXPORT}>
         <mesh ref={spotlightOuterRef} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={3} userData={NO_EXPORT}>
-          <ringGeometry args={[0.91, 1.0, 48]} />
-          <meshBasicMaterial color="#f5a13d" transparent opacity={0.85} depthWrite={false} side={THREE.DoubleSide} />
+          <ringGeometry args={[realistic ? 0.99 : 0.91, 1.0, 80]} />
+          <meshBasicMaterial color="#f5a13d" transparent opacity={realistic ? 0.48 : 0.85} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
         <mesh ref={spotlightInnerRef} rotation-x={-Math.PI / 2} position={[0, -0.002, 0]} raycast={noRaycast} renderOrder={2} userData={NO_EXPORT}>
-          <ringGeometry args={[0.68, 0.91, 48]} />
+          <ringGeometry args={realistic ? [0.955, 0.99, 80] : [0.68, 0.91, 48]} />
           <meshBasicMaterial color="#ffd280" transparent opacity={0.25} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       </group>
@@ -1481,7 +1482,7 @@ function Guide({ handle }: { handle: React.MutableRefObject<GuideHandle> }) {
 }
 
 /** Tour controls over the 3D view: progress bar, clickable stops, prev/play/next, speed, camera angle, fullscreen immersive mode, voice & route. */
-export function TourOverlay() {
+export function TourOverlay({ realistic, toggleRendering }: { realistic: boolean; toggleRendering: () => void }) {
   const t = useT();
   const {
     playing,
@@ -1729,6 +1730,10 @@ export function TourOverlay() {
             aria-label={t('tour.camToggle', { mode: camLabel })}
           >
             {camLabel}
+          </button>
+          <button type="button" className={`tour-chip${realistic ? ' active' : ''}`}
+            aria-pressed={realistic} title={t('tour.renderMode')} onClick={toggleRendering}>
+            {realistic ? t('tour.realistic') : t('tour.standard')}
           </button>
           {voiceSupported && (
             <button

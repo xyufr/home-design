@@ -1,882 +1,882 @@
 {
   "furniture/monitor-27": {
-    "source": "c04a1e73cb916c42",
-    "asset": "83f2d87056012d71"
+    "source": "b1cb48cce0dc4f13",
+    "asset": "8c348554a1318328"
   },
   "furniture/laptop": {
-    "source": "163cd3c3abf943ee",
-    "asset": "24f05fd1bc9302d5"
+    "source": "0e2ccb4414e7ce46",
+    "asset": "d8fa22b6ff12f2da"
   },
   "furniture/printer": {
-    "source": "fd06150e742ca073",
+    "source": "de6692a06b4bc50e",
     "asset": "1429c56f4cbdaedf"
   },
   "furniture/tv-55": {
-    "source": "edfafe6258dc9bd5",
-    "asset": "8b25df73f38337dc"
+    "source": "63341cffdc02f2b4",
+    "asset": "9cd597f3cfb54cc5"
   },
   "furniture/tv-wall-75": {
-    "source": "931344ccd7717ffd",
-    "asset": "eec640f6a2ded282"
+    "source": "27b5464b98127566",
+    "asset": "33dc9059d2a31e2e"
   },
   "furniture/smart-speaker": {
-    "source": "e140752380f1cf6b",
+    "source": "4a45b87130428583",
     "asset": "2a394fd7d6e572c8"
   },
   "furniture/robot": {
-    "source": "938963f141f8c12d",
+    "source": "3bacf6f885fef74a",
     "asset": "1bdf9127ec215be8"
   },
   "furniture/fridge": {
-    "source": "ed2cd696769df0d9",
-    "asset": "3a1997bbe62fd749"
+    "source": "2fcf759c6a7af651",
+    "asset": "2ba242726c2d1235"
   },
   "furniture/fridge-sxs": {
-    "source": "a10050dbd5f1757c",
+    "source": "8c910db8700e811c",
     "asset": "74c9cc6d9e1558a5"
   },
   "furniture/dishwasher": {
-    "source": "afc76d265cf2a61d",
+    "source": "af62dcc5730b6c5e",
     "asset": "900b7a67c2c2e6b9"
   },
   "furniture/oven": {
-    "source": "a0bf63cf870be6ce",
+    "source": "6f60acf1b7a088a8",
     "asset": "c6b425a35cd4e83d"
   },
   "furniture/cooktop": {
-    "source": "9a73143f5072608b",
+    "source": "41afb4b67c98d0a0",
     "asset": "16f99a31fc9287e5"
   },
   "furniture/microwave": {
-    "source": "6edb4e6b250d0c7c",
+    "source": "1277856a3f2f93b9",
     "asset": "5ab4aa73d2bbec54"
   },
   "furniture/hood": {
-    "source": "86e214d30574d19c",
-    "asset": "97c606b697253da6"
+    "source": "48534f6bb084dbde",
+    "asset": "c73bf12e333b9632"
   },
   "furniture/coffee-machine": {
-    "source": "8ed0266c1453d0ef",
+    "source": "7dc6ba3c3172da85",
     "asset": "99af9d133617dd6a"
   },
   "furniture/capsule-coffee": {
-    "source": "55da84057402b5fc",
-    "asset": "1c4b7fde6b8d17c4"
+    "source": "db8890f5d064a9b9",
+    "asset": "4ab2228236a76dbf"
   },
   "furniture/electric-kettle": {
-    "source": "1bbd68b39c58d07e",
+    "source": "19188f15e801e129",
     "asset": "b6c159d832994fa5"
   },
   "furniture/toaster": {
-    "source": "d35c5c0c8b2384c4",
+    "source": "28c93d5b9f3d4a85",
     "asset": "148d1c40221da6d2"
   },
   "furniture/rice-cooker": {
-    "source": "6b9ca46523b09636",
+    "source": "551da63345ac1ad5",
     "asset": "2ffcf2c314fa770f"
   },
   "furniture/air-fryer": {
-    "source": "17ab30c89d7a9c17",
+    "source": "5c7958d9081bf4f6",
     "asset": "d007fbbd3c5e086b"
   },
   "furniture/blender": {
-    "source": "cd8cdf8883cab316",
+    "source": "200da892e9f316d8",
     "asset": "dad448a489bc5796"
   },
   "furniture/water-dispenser": {
-    "source": "7083a4de74559982",
+    "source": "48c037cbbf4163ec",
     "asset": "50f2d6ee96ea80f9"
   },
   "furniture/kitchen-sink": {
-    "source": "2551695e1d34b5cb",
-    "asset": "39bd044246d8a67a"
+    "source": "03f2c3d12d5a93fb",
+    "asset": "db21952af1f1f937"
   },
   "furniture/kitchen-sink-double": {
-    "source": "f25ea7fa279acdf3",
-    "asset": "1c043f46841af800"
+    "source": "bc2502bcb33eb248",
+    "asset": "971d4f1808d23cb6"
   },
   "furniture/kitchen-faucet": {
-    "source": "0da21499046ab240",
-    "asset": "1369543a9db17afc"
+    "source": "941547c9b953fa6e",
+    "asset": "3bee6f861a0ca6f1"
   },
   "furniture/soap-dispenser": {
-    "source": "416ed3e745f9bb70",
+    "source": "f920d90b6e3dde1e",
     "asset": "f253607706d1c242"
   },
   "furniture/dish-rack": {
-    "source": "320706720b824271",
+    "source": "ae71936f6d490282",
     "asset": "4da601f0096a1285"
   },
   "furniture/pedal-bin": {
-    "source": "459bb3c0ff3a9cac",
-    "asset": "bf4ee6bd75422e68"
+    "source": "d2bcf935462dcf58",
+    "asset": "9a9af2640090fe85"
   },
   "furniture/sorting-bin": {
-    "source": "19fa9c3e72e06923",
+    "source": "a73b6ee66f7d8f82",
     "asset": "4d640165b6a03996"
   },
   "furniture/washer": {
-    "source": "f37f62d2afcedad3",
-    "asset": "cd04991a67359deb"
+    "source": "b7e1e6b518ea9eac",
+    "asset": "757942f2ceb9a680"
   },
   "furniture/dryer": {
-    "source": "ba4dfa445cce65f5",
-    "asset": "957ae507dfd252ba"
+    "source": "f2b0baa16bcff9bd",
+    "asset": "a6bb4d0b39b270c7"
   },
   "furniture/water-heater": {
-    "source": "7e940c3971976311",
+    "source": "b1b4dbbacce54f06",
     "asset": "1bee4f24d12bb1ff"
   },
   "furniture/ac": {
-    "source": "650395b4c4fe64c9",
+    "source": "b7ed34848475d7b5",
     "asset": "468fd7ac7db1ff93"
   },
   "furniture/ac-tower": {
-    "source": "593d36be622771c1",
+    "source": "25d2d7f96c669247",
     "asset": "43e97fdc892538e6"
   },
   "furniture/air-purifier": {
-    "source": "416340b4f33a04cd",
+    "source": "1d3f5ff24d6cd1e2",
     "asset": "bbcf275d7e37533c"
   },
   "furniture/humidifier": {
-    "source": "efbbf8ed4dc645a4",
+    "source": "0c80e9bc6e30c592",
     "asset": "58336f8dde6593a9"
   },
   "furniture/tower-fan": {
-    "source": "b58b0b9e54f231df",
+    "source": "820dc47ebfd3c3ab",
     "asset": "b716629399ee6cf7"
   },
   "furniture/bar-counter": {
-    "source": "2fa2ccf7ca66491c",
-    "asset": "0bf0a27d7ac343a7"
+    "source": "b7f006bd8d190096",
+    "asset": "39e72918c80434c5"
   },
   "furniture/wall-cabinet-glass": {
-    "source": "e359c8472649f994",
-    "asset": "c6808e2994990368"
+    "source": "66c6b4def4b4ebbc",
+    "asset": "ed7215d9d6ef51d5"
   },
   "furniture/base-cabinet": {
-    "source": "bbb3060692eb4fae",
-    "asset": "e1b8e365614affc2"
+    "source": "7a58dade711eb467",
+    "asset": "55818f683507a542"
   },
   "furniture/wall-shelves": {
-    "source": "0ee2a0620c840a23",
-    "asset": "7305c2347cdbbfb9"
+    "source": "7c0a79884146d780",
+    "asset": "3dfadd76f236ab50"
   },
   "furniture/sliding-wardrobe": {
-    "source": "f51f943c58beea37",
+    "source": "b744081d9808bb9d",
     "asset": "369a7ffa05c84dc2"
   },
   "furniture/gateleg-cabinet": {
-    "source": "9645017f555a7eb7",
+    "source": "567caa50e42d57bc",
     "asset": "96c5884c36fad37d"
   },
   "furniture/shaker-cabinet": {
-    "source": "fc917d5bc0a37e28",
+    "source": "5ca4271c02cf87f4",
     "asset": "efa50f99a8c69f2e"
   },
   "furniture/hall-tree": {
-    "source": "a206c5557c946087",
+    "source": "82c6b6d7a51ec0eb",
     "asset": "57460a913342c9c4"
   },
   "furniture/bonsai": {
-    "source": "c46af3c78261baab",
+    "source": "d9ff8ab378130c4e",
     "asset": "fde611c774722986"
   },
   "furniture/monstera": {
-    "source": "a72da2d4894611cd",
+    "source": "26fa6abc6d433dc6",
     "asset": "5eedf9dbcbf88a7a"
   },
   "furniture/snake-plant": {
-    "source": "b3d11139f765266a",
+    "source": "85441a2d1d5916f0",
     "asset": "2fd2d9c2be09d7d3"
   },
   "furniture/fiddle-fig": {
-    "source": "73abefda99dbccbb",
+    "source": "6528b631d53ae2db",
     "asset": "817069bb462c7afe"
   },
   "furniture/areca-palm": {
-    "source": "c15411cf024eec07",
+    "source": "1ba095e482a046d8",
     "asset": "e1ff4386e6c7c138"
   },
   "furniture/plant-stand": {
-    "source": "1aecc3f9493203df",
+    "source": "e6df1bf3534f275c",
     "asset": "2264edc2acae09b0"
   },
   "furniture/wall-plant": {
-    "source": "884d37ebc5d5be57",
+    "source": "16ba87f284b04aab",
     "asset": "1ed84613b1ddbe50"
   },
   "furniture/bathtub": {
-    "source": "fbc66532b72699b3",
-    "asset": "6e2051dabaa9c976"
+    "source": "5efe77996d9b555b",
+    "asset": "69e5810347156495"
   },
   "furniture/vanity": {
-    "source": "b278a0509f74ba54",
-    "asset": "7314ae012d3f3b04"
+    "source": "8b9a972aab4fcdb4",
+    "asset": "26ff068ac911c890"
   },
   "furniture/picture-frame": {
-    "source": "7bb1ce44c382cce9",
+    "source": "6777e1f4174b5746",
     "asset": "c2dcbb60a0903281"
   },
   "furniture/wall-mirror": {
-    "source": "ec21fd39fa419b13",
+    "source": "b46303e43c6bb476",
     "asset": "0bc99a0bb88125b0"
   },
   "furniture/wall-clock": {
-    "source": "774e4f6035e065b7",
+    "source": "abd2d4bd84973721",
     "asset": "2d5e12badf399547"
   },
   "furniture/wall-lamp": {
-    "source": "6036d1ebb4477525",
+    "source": "a1489ffc352e5141",
     "asset": "46f83cd333053549"
   },
   "furniture/wall-spot-3": {
-    "source": "733438f5394a426b",
+    "source": "42f4a6a4a75c5296",
     "asset": "b4bf4d001e7910b8"
   },
   "furniture/gallery-frames": {
-    "source": "7044187f647d68d9",
+    "source": "09f0524e2aaedb7e",
     "asset": "7132276ac228e1c0"
   },
   "furniture/decor-shelf": {
-    "source": "dae05011b69a9757",
+    "source": "a752a08e75e21f4a",
     "asset": "caa00e3d8eeabcab"
   },
   "furniture/macrame": {
-    "source": "cf365aa8c7dc9df7",
+    "source": "278a3f4fd70343e1",
     "asset": "41a5aa5fb19ac285"
   },
   "furniture/wall-baskets": {
-    "source": "f2061d5afd77a787",
+    "source": "84b747b092ad5c68",
     "asset": "7b1d332b62c928a4"
   },
   "furniture/shower": {
-    "source": "0fd32e0dc08f8ef6",
-    "asset": "1fcbf0429b2bf1b8"
+    "source": "a17857189866102b",
+    "asset": "6c688328630a0e23"
   },
   "furniture/shower-rail": {
-    "source": "6a942c851876abb6",
+    "source": "4d36f7a957680b78",
     "asset": "bf849a6a76d5f44d"
   },
   "furniture/toilet": {
-    "source": "47fe7c2f7f891e20",
+    "source": "2b73951bd0a43d66",
     "asset": "7936733cfb6170dd"
   },
   "furniture/bathroom-bin": {
-    "source": "df6ff83d4da917bc",
-    "asset": "0978324aaf66bc27"
+    "source": "ce5b55cb2635b930",
+    "asset": "7d96d07d6e333078"
   },
   "furniture/bath-mirror-round": {
-    "source": "9dfdfb7e07eee830",
+    "source": "57994d4d4eebd148",
     "asset": "713db25deafc87df"
   },
   "furniture/bath-mirror-led": {
-    "source": "7517eea47939f118",
+    "source": "285452facd0a9b1c",
     "asset": "9ce02660c664aa8c"
   },
   "furniture/bath-mirror-arch": {
-    "source": "da2f747b684aaa61",
+    "source": "8202b20092ecbec8",
     "asset": "ad72fbd8d6fbbbb7"
   },
   "furniture/mirror-cabinet": {
-    "source": "b2ccb7851f269c80",
+    "source": "82c7c1bd829c8883",
     "asset": "0c1f65bbf1651320"
   },
   "furniture/sofa-3": {
-    "source": "028108923d68814e",
-    "asset": "36f5324e14049681"
+    "source": "b33c5ecae8b494e4",
+    "asset": "9fd54114df6d4066"
   },
   "furniture/sofa-2": {
-    "source": "043df0045a66059e",
-    "asset": "8f01d41a716a4242"
+    "source": "5a93daf5f8e540d3",
+    "asset": "e3b98ac4f3b4c287"
   },
   "furniture/sofa-bed": {
-    "source": "72d0c6a30eb5c22c",
-    "asset": "88be0cd4a2f6839e"
+    "source": "53d9a8118730096a",
+    "asset": "83b3cea23cc59fca"
   },
   "furniture/corner-sofa": {
-    "source": "6d3d8ac2ff217f01",
-    "asset": "17fe3e4fb485510d"
+    "source": "f155f942874dc48a",
+    "asset": "87f150f94ed686a3"
   },
   "furniture/sofa-u": {
-    "source": "f6d6074430ebc046",
-    "asset": "d9872a357ce85b65"
+    "source": "125b6f41463ba488",
+    "asset": "3b4aa609dc3690a8"
   },
   "furniture/modular-sofa": {
-    "source": "0db430be416417d1",
-    "asset": "bb904438924fcfe4"
+    "source": "d1a472151159f2fa",
+    "asset": "79008b37b7c72190"
   },
   "furniture/armchair": {
-    "source": "903ed56702165978",
-    "asset": "00cf65b92d21446f"
+    "source": "e8361ff715e933df",
+    "asset": "0abe1a8119967401"
   },
   "furniture/swivel-chair": {
-    "source": "a149af9f39d5003b",
-    "asset": "dcb1e79f9b8d381c"
+    "source": "e6e4d596ed7ccaa2",
+    "asset": "e2b900a562e2f39d"
   },
   "furniture/hanging-chair": {
-    "source": "21237afbcfa678a0",
-    "asset": "2398ebcca0bd4d9d"
+    "source": "e02de93b22763b3a",
+    "asset": "07afafb4c8a73ded"
   },
   "furniture/recliner": {
-    "source": "298549a726d950b1",
+    "source": "c25df1e5c1137ffb",
     "asset": "7a04b5be2dcf2b1e"
   },
   "furniture/rocking-chair": {
-    "source": "ce1338bc3c51e16e",
-    "asset": "be2bab2b5ceb1945"
+    "source": "c1dc8acd5fcf2b5c",
+    "asset": "cb71b916b47d731b"
   },
   "furniture/ottoman": {
-    "source": "32f34fac5473c2c6",
+    "source": "b339414a10ae3b2f",
     "asset": "2b0faaf1b2b7af4f"
   },
   "furniture/storage-ottoman": {
-    "source": "0ae6e58f1147026b",
+    "source": "479c66bd4ccef837",
     "asset": "a262ffe4cd75bd14"
   },
   "furniture/pouffe-round": {
-    "source": "233cdfd826e56171",
+    "source": "faebc80163671fc8",
     "asset": "d4da049c9999fb2c"
   },
   "furniture/lounge-chair": {
-    "source": "8cf704e6bdba9e4d",
+    "source": "95ea444ace7670c8",
     "asset": "1dc583b64d3490c2"
   },
   "furniture/beanbag": {
-    "source": "2b870819a7518949",
+    "source": "47bce190f63d0c7e",
     "asset": "55404f9ee986d11a"
   },
   "furniture/chaise-lounge": {
-    "source": "890450fd0e3545a6",
-    "asset": "77d62849eb2721c2"
+    "source": "3c358ce3a0c64d1c",
+    "asset": "5f758d8515c4c86f"
   },
   "furniture/bench-upholstered": {
-    "source": "9a59d02069292a85",
+    "source": "6781735e9e706758",
     "asset": "0aa2ab4cc5002b91"
   },
   "furniture/bed-double": {
-    "source": "ce9012687976c28e",
-    "asset": "0a02c4bdd0a088e4"
+    "source": "a6de395792c3d453",
+    "asset": "dccf880735491368"
   },
   "furniture/tatami": {
-    "source": "e6962504948247bb",
+    "source": "57012fdec86f42c3",
     "asset": "a6843e88e1c1f14c"
   },
   "furniture/bed-king-soft": {
-    "source": "229bdece38554a69",
-    "asset": "ffee79031bd99a4b"
+    "source": "35bcfc9ce782ecc1",
+    "asset": "2b5656841f6bda8d"
   },
   "furniture/canopy-bed": {
-    "source": "cc6ec461af97d8d5",
+    "source": "7c5ae61f2d36a668",
     "asset": "96d2f17597565fca"
   },
   "furniture/bed-single": {
-    "source": "a83ba847438dbb41",
-    "asset": "3ece6c3cfc4bf1e7"
+    "source": "4e08a0a393f215ee",
+    "asset": "0121b5f5d604b68d"
   },
   "furniture/trundle-bed": {
-    "source": "201bc2f669254af7",
+    "source": "265b118ba2ec4429",
     "asset": "ba055aea983c46f0"
   },
   "furniture/storage-bed": {
-    "source": "1fa2e3a0584e62ce",
-    "asset": "c16845f7d3ab5dab"
+    "source": "1f75142adc0673b7",
+    "asset": "c3c952e6be9c1ff2"
   },
   "furniture/bunk-bed": {
-    "source": "6ac17f3493e16722",
-    "asset": "b99d7d7d8b14aec3"
+    "source": "5006c96ce1126d91",
+    "asset": "f0a866d939954426"
   },
   "furniture/loft-bed": {
-    "source": "4944a621ab15842a",
+    "source": "979d29ed5a09cd1b",
     "asset": "153b8b1bf41913e8"
   },
   "furniture/crib": {
-    "source": "2daa6bdd237283dd",
+    "source": "65f9af3d06c40da7",
     "asset": "6c0b173ecbd16f88"
   },
   "furniture/playpen": {
-    "source": "8b9a0ad8e762dd0b",
+    "source": "880c2de7affa884b",
     "asset": "142b257de9986e92"
   },
   "furniture/changing-table": {
-    "source": "17fe898f0128f4da",
+    "source": "7c31be1124884a78",
     "asset": "49ac3f1d8b046490"
   },
   "furniture/daybed": {
-    "source": "23e1466b51b04866",
-    "asset": "2803d61ae7922224"
+    "source": "08e741657968cf75",
+    "asset": "c5a8c1dc1d56afa9"
   },
   "furniture/bedside": {
-    "source": "4b59f317d499628c",
+    "source": "4f98947366d7df4a",
     "asset": "fc274d99a4a5fbed"
   },
   "furniture/dressing-table": {
-    "source": "c2e224ac59eceb6b",
+    "source": "898044d50411d1c0",
     "asset": "1fcca2afbd2503e6"
   },
   "furniture/vanity-stool": {
-    "source": "c458080bb0746196",
+    "source": "420a8f0302552c56",
     "asset": "ae603e67c860c95e"
   },
   "furniture/dining-table-4": {
-    "source": "d326f301acf99741",
+    "source": "39699930afe821be",
     "asset": "a3cd68f912dd3a73"
   },
   "furniture/extendable-table": {
-    "source": "67a5b30f92e061ce",
+    "source": "498cc4fcedadf399",
     "asset": "1ed5ce7c8fb9cef7"
   },
   "furniture/oval-table": {
-    "source": "449527dda5fac30b",
+    "source": "e3880a3eba09c27e",
     "asset": "6d67602bf39a4393"
   },
   "furniture/round-table": {
-    "source": "019008823ab5cb9c",
+    "source": "63f3a2b6350a9588",
     "asset": "607ce3ab6c9842b2"
   },
   "furniture/bistro-table": {
-    "source": "35e642d19310fb06",
+    "source": "5ecabd673fbca7d8",
     "asset": "743101d84a119de9"
   },
   "furniture/coffee-table": {
-    "source": "b5374e5baaba4218",
+    "source": "2e2c214eae4c12bf",
     "asset": "8243391702a5d608"
   },
   "furniture/marble-coffee-table": {
-    "source": "f5f880f1a4b0eb7a",
+    "source": "c2ef5fbf7133e34a",
     "asset": "90adcfea53c93e97"
   },
   "furniture/glass-coffee-table": {
-    "source": "ab700ee0d41afe7e",
+    "source": "1f7a120f516bfcbe",
     "asset": "bec7173024d94e1f"
   },
   "furniture/bar-cart": {
-    "source": "a91b956b4b2ba900",
+    "source": "9305a83747d30645",
     "asset": "5f5df40a560ceeee"
   },
   "furniture/tea-table": {
-    "source": "18ee2a5034117027",
+    "source": "36551e417be199e6",
     "asset": "a118b653f39fd6b6"
   },
   "furniture/banquette": {
-    "source": "29d92225c20042e8",
+    "source": "23e0db691798fb4c",
     "asset": "c61d7b6d4f9c0cde"
   },
   "furniture/nesting-tables": {
-    "source": "8f29ff7dbd367538",
+    "source": "0530f6b0d144122d",
     "asset": "91168cf516177269"
   },
   "furniture/side-table": {
-    "source": "26eb489f055ebfe9",
+    "source": "c0ab3c83e1aaaa2d",
     "asset": "bdcd787689434f38"
   },
   "furniture/c-side-table": {
-    "source": "9a7a9a343d947a18",
+    "source": "def679907d0f68ab",
     "asset": "9d63be0b33d0a2d0"
   },
   "furniture/console-table": {
-    "source": "4a7e3693867dd953",
+    "source": "e5de36c47f2f2352",
     "asset": "03d7c2534da17baa"
   },
   "furniture/desk": {
-    "source": "0f5693b4f7794f2e",
+    "source": "6cc7dab46b8de2f8",
     "asset": "7c3deef4bf7cac63"
   },
   "furniture/corner-desk": {
-    "source": "1a4a5343a0bee513",
+    "source": "652617f1eb7638ef",
     "asset": "0a59ef594c7c4797"
   },
   "furniture/study-desk-hutch": {
-    "source": "b55864310f96ad59",
+    "source": "45f98d54c5b15238",
     "asset": "7fab8b54c888a0e1"
   },
   "furniture/trestle-desk": {
-    "source": "c41d25313a4ebbbc",
+    "source": "3115daed4aefc822",
     "asset": "459d979b6fa0e293"
   },
   "furniture/standing-desk": {
-    "source": "4f4f92e3418fd068",
+    "source": "9811104a48a463da",
     "asset": "65f5627401b6200e"
   },
   "furniture/dining-chair": {
-    "source": "4bc27fea49fe8de0",
+    "source": "2bbf98b24ebd2b5c",
     "asset": "74ccc0ffb84c969d"
   },
   "furniture/dining-chair-upholstered": {
-    "source": "e3afd45526b0bac9",
+    "source": "64b61f739e80f7c2",
     "asset": "03c24b663e0204d3"
   },
   "furniture/high-chair": {
-    "source": "5ff3de1026fd499b",
+    "source": "c242abf8220f256a",
     "asset": "2fc4bf652a4a7b6c"
   },
   "furniture/kids-table-set": {
-    "source": "d0fc96f994b4f071",
+    "source": "cbfe177732312265",
     "asset": "aadca8df10e37736"
   },
   "furniture/office-chair": {
-    "source": "c5f9da8fbf46e330",
+    "source": "c373255e55927533",
     "asset": "225c433fb8e88da1"
   },
   "furniture/gaming-chair": {
-    "source": "2391ae79e882700f",
+    "source": "3528fc8d9b814267",
     "asset": "b085b65f671d0eba"
   },
   "furniture/bar-stool": {
-    "source": "22d5a5e71f304523",
+    "source": "91d97b6666dc5675",
     "asset": "73cd9a11d8d7e399"
   },
   "furniture/bar-chair": {
-    "source": "207644d3b40e69b5",
+    "source": "9dd36f1d335b8f2c",
     "asset": "682c0bf402f237a3"
   },
   "furniture/stool-round": {
-    "source": "4103ace47ba22aaa",
+    "source": "389857bb91a72ed0",
     "asset": "e5a09a2af30fe22e"
   },
   "furniture/folding-chair": {
-    "source": "a397092f629c64c6",
+    "source": "4d4713856115d017",
     "asset": "2994cd13149c077d"
   },
   "furniture/step-stool": {
-    "source": "a23c7fa6a38ef228",
+    "source": "75a03dc2add2c6fc",
     "asset": "fba263305167f9d7"
   },
   "furniture/bench": {
-    "source": "c7393cf396c3f38b",
+    "source": "a71196a715263c5b",
     "asset": "c778139cbd7a8c16"
   },
   "furniture/open-wardrobe": {
-    "source": "6069318254d508f7",
+    "source": "279659090655c129",
     "asset": "1d54afe195393234"
   },
   "furniture/garment-rack": {
-    "source": "39c2054bda0d1fe1",
+    "source": "63d7ccd7688386b2",
     "asset": "a6ae7efc3b5a1a3c"
   },
   "furniture/wardrobe-2": {
-    "source": "dc7c8859691bd4a5",
+    "source": "d61ef686e2197bab",
     "asset": "eacd0c793ec58cd1"
   },
   "furniture/wardrobe-3": {
-    "source": "db662acdacd6ace1",
+    "source": "4eeccb557b585f87",
     "asset": "68eaca63ca6e57fb"
   },
   "furniture/drawers": {
-    "source": "23c9cc3fc047d038",
+    "source": "c1816ca0ec8f6ee1",
     "asset": "bc30216e368931a0"
   },
   "furniture/sideboard": {
-    "source": "ef64c3c5ebb765ad",
+    "source": "d23b2bc9a9c9145a",
     "asset": "51e7bf09edfffbd2"
   },
   "furniture/record-cabinet": {
-    "source": "f46c52a5922a6797",
+    "source": "7d6f2bce472654fb",
     "asset": "28628670a9bbf24d"
   },
   "furniture/pantry-cabinet": {
-    "source": "6dcc89880e03bdd8",
+    "source": "112ca2cc280156b6",
     "asset": "458618553693f739"
   },
   "furniture/entry-bench-rack": {
-    "source": "b9ca4c27d2b78bd3",
+    "source": "f3c836bbd4563549",
     "asset": "7568d835253da0b3"
   },
   "furniture/tv-bench": {
-    "source": "6ef204a91d52ef76",
+    "source": "c4574f6edcb296df",
     "asset": "79223c8b5e3aba31"
   },
   "furniture/tv-bench-shelf": {
-    "source": "e09f2d60c816bf84",
+    "source": "fe25a83658470913",
     "asset": "bae61cf909fcd6ba"
   },
   "furniture/tv-wall-unit": {
-    "source": "46c5795bb08c4383",
+    "source": "d67086cfff08efe1",
     "asset": "bb50b7f37e9d9a6c"
   },
   "furniture/ironing-board": {
-    "source": "d8ab6047252d5faa",
+    "source": "dc7a57ca80930e74",
     "asset": "80d8a3dbd4c6318e"
   },
   "furniture/bookcase": {
-    "source": "584fe9cc89c996d6",
+    "source": "1c6756d7ace9f5da",
     "asset": "261a9e1f59d4cb2e"
   },
   "furniture/bookcase-cube": {
-    "source": "cffcec82701505cf",
+    "source": "8437e28d4b8d79c0",
     "asset": "22c1d5c4e6ef69c9"
   },
   "furniture/ladder-shelf": {
-    "source": "418b2c1c7258e283",
+    "source": "d199839c1c1e08ba",
     "asset": "3e76135c3df76e2d"
   },
   "furniture/corner-shelf": {
-    "source": "3a7cdd67021c432b",
+    "source": "8081d91f2d20922f",
     "asset": "ab6b6c1bcb793087"
   },
   "furniture/file-cabinet": {
-    "source": "799c8f5c647668a1",
+    "source": "a9781f2aa7c54c97",
     "asset": "90b2bd5be362ce54"
   },
   "furniture/laundry-hamper": {
-    "source": "4d3d9ad260295396",
+    "source": "8c760ce6fa840713",
     "asset": "d696309bfe89c45b"
   },
   "furniture/toy-storage": {
-    "source": "4583bc24927aa87b",
+    "source": "65777554fa7f54a2",
     "asset": "4936460ce2be45df"
   },
   "furniture/shoe-cabinet": {
-    "source": "b021924c715f0a4e",
+    "source": "971e3d56460e962c",
     "asset": "1bc4217cf9da24d3"
   },
   "furniture/shoe-rack": {
-    "source": "caea10937c61eca9",
+    "source": "88b81a963b5d3846",
     "asset": "553b8386cb9a4a72"
   },
   "furniture/drying-rack": {
-    "source": "8cda9180564942f7",
+    "source": "f517198de08336f6",
     "asset": "367b16efc5627787"
   },
   "furniture/kitchen-island": {
-    "source": "6b12ffe5e6b55b3b",
+    "source": "d3e0be3b27486de7",
     "asset": "5e4d6979e905ddfc"
   },
   "furniture/display-cabinet": {
-    "source": "004c472028256b83",
+    "source": "07f4feee97b827a5",
     "asset": "f28a01c80a99b02b"
   },
   "furniture/rolling-cart": {
-    "source": "0eed356aeff40383",
+    "source": "81a5b076e2dc8d6f",
     "asset": "1539200033e7d0f5"
   },
   "furniture/wine-cabinet": {
-    "source": "55a9c7d0ae9124b0",
+    "source": "1645bbc595fa2e50",
     "asset": "0fad2cbcb681ead2"
   },
   "furniture/wicker-drawers": {
-    "source": "d81739c63c540280",
+    "source": "f200c31fd26616d4",
     "asset": "71798238817ef022"
   },
   "furniture/coat-rack": {
-    "source": "1039f7df15321cb9",
+    "source": "865f939556445e41",
     "asset": "e36eb41396f2a905"
   },
   "furniture/floor-lamp": {
-    "source": "573218153e143ac9",
+    "source": "85164f12a8e6461d",
     "asset": "356a839883b0b487"
   },
   "furniture/arc-lamp": {
-    "source": "f8e10cd74ba59cfa",
+    "source": "4bb88609054025a0",
     "asset": "5d87b7a66a8da158"
   },
   "furniture/table-lamp": {
-    "source": "06b0c8b3aad2a9d6",
+    "source": "d835781fd5b1ad3f",
     "asset": "48aeef5b1b89d85f"
   },
   "furniture/desk-lamp": {
-    "source": "80fcb71755b2327e",
+    "source": "099f8259fc068fc9",
     "asset": "1b09ac1202ebbb52"
   },
   "furniture/pendant-lamp": {
-    "source": "520a1d27d836dae4",
+    "source": "2969590a51a33d25",
     "asset": "77929ec7f4600e4b"
   },
   "furniture/wastebasket": {
-    "source": "dea79fd1c9d41005",
+    "source": "bc71bdcb0afd7d43",
     "asset": "f4c6bddfac9bcacd"
   },
   "furniture/christmas-tree": {
-    "source": "341416322c06c9b6",
+    "source": "069c2af4e34cada3",
     "asset": "274e5da4204c11f1"
   },
   "furniture/floor-mirror": {
-    "source": "163b4afd03e90a4d",
+    "source": "27839daaa8a1c944",
     "asset": "74747dbf823fda1f"
   },
   "furniture/room-divider": {
-    "source": "661e381192641fbe",
+    "source": "254d8ee5dfde850f",
     "asset": "dabfaf1d2c4d9d72"
   },
   "furniture/fireplace-mantel": {
-    "source": "27f5ceab0597ca3a",
+    "source": "8884caa1d0a64908",
     "asset": "71bfa711c1dcafc1"
   },
   "furniture/upright-piano": {
-    "source": "6b20755ccd59ad6f",
+    "source": "5a16b354920ae520",
     "asset": "aff1a81eb0617eb6"
   },
   "furniture/pool-table": {
-    "source": "da3ecfd5148435b5",
+    "source": "d4ad4460e88d50ed",
     "asset": "532991cdac9f6925"
   },
   "furniture/rocking-horse": {
-    "source": "282cd98e86e0f43f",
+    "source": "de750b8cc6891a3c",
     "asset": "f40fba11c4247bf6"
   },
   "furniture/easel-stand": {
-    "source": "209d1f1ecdac4f90",
+    "source": "3a26f85103f1797a",
     "asset": "90bff0897781739f"
   },
   "furniture/cat-tree": {
-    "source": "999fec5e0e3be751",
+    "source": "4d4d4e0ce5a8def3",
     "asset": "ad849b6cf133d7d5"
   },
   "furniture/pet-bed": {
-    "source": "858e54699bec03a3",
+    "source": "0b126f670bd5947d",
     "asset": "e9e593d4f4a1a5f9"
   },
   "furniture/dog-crate": {
-    "source": "a8f768c84c4020d4",
+    "source": "3101c90276aedaca",
     "asset": "247360c2fa986097"
   },
   "furniture/litter-cabinet": {
-    "source": "31f576dc4f98e5d2",
+    "source": "766f6a08efc2e901",
     "asset": "1e706bf34ab59e93"
   },
   "furniture/pet-feeder": {
-    "source": "7953b8e333a586e4",
+    "source": "90a1da99a31d173b",
     "asset": "6f7c7bf0a46d22c3"
   },
   "furniture/aquarium-stand": {
-    "source": "886de6eb9d2286c0",
+    "source": "ee8e225128f75ec2",
     "asset": "ef19f7c8c67533b1"
   },
   "furniture/treadmill": {
-    "source": "35915918a2c1ab03",
+    "source": "cb3d1ccc6ce9ce4f",
     "asset": "0a0ea9627dc63916"
   },
   "furniture/play-tent": {
-    "source": "23caedaeca4643ae",
-    "asset": "211ce5911fb44c1d"
+    "source": "a960b8a4d0347407",
+    "asset": "1cca617d8cc261f6"
   },
   "furniture/exercise-bike": {
-    "source": "6e81f1ed2f9b1a87",
+    "source": "6fd23196c778220b",
     "asset": "aaad5949d85ce387"
   },
   "furniture/mahjong-table": {
-    "source": "f3615b432870a630",
+    "source": "839afc2e0b85d07a",
     "asset": "ae6f27c5f3188abc"
   },
   "furniture/rug": {
-    "source": "3856f1d7fbb87a85",
+    "source": "47040405cb8af20c",
     "asset": "13f088d1489a8078"
   },
   "furniture/round-rug": {
-    "source": "b8f32fe8c46ad680",
+    "source": "2a6965bede219ae9",
     "asset": "80908e006fed1a47"
   },
   "furniture/radiator": {
-    "source": "a903cc3dd0366a80",
+    "source": "bad180e19c649579",
     "asset": "ae0d36a6f6520054"
   },
   "openings/single": {
-    "source": "349d93ac9aeb2b09",
-    "asset": "8d3111b1aedc50cd"
+    "source": "d82f7d8323b3406d",
+    "asset": "a4c5891969c76592"
   },
   "openings/glazed": {
-    "source": "0ad906a2e42031a1",
-    "asset": "9de320f15632c428"
+    "source": "484e4e2ee688fcc0",
+    "asset": "0dbe9a06fc1eb45f"
   },
   "openings/french": {
-    "source": "0d3b68698a33289b",
-    "asset": "c4485eda6c775334"
+    "source": "286c021c088096a7",
+    "asset": "9b1eef7ba73cd32e"
   },
   "openings/double": {
-    "source": "7de5a4df4d4deb21",
-    "asset": "05a94026fbc8eaed"
+    "source": "5231f36409344bbb",
+    "asset": "bdf08ff5fbd9a38a"
   },
   "openings/bifold": {
-    "source": "6fb41b718fef583d",
-    "asset": "6c359c18b7d7a781"
+    "source": "a4f7b1eac70e066a",
+    "asset": "3ca7bfe1247a06bd"
   },
   "openings/sliding": {
-    "source": "5d7f02ba9cb520f8",
-    "asset": "bdc867a7f2da45e8"
+    "source": "26010f0f0e7d00f1",
+    "asset": "a33bc824e74f83cf"
   },
   "openings/sash": {
-    "source": "012af83aa78843cb",
-    "asset": "b061c72504cc8910"
+    "source": "d82a04dbea8016bb",
+    "asset": "a1038676ce8a331f"
   },
   "openings/casement2": {
-    "source": "ec82f2e99e87c06b",
-    "asset": "3ab044a9ba83ba5b"
+    "source": "5d2b7190e17f67e3",
+    "asset": "d0b7fd9198a6f71b"
   },
   "floors/oak": {
-    "source": "36b95df13eb5ea2c",
+    "source": "00eb7ced01c8966c",
     "asset": "0e4d7ddf782b5b93"
   },
   "floors/oak-honey": {
-    "source": "909c01ca13983113",
+    "source": "48d2b77408384e78",
     "asset": "6c119b60ce50a130"
   },
   "floors/oak-grey": {
-    "source": "7fe1a0c875e74343",
+    "source": "9c54e40736065181",
     "asset": "c0778342fe553cbb"
   },
   "floors/walnut": {
-    "source": "6113963feea9ff5f",
+    "source": "ed99598b2971a720",
     "asset": "5daf8724686268f2"
   },
   "floors/cherry": {
-    "source": "65414f34ab4e1cb1",
+    "source": "97cade3f92937312",
     "asset": "a129857c2df4dc63"
   },
   "floors/wenge": {
-    "source": "0e2dd702fc1693f2",
+    "source": "f49c0976906cabe4",
     "asset": "ca7beca09d3cc854"
   },
   "floors/herringbone": {
-    "source": "bd468fce8c24cfeb",
+    "source": "7b6c1febf9519f70",
     "asset": "8028f7e005f023f6"
   },
   "floors/teak": {
-    "source": "537181ea528eb314",
+    "source": "cd6d840b07d92978",
     "asset": "e614401229f6ee9a"
   },
   "floors/stone-beige": {
-    "source": "b7964cc9eeb54a25",
+    "source": "96b5c518ee08bd4b",
     "asset": "b692e9887287def2"
   },
   "floors/taupe": {
-    "source": "4f341c7bc3cb0cdf",
+    "source": "94dfce0a1ce253d9",
     "asset": "fd96bdb07600940b"
   },
   "floors/vinyl-grey": {
-    "source": "d7dfd6f8af034497",
+    "source": "ec9fd6efc2a77360",
     "asset": "bf7c9e8a8fbde194"
   },
   "floors/linoleum": {
-    "source": "a95668700c993540",
+    "source": "241fa7cbf764a0ae",
     "asset": "c1f2d48d8e8cca4f"
   },
   "floors/marble": {
-    "source": "f857b19fca40a73b",
+    "source": "e51967b576c712b3",
     "asset": "12d40463efd6c31d"
   },
   "floors/tile-grey": {
-    "source": "4f9edbeab86ad6c0",
+    "source": "b1edb04411c29e13",
     "asset": "7665b65146a2a8b4"
   },
   "floors/tile-small": {
-    "source": "c836adeb028afc0b",
+    "source": "85320bebb900c8ec",
     "asset": "5c0db9217ce85c27"
   },
   "floors/cream": {
-    "source": "24e1a7058d294cb5",
+    "source": "812ab5b52dd8d99f",
     "asset": "4fab814eae0b5593"
   },
   "floors/checker": {
-    "source": "546aa2670c4cd04b",
+    "source": "2b59cdbd4e51e195",
     "asset": "03d096ad10a09e1c"
   },
   "floors/concrete": {
-    "source": "26b271b5971612dc",
+    "source": "7d2c71997b582f79",
     "asset": "98e857cb1ad38d7d"
   },
   "floors/terrazzo": {
-    "source": "e697d60e7f785374",
+    "source": "039d416d386658b4",
     "asset": "0e42abb31cf09b76"
   }
 }

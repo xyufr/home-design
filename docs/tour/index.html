@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DIYHome · 导览实拍对比</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f7f6f1;
+      color: #223330;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(94vw, 150vh, 1540px);
+      margin: clamp(16px, 3vh, 48px) auto;
+    }
+    header,
+    footer,
+    nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    header,
+    footer {
+      justify-content: space-between;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 34px);
+      font-weight: 550;
+      letter-spacing: -0.03em;
+    }
+    small,
+    footer {
+      font-size: 13px;
+      color: #5f6967;
+    }
+    nav {
+      margin: 18px 0 12px;
+    }
+    button {
+      font: inherit;
+      border: 1px solid #d5dad6;
+      padding: 0.38em 0.9em;
+      border-radius: 20px;
+      color: inherit;
+      background: none;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: #164e45;
+      color: white;
+      border-color: #164e45;
+    }
+    button:hover {
+      border-color: #164e45;
+    }
+    figure {
+      position: relative;
+      margin: 0 0 12px;
+      aspect-ratio: 16/9;
+      overflow: hidden;
+      background: #e2e0d9;
+      border-radius: 10px;
+      --split: 40%;
+    }
+    img,
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+    }
+    #old {
+      clip-path: inset(0 calc(100% - var(--split)) 0 0);
+    }
+    input {
+      opacity: 0;
+      cursor: ew-resize;
+      z-index: 1;
+      touch-action: pan-y;
+    }
+    figure:focus-within {
+      outline: 3px solid #1f8879;
+      outline-offset: 3px;
+    }
+    i {
+      position: absolute;
+      height: 100%;
+      width: 2px;
+      left: var(--split);
+      background: white;
+      box-shadow: 0 0 6px #0005;
+    }
+    i::after {
+      content: '‹  ›';
+      white-space: pre;
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      background: white;
+      color: #164e45;
+      border-radius: 50%;
+      width: 42px;
+      text-align: center;
+      font: 24px/42px system-ui;
+      box-shadow: 0 1px 5px #0004;
+    }
+    b {
+      position: absolute;
+      top: 14px;
+      padding: 4px 11px;
+      font-size: 13px;
+      background: #14251fbd;
+      color: white;
+      border-radius: 5px;
+      font-weight: 500;
+    }
+    b:first-of-type {
+      left: 14px;
+    }
+    b:last-of-type {
+      right: 14px;
+    }
+    footer a {
+      color: #164e45;
+      padding-left: 1em;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>DIYHome · 导览实拍对比</h1>
+      <small>Chrome · WebGL · 1920 × 1080</small>
+    </header>
+    <nav aria-label="相机位置"></nav>
+    <figure>
+      <img id="new" alt="写实模式" />
+      <img id="old" alt="改动前" />
+      <b>改动前</b><b>写实模式</b>
+      <i aria-hidden="true"></i>
+      <input type="range" min="0" max="100" value="40" aria-label="改动前画面占比" />
+    </figure>
+    <footer>
+      <span>拖动分界线，或用方向键对比。同一机位与视角，已隐藏导游和界面。</span>
+      <span><a id="before">查看原图</a><a id="after">查看写实图</a></span>
+    </footer>
+  </main>
+  <script>
+    const shots = {
+      living: '客厅全景',
+      sofa: '沙发近景',
+      window: '窗户与窗帘',
+      corner: '地板与墙角',
+      master: '主卧',
+      guest: '客房',
+      bath: '浴室',
+    };
+    const nav = document.querySelector('nav');
+    for (const [id, label] of Object.entries(shots)) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        for (const item of nav.children) item.setAttribute('aria-pressed', String(item === button));
+        document.querySelector('#old').src = document.querySelector('#before').href = 'before/' + id + '.jpg';
+        document.querySelector('#new').src = document.querySelector('#after').href = 'after/' + id + '.jpg';
+      };
+      nav.append(button);
+    }
+    nav.firstElementChild.click();
+    const slider = document.querySelector('input');
+    slider.oninput = () => slider.parentElement.style.setProperty('--split', slider.value + '%');
+  </script>
+</html>
