@@ -278,6 +278,8 @@ function prefiltered(tex: THREE.Texture): THREE.Texture {
 const PANEL_RADIUS = 0.2;
 /** photo mode sun: a disc this far away, metres */
 const SUN_DISTANCE = 400;
+/** photo mode: how long the camera must be still before tracing restarts */
+const CAMERA_SETTLE_MS = 200;
 
 export class RenderEngine {
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 500);
@@ -298,6 +300,15 @@ export class RenderEngine {
   private sky: THREE.Texture | null = null;
   private customEnv: THREE.Texture | null = null;
   private skyTimer = 0;
+  /**
+   * Photo mode: the camera is moving. Every camera change voids the samples so
+   * far, so while it moves the view is drawn by the rasteriser and tracing
+   * restarts once it has been still for CAMERA_SETTLE_MS.
+   */
+  private cameraMoving = false;
+  private settleTimer = 0;
+  /** the ceiling was shown or hidden since tracing last took the camera */
+  private ceilingChanged = false;
   private settings: StudioSettings = { ...DEFAULT_SETTINGS };
   private dirty = true;
   private exporting = false;
@@ -1494,6 +1505,22 @@ export class RenderEngine {
       this.syncWindowPortals();
       this.markShadowsDirty();
     }
+    this.ceilingChanged ||= ceiling;
+    if (this.settings.mode === 'photo' && this.pathTracer && this.pathScene && !this.exporting) {
+      this.cameraMoving = true;
+      clearTimeout(this.settleTimer);
+      this.settleTimer = window.setTimeout(() => this.cameraSettled(), CAMERA_SETTLE_MS);
+      return;
+    }
+    this.cameraSettled();
+  }
+
+  /** restarts tracing from the camera where it came to rest */
+  private cameraSettled() {
+    clearTimeout(this.settleTimer);
+    this.cameraMoving = false;
+    const ceiling = this.ceilingChanged;
+    this.ceilingChanged = false;
     this.trace(t('engine.reason.camera'), (pt) => {
       if (ceiling) {
         pt.updateTransforms();
@@ -1501,6 +1528,24 @@ export class RenderEngine {
       }
       pt.updateCamera();
     });
+  }
+
+  /**
+   * Photo mode's view while the camera moves: a raster frame of the same scene.
+   * The path tracer's sun is a distant area light with no shadow map, so the
+   * directional sun stands in for it, with the same settings, for this frame.
+   */
+  private renderMovingPreview() {
+    const disc = this.sunDisc.visible;
+    const sun = this.sun.visible;
+    this.sunDisc.visible = false;
+    this.sun.visible = this.settings.sun;
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      this.sunDisc.visible = disc;
+      this.sun.visible = sun;
+    }
   }
 
   /**
@@ -2230,7 +2275,13 @@ export class RenderEngine {
     let drew = false;
     if (this.settings.mode === 'photo') {
       const pt = this.pathTracer;
-      if (pt && this.pathScene) {
+      if (pt && this.pathScene && this.cameraMoving) {
+        if (this.dirty) {
+          this.renderMovingPreview();
+          this.dirty = false;
+          drew = true;
+        }
+      } else if (pt && this.pathScene) {
         // keeps running after the last sample while the denoiser finishes its tiles, and
         // once more after that: the tracer fires 'complete' from inside renderSample
         if (!this.completeFired && !pt.pause) {
@@ -2730,6 +2781,7 @@ export class RenderEngine {
     this.unregisterPerf?.();
     this.unregisterPerf = null;
     clearTimeout(this.skyTimer);
+    clearTimeout(this.settleTimer);
     clearTimeout(this.enhanceTimer);
     this.enhanceAbort?.abort();
     this.batcher.dispose();
