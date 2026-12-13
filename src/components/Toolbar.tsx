@@ -11,6 +11,7 @@ import { isDemoScene } from '../lib/demoScene';
 import { formatDateTime, HTML_LANG, LANGS, useLang, useT } from '../i18n';
 import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
 import { NewProjectDialog } from './NewProjectDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 
 // `hidden` tools have no toolbar button but keep their keyboard shortcut
 const tools: { id: Tool; key: string; icon?: ToolbarIconName; hidden?: boolean }[] = [
@@ -46,6 +47,13 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
   const [newOpen, setNewOpen] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<HTMLInputElement>(null);
+
+  // other parts of the app (the first-visit notice) can open 新建项目
+  useEffect(() => {
+    const open = () => setNewOpen(true);
+    window.addEventListener('irp:new-project', open);
+    return () => window.removeEventListener('irp:new-project', open);
+  }, []);
 
   useEffect(() => {
     if (!menu) return;
@@ -180,6 +188,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
 function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }: { onClose: () => void; onNew: () => void; onSave: () => void; onImport: () => void; onExport: () => void; onExportGlb: () => void }) {
   const [list, setList] = useState<{ id: string; name: string; updatedAt: number }[] | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const currentId = useScene((s) => s.scene.id);
   const t = useT();
   useEffect(() => {
@@ -251,15 +260,34 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
             setList(await projectsDb.list());
             setEditing(id); // name the copy right away
           }}><DuplicateIcon /></button>
-          <button className="icon-btn" aria-label={t('menu.delete')} title={t('menu.delete')} onClick={async () => {
-            if (!confirm(t('menu.confirmDelete', { name: p.name }))) return;
-            await projectsDb.remove(p.id);
-            setList(await projectsDb.list());
-          }}><ToolbarIcon name="trash" size={16} /></button>
+          <button className="icon-btn danger" aria-label={t('menu.delete')} title={t('menu.delete')} onClick={() => setDeleting({ id: p.id, name: p.name })}><ToolbarIcon name="trash" size={16} /></button>
         </div>
       ))}
+      {deleting && (
+        <ConfirmDialog
+          danger
+          title={t('menu.deleteTitle')}
+          message={t('menu.deleteBody', { name: deleting.name })}
+          confirmLabel={t('menu.delete')}
+          cancelLabel={t('menu.deleteCancel')}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => deleteProjectAndReload(deleting.id)}
+        />
+      )}
     </div>
   );
+}
+
+/**
+ * Deletes a saved project, then reloads the page. Unsaved changes to another
+ * open project are saved first so the reload does not lose them; deleting the
+ * open project makes the reload fall back to the demo scene.
+ */
+async function deleteProjectAndReload(id: string) {
+  const st = useScene.getState();
+  if (st.scene.id !== id && st.dirty) await saveProject(st.scene);
+  await projectsDb.remove(id);
+  window.location.reload();
 }
 
 function SettingsMenu() {

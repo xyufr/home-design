@@ -1647,3 +1647,28 @@ body.resizing-x, body.resizing-x * { cursor: col-resize !important; user-select:
   .tool-hint { display: none; }
   .editor2d-hud { flex-wrap: wrap; }
 }
+
+/* confirm dialog (replaces window.confirm) */
+.modal.confirm-dialog { width: 360px; gap: 18px; }
+.confirm-dialog-head { display: flex; gap: 14px; align-items: flex-start; }
+.confirm-dialog-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--red); background: var(--d-error-bg, #fdeeea); }
+.confirm-dialog h3 { margin: 2px 0 6px; }
+.confirm-dialog-msg { color: var(--muted); line-height: 1.55; word-break: break-word; }
+.confirm-dialog .row.end { gap: 8px; }
+.confirm-dialog .row.end button { min-width: 76px; justify-content: center; }
+button.danger-solid { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 0 1px 2px rgba(214, 75, 42, .3), inset 0 1px 0 rgba(255, 255, 255, .12); }
+button.danger-solid:hover:not(:disabled) { filter: brightness(.92); }
+button.danger-solid:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.menu-item .icon-btn.danger:hover { color: var(--red); background: var(--d-error-bg, #fdeeea); }
+
+/* first-visit notice: the open room is a sample project */
+.demo-notice { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 150; display: flex; align-items: center; gap: 12px; max-width: min(620px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 14px; background: var(--d-menu, #fff); border: 1px solid var(--line); box-shadow: var(--shadow-lg); animation: demo-notice-in .22s var(--ease); }
+.demo-notice-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--blue); background: var(--blue-soft, #e8f0f8); }
+.demo-notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
+.demo-notice-text b { font-size: 13.5px; color: var(--text); }
+.demo-notice-text span { font-size: 12.5px; color: var(--muted); }
+.demo-notice-actions { flex: none; display: flex; gap: 6px; }
+.demo-notice-actions button { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+@keyframes demo-notice-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 600px) { .demo-notice { flex-wrap: wrap; } .demo-notice-actions { width: 100%; justify-content: flex-end; } }
+@media (prefers-reduced-motion: reduce) { .demo-notice { animation: none; } }
