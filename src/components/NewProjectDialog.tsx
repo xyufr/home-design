@@ -5,14 +5,20 @@ import { useT } from '../i18n';
 
 type Mode = 'single' | 'multi' | 'empty';
 
+/** room sides: 1 to 30 m; an empty or out-of-range entry snaps back into range */
+const MIN_SIDE = 1, MAX_SIDE = 30;
+const clampSide = (v: number) => (Number.isFinite(v) && v > 0 ? Math.min(MAX_SIDE, Math.max(MIN_SIDE, v)) : MIN_SIDE);
+
 /** 新建项目: a name, then 1 室 / 多室 (with count and room size) or a blank plan */
 export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [name, setName] = useState(t('project.newName'));
   const [mode, setMode] = useState<Mode>('single');
   const [count, setCount] = useState(3);
-  const [width, setWidth] = useState(4);
-  const [depth, setDepth] = useState(3.5);
+  const [widthRaw, setWidth] = useState(4);
+  const [depthRaw, setDepth] = useState(3.5);
+  // while typing a field may be empty or below 1 for a moment: it snaps to 1–30 on blur, and the preview and Add use the snapped value meanwhile
+  const width = clampSide(widthRaw), depth = clampSide(depthRaw);
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -23,10 +29,8 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   const rooms = mode === 'single' ? 1 : Math.max(2, Math.min(MAX_ROOMS, count || 2));
-  const valid = width >= 1 && depth >= 1;
 
   const create = () => {
-    if (!valid) return;
     const scene = mode === 'empty'
       ? createEmptyScene(name.trim() || t('project.untitled'))
       : buildNewProject({ name, rooms, width, depth });
@@ -62,11 +66,11 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
               )}
               <label className="field">
                 <span>{t('newProject.width')}</span>
-                <div className="input-unit"><input type="number" min={1} max={30} step={0.1} value={width} onChange={(e) => setWidth(Number(e.target.value))} /><em>m</em></div>
+                <div className="input-unit"><input type="number" min={MIN_SIDE} max={MAX_SIDE} step={0.1} value={widthRaw} onChange={(e) => setWidth(Number(e.target.value))} onBlur={() => setWidth(clampSide(widthRaw))} /><em>m</em></div>
               </label>
               <label className="field">
                 <span>{t('newProject.depth')}</span>
-                <div className="input-unit"><input type="number" min={1} max={30} step={0.1} value={depth} onChange={(e) => setDepth(Number(e.target.value))} /><em>m</em></div>
+                <div className="input-unit"><input type="number" min={MIN_SIDE} max={MAX_SIDE} step={0.1} value={depthRaw} onChange={(e) => setDepth(Number(e.target.value))} onBlur={() => setDepth(clampSide(depthRaw))} /><em>m</em></div>
               </label>
             </div>
             <LayoutPreview rooms={rooms} width={width} depth={depth} />
@@ -75,7 +79,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
         )}
         <div className="row end">
           <button type="button" onClick={onClose}>{t('newProject.cancel')}</button>
-          <button type="submit" className="primary" disabled={!valid}>{t('newProject.add')}</button>
+          <button type="submit" className="primary">{t('newProject.add')}</button>
         </div>
       </form>
     </div>
