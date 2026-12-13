@@ -10,7 +10,7 @@ import { Editor2D } from './components/Editor2D';
 import { Viewer3D } from './components/Viewer3D';
 import { startTourWhenLoaded } from './components/TourGuide';
 import { PerfMonitor } from './components/PerfMonitor';
-import { DemoNotice, demoNoticeSeen } from './components/DemoNotice';
+import { DemoNotice, demoNoticeSeen, takeDeletedProject, type NoticeInfo } from './components/DemoNotice';
 import { loadLastProject, parseSceneJson, rememberProject, saveProject } from './lib/projectIO';
 import { demoScene } from './lib/demoScene';
 import { savedSplitRatio, SplitDivider } from './components/SplitDivider';
@@ -80,7 +80,8 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   const [toast, setToast] = useState<string | null>(null);
-  const [demoNotice, setDemoNotice] = useState(false);
+  const [notice, setNotice] = useState<NoticeInfo | null>(null);
+  const closeNotice = useCallback(() => setNotice(null), []);
   const toastTimer = useRef<number>(0);
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -123,8 +124,10 @@ export default function App() {
         })
       : loadLastProject().then((s) => {
           useScene.getState().loadScene(s ?? demoScene());
-          // first visit: say the room on screen is only a sample
-          if (!s && !demoNoticeSeen()) setDemoNotice(true);
+          // after a delete: say which project went; first visit: say the room on screen is only a sample
+          const deleted = takeDeletedProject();
+          if (deleted) setNotice({ deleted });
+          else if (!s && !demoNoticeSeen()) setNotice({});
         });
     open.catch(() => useScene.getState().loadScene(demoScene())).finally(() => window.dispatchEvent(new Event('irp:fit')));
   }, []);
@@ -251,7 +254,7 @@ export default function App() {
           <RenderStudio onClose={closeStudio} initialRefOpen={studioOpenRef} initialAiOpen={studioOpenAi} />
         </Suspense>
       )}
-      {demoNotice && !immersiveTour && !studioOpen && <DemoNotice onClose={() => setDemoNotice(false)} />}
+      {notice && !immersiveTour && !studioOpen && <DemoNotice info={notice} onClose={closeNotice} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

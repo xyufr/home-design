@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createEmptyScene, useScene, type Layout, type Tool, type ViewMode } from '../store/sceneStore';
 import { usePrefs } from '../store/prefsStore';
 import { duplicateProject, exportSceneJson, parseSceneJson, saveProject } from '../lib/projectIO';
@@ -12,6 +12,8 @@ import { formatDateTime, HTML_LANG, LANGS, useLang, useT } from '../i18n';
 import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
 import { NewProjectDialog } from './NewProjectDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { rememberDeletedProject } from './DemoNotice';
+import { CalibrateCallout } from './CalibrateCallout';
 
 // `hidden` tools have no toolbar button but keep their keyboard shortcut
 const tools: { id: Tool; key: string; icon?: ToolbarIconName; hidden?: boolean }[] = [
@@ -47,6 +49,9 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
   const [newOpen, setNewOpen] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<HTMLInputElement>(null);
+  const calibRef = useRef<HTMLButtonElement>(null);
+  const [calibHint, setCalibHint] = useState(0);
+  const endCalibHint = useCallback(() => setCalibHint(0), []);
 
   // other parts of the app (the first-visit notice) can open 新建项目
   useEffect(() => {
@@ -86,6 +91,7 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
         useScene.getState().setBackground({ src, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, x: 0, y: 0, metersPerPixel: 0.01, opacity: 0.6, visible: true, locked: true });
         useScene.getState().setTool('calibrate');
         window.dispatchEvent(new Event('irp:fit'));
+        setCalibHint((n) => n + 1); // point at the Calibrate button (a new key restarts it on a second upload)
         onSaved(t('toast.planLoaded'));
       };
       img.src = src;
@@ -139,11 +145,12 @@ export const Toolbar = memo(function Toolbar({ onSaved }: { onSaved: (msg: strin
       <div className="sep" />
       <div className="seg tools">
         {tools.filter((b) => !b.hidden).map((b) => (
-          <button key={b.id} aria-pressed={tool === b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`} aria-label={t(`tool.${b.id}`)}>
+          <button key={b.id} ref={b.id === 'calibrate' ? calibRef : undefined} aria-pressed={tool === b.id} className={tool === b.id ? 'active' : ''} onClick={() => setTool(b.id)} title={`${t(`tool.${b.id}`)} (${b.key})`} aria-label={t(`tool.${b.id}`)}>
             {b.icon && <ToolbarIcon name={b.icon} />}
           </button>
         ))}
       </div>
+      {calibHint > 0 && <CalibrateCallout key={calibHint} anchor={calibRef} onDone={endCalibHint} />}
       <div className="seg">
         <button disabled={!canUndo} onClick={undo} title={t('toolbar.undo')} aria-label={t('toolbar.undo')}><ToolbarIcon name="undo" /></button>
         <button disabled={!canRedo} onClick={redo} title={t('toolbar.redo')} aria-label={t('toolbar.redo')}><ToolbarIcon name="redo" /></button>
@@ -271,7 +278,7 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
           confirmLabel={t('menu.delete')}
           cancelLabel={t('menu.deleteCancel')}
           onCancel={() => setDeleting(null)}
-          onConfirm={() => deleteProjectAndReload(deleting.id)}
+          onConfirm={() => deleteProjectAndReload(deleting.id, deleting.name)}
         />
       )}
     </div>
@@ -283,10 +290,12 @@ function ProjectMenu({ onClose, onNew, onSave, onImport, onExport, onExportGlb }
  * open project are saved first so the reload does not lose them; deleting the
  * open project makes the reload fall back to the demo scene.
  */
-async function deleteProjectAndReload(id: string) {
+async function deleteProjectAndReload(id: string, name: string) {
   const st = useScene.getState();
-  if (st.scene.id !== id && st.dirty) await saveProject(st.scene);
+  const wasOpen = st.scene.id === id;
+  if (!wasOpen && st.dirty) await saveProject(st.scene);
   await projectsDb.remove(id);
+  rememberDeletedProject(name, wasOpen);
   window.location.reload();
 }
 

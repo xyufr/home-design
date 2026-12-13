@@ -109,6 +109,18 @@ function useSize(ref: React.RefObject<HTMLDivElement | null>) {
   return size;
 }
 
+/** the extent of the plan: walls, furniture and the uploaded floor-plan image */
+function planBounds() {
+  const st = useScene.getState().scene;
+  let { min, max } = sceneBounds(st.walls, st.furniture);
+  if (st.background) {
+    const b = st.background;
+    min = { x: Math.min(min.x, b.x), y: Math.min(min.y, b.y) };
+    max = { x: Math.max(max.x, b.x + b.pixelWidth * b.metersPerPixel), y: Math.max(max.y, b.y + b.pixelHeight * b.metersPerPixel) };
+  }
+  return { min, max };
+}
+
 export const Editor2D = memo(function Editor2D() {
   const pc = usePlanColors();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -193,13 +205,7 @@ export const Editor2D = memo(function Editor2D() {
   );
 
   const fitView = useCallback(() => {
-    const st = useScene.getState().scene;
-    let { min, max } = sceneBounds(st.walls, st.furniture);
-    if (st.background) {
-      const b = st.background;
-      min = { x: Math.min(min.x, b.x), y: Math.min(min.y, b.y) };
-      max = { x: Math.max(max.x, b.x + b.pixelWidth * b.metersPerPixel), y: Math.max(max.y, b.y + b.pixelHeight * b.metersPerPixel) };
-    }
+    const { min, max } = planBounds();
     const w = Math.max(max.x - min.x, 1);
     const h = Math.max(max.y - min.y, 1);
     const scale = Math.min(size.width / (w * 1.2), size.height / (h * 1.2), 400);
@@ -299,11 +305,12 @@ export const Editor2D = memo(function Editor2D() {
         wheelPending.current = null;
         if (!pending) return;
         const factor = Math.exp(-pending.deltaY * 0.0015);
+        // zoom about the plan's centre and keep it in the middle of the canvas
+        const { min, max } = planBounds();
+        const cx = (min.x + max.x) / 2, cy = (min.y + max.y) / 2;
         setView((v) => {
           const scale = Math.max(5, Math.min(1000, v.scale * factor));
-          const wx = (pending.x - v.x) / v.scale;
-          const wy = (pending.y - v.y) / v.scale;
-          return { scale, x: pending.x - wx * scale, y: pending.y - wy * scale };
+          return { scale, x: size.width / 2 - cx * scale, y: size.height / 2 - cy * scale };
         });
       });
     }
