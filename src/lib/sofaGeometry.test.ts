@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { APPLIANCES } from './appliances';
-import { buildArmchairBundle, buildCornerSofaBundle, buildSofaBundle, buildSofaSceneGroup } from './sofaGeometry';
+import {
+  buildArmchairBundle, buildCornerSofaBundle, buildSofaBundle, buildSofaSceneGroup,
+  createSculptedCushion, createSeatPiping,
+} from './sofaGeometry';
 import { floorThumbnailUrl, furnitureThumbnailUrl, openingThumbnailUrl, UPGRADED_SOFA_IDS } from './furnitureThumbnails';
 
 function assertFiniteGeometry(geo: THREE.BufferGeometry, label: string) {
@@ -19,6 +22,40 @@ function assertFiniteGeometry(geo: THREE.BufferGeometry, label: string) {
 }
 
 describe('sofaGeometry', () => {
+  it.each([[0.63, 0.75, 16], [0.91, 1.5, 26]])('keeps the welt attached to a %s × %s m seat', (w, d, rows) => {
+    const seat = createSculptedCushion({
+      w, h: 0.115, d, r: 0.042, frontDrop: 0.014, seamPinch: 0.0012, wrinkleAmp: 0.0007, seg: [18, 10, rows],
+    });
+    seat.translate(0.7, 0.4, -0.2);
+    const cord = createSeatPiping(seat, 0.26);
+    const top = seat.groups[2];
+    const faces: THREE.Triangle[] = [];
+    for (let i = top.start; i < top.start + top.count; i += 3) {
+      const triangle = new THREE.Triangle();
+      [triangle.a, triangle.b, triangle.c].forEach((p, j) =>
+        p.fromBufferAttribute(seat.attributes.position, seat.index!.getX(i + j)));
+      faces.push(triangle);
+    }
+    // Sample the tube centreline and the spans between rings. A flat rectangle
+    // floats several millimetres above the front corners after the cushion drops.
+    const rings: THREE.Vector3[] = [];
+    const pos = cord.attributes.position;
+    for (let i = 0; i < pos.count; i += 6) {
+      rings.push(new THREE.Vector3().fromBufferAttribute(pos, i)
+        .lerp(new THREE.Vector3().fromBufferAttribute(pos, i + 3), 0.5));
+    }
+    const nearest = new THREE.Vector3();
+    for (const [i, p] of rings.entries()) {
+      const mid = p.clone().lerp(rings[(i + 1) % rings.length], 0.5);
+      for (const point of [p, mid]) {
+        expect(faces.some(f => f.closestPointToPoint(point, nearest).distanceTo(point) < 0.0005)).toBe(true);
+      }
+    }
+    expect(new THREE.Box3().setFromPoints(rings).getSize(new THREE.Vector3()).y).toBeGreaterThan(0.01);
+    seat.dispose();
+    cord.dispose();
+  });
+
   it('builds finite, watertight merged geometries for 3-seat and 2-seat sofas', () => {
     for (const [w, d, h, seats] of [
       [2.14, 0.92, 0.82, 3],

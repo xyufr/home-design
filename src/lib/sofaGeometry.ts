@@ -205,7 +205,7 @@ export interface CushionOptions {
  * bevels, plump pillow crown, waterfall front edge, subtle seam pinch, micro-creases,
  * real-world UVs, and baked crevice ambient occlusion.
  */
-export function createSculptedCushion(opts: CushionOptions): THREE.BufferGeometry {
+export function createSculptedCushion(opts: CushionOptions): THREE.BoxGeometry {
   const {
     w,
     h,
@@ -436,36 +436,68 @@ export function createPipingLoop(opts: {
     }
   }
 
-  const N = pts2.length;
-  const radial = 4;
+  const points = pts2.map(([a, b]) => {
+    const arch = archY * (1 - (a / hw) ** 2) * (1 - (b / hd) ** 2);
+    const curve = curveOut * (a / hw) * (a / hw);
+    if (plane === 'xz') return new THREE.Vector3(a, arch, b);
+    if (plane === 'xy') return new THREE.Vector3(a, b, arch + curve);
+    return new THREE.Vector3(arch + curve, b, a);
+  });
+  const up = plane === 'xz' ? new THREE.Vector3(0, 1, 0) : plane === 'xy' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+  return sweepPiping(points, up, tubeR, tile, 4);
+}
+
+/** Trace the upholstered top after the waterfall lip, rounding and wrinkles
+ * have been applied. The four corners turn within the outermost grid cell. */
+export function createSeatPiping(seat: THREE.BoxGeometry, tile: number): THREE.BufferGeometry {
+  const { widthSegments: cols, depthSegments: rows } = seat.parameters;
+  const start = seat.index!.getX(seat.groups[2].start); // BoxGeometry +Y grid
+  const position = seat.getAttribute('position');
+  const points: THREE.Vector3[] = [];
+  const vertex = (x: number, z: number) =>
+    new THREE.Vector3().fromBufferAttribute(position, start + z * (cols + 1) + x);
+
+  // Follow the same triangle diagonal as the fabric, including at the two
+  // corners where a quadratic turn crosses both triangles of the cell.
+  function turn(x: number, z: number, dx: number, dz: number) {
+    const p = vertex(x, z), a = vertex(x + dx, z), b = vertex(x, z + dz);
+    const opposite = vertex(x + dx, z + dz);
+    for (let step = 1; step < 6; step++) {
+      const t = dx === dz ? step / 6 : 1 - step / 6;
+      const u = t * t, v = (1 - t) ** 2;
+      if (dx === dz) points.push(p.clone().multiplyScalar(1 - u - v).addScaledVector(a, u).addScaledVector(b, v));
+      else points.push(p.clone().multiplyScalar(1 - Math.max(u, v))
+        .addScaledVector(u > v ? a : b, Math.abs(u - v)).addScaledVector(opposite, Math.min(u, v)));
+    }
+  }
+  turn(0, 0, 1, 1);
+  for (let x = 1; x < cols; x++) points.push(vertex(x, 0));
+  turn(cols, 0, -1, 1);
+  for (let z = 1; z < rows; z++) points.push(vertex(cols, z));
+  turn(cols, rows, -1, -1);
+  for (let x = cols - 1; x > 0; x--) points.push(vertex(x, rows));
+  turn(0, rows, 1, -1);
+  for (let z = rows - 1; z > 0; z--) points.push(vertex(0, z));
+  return sweepPiping(points, new THREE.Vector3(0, 1, 0), 0.0018, tile, 6);
+}
+
+function sweepPiping(points: THREE.Vector3[], up: THREE.Vector3, tubeR: number, tile: number, radial: number) {
+  const N = points.length;
   const positions = new Float32Array(N * radial * 3);
   const normals = new Float32Array(N * radial * 3);
   const uvs = new Float32Array(N * radial * 2);
   const colors = new Float32Array(N * radial * 3);
   const indices: number[] = [];
 
-  const pt3 = (idx: number): THREE.Vector3 => {
-    const [a, b] = pts2[(idx + N) % N];
-    const arch = archY * (1 - (a / hw) ** 2) * (1 - (b / hd) ** 2);
-    const curve = curveOut * (a / hw) * (a / hw);
-    if (plane === 'xz') return new THREE.Vector3(a, arch, b);
-    if (plane === 'xy') return new THREE.Vector3(a, b, arch + curve);
-    return new THREE.Vector3(arch + curve, b, a);
-  };
-
-  const pPrev = new THREE.Vector3();
-  const pCur = new THREE.Vector3();
-  const pNext = new THREE.Vector3();
   const tangent = new THREE.Vector3();
-  const up = plane === 'xz' ? new THREE.Vector3(0, 1, 0) : plane === 'xy' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
   const binorm = new THREE.Vector3();
   const normal = new THREE.Vector3();
 
   let arcLen = 0;
   for (let i = 0; i < N; i++) {
-    pPrev.copy(pt3(i - 1));
-    pCur.copy(pt3(i));
-    pNext.copy(pt3(i + 1));
+    const pPrev = points[(i + N - 1) % N];
+    const pCur = points[i];
+    const pNext = points[(i + 1) % N];
     if (i > 0) arcLen += pCur.distanceTo(pPrev);
     tangent.subVectors(pNext, pPrev);
     if (tangent.lengthSq() < 1e-12) tangent.set(1, 0, 0);
@@ -818,9 +850,9 @@ export function buildSofaBundle(w: number, d: number, h: number, seats: number):
       bottomCrown: 0.005,
       sideBulge: 0.008,
       frontDrop: 0.014,
-      seamPinch: 0.0035,
-      wrinkleAmp: 0.0024,
-      seg: [12, 5, 10],
+      seamPinch: 0.0012,
+      wrinkleAmp: 0.0007,
+      seg: [12, 8, 10],
       tile,
       seed: 10 + i * 7,
       aoBottom: 0.2,
@@ -830,18 +862,7 @@ export function buildSofaBundle(w: number, d: number, h: number, seats: number):
       aoTopBoost: 0.04,
     });
     fabricParts.push(transformGeo(seatGeo, [cx, legH + baseH + cushionH / 2 - 0.006, seatZ]));
-
-    // Top perimeter piping cord on each seat cushion
-    const seatPipeTop = createPipingLoop({
-      w: sw - 0.012,
-      d: seatD - 0.012,
-      cornerR: 0.032,
-      tubeR: 0.0048,
-      plane: 'xz',
-      archY: 0.01,
-      tile,
-    });
-    pipingParts.push(transformGeo(seatPipeTop, [cx, seatTop - 0.022, seatZ]));
+    pipingParts.push(createSeatPiping(seatGeo, tile));
 
     // Contoured reclined back cushion (tapered toward top, plush lumbar, subtle vertical stitch dimple)
     const bcW = sw - 0.008;
@@ -1074,9 +1095,9 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
     bottomCrown: 0.004,
     sideBulge: 0.008,
     frontDrop: 0.014,
-    seamPinch: 0.0035,
-    wrinkleAmp: 0.0022,
-    seg: [18, 6, 26],
+    seamPinch: 0.0012,
+    wrinkleAmp: 0.0007,
+    seg: [18, 10, 26],
     tile,
     seed: 6,
     aoBottom: 0.2,
@@ -1086,12 +1107,7 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
     aoTopBoost: 0.04,
   });
   fabricParts.push(transformGeo(chaiseLidGeo, [m * chaiseX, chaiseTop - lidH / 2, 0]));
-  pipingParts.push(
-    transformGeo(
-      createPipingLoop({ w: chaiseW - 0.02, d: d - 0.024, cornerR: 0.03, tubeR: 0.0048, plane: 'xz', archY: 0.01, tile }),
-      [m * chaiseX, chaiseTop - 0.016, 0],
-    ),
-  );
+  pipingParts.push(createSeatPiping(chaiseLidGeo, tile));
 
   // 6. Chaise-side sculpted armrest (sits cleanly on the rear portion of the chaise)
   const chaiseArmH = Math.max(0.14, armTop - chaiseTop + 0.02);
@@ -1128,9 +1144,9 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
       bottomCrown: 0.004,
       sideBulge: 0.008,
       frontDrop: 0.013,
-      seamPinch: 0.0035,
-      wrinkleAmp: 0.0022,
-      seg: [18, 6, 16],
+      seamPinch: 0.0012,
+      wrinkleAmp: 0.0007,
+      seg: [18, 10, 16],
       tile,
       seed: 20 + i * 7,
       aoBottom: 0.2,
@@ -1140,12 +1156,7 @@ export function buildCornerSofaBundle(w: number, d: number, h: number, chaise: '
       aoTopBoost: 0.04,
     });
     fabricParts.push(transformGeo(seatGeo, [cx, baseTop + cushionH / 2 - 0.004, mainZ]));
-    pipingParts.push(
-      transformGeo(
-        createPipingLoop({ w: sw - 0.014, d: mainSeatD - 0.014, cornerR: 0.03, tubeR: 0.0046, plane: 'xz', archY: 0.009, tile }),
-        [cx, seatTop - 0.018, mainZ],
-      ),
-    );
+    pipingParts.push(createSeatPiping(seatGeo, tile));
 
     const bcW = sw - 0.008;
     const backGeo = createSculptedCushion({
@@ -1360,9 +1371,9 @@ export function buildArmchairBundle(w: number, d: number, h: number): SofaMeshBu
     bottomCrown: 0.006,
     sideBulge: 0.009,
     frontDrop: 0.016,
-    seamPinch: 0.0035,
-    wrinkleAmp: 0.0022,
-    seg: [12, 5, 10],
+    seamPinch: 0.0012,
+    wrinkleAmp: 0.0007,
+    seg: [12, 8, 10],
     tile,
     seed: 23,
     aoBottom: 0.2,
@@ -1372,12 +1383,7 @@ export function buildArmchairBundle(w: number, d: number, h: number): SofaMeshBu
     aoTopBoost: 0.045,
   });
   fabricParts.push(transformGeo(seatGeo, [0, legH + baseH + cushionH / 2 - 0.006, seatZ]));
-  pipingParts.push(
-    transformGeo(
-      createPipingLoop({ w: innerW - 0.028, d: seatD - 0.016, cornerR: 0.036, tubeR: 0.0046, plane: 'xz', archY: 0.011, tile }),
-      [0, seatTop - 0.02, seatZ],
-    ),
-  );
+  pipingParts.push(createSeatPiping(seatGeo, tile));
 
   // 5. Cozy rectangular lumbar pillow tucked against the backrest
   const lumbarW = Math.min(0.46, innerW * 0.78);

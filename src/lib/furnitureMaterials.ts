@@ -508,7 +508,7 @@ function stitching() {
   if (!thread) {
     const c = makeCanvas(256);
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#d6d3ce';
+    ctx.fillStyle = '#f1efec';
     ctx.fillRect(0, 0, 256, 256);
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#ffffff';
@@ -526,7 +526,8 @@ function stitching() {
 
 /** Shared PBR piping / welt seam material (subtle tone-on-tone deeper shade). */
 export function sofaPipingMaterial(color: string, preset: FabricPreset = 'linen'): THREE.MeshPhysicalMaterial {
-  const c = new THREE.Color(color).multiplyScalar(0.78);
+  // The thread map and curved welt already provide contrast against the seat.
+  const c = new THREE.Color(color);
   const hex = `#${c.getHexString()}`;
   const key = `furn-piping|${preset}|${hex}`;
   return materialCache.peekOrCreate(key, () => {
